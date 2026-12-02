@@ -21,7 +21,7 @@ One entry point a **Plugin** offers, such as "Search Clipboard" or "Calculator".
 _Avoid_: Action (that is a different thing), script, feature
 
 **View**:
-A screen a **Command** describes (a list, detail, form or grid) that the launcher draws in the active **Theme**'s style. A **Plugin** never draws its own pixels.
+What a **Command** shows (a list, detail, form or grid), described as data and drawn by the launcher in the active **Theme**'s style. A **Plugin** never draws its own pixels.
 _Avoid_: Page, panel, window
 
 **Result**:
@@ -67,3 +67,29 @@ _Avoid_: Context menu, action menu
 **Theme**:
 A set of design tokens, plus a choice among named layout variants, that restyles every **View**.
 _Avoid_: Skin, style
+
+### Inside the launcher
+
+**Launcher Core**:
+The part of the launcher that holds all of its behavior and has no window of its own. It turns **Inputs** into a new **Screen Model** and **Effects**.
+_Avoid_: Engine, backend, app state
+
+**Shell**:
+The part of the launcher that faces Windows and the person: it owns the window, tray and hotkey, reports what happens as **Inputs**, carries out **Effects**, and draws the **Screen Model**. It holds no launcher behavior.
+_Avoid_: Frontend, UI layer, host
+
+**Screen Model**:
+Everything the launcher should show at a given moment: whether it is open, the current **View** with its **Results**, and which **Result** is selected. The **Shell** draws it exactly as given.
+_Avoid_: Screen (alone), UI state, view model
+
+**Input**:
+Something that happened which the **Launcher Core** reacts to, as reported by the **Shell**, such as the hotkey, a key press, the query changing or focus moving to another app.
+_Avoid_: Event, message, Command (that is a different thing)
+
+**Effect**:
+Something the **Launcher Core** asks the **Shell** to do in the outside world, such as show or hide the launcher, paste, or quit.
+_Avoid_: Side effect, Action (that is a different thing)
+
+**Windows Adapter**:
+A piece of the launcher that talks to Windows on its behalf, such as the app catalog, the file index or the clipboard watcher, kept outside the **Launcher Core**.
+_Avoid_: Driver, service, integration
