@@ -20,7 +20,7 @@ use spotlight_core::{Effect, Input, Launcher, ScreenModel};
 use spotlight_windows::{
     apps::{self, IconLoader, WindowsAppCatalog},
     focus,
-    window::set_cloaked,
+    window::{disable_alt_menu, set_cloaked},
 };
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
@@ -178,6 +178,7 @@ pub fn run() {
         .setup(|app| {
             let w = main_window(app.handle());
             place_home(app.handle(), &w)?;
+            disable_alt_menu(hwnd_of(&w));
             // Ticket 09 makes the backdrop a Theme setting.
             let _ = w.set_effects(EffectsBuilder::new().effect(WindowEffect::Acrylic).build());
             prewarm(&w);
