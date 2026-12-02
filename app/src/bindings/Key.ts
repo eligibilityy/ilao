@@ -3,4 +3,4 @@
 /**
  * Keys the launcher reacts to (everything else is typing, reported as `QueryChanged`).
  */
-export type Key = "enter" | "escape";
+export type Key = "enter" | "escape" | "up" | "down";

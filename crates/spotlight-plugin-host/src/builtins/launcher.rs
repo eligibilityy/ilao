@@ -10,6 +10,7 @@ impl Plugin for LauncherPlugin {
             id: "spotlight".into(),
             name: "Spotlight".into(),
             commands: vec![CommandSpec { id: "quit".into(), title: "Quit Spotlight".into() }],
+            root_search: false,
         }
     }
 

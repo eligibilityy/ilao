@@ -17,9 +17,14 @@ use std::{
 };
 
 use spotlight_core::{Effect, Input, Launcher, ScreenModel};
-use spotlight_windows::{focus, window::set_cloaked};
+use spotlight_windows::{
+    apps::{self, IconLoader, WindowsAppCatalog},
+    focus,
+    window::set_cloaked,
+};
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
+    http::{Response, StatusCode, header},
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
     window::{Effect as WindowEffect, EffectsBuilder},
@@ -28,6 +33,9 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 
 /// Far outside every monitor.
 const PARKED: PhysicalPosition<i32> = PhysicalPosition { x: -32000, y: -32000 };
+
+/// App icons are drawn at 24 CSS pixels; 48 stays sharp up to 200% display scaling.
+const ICON_PIXELS: i32 = 48;
 
 struct Shell {
     launcher: Mutex<Launcher>,
@@ -75,10 +83,13 @@ fn apply(app: &AppHandle, effect: Effect) {
             focus::take_focus(ours);
             let _ = app.emit("focus-search", ());
         }
-        Effect::Hide => {
+        Effect::Hide { give_focus_back: back } => {
             let _ = w.set_position(PARKED);
-            give_focus_back(&shell, ours);
+            if back {
+                give_focus_back(&shell, ours);
+            }
         }
+        Effect::LaunchApp { id } => apps::launch(id),
         Effect::Quit => {
             give_focus_back(&shell, ours);
             app.exit(0);
@@ -114,6 +125,11 @@ fn input(app: AppHandle, input: Input) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let icons = IconLoader::new(ICON_PIXELS);
+    let catalog = WindowsAppCatalog::new({
+        let icons = icons.clone();
+        move |apps| icons.warm(apps.iter().map(|a| a.id.clone()))
+    });
     tauri::Builder::default()
         // Must be the first plugin (Tauri docs). Starting Spotlight while it already
         // runs brings up the running launcher instead of a second copy.
@@ -129,8 +145,26 @@ pub fn run() {
                 })
                 .build(),
         )
+        // App icons, for <img src="http://icon.localhost/<App id>">.
+        .register_asynchronous_uri_scheme_protocol("icon", move |_ctx, request, responder| {
+            let id = request.uri().path().trim_start_matches('/');
+            let id = percent_encoding::percent_decode_str(id).decode_utf8_lossy().into_owned();
+            icons.load(
+                id,
+                Box::new(move |png| {
+                    let response = match png {
+                        Some(png) => Response::builder()
+                            .header(header::CONTENT_TYPE, "image/png")
+                            .header(header::CACHE_CONTROL, "max-age=86400")
+                            .body(png.to_vec()),
+                        None => Response::builder().status(StatusCode::NOT_FOUND).body(vec![]),
+                    };
+                    responder.respond(response.expect("a valid response"));
+                }),
+            );
+        })
         .manage(Shell {
-            launcher: Mutex::new(Launcher::new(spotlight_plugin_host::builtin_plugins())),
+            launcher: Mutex::new(Launcher::new(spotlight_plugin_host::builtin_plugins(Box::new(catalog)))),
             home: Mutex::new(PhysicalPosition::new(0, 0)),
             previous_app: Mutex::new(None),
             painted: AtomicBool::new(false),

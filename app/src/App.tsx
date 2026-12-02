@@ -1,13 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 // Generated from the Rust types by `cargo test -p spotlight-core` (ts-rs); don't edit.
+import type { Icon } from "./bindings/Icon";
 import type { Input } from "./bindings/Input";
+import type { Key } from "./bindings/Key";
 import type { ScreenModel } from "./bindings/ScreenModel";
 import "./theme.css";
 
 function send(input: Input) {
   invoke("input", { input });
+}
+
+/** Keys the core handles; everything else is typing. */
+const KEYS: Record<string, Key> = { Enter: "enter", Escape: "escape", ArrowUp: "up", ArrowDown: "down" };
+
+/** Where the Shell serves an icon's image. */
+function iconSrc(icon: Icon): string {
+  return convertFileSrc(icon.id, "icon");
 }
 
 /**
@@ -17,9 +27,11 @@ function send(input: Input) {
 export default function App() {
   const [screen, setScreen] = useState<ScreenModel | null>(null);
   // The text box keeps its own text, so fast typing never waits on a round trip
-  // to the core. The core only ever changes the query in response to this box.
+  // to the core. It takes the core's query only when the core itself changed it
+  // (a new queryRevision), such as clearing it after a Result runs.
   const [text, setText] = useState("");
   const search = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
     invoke<ScreenModel>("screen").then(setScreen);
@@ -40,6 +52,18 @@ export default function App() {
     if (ready) requestAnimationFrame(() => requestAnimationFrame(() => invoke("painted")));
   }, [ready]);
 
+  const revision = screen?.view.queryRevision;
+  useEffect(() => {
+    if (screen) setText(screen.view.query);
+    // Only when the revision changes, never on an echo of typing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revision]);
+
+  const selected = screen?.view.selected;
+  useEffect(() => {
+    if (selected != null) list.current?.children[selected]?.scrollIntoView({ block: "nearest" });
+  }, [selected, screen]);
+
   if (!screen) return null;
   const root = screen.view;
 
@@ -57,16 +81,16 @@ export default function App() {
           send({ type: "queryChanged", value: e.target.value });
         }}
         onKeyDown={(e) => {
-          if (e.key === "Enter") send({ type: "key", value: "enter" });
-          else if (e.key === "Escape") send({ type: "key", value: "escape" });
-          else return;
+          const key = KEYS[e.key];
+          if (!key) return;
+          send({ type: "key", value: key });
           e.preventDefault();
         }}
       />
-      <ul className="results">
+      <ul ref={list} className="results">
         {root.results.map((r, i) => (
           <li key={r.id} className={i === root.selected ? "result selected" : "result"}>
-            <span className="icon" />
+            {r.icon ? <img className="icon" src={iconSrc(r.icon)} alt="" loading="lazy" /> : <span className="icon placeholder" />}
             <span className="title">{r.title}</span>
             <span className="subtitle">{r.subtitle}</span>
           </li>

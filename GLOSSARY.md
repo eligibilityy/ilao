@@ -33,7 +33,7 @@ Something the user can do to a **Result**, such as Open, Copy or Reveal in Explo
 _Avoid_: Command (that is a different thing), operation
 
 **Root Search**:
-The **View** the hotkey opens: one search box that matches **Commands** by name, shows **Results** that some **Plugins** add to it, and ends with **Fallback Commands**.
+The **View** the hotkey opens: one search box that matches **Commands** by name, shows **Results** that some **Plugins** add to it, and ends with **Fallback Commands**. With nothing typed, it shows the **Results** and **Commands** used most recently.
 _Avoid_: Main search, home, global search
 
 **Fallback Command**:

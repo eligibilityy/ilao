@@ -78,6 +78,9 @@ body,
 .icon {
   width: 24px;
   height: 24px;
+  flex: none;
+}
+.icon.placeholder {
   border-radius: 6px;
   background: var(--sl-accent);
 }
