@@ -1,0 +1,69 @@
+# Spotlight
+
+A keyboard-driven launcher for Windows: one hotkey opens a search box from which the user finds and runs things. Everything it can do comes from **Plugins**, and its look comes from a **Theme**. "Spotlight" is the working name until release (a candidate release name is "Ilao").
+
+## Language
+
+**Plugin**:
+An installable unit that adds capabilities to the launcher by offering one or more **Commands**. Features that ship with the launcher are **Plugins** too.
+_Avoid_: Extension, addon, module
+
+**Permission**:
+A capability a **Plugin** declares up front, such as network, clipboard or a filesystem path, before the launcher lets it use that part of the API.
+_Avoid_: Scope, entitlement, capability
+
+**Built-in Plugin**:
+A **Plugin** that ships with the launcher, built on the same plugin protocol as any other **Plugin**.
+_Avoid_: Core feature, native feature
+
+**Command**:
+One entry point a **Plugin** offers, such as "Search Clipboard" or "Calculator".
+_Avoid_: Action (that is a different thing), script, feature
+
+**View**:
+A screen a **Command** describes (a list, detail, form or grid) that the launcher draws in the active **Theme**'s style. A **Plugin** never draws its own pixels.
+_Avoid_: Page, panel, window
+
+**Result**:
+One row in a list **View**, such as an app, a file or a calculation.
+_Avoid_: Item, entry, hit
+
+**Action**:
+Something the user can do to a **Result**, such as Open, Copy or Reveal in Explorer.
+_Avoid_: Command (that is a different thing), operation
+
+**Root Search**:
+The **View** the hotkey opens: one search box that matches **Commands** by name, shows **Results** that some **Plugins** add to it, and ends with **Fallback Commands**.
+_Avoid_: Main search, home, global search
+
+**Fallback Command**:
+A **Command** offered at the bottom of **Root Search** that acts on whatever was typed, such as "Search Google for …".
+_Avoid_: Default action, catch-all
+
+**Keyword**:
+A short word typed at the start of **Root Search** that jumps straight to a **Command**, such as `clip` for clipboard history.
+_Avoid_: Alias, trigger, prefix
+
+**Bang**:
+A `!`-prefixed shortcut in **Root Search** that sends the rest of the query to a URL, such as `!yt lofi` searching YouTube. It is distinct from a **Keyword**, which opens a **Command**.
+_Avoid_: Search shortcut, web keyword, search engine
+
+**Quicklink**:
+A saved shortcut to a folder or file that opens from **Root Search**. Planned after v1.
+_Avoid_: Bookmark, favorite
+
+**App**:
+Anything listed in the Windows Start menu's "All apps" (desktop programs and Store apps alike), under the name and icon Windows shows there.
+_Avoid_: Program, application, shortcut
+
+**Snippet**:
+A saved piece of text the user finds in the launcher and pastes into the app they were using.
+_Avoid_: Template, text expansion, macro
+
+**Action Panel**:
+The searchable list of every **Action** available on the selected **Result**.
+_Avoid_: Context menu, action menu
+
+**Theme**:
+A set of design tokens, plus a choice among named layout variants, that restyles every **View**.
+_Avoid_: Skin, style

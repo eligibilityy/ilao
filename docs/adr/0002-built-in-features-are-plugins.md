@@ -1,0 +1,3 @@
+# Built-in features are Plugins on the public protocol
+
+App search, calculator, clipboard history and every other shipped feature are Built-in Plugins that use the same plugin protocol as a third-party Plugin. They do not reach into the launcher's internals. Plugins are only the author's own code for now, but the plugin boundary is designed so third-party Plugins can be allowed later without redesign. Dogfooding the protocol proves it can build a full launcher and keeps the core small. Built-in Plugins may still run in-process for speed. How they run is a separate decision from the protocol they speak.
