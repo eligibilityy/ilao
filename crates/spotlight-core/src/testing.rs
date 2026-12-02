@@ -32,6 +32,11 @@ impl Harness {
         self.send(Input::FocusLost);
     }
 
+    /// Start Spotlight again while it is already running.
+    pub fn launch_again(&mut self) {
+        self.send(Input::LaunchedAgain);
+    }
+
     pub fn quit_from_tray(&mut self) {
         self.send(Input::TrayQuit);
     }

@@ -135,3 +135,24 @@ fn quit_from_the_tray_quits() {
 
     assert_eq!(launcher.effects(), [Effect::Quit]);
 }
+
+#[test]
+fn launching_spotlight_again_shows_the_launcher() {
+    let mut launcher = launcher();
+
+    launcher.launch_again();
+
+    assert!(launcher.screen().visible);
+    assert_eq!(launcher.effects(), [Effect::Show]);
+}
+
+#[test]
+fn launching_spotlight_again_while_open_keeps_it_open() {
+    let mut launcher = launcher();
+    launcher.hotkey();
+
+    launcher.launch_again();
+
+    assert!(launcher.screen().visible);
+    assert_eq!(launcher.effects(), [Effect::Show, Effect::Show]);
+}

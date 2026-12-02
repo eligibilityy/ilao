@@ -115,6 +115,11 @@ fn input(app: AppHandle, input: Input) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Must be the first plugin (Tauri docs). Starting Spotlight while it already
+        // runs brings up the running launcher instead of a second copy.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            dispatch(app, Input::LaunchedAgain);
+        }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {

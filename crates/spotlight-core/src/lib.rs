@@ -3,6 +3,9 @@
 //! Input events go in ([`Launcher::handle`]), and the core answers with [`Effect`]s for
 //! the Shell to carry out. [`Launcher::screen`] is the screen model the UI draws.
 //! The core never reads the clock itself; anything time-based arrives as an input.
+//!
+//! The screen model and `Input` are also TypeScript types for the web UI:
+//! `cargo test -p spotlight-core` regenerates them in `app/src/bindings/` (ts-rs).
 
 pub mod protocol;
 #[cfg(feature = "testing")]
@@ -14,6 +17,7 @@ use serde::{Deserialize, Serialize};
 /// Something the person did, as the Shell reports it.
 ///
 /// Arrives from the web UI as JSON, e.g. `{ "type": "queryChanged", "value": "qu" }`.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "type", content = "value", rename_all = "camelCase")]
 pub enum Input {
@@ -26,9 +30,13 @@ pub enum Input {
     FocusLost,
     /// The person chose Quit in the tray icon's menu.
     TrayQuit,
+    /// Spotlight was started again while already running (from the Start menu, say).
+    /// Unlike the hotkey this never hides: it brings the launcher up and focuses it.
+    LaunchedAgain,
 }
 
 /// Keys the launcher reacts to (everything else is typing, reported as `QueryChanged`).
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Key {
@@ -48,6 +56,7 @@ pub enum Effect {
 }
 
 /// What the UI should draw right now.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Screen {
@@ -55,12 +64,14 @@ pub struct Screen {
     pub view: View,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum View {
     RootSearch(RootSearch),
 }
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RootSearch {
     pub query: String,
@@ -70,6 +81,7 @@ pub struct RootSearch {
 }
 
 /// One Result in a list View.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ResultRow {
     /// Stable within the View, e.g. "spotlight/quit".
@@ -101,10 +113,7 @@ impl Launcher {
     pub fn handle(&mut self, input: Input) -> Vec<Effect> {
         match input {
             Input::Hotkey if self.visible => self.hide(),
-            Input::Hotkey => {
-                self.visible = true;
-                vec![Effect::Show]
-            }
+            Input::Hotkey => self.show(),
             Input::QueryChanged(text) => {
                 self.query = text;
                 vec![]
@@ -114,7 +123,13 @@ impl Launcher {
             Input::FocusLost if self.visible => self.hide(),
             Input::FocusLost => vec![],
             Input::TrayQuit => vec![Effect::Quit],
+            Input::LaunchedAgain => self.show(),
         }
+    }
+
+    fn show(&mut self) -> Vec<Effect> {
+        self.visible = true;
+        vec![Effect::Show]
     }
 
     fn hide(&mut self) -> Vec<Effect> {

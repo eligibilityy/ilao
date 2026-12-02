@@ -10,3 +10,6 @@ serde.workspace = true
 [features]
 # Exposes the test harness so other crates' tests can drive the launcher.
 testing = []
+
+[dev-dependencies]
+ts-rs = "12.0.1"

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Input, Screen } from "./screen";
+// Generated from the Rust types by `cargo test -p spotlight-core` (ts-rs); don't edit.
+import type { Input } from "./bindings/Input";
+import type { Screen } from "./bindings/Screen";
 import "./theme.css";
 
 function send(input: Input) {
