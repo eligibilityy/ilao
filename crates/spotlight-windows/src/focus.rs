@@ -8,8 +8,8 @@ use windows::Win32::{
     Foundation::HWND,
     Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
     UI::WindowsAndMessaging::{
-        GW_HWNDNEXT, GWL_EXSTYLE, GetForegroundWindow, GetTopWindow, GetWindow, GetWindowLongW,
-        GetWindowTextLengthW, IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow, WS_EX_TOOLWINDOW,
+        GW_HWNDNEXT, GWL_EXSTYLE, GetForegroundWindow, GetTopWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW,
+        IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow, WS_EX_TOOLWINDOW,
     },
 };
 

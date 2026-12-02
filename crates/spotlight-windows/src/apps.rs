@@ -242,7 +242,8 @@ fn read_all_apps() -> windows::core::Result<Vec<App>> {
             let mut fetched = 0;
             items.Next(&mut item, Some(&mut fetched))?;
             let Some(item) = item[0].take().filter(|_| fetched == 1) else { break };
-            let (Ok(name), Ok(id)) = (display_name(&item, SIGDN_NORMALDISPLAY), display_name(&item, SIGDN_PARENTRELATIVEPARSING))
+            let (Ok(name), Ok(id)) =
+                (display_name(&item, SIGDN_NORMALDISPLAY), display_name(&item, SIGDN_PARENTRELATIVEPARSING))
             else {
                 continue;
             };

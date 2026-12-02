@@ -29,10 +29,7 @@ pub(crate) fn rank(query: &str, results: Vec<RootResult>) -> Vec<RootResult> {
     // Rust lesson: tuples and bools compare field by field (`true > false`), so
     // `b.cmp(a)` on the first two fields sorts initials first, then highest score.
     scored.sort_by(|(ia, a, ra), (ib, b, rb)| {
-        (ib, b)
-            .cmp(&(ia, a))
-            .then(ra.row.title.len().cmp(&rb.row.title.len()))
-            .then(ra.row.title.cmp(&rb.row.title))
+        (ib, b).cmp(&(ia, a)).then(ra.row.title.len().cmp(&rb.row.title.len())).then(ra.row.title.cmp(&rb.row.title))
     });
     scored.into_iter().map(|(_, _, r)| r).collect()
 }

@@ -90,7 +90,11 @@ export default function App() {
       <ul ref={list} className="results">
         {root.results.map((r, i) => (
           <li key={r.id} className={i === root.selected ? "result selected" : "result"}>
-            {r.icon ? <img className="icon" src={iconSrc(r.icon)} alt="" loading="lazy" /> : <span className="icon placeholder" />}
+            {r.icon ? (
+              <img className="icon" src={iconSrc(r.icon)} alt="" loading="lazy" />
+            ) : (
+              <span className="icon placeholder" />
+            )}
             <span className="title">{r.title}</span>
             <span className="subtitle">{r.subtitle}</span>
           </li>

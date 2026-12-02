@@ -175,12 +175,20 @@ struct ShyPlugin {
 
 impl spotlight_core::protocol::Plugin for ShyPlugin {
     fn manifest(&self) -> spotlight_core::protocol::Manifest {
-        spotlight_core::protocol::Manifest { id: "shy".into(), name: "Shy".into(), commands: vec![], root_search: false }
+        spotlight_core::protocol::Manifest {
+            id: "shy".into(),
+            name: "Shy".into(),
+            commands: vec![],
+            root_search: false,
+        }
     }
     fn run_command(&mut self, _: &str) -> Vec<spotlight_core::protocol::Request> {
         vec![]
     }
-    fn root_search(&mut self, _: &spotlight_core::protocol::RootSearchQuery) -> spotlight_core::protocol::RootSearchAnswer {
+    fn root_search(
+        &mut self,
+        _: &spotlight_core::protocol::RootSearchQuery,
+    ) -> spotlight_core::protocol::RootSearchAnswer {
         *self.asked.lock().unwrap() += 1;
         spotlight_core::protocol::RootSearchAnswer::Now(vec![spotlight_core::protocol::ResultSpec {
             id: "x".into(),
@@ -235,11 +243,7 @@ fn enter_launches_the_selected_app_and_lets_it_keep_focus() {
 
     assert_eq!(
         launcher.effects(),
-        [
-            Effect::Show,
-            Effect::LaunchApp { id: "discord.app".into() },
-            Effect::Hide { give_focus_back: false },
-        ]
+        [Effect::Show, Effect::LaunchApp { id: "discord.app".into() }, Effect::Hide { give_focus_back: false },]
     );
     assert!(!launcher.screen().visible);
 }
@@ -269,7 +273,6 @@ fn an_empty_root_search_shows_nothing_before_anything_is_used() {
     assert!(launcher.titles().is_empty());
     assert_eq!(launcher.effects(), [Effect::Show]);
 }
-
 
 #[test]
 fn an_empty_root_search_shows_recently_used_results_most_recent_first() {

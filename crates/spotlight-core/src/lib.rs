@@ -46,7 +46,11 @@ pub enum Input {
     /// A Plugin that said it would answer a Root Search query later has answered.
     /// Reported by the Plugin Host, never the page (hence not in the page's type).
     #[serde(skip)]
-    RootSearchResults { plugin: String, query: QueryId, results: Vec<ResultSpec> },
+    RootSearchResults {
+        plugin: String,
+        query: QueryId,
+        results: Vec<ResultSpec>,
+    },
     /// A timer the core asked for ([`Effect::StartTimer`]) has run out. From the
     /// Shell, never the page.
     #[serde(skip)]
@@ -237,10 +241,7 @@ impl Launcher {
     }
 
     pub fn screen(&self) -> ScreenModel {
-        ScreenModel {
-            visible: self.visible,
-            view: View::RootSearch(self.root_search()),
-        }
+        ScreenModel { visible: self.visible, view: View::RootSearch(self.root_search()) }
     }
 
     fn run_selected(&mut self) -> Vec<Effect> {
