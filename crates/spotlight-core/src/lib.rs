@@ -9,11 +9,20 @@
 
 pub mod protocol;
 mod ranking;
+mod search;
 #[cfg(feature = "testing")]
 pub mod testing;
 
-use protocol::{Plugin, Request};
+use std::time::Duration;
+
+use protocol::{Plugin, QueryId, Request, ResultSpec};
 use serde::{Deserialize, Serialize};
+
+/// How long Plugins have to answer a Root Search query before the Results that are
+/// in are shown. Answers after it are late and go below the selection. A keystroke
+/// has 16 ms to reach the screen; this leaves the rest for ranking, the trip to the
+/// page and drawing.
+pub const ROOT_SEARCH_DEADLINE: Duration = Duration::from_millis(8);
 
 /// Something the person did, as the Shell reports it.
 ///
@@ -34,6 +43,21 @@ pub enum Input {
     /// Spotlight was started again while already running (from the Start menu, say).
     /// Unlike the hotkey this never hides: it brings the launcher up and focuses it.
     LaunchedAgain,
+    /// A Plugin that said it would answer a Root Search query later has answered.
+    /// From the Plugin Host, never the page (hence not in the page's type).
+    #[serde(skip)]
+    RootSearchResults { plugin: String, query: QueryId, results: Vec<ResultSpec> },
+    /// A timer the core asked for ([`Effect::StartTimer`]) has run out. From the
+    /// Shell, never the page.
+    #[serde(skip)]
+    TimerFired(Timer),
+}
+
+/// What a timer is for, so the core knows what to do when it runs out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Timer {
+    /// Plugins' time to answer this Root Search query is up.
+    RootSearchDeadline(QueryId),
 }
 
 /// Keys the launcher reacts to (everything else is typing, reported as `QueryChanged`).
@@ -60,6 +84,8 @@ pub enum Effect {
     LaunchApp { id: String },
     /// Exit the launcher process.
     Quit,
+    /// Report [`Input::TimerFired`] with `timer` once `after` has passed.
+    StartTimer { timer: Timer, after: Duration },
 }
 
 /// The Screen Model: what the UI should draw right now.
@@ -134,6 +160,10 @@ pub struct Launcher {
     /// Ids of what was run from Root Search, most recent first; shown when the query
     /// is empty.
     recent: Vec<String>,
+    /// The id the next Root Search query gets.
+    next_query: u32,
+    /// The current query, while some Plugin still owes it an answer.
+    pending: Option<search::Pending>,
 }
 
 /// How many recently used Results an empty Root Search shows.
@@ -141,18 +171,32 @@ const RECENT_LIMIT: usize = 8;
 
 impl Launcher {
     pub fn new(plugins: Vec<Box<dyn Plugin>>) -> Self {
-        Self { plugins, visible: false, query: String::new(), query_revision: 0, results: vec![], selected: 0, recent: vec![] }
+        Self {
+            plugins,
+            visible: false,
+            query: String::new(),
+            query_revision: 0,
+            results: vec![],
+            selected: 0,
+            recent: vec![],
+            next_query: 0,
+            pending: None,
+        }
     }
 
     pub fn handle(&mut self, input: Input) -> Vec<Effect> {
+        if let Input::Key(_) = input {
+            // A key acts on what the query will show, not on what was left on screen
+            // while Plugins were still answering.
+            self.stop_waiting();
+        }
         match input {
             Input::Hotkey if self.visible => self.hide(),
             Input::Hotkey => self.show(),
             Input::QueryChanged(text) => {
                 self.query = text;
                 self.selected = 0;
-                self.search();
-                vec![]
+                self.search()
             }
             Input::Key(Key::Enter) => self.run_selected(),
             Input::Key(Key::Escape) => self.hide(),
@@ -168,13 +212,22 @@ impl Launcher {
             Input::FocusLost => vec![],
             Input::TrayQuit => vec![Effect::Quit],
             Input::LaunchedAgain => self.show(),
+            Input::RootSearchResults { plugin, query, results } => {
+                self.answer_arrived(&plugin, query, results);
+                vec![]
+            }
+            Input::TimerFired(Timer::RootSearchDeadline(query)) => {
+                self.deadline_passed(query);
+                vec![]
+            }
         }
     }
 
     fn show(&mut self) -> Vec<Effect> {
         self.visible = true;
-        self.search(); // Apps may have been installed or removed since it was last open
-        vec![Effect::Show]
+        let mut effects = vec![Effect::Show];
+        effects.extend(self.search()); // Apps may have been installed or removed since it was last open
+        effects
     }
 
     fn hide(&mut self) -> Vec<Effect> {
@@ -192,12 +245,11 @@ impl Launcher {
     fn run_selected(&mut self) -> Vec<Effect> {
         let Some(selected) = self.results.get(self.selected).cloned() else { return vec![] };
         self.remember(&selected.row.id);
-        self.set_query(String::new());
+        let mut effects = self.set_query(String::new());
         let requests = match &selected.source {
             Source::Command { plugin, command_id } => self.plugins[*plugin].run_command(command_id),
             Source::PluginResult { plugin, result_id } => self.plugins[*plugin].run_result(result_id),
         };
-        let mut effects = vec![];
         for request in requests {
             match request {
                 Request::QuitLauncher => effects.push(Effect::Quit),
@@ -225,52 +277,11 @@ impl Launcher {
     }
 
     /// The launcher itself changes the query (as opposed to echoing typing).
-    fn set_query(&mut self, query: String) {
+    fn set_query(&mut self, query: String) -> Vec<Effect> {
         self.query = query;
         self.query_revision = self.query_revision.wrapping_add(1);
         self.selected = 0;
-        self.search();
-    }
-
-    /// Recompute the Root Search Results: the candidates that match the query, best
-    /// first, or with an empty query the recently used ones that still exist (an App
-    /// uninstalled since drops out). Keeps the selection where it was if it still fits.
-    fn search(&mut self) {
-        let candidates = self.candidates();
-        self.results = if self.query.is_empty() {
-            self.recent.retain(|id| candidates.iter().any(|c| &c.row.id == id));
-            self.recent.iter().filter_map(|id| candidates.iter().find(|c| &c.row.id == id).cloned()).collect()
-        } else {
-            ranking::rank(&self.query, candidates)
-        };
-        self.selected = self.selected.min(self.results.len().saturating_sub(1));
-    }
-
-    /// Everything Root Search could show: every Command, plus the Results of Plugins
-    /// that opt in to Root Search.
-    fn candidates(&mut self) -> Vec<RootResult> {
-        let mut candidates = vec![];
-        for (plugin, p) in self.plugins.iter_mut().enumerate() {
-            let m = p.manifest();
-            // Rust lesson: a closure can capture `m.id` by reference while we still
-            // read other fields of `m` below; the borrow checker tracks fields apart.
-            let row = |id: &str, title, subtitle, icon| ResultRow { id: format!("{}/{id}", m.id), title, subtitle, icon };
-            for c in m.commands {
-                candidates.push(RootResult {
-                    row: row(&c.id, c.title, m.name.clone(), None),
-                    source: Source::Command { plugin, command_id: c.id },
-                });
-            }
-            if m.root_search {
-                for r in p.root_search(&self.query) {
-                    candidates.push(RootResult {
-                        row: row(&r.id, r.title, r.subtitle, r.icon),
-                        source: Source::PluginResult { plugin, result_id: r.id },
-                    });
-                }
-            }
-        }
-        candidates
+        self.search()
     }
 }
 

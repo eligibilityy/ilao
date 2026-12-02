@@ -2,7 +2,7 @@
 
 use spotlight_core::{
     Icon,
-    protocol::{Manifest, Plugin, Request, ResultSpec},
+    protocol::{Manifest, Plugin, Request, ResultSpec, RootSearchAnswer, RootSearchQuery},
 };
 
 use crate::AppCatalog;
@@ -18,8 +18,9 @@ impl Plugin for AppsPlugin {
 
     /// Every App; the launcher does the matching. Asked each time, so Apps installed
     /// while the launcher runs show up.
-    fn root_search(&mut self, _query: &str) -> Vec<ResultSpec> {
-        self.catalog
+    fn root_search(&mut self, _query: &RootSearchQuery) -> RootSearchAnswer {
+        let apps = self
+            .catalog
             .apps()
             .into_iter()
             .map(|app| ResultSpec {
@@ -28,7 +29,8 @@ impl Plugin for AppsPlugin {
                 title: app.name,
                 subtitle: "App".into(),
             })
-            .collect()
+            .collect();
+        RootSearchAnswer::Now(apps)
     }
 
     fn run_result(&mut self, result_id: &str) -> Vec<Request> {

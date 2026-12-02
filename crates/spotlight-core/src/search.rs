@@ -1,0 +1,160 @@
+//! Asking Plugins for Root Search Results without ever waiting on a slow one.
+//!
+//! Each query goes to every Plugin that opted in. Answers that come back at once,
+//! or before [`ROOT_SEARCH_DEADLINE`], are ranked together with the Commands; until
+//! then the screen keeps what it had, so the list never jumps around mid-query.
+//! Answers after the deadline are late: they go below the selection and never move
+//! it. A newer query cancels the older one, and answers to it are ignored.
+
+use crate::{
+    Effect, Launcher, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Source, Timer,
+    protocol::{QueryId, ResultSpec, RootSearchAnswer, RootSearchQuery},
+    ranking,
+};
+
+/// A query some Plugins still owe an answer.
+pub(crate) struct Pending {
+    id: QueryId,
+    /// Plugins (by index) that said they'd answer later and haven't yet.
+    waiting: Vec<usize>,
+    /// What has come in so far, while still within the deadline.
+    gathered: Vec<RootResult>,
+    /// The deadline has passed: answers from now on are late.
+    late: bool,
+}
+
+impl Launcher {
+    /// Start a new Root Search for the current query, replacing any older one. With
+    /// an empty query it shows the recently used Results that still exist (an App
+    /// uninstalled since drops out) instead.
+    pub(crate) fn search(&mut self) -> Vec<Effect> {
+        self.cancel_pending();
+        let id = QueryId(self.next_query);
+        self.next_query = self.next_query.wrapping_add(1);
+        let (candidates, waiting) = self.ask_plugins(id);
+
+        if self.query.is_empty() {
+            for &plugin in &waiting {
+                self.plugins[plugin].cancel_root_search(id); // no late answers for recents
+            }
+            self.recent.retain(|r| candidates.iter().any(|c| &c.row.id == r));
+            self.results =
+                self.recent.iter().filter_map(|r| candidates.iter().find(|c| &c.row.id == r).cloned()).collect();
+            self.clamp_selection();
+            return vec![];
+        }
+        if waiting.is_empty() {
+            self.show_ranked(candidates);
+            return vec![];
+        }
+        self.pending = Some(Pending { id, waiting, gathered: candidates, late: false });
+        vec![Effect::StartTimer { timer: Timer::RootSearchDeadline(id), after: ROOT_SEARCH_DEADLINE }]
+    }
+
+    /// The deadline for `query` has passed: show what came in time.
+    pub(crate) fn deadline_passed(&mut self, query: QueryId) {
+        if self.pending.as_ref().is_some_and(|p| p.id == query) {
+            self.stop_waiting();
+        }
+    }
+
+    /// Show what has come in so far without waiting for the deadline; answers still
+    /// to come are late.
+    pub(crate) fn stop_waiting(&mut self) {
+        let Some(pending) = self.pending.as_mut().filter(|p| !p.late) else { return };
+        pending.late = true;
+        let gathered = std::mem::take(&mut pending.gathered);
+        self.show_ranked(gathered);
+    }
+
+    /// A Plugin answered a query it said it would answer later. Answers to a query
+    /// that has been replaced, or from a Plugin that owes nothing, are ignored.
+    pub(crate) fn answer_arrived(&mut self, plugin_id: &str, query: QueryId, results: Vec<ResultSpec>) {
+        let Some(plugin) = self.plugins.iter().position(|p| p.manifest().id == plugin_id) else { return };
+        let Some(pending) = self.pending.as_mut().filter(|p| p.id == query) else { return };
+        let Some(at) = pending.waiting.iter().position(|&p| p == plugin) else { return };
+        pending.waiting.remove(at);
+        let (late, all_in) = (pending.late, pending.waiting.is_empty());
+
+        let arrived = self.plugin_results(plugin, results);
+        if late {
+            self.insert_below_selection(arrived);
+        } else if let Some(pending) = self.pending.as_mut() {
+            pending.gathered.extend(arrived);
+            if all_in {
+                self.stop_waiting(); // everyone answered in time: no need to wait out the deadline
+            }
+        }
+        if all_in {
+            self.pending = None;
+        }
+    }
+
+    /// Late Results never move what's at or above the selection, so Enter still runs
+    /// what the person is looking at. They're ranked in with everything below it.
+    fn insert_below_selection(&mut self, late: Vec<RootResult>) {
+        let keep = if self.results.is_empty() { 0 } else { self.selected + 1 };
+        let below: Vec<RootResult> = self.results.drain(keep..).chain(late).collect();
+        let below = ranking::rank(&self.query, below);
+        self.results.extend(below);
+    }
+
+    fn show_ranked(&mut self, candidates: Vec<RootResult>) {
+        self.results = ranking::rank(&self.query, candidates);
+        self.clamp_selection();
+    }
+
+    fn clamp_selection(&mut self) {
+        self.selected = self.selected.min(self.results.len().saturating_sub(1));
+    }
+
+    /// Tell Plugins still working on the current query that it's been replaced.
+    fn cancel_pending(&mut self) {
+        if let Some(pending) = self.pending.take() {
+            for plugin in pending.waiting {
+                self.plugins[plugin].cancel_root_search(pending.id);
+            }
+        }
+    }
+
+    /// Every Command, plus whatever the Plugins that opt in to Root Search answer at
+    /// once; and which of those Plugins will answer later.
+    fn ask_plugins(&mut self, id: QueryId) -> (Vec<RootResult>, Vec<usize>) {
+        let query = RootSearchQuery { id, text: self.query.clone(), deadline: ROOT_SEARCH_DEADLINE };
+        let mut candidates = vec![];
+        let mut waiting = vec![];
+        for plugin in 0..self.plugins.len() {
+            let manifest = self.plugins[plugin].manifest();
+            for c in manifest.commands {
+                candidates.push(RootResult {
+                    row: ResultRow {
+                        id: format!("{}/{}", manifest.id, c.id),
+                        title: c.title,
+                        subtitle: manifest.name.clone(),
+                        icon: None,
+                    },
+                    source: Source::Command { plugin, command_id: c.id },
+                });
+            }
+            if manifest.root_search {
+                match self.plugins[plugin].root_search(&query) {
+                    RootSearchAnswer::Now(results) => candidates.extend(self.plugin_results(plugin, results)),
+                    RootSearchAnswer::Later => waiting.push(plugin),
+                }
+            }
+        }
+        (candidates, waiting)
+    }
+
+    /// A Plugin's Results as Root Search Results.
+    fn plugin_results(&self, plugin: usize, results: Vec<ResultSpec>) -> Vec<RootResult> {
+        let plugin_id = self.plugins[plugin].manifest().id;
+        results
+            .into_iter()
+            .map(|r| RootResult {
+                row: ResultRow { id: format!("{plugin_id}/{}", r.id), title: r.title, subtitle: r.subtitle, icon: r.icon },
+                source: Source::PluginResult { plugin, result_id: r.id },
+            })
+            .collect()
+    }
+}

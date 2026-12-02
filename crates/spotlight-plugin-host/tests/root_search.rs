@@ -1,57 +1,13 @@
 //! Drives the launcher the way a person would, with the real Built-in Plugins loaded,
 //! and checks what they would see.
 
+mod common;
+
 use std::sync::{Arc, Mutex};
 
+use common::{FakeCatalog, START_MENU, launcher, launcher_with, run};
 use spotlight_core::{Effect, Key, testing::Harness};
-use spotlight_plugin_host::{App, AppCatalog, builtin_plugins};
-
-/// A Start menu with the given Apps. Tests can install more while the launcher runs.
-#[derive(Clone, Default)]
-struct FakeCatalog(Arc<Mutex<Vec<App>>>);
-
-impl FakeCatalog {
-    fn with(names: &[&str]) -> Self {
-        let catalog = Self::default();
-        for name in names {
-            catalog.install(name);
-        }
-        catalog
-    }
-
-    fn uninstall(&self, name: &str) {
-        self.0.lock().unwrap().retain(|app| app.name != name);
-    }
-
-    fn install(&self, name: &str) {
-        let id = format!("{}.app", name.to_lowercase().replace(' ', "-"));
-        self.0.lock().unwrap().push(App { id, name: name.into() });
-    }
-}
-
-impl AppCatalog for FakeCatalog {
-    fn apps(&self) -> Vec<App> {
-        self.0.lock().unwrap().clone()
-    }
-}
-
-const START_MENU: &[&str] = &[
-    "Calculator",
-    "Discord",
-    "Visual Studio Code - Insiders",
-    "Visual Studio Code",
-    "VSCodium",
-    "Voice Recorder",
-    "VLC media player",
-];
-
-fn launcher() -> Harness {
-    launcher_with(FakeCatalog::with(START_MENU))
-}
-
-fn launcher_with(catalog: FakeCatalog) -> Harness {
-    Harness::new(builtin_plugins(Box::new(catalog)))
-}
+use spotlight_plugin_host::builtin_plugins;
 
 #[test]
 fn hotkey_shows_an_empty_root_search() {
@@ -224,14 +180,14 @@ impl spotlight_core::protocol::Plugin for ShyPlugin {
     fn run_command(&mut self, _: &str) -> Vec<spotlight_core::protocol::Request> {
         vec![]
     }
-    fn root_search(&mut self, _: &str) -> Vec<spotlight_core::protocol::ResultSpec> {
+    fn root_search(&mut self, _: &spotlight_core::protocol::RootSearchQuery) -> spotlight_core::protocol::RootSearchAnswer {
         *self.asked.lock().unwrap() += 1;
-        vec![spotlight_core::protocol::ResultSpec {
+        spotlight_core::protocol::RootSearchAnswer::Now(vec![spotlight_core::protocol::ResultSpec {
             id: "x".into(),
             title: "Discord Lookalike".into(),
             subtitle: String::new(),
             icon: None,
-        }]
+        }])
     }
 }
 
@@ -314,12 +270,6 @@ fn an_empty_root_search_shows_nothing_before_anything_is_used() {
     assert_eq!(launcher.effects(), [Effect::Show]);
 }
 
-/// Open the launcher, type `query`, press Enter.
-fn run(launcher: &mut Harness, query: &str) {
-    launcher.hotkey();
-    launcher.type_text(query);
-    launcher.press(Key::Enter);
-}
 
 #[test]
 fn an_empty_root_search_shows_recently_used_results_most_recent_first() {

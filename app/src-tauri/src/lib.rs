@@ -90,6 +90,13 @@ fn apply(app: &AppHandle, effect: Effect) {
             }
         }
         Effect::LaunchApp { id } => apps::launch(id),
+        Effect::StartTimer { timer, after } => {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(after);
+                dispatch(&app, Input::TimerFired(timer));
+            });
+        }
         Effect::Quit => {
             give_focus_back(&shell, ours);
             app.exit(0);
