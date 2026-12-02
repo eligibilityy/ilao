@@ -1,0 +1,19 @@
+# Rust core with a Tauri (WebView2) UI
+
+The launcher's core is Rust and its UI is a TypeScript web frontend hosted by Tauri 2 in WebView2. The developer's strongest skills are TypeScript and frontend design, and smooth animation and design freedom matter more than the last 100 MB of idle memory. Raycast itself idles at 350–450 MB, so roughly 100 MB or more is an accepted cost of being "lightweight" here. Asyar, an actively developed Raycast-style launcher (Rust + TypeScript + Svelte), is a working precedent for this stack.
+
+The Rust core still owns all behavior, the Plugin Host and the Windows Adapters. The web UI only draws the core's screen model and sends back input events, so ADR-0001 (Plugins describe Views as data) and ADR-0003 (Plugins run in embedded QuickJS, not in the webview) are unchanged. Plugins never run inside the webview.
+
+## Considered Options
+
+- **Slint (the previous decision)**: a spike on 2 Dec 2026 (branch `prototype/slint-spike`) measured it.
+  - **Show latency:** good, a median of 13–35 ms from hotkey to screen.
+  - **Idle memory:** 83–143 MB private with GPU rendering. Only the software renderer was truly light (6.4 MB private), and its text was noticeably thin.
+  - Dropped because the GPU path's memory advantage over a webview turned out small, while web tech gives far more design freedom in the developer's own language.
+- **Iced**: Elm-style Rust and a good fit for data-driven Views, but it has had no release in 2026, animation support is basic, and Gauntlet, the launcher closest to this design, was built on it and is discontinued.
+- **GPUI**: best native Windows text, but pre-1.0 with fragmented crates and Rust-only UI code.
+
+## Consequences
+
+- Hidden WebView2 windows keep their memory. Prewarming the window is required, and its hide/show behavior must be checked early: people report white flashes and Acrylic being lost after `hide()`.
+- Themes' design tokens map naturally onto CSS custom properties. The Theme file format (JSON tokens, as the spec defines it) stays the same.

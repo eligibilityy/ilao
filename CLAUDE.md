@@ -1,6 +1,6 @@
 ## Project
 
-Spotlight is a keyboard launcher in the spirit of Raycast: super easy to use and lightweight, yet packed with features and customizable through plugins and themes. Solo project, Windows first. Rust core with a Slint UI; Plugins are TypeScript running in embedded QuickJS. See `GLOSSARY.md` and `docs/adr/` before designing anything.
+Spotlight is a keyboard launcher in the spirit of Raycast: super easy to use and lightweight, yet packed with features and customizable through plugins and themes. Solo project, Windows first. Rust core with a Tauri 2 UI (TypeScript web frontend in WebView2); Plugins are TypeScript running in embedded QuickJS in the Rust core. See `GLOSSARY.md` and `docs/adr/` before designing anything.
 
 ## Agent skills
 
