@@ -9,7 +9,8 @@
   --sl-divider: rgba(255, 255, 255, 0.08);
   --sl-tint: rgba(24, 24, 28, 0.55); /* laid over the Acrylic backdrop */
   --sl-radius: 8px;
-  --sl-font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --sl-font:
+    "ABC Areal", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --sl-font-size: 14px;
 }
 
