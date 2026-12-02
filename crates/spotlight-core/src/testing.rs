@@ -1,7 +1,7 @@
 //! A test harness that drives the launcher the way a person would and records the
 //! Effects it asks the Shell for. Enabled with the `testing` feature.
 
-use crate::{Effect, Input, Key, Launcher, Screen, protocol::Plugin};
+use crate::{Effect, Input, Key, Launcher, ScreenModel, protocol::Plugin};
 
 pub struct Harness {
     launcher: Launcher,
@@ -46,7 +46,7 @@ impl Harness {
         self.screen().root_search().results.iter().map(|r| r.title.clone()).collect()
     }
 
-    pub fn screen(&self) -> Screen {
+    pub fn screen(&self) -> ScreenModel {
         self.launcher.screen()
     }
 

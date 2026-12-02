@@ -75,11 +75,11 @@ The part of the launcher that holds all of its behavior and has no window of its
 _Avoid_: Engine, backend, app state
 
 **Shell**:
-The part of the launcher that faces Windows and the person: it owns the window, tray and hotkey, reports what happens as **Inputs**, carries out **Effects**, and draws the **Screen Model**. It holds no launcher behavior.
-_Avoid_: Frontend, UI layer, host
+The part of the launcher that faces the person and Windows: the launcher window and its web page, plus the **Windows Adapters** that report **Inputs** and carry out **Effects**. It holds no launcher behavior. Not to be confused with the Windows shell.
+_Avoid_: UI layer, wrapper
 
 **Screen Model**:
-Everything the launcher should show at a given moment: whether it is open, the current **View** with its **Results**, and which **Result** is selected. The **Shell** draws it exactly as given.
+Everything the launcher should show at a given moment, such as whether it is open, the stack of **Views**, the current **View**'s **Results** and selection, the **Action Panel** and any toast. The **Shell** draws it exactly as given.
 _Avoid_: Screen (alone), UI state, view model
 
 **Input**:
@@ -91,5 +91,5 @@ Something the **Launcher Core** asks the **Shell** to do in the outside world, s
 _Avoid_: Side effect, Action (that is a different thing)
 
 **Windows Adapter**:
-A piece of the launcher that talks to Windows on its behalf, such as the app catalog, the file index or the clipboard watcher, kept outside the **Launcher Core**.
+A piece of the launcher that talks to Windows on its behalf, such as the hotkey, the app catalog, the file index or the clipboard watcher. The **Launcher Core** never talks to Windows itself.
 _Avoid_: Driver, service, integration

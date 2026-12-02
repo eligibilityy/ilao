@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use spotlight_core::{Effect, Input, Launcher, Screen};
+use spotlight_core::{Effect, Input, Launcher, ScreenModel};
 use spotlight_windows::{focus, window::set_cloaked};
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
@@ -96,7 +96,7 @@ fn give_focus_back(shell: &Shell, ours: isize) {
 
 /// The React page asks for the current screen when it mounts.
 #[tauri::command]
-fn screen(shell: tauri::State<Shell>) -> Screen {
+fn screen(shell: tauri::State<Shell>) -> ScreenModel {
     shell.launcher.lock().unwrap().screen()
 }
 

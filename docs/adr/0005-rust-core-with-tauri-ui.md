@@ -2,7 +2,7 @@
 
 The launcher's core is Rust and its UI is a TypeScript web frontend hosted by Tauri 2 in WebView2. The developer's strongest skills are TypeScript and frontend design, and smooth animation and design freedom matter more than the last 100 MB of idle memory. Raycast itself idles at 350–450 MB, so roughly 100 MB or more is an accepted cost of being "lightweight" here. Asyar, an actively developed Raycast-style launcher (Rust + TypeScript + Svelte), is a working precedent for this stack.
 
-The Rust core still owns all behavior, the Plugin Host and the Windows Adapters. The web UI only draws the core's screen model and sends back input events, so ADR-0001 (Plugins describe Views as data) and ADR-0003 (Plugins run in embedded QuickJS, not in the webview) are unchanged. Plugins never run inside the webview.
+The Rust core still owns all behavior, the Plugin Host and the Windows Adapters. The web UI only draws the core's Screen Model and sends back Inputs, so ADR-0001 (Plugins describe Views as data) and ADR-0003 (Plugins run in embedded QuickJS, not in the webview) are unchanged. Plugins never run inside the webview.
 
 ## Considered Options
 

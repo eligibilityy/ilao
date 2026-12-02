@@ -2,6 +2,6 @@
 import type { View } from "./View";
 
 /**
- * What the UI should draw right now.
+ * The Screen Model: what the UI should draw right now.
  */
-export type Screen = { visible: boolean, view: View, };
+export type ScreenModel = { visible: boolean, view: View, };

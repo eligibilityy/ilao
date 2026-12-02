@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 // Generated from the Rust types by `cargo test -p spotlight-core` (ts-rs); don't edit.
 import type { Input } from "./bindings/Input";
-import type { Screen } from "./bindings/Screen";
+import type { ScreenModel } from "./bindings/ScreenModel";
 import "./theme.css";
 
 function send(input: Input) {
@@ -15,16 +15,16 @@ function send(input: Input) {
  * typing and keys go to the core, and the next screen comes back as an event.
  */
 export default function App() {
-  const [screen, setScreen] = useState<Screen | null>(null);
+  const [screen, setScreen] = useState<ScreenModel | null>(null);
   // The text box keeps its own text, so fast typing never waits on a round trip
   // to the core. The core only ever changes the query in response to this box.
   const [text, setText] = useState("");
   const search = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    invoke<Screen>("screen").then(setScreen);
+    invoke<ScreenModel>("screen").then(setScreen);
     const unlisten = [
-      listen<Screen>("screen", (e) => setScreen(e.payload)),
+      listen<ScreenModel>("screen", (e) => setScreen(e.payload)),
       listen("focus-search", () => {
         search.current?.focus();
         search.current?.select();

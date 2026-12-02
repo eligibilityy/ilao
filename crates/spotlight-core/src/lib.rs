@@ -55,11 +55,11 @@ pub enum Effect {
     Quit,
 }
 
-/// What the UI should draw right now.
+/// The Screen Model: what the UI should draw right now.
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Screen {
+pub struct ScreenModel {
     pub visible: bool,
     pub view: View,
 }
@@ -90,7 +90,7 @@ pub struct ResultRow {
     pub subtitle: String,
 }
 
-impl Screen {
+impl ScreenModel {
     /// The Root Search view. Panics if another View is showing (useful in tests).
     pub fn root_search(&self) -> &RootSearch {
         match &self.view {
@@ -137,8 +137,8 @@ impl Launcher {
         vec![Effect::Hide]
     }
 
-    pub fn screen(&self) -> Screen {
-        Screen {
+    pub fn screen(&self) -> ScreenModel {
+        ScreenModel {
             visible: self.visible,
             view: View::RootSearch(self.root_search()),
         }
