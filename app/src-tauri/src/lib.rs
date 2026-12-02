@@ -19,7 +19,7 @@ use std::{
 use spotlight_core::{Effect, Input, Launcher, ScreenModel};
 use spotlight_windows::{
     apps::{self, IconLoader, WindowsAppCatalog},
-    focus,
+    clipboard, focus,
     window::{disable_alt_menu, set_cloaked},
 };
 use tauri::{
@@ -90,6 +90,11 @@ fn apply(app: &AppHandle, effect: Effect) {
             }
         }
         Effect::LaunchApp { id } => apps::launch(id),
+        Effect::CopyToClipboard { text } => {
+            if let Err(e) = clipboard::copy_text(&text) {
+                eprintln!("could not copy to the clipboard: {e}"); // ticket 08: logging
+            }
+        }
         Effect::StartTimer { timer, after } => {
             let app = app.clone();
             std::thread::spawn(move || {

@@ -194,7 +194,7 @@ impl spotlight_core::protocol::Plugin for ShyPlugin {
             id: "x".into(),
             title: "Discord Lookalike".into(),
             subtitle: String::new(),
-            icon: None,
+            ..Default::default()
         }])
     }
 }

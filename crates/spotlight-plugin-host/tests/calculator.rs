@@ -1,0 +1,103 @@
+//! The Calculator Built-in Plugin: typing an expression in Root Search shows the
+//! answer, and Enter copies it.
+
+mod common;
+
+use common::{FakeCatalog, launcher, launcher_with};
+use spotlight_core::{Effect, Key, testing::Harness};
+
+/// Open the launcher and type `query`.
+fn type_in(query: &str) -> Harness {
+    let mut launcher = launcher();
+    launcher.hotkey();
+    launcher.type_text(query);
+    launcher
+}
+
+/// The Calculator's Result on screen, if any: (title, row number).
+fn calculator_answer(launcher: &Harness) -> Option<(String, usize)> {
+    let screen = launcher.screen();
+    let rows = &screen.root_search().results;
+    rows.iter().position(|r| r.subtitle == "Calculator").map(|at| (rows[at].title.clone(), at))
+}
+
+#[test]
+fn arithmetic_shows_the_answer_first() {
+    let launcher = type_in("2+2");
+
+    assert_eq!(calculator_answer(&launcher), Some(("4".to_string(), 0)));
+}
+
+#[test]
+fn text_that_is_not_an_expression_gets_no_answer() {
+    // Some of these mean something to a calculator ("v" is a volt, "3d" three days,
+    // "2024" is a number), but nobody typing them wants a calculation.
+    for query in ["visual studio", "v", "3d", "2024", "Windows 11", "7-zip"] {
+        assert_eq!(calculator_answer(&type_in(query)), None, "{query}");
+    }
+}
+
+#[test]
+fn percentages() {
+    assert_eq!(calculator_answer(&type_in("15% of 80")), Some(("12".to_string(), 0)));
+}
+
+#[test]
+fn unit_conversion() {
+    // 10 kg is 22.046226... lb
+    let (answer, _) = calculator_answer(&type_in("10 kg to lb")).expect("an answer");
+    assert!(answer.contains("22.046") && answer.contains("lb"), "{answer}");
+}
+
+#[test]
+fn base_conversion() {
+    assert_eq!(calculator_answer(&type_in("0x1F in decimal")), Some(("31".to_string(), 0)));
+}
+
+#[test]
+fn the_answer_ranks_above_an_app_that_matches_the_expression() {
+    let mut launcher = launcher_with(FakeCatalog::with(&["Pocket 1+1 Tutor"]));
+    launcher.hotkey();
+    launcher.type_text("1+1");
+
+    assert_eq!(launcher.titles(), ["2", "Pocket 1+1 Tutor"]);
+}
+
+#[test]
+fn enter_copies_the_answer_and_gives_focus_back_for_pasting() {
+    let mut launcher = type_in("6*7");
+
+    launcher.press(Key::Enter);
+
+    let effects = launcher.effects();
+    let copy = effects.iter().position(|e| e == &Effect::CopyToClipboard { text: "42".into() }).expect("copied");
+    let hide = effects.iter().position(|e| e == &Effect::Hide { give_focus_back: true }).expect("hidden");
+    assert!(copy < hide, "copied before giving focus back: {effects:?}");
+    assert!(!launcher.screen().visible);
+}
+
+#[test]
+fn an_approximate_answer_is_copied_as_just_the_number() {
+    let mut launcher = type_in("1/3");
+
+    launcher.press(Key::Enter);
+
+    let copied = launcher.effects().iter().find_map(|e| match e {
+        Effect::CopyToClipboard { text } => Some(text.clone()),
+        _ => None,
+    });
+    assert!(copied.as_deref().is_some_and(|t| t.starts_with("0.333")), "{copied:?}");
+}
+
+#[test]
+fn an_expression_too_big_to_work_out_quickly_gets_no_answer_and_does_not_hang() {
+    // 9^9^9 has hundreds of millions of digits: worked out in full, it never finishes.
+    // Rust lesson: the test runs it on another thread and waits at most two seconds
+    // for the answer through a channel, so a hang fails the test instead of freezing it.
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(calculator_answer(&type_in("9^9^9")));
+    });
+    let answer = receiver.recv_timeout(std::time::Duration::from_secs(2)).expect("gave up quickly");
+    assert_eq!(answer, None);
+}

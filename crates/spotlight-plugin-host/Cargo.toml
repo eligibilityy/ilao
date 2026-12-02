@@ -5,6 +5,7 @@ version.workspace = true
 publish.workspace = true
 
 [dependencies]
+fend-core = "1.5.9"
 spotlight-core.workspace = true
 
 [dev-dependencies]

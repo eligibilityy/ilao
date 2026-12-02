@@ -2,7 +2,7 @@
 
 use spotlight_core::{
     Icon,
-    protocol::{Manifest, Plugin, Request, ResultSpec, RootSearchAnswer, RootSearchQuery},
+    protocol::{Manifest, Plugin, Ranking, Request, ResultSpec, RootSearchAnswer, RootSearchQuery},
 };
 
 use crate::AppCatalog;
@@ -28,6 +28,7 @@ impl Plugin for AppsPlugin {
                 id: app.id,
                 title: app.name,
                 subtitle: "App".into(),
+                ranking: Ranking::ByTitle,
             })
             .collect();
         RootSearchAnswer::Now(apps)

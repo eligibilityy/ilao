@@ -15,7 +15,7 @@ pub mod testing;
 
 use std::time::Duration;
 
-use protocol::{Plugin, QueryId, Request, ResultSpec};
+use protocol::{Plugin, QueryId, Ranking, Request, ResultSpec};
 use serde::{Deserialize, Serialize};
 
 /// How long Plugins have to answer a Root Search query before the Results that are
@@ -86,6 +86,8 @@ pub enum Effect {
     Hide { give_focus_back: bool },
     /// Start an App, by its id from the app catalog.
     LaunchApp { id: String },
+    /// Put this text on the clipboard.
+    CopyToClipboard { text: String },
     /// Exit the launcher process.
     Quit,
     /// Report [`Input::TimerFired`] with `timer` once `after` has passed.
@@ -260,6 +262,10 @@ impl Launcher {
                     effects.push(Effect::LaunchApp { id });
                     effects.push(Effect::Hide { give_focus_back: false });
                 }
+                Request::CopyToClipboard { text } => {
+                    effects.push(Effect::CopyToClipboard { text });
+                    effects.extend(self.hide());
+                }
             }
         }
         effects
@@ -292,6 +298,7 @@ impl Launcher {
 struct RootResult {
     row: ResultRow,
     source: Source,
+    ranking: Ranking,
 }
 
 /// Where a Root Search Result came from, so Enter can run it.

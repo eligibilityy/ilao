@@ -5,15 +5,20 @@ use nucleo_matcher::{
     pattern::{CaseMatching, Normalization, Pattern},
 };
 
-use crate::RootResult;
+use crate::{RootResult, protocol::Ranking};
 
 /// Fuzzy-match `query` against each Result's title and keep the matches, best first.
+/// Results a Plugin worked out from the query itself ([`Ranking::Top`]) skip
+/// matching and go first, in the order they came.
 ///
 /// Typing a title's initials beats any other match (`vsc` puts Visual Studio Code
 /// above VSCodium), as long as the query is at least two letters. Then the fuzzy
 /// score decides; ties go to the shorter title, then alphabetical order, so the
 /// order is stable.
 pub(crate) fn rank(query: &str, results: Vec<RootResult>) -> Vec<RootResult> {
+    // Rust lesson: `partition` splits one iterator into two collections by a test,
+    // like two `filter`s in one pass.
+    let (mut top, results): (Vec<_>, Vec<_>) = results.into_iter().partition(|r| r.ranking == Ranking::Top);
     let pattern = Pattern::parse(query, CaseMatching::Ignore, Normalization::Smart);
     let mut matcher = Matcher::new(Config::DEFAULT);
     let mut buf = vec![];
@@ -31,7 +36,8 @@ pub(crate) fn rank(query: &str, results: Vec<RootResult>) -> Vec<RootResult> {
     scored.sort_by(|(ia, a, ra), (ib, b, rb)| {
         (ib, b).cmp(&(ia, a)).then(ra.row.title.len().cmp(&rb.row.title.len())).then(ra.row.title.cmp(&rb.row.title))
     });
-    scored.into_iter().map(|(_, _, r)| r).collect()
+    top.extend(scored.into_iter().map(|(_, _, r)| r));
+    top
 }
 
 /// The first letter of each word, lowercased: "Visual Studio Code - Insiders" → "vsci".

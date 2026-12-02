@@ -59,13 +59,25 @@ pub enum RootSearchAnswer {
 }
 
 /// A Result as a Plugin describes it. Plain data.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct ResultSpec {
     /// Unique within the Plugin.
     pub id: String,
     pub title: String,
     pub subtitle: String,
     pub icon: Option<crate::Icon>,
+    pub ranking: Ranking,
+}
+
+/// How Root Search places a Plugin's Result.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Ranking {
+    /// A candidate: shown only if its title matches the query, ranked by how well.
+    #[default]
+    ByTitle,
+    /// The Plugin worked this Result out from the query itself (a calculation), so
+    /// matching the title makes no sense: it goes first.
+    Top,
 }
 
 /// Something a Plugin asks the launcher to do.
@@ -75,6 +87,8 @@ pub enum Request {
     QuitLauncher,
     /// Launch an App (by its id from the app catalog) and get out of its way.
     LaunchApp { id: String },
+    /// Copy this text and give focus back, so the person can paste it right away.
+    CopyToClipboard { text: String },
 }
 
 /// Everything the launcher needs to know about a Plugin up front. Plain data.

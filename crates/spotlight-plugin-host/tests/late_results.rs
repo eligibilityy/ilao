@@ -60,7 +60,7 @@ fn launcher_with_slow(slow: &SlowPlugin) -> Harness {
 }
 
 fn result(title: &str) -> ResultSpec {
-    ResultSpec { id: title.to_lowercase(), title: title.into(), subtitle: "Slow".into(), icon: None }
+    ResultSpec { id: title.to_lowercase(), title: title.into(), subtitle: "Slow".into(), ..Default::default() }
 }
 
 #[test]

@@ -8,7 +8,11 @@ use spotlight_core::protocol::Plugin;
 
 /// Every Built-in Plugin, ready to give to the Launcher Core.
 pub fn builtin_plugins(catalog: Box<dyn AppCatalog>) -> Vec<Box<dyn Plugin>> {
-    vec![Box::new(builtins::launcher::LauncherPlugin), Box::new(builtins::apps::AppsPlugin { catalog })]
+    vec![
+        Box::new(builtins::launcher::LauncherPlugin),
+        Box::new(builtins::apps::AppsPlugin { catalog }),
+        Box::new(builtins::calculator::CalculatorPlugin),
+    ]
 }
 
 /// One App from the Start menu's All apps.
