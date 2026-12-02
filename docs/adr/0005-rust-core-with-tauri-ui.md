@@ -15,5 +15,10 @@ The Rust core still owns all behavior, the Plugin Host and the Windows Adapters.
 
 ## Consequences
 
-- Hidden WebView2 windows keep their memory. Prewarming the window is required, and its hide/show behavior must be checked early: people report white flashes and Acrylic being lost after `hide()`.
+- **The launcher window is never hidden; it is parked off-screen.** A spike (branch `prototype/tauri-spike`, ticket 01) found two things:
+  - A real `hide()` makes WebView2 stop rendering, so every show has to wake it: p95 up to 72 ms, and 187 ms for the first show.
+  - Parking the window off-screen gives about 10 ms from hotkey to screen (p95 under 15 ms) at the same RAM (about 180 MB private across the WebView2 process tree).
+
+  Do not "fix" this back to `hide()`.
+- **Because a parked window stays the foreground window, the Shell must hand focus back explicitly.** On hide, it activates the window that had focus before the hotkey (never itself). Failing that, it activates the next real app window in Z-order. Tauri also grabs focus at startup even with `visible: false`, so startup hands focus back the same way.
 - Themes' design tokens map naturally onto CSS custom properties. The Theme file format (JSON tokens, as the spec defines it) stays the same.
