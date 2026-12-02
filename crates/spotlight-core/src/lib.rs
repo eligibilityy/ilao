@@ -44,7 +44,7 @@ pub enum Input {
     /// Unlike the hotkey this never hides: it brings the launcher up and focuses it.
     LaunchedAgain,
     /// A Plugin that said it would answer a Root Search query later has answered.
-    /// From the Plugin Host, never the page (hence not in the page's type).
+    /// Reported by the Plugin Host, never the page (hence not in the page's type).
     #[serde(skip)]
     RootSearchResults { plugin: String, query: QueryId, results: Vec<ResultSpec> },
     /// A timer the core asked for ([`Effect::StartTimer`]) has run out. From the
@@ -157,9 +157,9 @@ pub struct Launcher {
     results: Vec<RootResult>,
     /// Index into `results` of the selected Result (meaningless when there are none).
     selected: usize,
-    /// Ids of what was run from Root Search, most recent first; shown when the query
-    /// is empty.
-    recent: Vec<String>,
+    /// What was run from Root Search, most recent first, as last seen; shown when
+    /// the query is empty.
+    recent: Vec<RootResult>,
     /// The id the next Root Search query gets.
     next_query: u32,
     /// The current query, while some Plugin still owes it an answer.
@@ -232,6 +232,7 @@ impl Launcher {
 
     fn hide(&mut self) -> Vec<Effect> {
         self.visible = false;
+        self.cancel_pending(); // nobody is looking: Plugins can stop working on it
         vec![Effect::Hide { give_focus_back: true }]
     }
 
@@ -244,7 +245,7 @@ impl Launcher {
 
     fn run_selected(&mut self) -> Vec<Effect> {
         let Some(selected) = self.results.get(self.selected).cloned() else { return vec![] };
-        self.remember(&selected.row.id);
+        self.remember(&selected);
         let mut effects = self.set_query(String::new());
         let requests = match &selected.source {
             Source::Command { plugin, command_id } => self.plugins[*plugin].run_command(command_id),
@@ -269,10 +270,10 @@ impl Launcher {
         RootSearch { query: self.query.clone(), query_revision: self.query_revision, results, selected }
     }
 
-    /// Put the Result with this id at the top of the recently used list.
-    fn remember(&mut self, id: &str) {
-        self.recent.retain(|r| r != id);
-        self.recent.insert(0, id.to_owned());
+    /// Put `result` at the top of the recently used list.
+    fn remember(&mut self, result: &RootResult) {
+        self.recent.retain(|r| r.row.id != result.row.id);
+        self.recent.insert(0, result.clone());
         self.recent.truncate(RECENT_LIMIT);
     }
 

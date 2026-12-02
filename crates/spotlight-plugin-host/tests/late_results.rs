@@ -6,13 +6,12 @@ mod common;
 
 use std::sync::{Arc, Mutex};
 
-use common::{FakeCatalog, START_MENU};
+use common::launcher_plus;
 use spotlight_core::{
     Effect, Key, ROOT_SEARCH_DEADLINE,
     protocol::{Manifest, Plugin, QueryId, ResultSpec, RootSearchAnswer, RootSearchQuery},
     testing::Harness,
 };
-use spotlight_plugin_host::builtin_plugins;
 
 /// A Plugin that always answers Root Search later, when the test says so.
 #[derive(Clone, Default)]
@@ -28,6 +27,15 @@ impl SlowPlugin {
     /// The query it was asked most recently.
     fn last_query(&self) -> QueryId {
         *self.0.lock().unwrap().queries.last().expect("was asked")
+    }
+
+    fn was_asked(&self) -> bool {
+        !self.0.lock().unwrap().queries.is_empty()
+    }
+
+    /// The queries it was told to stop working on.
+    fn cancelled(&self) -> Vec<QueryId> {
+        self.0.lock().unwrap().cancelled.clone()
     }
 }
 
@@ -48,9 +56,7 @@ impl Plugin for SlowPlugin {
 
 /// The real Built-in Plugins over the fake Start menu, plus a slow Plugin.
 fn launcher_with_slow(slow: &SlowPlugin) -> Harness {
-    let mut plugins = builtin_plugins(Box::new(FakeCatalog::with(START_MENU)));
-    plugins.push(Box::new(slow.clone()));
-    Harness::new(plugins)
+    launcher_plus(vec![Box::new(slow.clone())])
 }
 
 fn result(title: &str) -> ResultSpec {
@@ -67,7 +73,7 @@ fn a_slow_plugin_does_not_hold_back_other_results_past_the_deadline() {
     launcher.advance(ROOT_SEARCH_DEADLINE);
 
     assert_eq!(launcher.titles(), ["Discord"]);
-    let _ = slow.last_query(); // it was asked, and still hasn't answered
+    assert!(slow.was_asked()); // and still hasn't answered
 }
 
 #[test]
@@ -114,7 +120,7 @@ fn typing_again_cancels_the_previous_query_and_its_results_never_appear() {
     launcher.deliver("slow", first, vec![result("Did")]);
     launcher.advance(ROOT_SEARCH_DEADLINE);
 
-    assert!(slow.0.lock().unwrap().cancelled.contains(&first));
+    assert!(slow.cancelled().contains(&first));
     assert!(!launcher.titles().contains(&"Did".to_string()));
 }
 
@@ -132,4 +138,32 @@ fn enter_while_plugins_are_still_answering_runs_the_new_querys_top_result() {
 
     let launched: Vec<&Effect> = launcher.effects().iter().filter(|e| matches!(e, Effect::LaunchApp { .. })).collect();
     assert_eq!(launched, [&Effect::LaunchApp { id: "vlc-media-player.app".into() }]);
+}
+
+#[test]
+fn a_slow_plugins_result_stays_in_recently_used() {
+    let slow = SlowPlugin::default();
+    let mut launcher = launcher_with_slow(&slow);
+    launcher.hotkey();
+    launcher.type_text("v");
+    launcher.deliver("slow", slow.last_query(), vec![result("V")]);
+    launcher.press(Key::Enter); // runs "V"
+    launcher.press(Key::Escape);
+
+    launcher.hotkey();
+
+    assert_eq!(launcher.titles(), ["V"]);
+}
+
+#[test]
+fn hiding_cancels_queries_still_in_flight() {
+    let slow = SlowPlugin::default();
+    let mut launcher = launcher_with_slow(&slow);
+    launcher.hotkey();
+    launcher.type_text("v");
+    let query = slow.last_query();
+
+    launcher.press(Key::Escape);
+
+    assert!(slow.cancelled().contains(&query));
 }

@@ -9,7 +9,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use spotlight_core::{Key, testing::Harness};
+use spotlight_core::{Key, protocol::Plugin, testing::Harness};
 use spotlight_plugin_host::{App, AppCatalog, builtin_plugins};
 
 /// A Start menu with the given Apps. Tests can install more while the launcher runs.
@@ -57,6 +57,13 @@ pub fn launcher() -> Harness {
 
 pub fn launcher_with(catalog: FakeCatalog) -> Harness {
     Harness::new(builtin_plugins(Box::new(catalog)))
+}
+
+/// The usual Start menu, plus Plugins of the test's own.
+pub fn launcher_plus(extra: Vec<Box<dyn Plugin>>) -> Harness {
+    let mut plugins = builtin_plugins(Box::new(FakeCatalog::with(START_MENU)));
+    plugins.extend(extra);
+    Harness::new(plugins)
 }
 
 /// Open the launcher, type `query`, press Enter.

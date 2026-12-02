@@ -83,7 +83,7 @@ Everything the launcher should show at a given moment, such as whether it is ope
 _Avoid_: Screen (alone), UI state, view model
 
 **Input**:
-Something that happened which the **Launcher Core** reacts to, as reported by the **Shell**, such as the hotkey, a key press, the query changing or focus moving to another app.
+Something that happened which the **Launcher Core** reacts to, as reported by the **Shell** (or, for a **Plugin**'s late answer, the Plugin Host), such as the hotkey, a key press, the query changing, focus moving to another app or a timer running out.
 _Avoid_: Event, message, Command (that is a different thing)
 
 **Effect**:

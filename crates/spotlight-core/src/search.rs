@@ -17,16 +17,16 @@ pub(crate) struct Pending {
     id: QueryId,
     /// Plugins (by index) that said they'd answer later and haven't yet.
     waiting: Vec<usize>,
-    /// What has come in so far, while still within the deadline.
+    /// What has come in so far, while the screen still waits for it.
     gathered: Vec<RootResult>,
-    /// The deadline has passed: answers from now on are late.
-    late: bool,
+    /// What came in has been shown (the deadline passed, or a key was pressed):
+    /// answers from now on are late and go below the selection.
+    shown: bool,
 }
 
 impl Launcher {
     /// Start a new Root Search for the current query, replacing any older one. With
-    /// an empty query it shows the recently used Results that still exist (an App
-    /// uninstalled since drops out) instead.
+    /// an empty query it shows the recently used Results instead.
     pub(crate) fn search(&mut self) -> Vec<Effect> {
         self.cancel_pending();
         let id = QueryId(self.next_query);
@@ -37,9 +37,8 @@ impl Launcher {
             for &plugin in &waiting {
                 self.plugins[plugin].cancel_root_search(id); // no late answers for recents
             }
-            self.recent.retain(|r| candidates.iter().any(|c| &c.row.id == r));
-            self.results =
-                self.recent.iter().filter_map(|r| candidates.iter().find(|c| &c.row.id == r).cloned()).collect();
+            self.refresh_recent(&candidates, &waiting);
+            self.results = self.recent.clone();
             self.clamp_selection();
             return vec![];
         }
@@ -47,7 +46,7 @@ impl Launcher {
             self.show_ranked(candidates);
             return vec![];
         }
-        self.pending = Some(Pending { id, waiting, gathered: candidates, late: false });
+        self.pending = Some(Pending { id, waiting, gathered: candidates, shown: false });
         vec![Effect::StartTimer { timer: Timer::RootSearchDeadline(id), after: ROOT_SEARCH_DEADLINE }]
     }
 
@@ -61,8 +60,8 @@ impl Launcher {
     /// Show what has come in so far without waiting for the deadline; answers still
     /// to come are late.
     pub(crate) fn stop_waiting(&mut self) {
-        let Some(pending) = self.pending.as_mut().filter(|p| !p.late) else { return };
-        pending.late = true;
+        let Some(pending) = self.pending.as_mut().filter(|p| !p.shown) else { return };
+        pending.shown = true;
         let gathered = std::mem::take(&mut pending.gathered);
         self.show_ranked(gathered);
     }
@@ -74,7 +73,7 @@ impl Launcher {
         let Some(pending) = self.pending.as_mut().filter(|p| p.id == query) else { return };
         let Some(at) = pending.waiting.iter().position(|&p| p == plugin) else { return };
         pending.waiting.remove(at);
-        let (late, all_in) = (pending.late, pending.waiting.is_empty());
+        let (late, all_in) = (pending.shown, pending.waiting.is_empty());
 
         let arrived = self.plugin_results(plugin, results);
         if late {
@@ -108,8 +107,28 @@ impl Launcher {
         self.selected = self.selected.min(self.results.len().saturating_sub(1));
     }
 
-    /// Tell Plugins still working on the current query that it's been replaced.
-    fn cancel_pending(&mut self) {
+    /// Bring the recently used Results up to date with what the Plugins just said.
+    /// One whose Plugin answered at once is refreshed, or dropped if it's gone (an
+    /// App uninstalled since); one whose Plugin answers later is kept as last seen.
+    fn refresh_recent(&mut self, candidates: &[RootResult], answering_later: &[usize]) {
+        self.recent.retain_mut(|recent| {
+            if let Source::PluginResult { plugin, .. } = recent.source
+                && answering_later.contains(&plugin)
+            {
+                return true;
+            }
+            match candidates.iter().find(|c| c.row.id == recent.row.id) {
+                Some(current) => {
+                    *recent = current.clone();
+                    true
+                }
+                None => false,
+            }
+        });
+    }
+
+    /// Tell Plugins still working on the current query to stop.
+    pub(crate) fn cancel_pending(&mut self) {
         if let Some(pending) = self.pending.take() {
             for plugin in pending.waiting {
                 self.plugins[plugin].cancel_root_search(pending.id);
@@ -128,7 +147,7 @@ impl Launcher {
             for c in manifest.commands {
                 candidates.push(RootResult {
                     row: ResultRow {
-                        id: format!("{}/{}", manifest.id, c.id),
+                        id: result_id(&manifest.id, &c.id),
                         title: c.title,
                         subtitle: manifest.name.clone(),
                         icon: None,
@@ -152,9 +171,15 @@ impl Launcher {
         results
             .into_iter()
             .map(|r| RootResult {
-                row: ResultRow { id: format!("{plugin_id}/{}", r.id), title: r.title, subtitle: r.subtitle, icon: r.icon },
+                row: ResultRow { id: result_id(&plugin_id, &r.id), title: r.title, subtitle: r.subtitle, icon: r.icon },
                 source: Source::PluginResult { plugin, result_id: r.id },
             })
             .collect()
     }
+}
+
+/// A Root Search Result's id: unique across Plugins, stable across queries, and the
+/// key for recently used.
+fn result_id(plugin_id: &str, id_in_plugin: &str) -> String {
+    format!("{plugin_id}/{id_in_plugin}")
 }
