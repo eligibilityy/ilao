@@ -1,0 +1,11 @@
+[package]
+name = "spotlight-plugin-host"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+spotlight-core.workspace = true
+
+[dev-dependencies]
+spotlight-core = { workspace = true, features = ["testing"] }

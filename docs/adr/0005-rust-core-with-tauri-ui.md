@@ -21,4 +21,5 @@ The Rust core still owns all behavior, the Plugin Host and the Windows Adapters.
 
   Do not "fix" this back to `hide()`.
 - **Because a parked window stays the foreground window, the Shell must hand focus back explicitly.** On hide, it activates the window that had focus before the hotkey (never itself). Failing that, it activates the next real app window in Z-order. Tauri also grabs focus at startup even with `visible: false`, so startup hands focus back the same way.
+- **At startup the window warms up cloaked, at its real position.** A window that has never been composed on a monitor shows flat grey on its first frame, whatever the backdrop. So the Shell cloaks the window (Windows composes it without showing it), shows it where it will appear, waits until the page has painted, and then parks it and uncloaks it (ticket 02).
 - Themes' design tokens map naturally onto CSS custom properties. The Theme file format (JSON tokens, as the spec defines it) stays the same.

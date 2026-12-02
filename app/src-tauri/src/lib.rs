@@ -1,0 +1,222 @@
+//! The Shell: turns the outside world into Launcher Core inputs, and the core's Effects
+//! back into the outside world. It holds no launcher behavior of its own.
+//!
+//!   hotkey / tray / focus loss / React input  ->  Launcher::handle  ->  Effects
+//!   Launcher::screen  ->  "screen" event  ->  React draws it
+//!
+//! The window is created once and **parked off-screen** between uses, never hidden:
+//! a hidden WebView2 stops rendering and is slow to wake (ADR-0005). Because a parked
+//! window keeps keyboard focus, the Shell hands focus back explicitly.
+
+use std::{
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+use spotlight_core::{Effect, Input, Launcher, Screen};
+use spotlight_windows::focus;
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+    window::{Effect as WindowEffect, EffectsBuilder},
+};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+
+/// Far outside every monitor.
+const PARKED: PhysicalPosition<i32> = PhysicalPosition { x: -32000, y: -32000 };
+
+struct Shell {
+    launcher: Mutex<Launcher>,
+    /// Where the window sits when it's on screen.
+    home: Mutex<PhysicalPosition<i32>>,
+    /// The app that had focus before the launcher appeared, to give it back.
+    previous_app: Mutex<Option<isize>>,
+    /// The page has drawn its first screen (see [`prewarm`]).
+    painted: AtomicBool,
+}
+
+fn main_window(app: &AppHandle) -> WebviewWindow {
+    app.get_webview_window("main").expect("main window exists")
+}
+
+fn hwnd_of(w: &WebviewWindow) -> isize {
+    w.hwnd().map(|h| h.0 as isize).unwrap_or(0)
+}
+
+/// Feed one input to the Launcher Core, publish the new screen, carry out the Effects.
+fn dispatch(app: &AppHandle, input: Input) {
+    let shell = app.state::<Shell>();
+    let (effects, screen) = {
+        // Rust lesson: the lock is released at the end of this block, before we call
+        // out to Tauri, so nothing we call can deadlock by locking it again.
+        let mut launcher = shell.launcher.lock().unwrap();
+        let effects = launcher.handle(input);
+        (effects, launcher.screen())
+    };
+    let _ = app.emit("screen", &screen);
+    for effect in effects {
+        apply(app, effect);
+    }
+}
+
+fn apply(app: &AppHandle, effect: Effect) {
+    let w = main_window(app);
+    let ours = hwnd_of(&w);
+    let shell = app.state::<Shell>();
+    match effect {
+        Effect::Show => {
+            let fg = focus::foreground();
+            if fg != ours && fg != 0 {
+                *shell.previous_app.lock().unwrap() = Some(fg);
+            }
+            let _ = w.set_position(*shell.home.lock().unwrap());
+            let _ = w.set_focus();
+            focus::take_focus(ours);
+            let _ = app.emit("focus-search", ());
+        }
+        Effect::Hide => {
+            let _ = w.set_position(PARKED);
+            give_focus_back(&shell, ours);
+        }
+        Effect::Quit => {
+            give_focus_back(&shell, ours);
+            app.exit(0);
+        }
+    }
+}
+
+/// Hand focus back to the app the person was using, but only if we still have it: if
+/// they clicked another app, that app keeps focus.
+fn give_focus_back(shell: &Shell, ours: isize) {
+    if focus::foreground() == ours {
+        focus::give_focus_away(ours, *shell.previous_app.lock().unwrap());
+    }
+}
+
+/// The React page asks for the current screen when it mounts.
+#[tauri::command]
+fn screen(shell: tauri::State<Shell>) -> Screen {
+    shell.launcher.lock().unwrap().screen()
+}
+
+/// The page has drawn its first screen and a frame has gone out.
+#[tauri::command]
+fn painted(shell: tauri::State<Shell>) {
+    shell.painted.store(true, Ordering::Release);
+}
+
+/// Typing and keys from the React page.
+#[tauri::command]
+fn input(app: AppHandle, input: Input) {
+    dispatch(&app, input);
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        dispatch(app, Input::Hotkey);
+                    }
+                })
+                .build(),
+        )
+        .manage(Shell {
+            launcher: Mutex::new(Launcher::new(spotlight_plugin_host::builtin_plugins())),
+            home: Mutex::new(PhysicalPosition::new(0, 0)),
+            previous_app: Mutex::new(None),
+            painted: AtomicBool::new(false),
+        })
+        .invoke_handler(tauri::generate_handler![screen, input, painted])
+        .on_window_event(|window, event| {
+            if let WindowEvent::Focused(false) = event {
+                dispatch(window.app_handle(), Input::FocusLost);
+            }
+        })
+        .setup(|app| {
+            let w = main_window(app.handle());
+            place_home(app.handle(), &w)?;
+            // Ticket 09 makes the backdrop a Theme setting.
+            let _ = w.set_effects(EffectsBuilder::new().effect(WindowEffect::Acrylic).build());
+            prewarm(&w);
+            add_tray(app)?;
+            let alt_space = Shortcut::new(Some(Modifiers::ALT), Code::Space);
+            if let Err(e) = app.global_shortcut().register(alt_space) {
+                // Ticket 08 turns this into a proper notification.
+                eprintln!("could not register Alt+Space: {e}");
+            }
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running Spotlight");
+}
+
+/// Centred horizontally on the primary monitor, a fifth of the way down.
+fn place_home(app: &AppHandle, w: &WebviewWindow) -> tauri::Result<()> {
+    if let Some(m) = app.primary_monitor()? {
+        let size = w.outer_size()?;
+        let x = m.position().x + (m.size().width as i32 - size.width as i32) / 2;
+        let y = m.position().y + m.size().height as i32 / 5;
+        *app.state::<Shell>().home.lock().unwrap() = PhysicalPosition::new(x, y);
+    }
+    Ok(())
+}
+
+/// Get the window created, its page painted and composed at its real position before
+/// the first hotkey, without the person seeing it; then park it.
+///
+/// Windows only keeps a frame for the parts of a window it has composed on a monitor.
+/// A window that has only ever been parked off-screen shows ~30 ms of flat grey
+/// (#808082) on its first show, whatever the backdrop (ticket 01, finding 5; measured
+/// again in ticket 02). So the window is shown once at its real position while
+/// *cloaked*, which Windows composes but does not display, until the page reports it
+/// has painted.
+///
+/// Tauri also takes focus at startup even for a window nobody can see, so focus is
+/// given back afterwards.
+fn prewarm(w: &WebviewWindow) {
+    let before = focus::foreground();
+    let ours = hwnd_of(w);
+    focus::set_cloaked(ours, true);
+    let _ = w.set_position(*w.state::<Shell>().home.lock().unwrap());
+    let _ = w.show();
+
+    let w = w.clone();
+    std::thread::spawn(move || {
+        let shell = w.state::<Shell>();
+        let started = Instant::now();
+        // show() is queued and the page loads after it, so wait for the page itself.
+        while !shell.painted.load(Ordering::Acquire) && started.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        std::thread::sleep(Duration::from_millis(50)); // a few DWM frames
+        let _ = w.set_position(PARKED);
+        std::thread::sleep(Duration::from_millis(50)); // let the move land before uncloaking
+        focus::set_cloaked(ours, false);
+        if focus::foreground() == ours {
+            let previous = (before != ours && before != 0).then_some(before);
+            focus::give_focus_away(ours, previous);
+        }
+    });
+}
+
+fn add_tray(app: &tauri::App) -> tauri::Result<()> {
+    let quit = MenuItem::with_id(app, "quit", "Quit Spotlight", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&quit])?;
+    let mut tray = TrayIconBuilder::new().tooltip("Spotlight").menu(&menu).on_menu_event(|app, event| {
+        if event.id.as_ref() == "quit" {
+            app.exit(0);
+        }
+    });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}

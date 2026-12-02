@@ -1,0 +1,96 @@
+/* Theme tokens. Ticket 09 loads these from the active Theme file; until then these
+   are the defaults. Every colour and size in the UI goes through a token. */
+:root {
+  --sl-text: #f2f2f2;
+  --sl-text-muted: #9a9a9a;
+  --sl-accent: #5b8def;
+  --sl-selection: rgba(255, 255, 255, 0.09);
+  --sl-divider: rgba(255, 255, 255, 0.08);
+  --sl-tint: rgba(24, 24, 28, 0.55); /* laid over the Acrylic backdrop */
+  --sl-radius: 8px;
+  --sl-font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --sl-font-size: 14px;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: transparent; /* let the window backdrop show through */
+  overflow: hidden;
+  font-family: var(--sl-font);
+  font-size: var(--sl-font-size);
+  color: var(--sl-text);
+  user-select: none;
+}
+
+.launcher {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--sl-tint);
+}
+
+.search {
+  flex: none;
+  height: 56px;
+  padding: 0 18px;
+  border: none;
+  border-bottom: 1px solid var(--sl-divider);
+  outline: none;
+  background: transparent;
+  color: var(--sl-text);
+  font: inherit;
+  font-size: 18px;
+}
+.search::placeholder {
+  color: var(--sl-text-muted);
+}
+
+.results {
+  flex: 1;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  overflow-y: auto;
+}
+.results::-webkit-scrollbar {
+  width: 8px;
+}
+.results::-webkit-scrollbar-thumb {
+  background: var(--sl-divider);
+  border-radius: 4px;
+}
+
+.result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 8px;
+  border-radius: var(--sl-radius);
+}
+.result.selected {
+  background: var(--sl-selection);
+}
+.icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--sl-accent);
+}
+.subtitle {
+  margin-left: auto;
+  color: var(--sl-text-muted);
+}
+
+.footer {
+  flex: none;
+  height: 30px;
+  padding: 0 14px;
+  line-height: 30px;
+  border-top: 1px solid var(--sl-divider);
+  color: var(--sl-text-muted);
+  font-size: 12px;
+}
