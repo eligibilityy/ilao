@@ -106,3 +106,32 @@ fn losing_focus_while_hidden_does_nothing() {
 
     assert!(launcher.effects().is_empty());
 }
+
+#[test]
+fn the_first_result_is_selected() {
+    let mut launcher = launcher();
+    launcher.hotkey();
+
+    launcher.type_text("quit");
+
+    assert_eq!(launcher.screen().root_search().selected, Some(0));
+}
+
+#[test]
+fn nothing_is_selected_when_nothing_matches() {
+    let mut launcher = launcher();
+    launcher.hotkey();
+
+    launcher.type_text("zzz");
+
+    assert_eq!(launcher.screen().root_search().selected, None);
+}
+
+#[test]
+fn quit_from_the_tray_quits() {
+    let mut launcher = launcher();
+
+    launcher.quit_from_tray();
+
+    assert_eq!(launcher.effects(), [Effect::Quit]);
+}

@@ -11,6 +11,8 @@ export type View = { type: "rootSearch" } & RootSearch;
 export type RootSearch = {
   query: string;
   results: ResultRow[];
+  /** Index into `results` of the Result that Enter runs. */
+  selected: number | null;
 };
 
 export type ResultRow = {

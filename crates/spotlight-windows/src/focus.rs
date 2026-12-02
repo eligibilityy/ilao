@@ -6,7 +6,7 @@
 
 use windows::Win32::{
     Foundation::HWND,
-    Graphics::Dwm::{DWMWA_CLOAK, DWMWA_CLOAKED, DwmGetWindowAttribute, DwmSetWindowAttribute},
+    Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
     UI::WindowsAndMessaging::{
         GW_HWNDNEXT, GWL_EXSTYLE, GetForegroundWindow, GetTopWindow, GetWindow, GetWindowLongW,
         GetWindowTextLengthW, IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow, WS_EX_TOOLWINDOW,
@@ -18,10 +18,19 @@ pub fn foreground() -> isize {
     unsafe { GetForegroundWindow() }.0 as isize
 }
 
-/// Give focus away from `ours`: to `preferred` if it is still a real window that isn't
-/// ours, otherwise to the window Windows would pick next (see [`next_app_window`]).
+/// The foreground window, unless it is `ours` or there is none.
+pub fn foreground_other_than(ours: isize) -> Option<isize> {
+    let fg = foreground();
+    (fg != ours && fg != 0).then_some(fg)
+}
+
+/// Give focus away from `ours`: to `preferred` if it is still a real app window (it may
+/// have closed, or hidden itself to the tray), otherwise to the window Windows would
+/// pick next (see [`next_app_window`]).
 pub fn give_focus_away(ours: isize, preferred: Option<isize>) {
-    let target = preferred.filter(|&p| p != ours && is_window(p)).or_else(|| next_app_window(ours));
+    let target = preferred
+        .filter(|&p| p != ours && is_window(p) && unsafe { is_app_window(hwnd(p)) })
+        .or_else(|| next_app_window(ours));
     if let Some(t) = target {
         // SAFETY: plain Win32 call; a stale handle just makes it fail.
         unsafe {
@@ -34,15 +43,6 @@ pub fn give_focus_away(ours: isize, preferred: Option<isize>) {
 pub fn take_focus(ours: isize) {
     unsafe {
         let _ = SetForegroundWindow(hwnd(ours));
-    }
-}
-
-/// Cloak or uncloak a window. Windows still composes a cloaked window (it lays out,
-/// paints and keeps its frame) but never shows it.
-pub fn set_cloaked(ours: isize, cloaked: bool) {
-    let value: i32 = cloaked.into();
-    unsafe {
-        let _ = DwmSetWindowAttribute(hwnd(ours), DWMWA_CLOAK, &value as *const i32 as *const _, 4);
     }
 }
 

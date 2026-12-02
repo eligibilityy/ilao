@@ -32,6 +32,10 @@ impl Harness {
         self.send(Input::FocusLost);
     }
 
+    pub fn quit_from_tray(&mut self) {
+        self.send(Input::TrayQuit);
+    }
+
     /// Titles of the Results in the current Root Search, in order.
     pub fn titles(&self) -> Vec<String> {
         self.screen().root_search().results.iter().map(|r| r.title.clone()).collect()

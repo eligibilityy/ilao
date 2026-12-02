@@ -24,6 +24,8 @@ pub enum Input {
     Key(Key),
     /// The launcher window lost focus (the person clicked or switched elsewhere).
     FocusLost,
+    /// The person chose Quit in the tray icon's menu.
+    TrayQuit,
 }
 
 /// Keys the launcher reacts to (everything else is typing, reported as `QueryChanged`).
@@ -35,7 +37,7 @@ pub enum Key {
 }
 
 /// Something the Shell must do in the outside world.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     /// Bring the launcher window on screen and focus the search box.
     Show,
@@ -63,6 +65,8 @@ pub enum View {
 pub struct RootSearch {
     pub query: String,
     pub results: Vec<ResultRow>,
+    /// Index into `results` of the Result that Enter runs.
+    pub selected: Option<usize>,
 }
 
 /// One Result in a list View.
@@ -109,6 +113,7 @@ impl Launcher {
             Input::Key(Key::Escape) => self.hide(),
             Input::FocusLost if self.visible => self.hide(),
             Input::FocusLost => vec![],
+            Input::TrayQuit => vec![Effect::Quit],
         }
     }
 
@@ -120,13 +125,13 @@ impl Launcher {
     pub fn screen(&self) -> Screen {
         Screen {
             visible: self.visible,
-            view: View::RootSearch(RootSearch { query: self.query.clone(), results: self.root_results() }),
+            view: View::RootSearch(self.root_search()),
         }
     }
 
     fn run_selected(&mut self) -> Vec<Effect> {
-        let Some(entry) = self.root_entries().into_iter().next() else { return vec![] };
-        let requests = self.plugins[entry.plugin].run_command(&entry.command_id);
+        let Some(selected) = self.selected_result() else { return vec![] };
+        let requests = self.plugins[selected.plugin].run_command(&selected.command_id);
         requests
             .into_iter()
             .map(|r| match r {
@@ -135,19 +140,26 @@ impl Launcher {
             .collect()
     }
 
-    fn root_results(&self) -> Vec<ResultRow> {
-        self.root_entries().into_iter().map(|e| e.row).collect()
+    fn root_search(&self) -> RootSearch {
+        let results: Vec<ResultRow> = self.root_results().into_iter().map(|r| r.row).collect();
+        let selected = (!results.is_empty()).then_some(0);
+        RootSearch { query: self.query.clone(), results, selected }
+    }
+
+    /// The Result Enter would run: for now always the first.
+    fn selected_result(&self) -> Option<RootResult> {
+        self.root_results().into_iter().next()
     }
 
     /// Commands whose title contains the query, ignoring case, with where they came from.
-    fn root_entries(&self) -> Vec<RootEntry> {
+    fn root_results(&self) -> Vec<RootResult> {
         let needle = self.query.to_lowercase();
-        let mut entries = vec![];
+        let mut results = vec![];
         for (plugin, p) in self.plugins.iter().enumerate() {
             let m = p.manifest();
             for c in m.commands {
                 if c.title.to_lowercase().contains(&needle) {
-                    entries.push(RootEntry {
+                    results.push(RootResult {
                         plugin,
                         row: ResultRow { id: format!("{}/{}", m.id, c.id), title: c.title, subtitle: m.name.clone() },
                         command_id: c.id,
@@ -155,12 +167,12 @@ impl Launcher {
                 }
             }
         }
-        entries
+        results
     }
 }
 
 /// A Root Search Result plus what running it means.
-struct RootEntry {
+struct RootResult {
     plugin: usize,
     command_id: String,
     row: ResultRow,

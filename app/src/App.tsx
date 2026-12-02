@@ -63,7 +63,7 @@ export default function App() {
       />
       <ul className="results">
         {root.results.map((r, i) => (
-          <li key={r.id} className={i === 0 ? "result selected" : "result"}>
+          <li key={r.id} className={i === root.selected ? "result selected" : "result"}>
             <span className="icon" />
             <span className="title">{r.title}</span>
             <span className="subtitle">{r.subtitle}</span>

@@ -1,5 +1,6 @@
 /* Theme tokens. Ticket 09 loads these from the active Theme file; until then these
-   are the defaults. Every colour and size in the UI goes through a token. */
+   are the defaults. Every colour goes through a token; layout sizes (row and bar
+   heights) become tokens when ticket 09 defines the Theme schema. */
 :root {
   --sl-text: #f2f2f2;
   --sl-text-muted: #9a9a9a;

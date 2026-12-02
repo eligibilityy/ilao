@@ -17,7 +17,7 @@ use std::{
 };
 
 use spotlight_core::{Effect, Input, Launcher, Screen};
-use spotlight_windows::focus;
+use spotlight_windows::{focus, window::set_cloaked};
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
     menu::{Menu, MenuItem},
@@ -69,10 +69,7 @@ fn apply(app: &AppHandle, effect: Effect) {
     let shell = app.state::<Shell>();
     match effect {
         Effect::Show => {
-            let fg = focus::foreground();
-            if fg != ours && fg != 0 {
-                *shell.previous_app.lock().unwrap() = Some(fg);
-            }
+            *shell.previous_app.lock().unwrap() = focus::foreground_other_than(ours);
             let _ = w.set_position(*shell.home.lock().unwrap());
             let _ = w.set_focus();
             focus::take_focus(ours);
@@ -181,28 +178,41 @@ fn place_home(app: &AppHandle, w: &WebviewWindow) -> tauri::Result<()> {
 /// Tauri also takes focus at startup even for a window nobody can see, so focus is
 /// given back afterwards.
 fn prewarm(w: &WebviewWindow) {
-    let before = focus::foreground();
     let ours = hwnd_of(w);
-    focus::set_cloaked(ours, true);
+    let before = focus::foreground_other_than(ours);
+    set_cloaked(ours, true);
     let _ = w.set_position(*w.state::<Shell>().home.lock().unwrap());
     let _ = w.show();
 
     let w = w.clone();
     std::thread::spawn(move || {
-        let shell = w.state::<Shell>();
         let started = Instant::now();
         // show() is queued and the page loads after it, so wait for the page itself.
-        while !shell.painted.load(Ordering::Acquire) && started.elapsed() < Duration::from_secs(5) {
+        while !w.state::<Shell>().painted.load(Ordering::Acquire) && started.elapsed() < Duration::from_secs(5) {
             std::thread::sleep(Duration::from_millis(10));
         }
         std::thread::sleep(Duration::from_millis(50)); // a few DWM frames
-        let _ = w.set_position(PARKED);
-        std::thread::sleep(Duration::from_millis(50)); // let the move land before uncloaking
-        focus::set_cloaked(ours, false);
-        if focus::foreground() == ours {
-            let previous = (before != ours && before != 0).then_some(before);
-            focus::give_focus_away(ours, previous);
-        }
+
+        // Finish on the main thread, where window moves happen at once rather than
+        // being queued, so the window is parked before it is uncloaked.
+        let main = w.clone();
+        let _ = w.run_on_main_thread(move || {
+            let shell = main.state::<Shell>();
+            // Rust lesson: holding the lock across the move means a hotkey can't slip in
+            // between the check and the park; its dispatch waits for the lock.
+            let launcher = shell.launcher.lock().unwrap();
+            // If the hotkey was pressed during warm-up, the window is already where it
+            // should be: just let it be seen.
+            let showing = launcher.screen().visible;
+            if !showing {
+                let _ = main.set_position(PARKED);
+            }
+            set_cloaked(ours, false);
+            drop(launcher);
+            if !showing && focus::foreground() == ours {
+                focus::give_focus_away(ours, before);
+            }
+        });
     });
 }
 
@@ -211,7 +221,7 @@ fn add_tray(app: &tauri::App) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&quit])?;
     let mut tray = TrayIconBuilder::new().tooltip("Spotlight").menu(&menu).on_menu_event(|app, event| {
         if event.id.as_ref() == "quit" {
-            app.exit(0);
+            dispatch(app, Input::TrayQuit);
         }
     });
     if let Some(icon) = app.default_window_icon() {
