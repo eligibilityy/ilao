@@ -19,6 +19,10 @@ impl FakeCatalog {
         catalog
     }
 
+    fn uninstall(&self, name: &str) {
+        self.0.lock().unwrap().retain(|app| app.name != name);
+    }
+
     fn install(&self, name: &str) {
         let id = format!("{}.app", name.to_lowercase().replace(' ', "-"));
         self.0.lock().unwrap().push(App { id, name: name.into() });
@@ -318,7 +322,7 @@ fn run(launcher: &mut Harness, query: &str) {
 }
 
 #[test]
-fn an_empty_root_search_shows_recently_used_items_most_recent_first() {
+fn an_empty_root_search_shows_recently_used_results_most_recent_first() {
     let mut launcher = launcher();
     run(&mut launcher, "discord");
     run(&mut launcher, "vsc");
@@ -392,4 +396,30 @@ fn app_results_show_the_apps_own_icon() {
 
     let screen = launcher.screen();
     assert_eq!(screen.root_search().results[0].icon, Some(spotlight_core::Icon::App { id: "discord.app".into() }));
+}
+
+#[test]
+fn an_uninstalled_app_drops_out_of_recently_used() {
+    let catalog = FakeCatalog::with(START_MENU);
+    let mut launcher = launcher_with(catalog.clone());
+    run(&mut launcher, "discord");
+    run(&mut launcher, "calculator");
+
+    catalog.uninstall("Discord");
+    launcher.hotkey();
+
+    assert_eq!(launcher.titles(), ["Calculator"]);
+}
+
+#[test]
+fn reopening_keeps_the_selection() {
+    let mut launcher = launcher();
+    launcher.hotkey();
+    launcher.type_text("vsc");
+    launcher.press(Key::Down);
+    launcher.press(Key::Escape);
+
+    launcher.hotkey();
+
+    assert_eq!(launcher.screen().root_search().selected, Some(1));
 }

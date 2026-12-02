@@ -44,10 +44,10 @@ const STALE_AFTER: Duration = Duration::from_secs(15);
 /// Apps appear without restarting the launcher.
 #[derive(Clone)]
 pub struct WindowsAppCatalog {
-    inner: Arc<Inner>,
+    state: Arc<CatalogState>,
 }
 
-struct Inner {
+struct CatalogState {
     apps: Mutex<Vec<App>>,
     read_at: Mutex<Option<Instant>>,
     reading: AtomicBool,
@@ -62,7 +62,7 @@ impl WindowsAppCatalog {
     /// been read (on the reading thread), to warm up icons, say.
     pub fn new(on_read: impl Fn(&[App]) + Send + Sync + 'static) -> Self {
         let catalog = Self {
-            inner: Arc::new(Inner {
+            state: Arc::new(CatalogState {
                 apps: Mutex::new(vec![]),
                 read_at: Mutex::new(None),
                 reading: AtomicBool::new(false),
@@ -74,31 +74,31 @@ impl WindowsAppCatalog {
     }
 
     fn read_in_background(&self) {
-        if self.inner.reading.swap(true, Ordering::AcqRel) {
+        if self.state.reading.swap(true, Ordering::AcqRel) {
             return; // already reading
         }
-        let inner = self.inner.clone();
+        let state = self.state.clone();
         std::thread::spawn(move || {
             match with_com(read_all_apps) {
                 Ok(apps) => {
-                    (inner.on_read)(&apps);
-                    *inner.apps.lock().unwrap() = apps;
+                    (state.on_read)(&apps);
+                    *state.apps.lock().unwrap() = apps;
                 }
                 Err(e) => eprintln!("could not read All apps: {e}"), // ticket 08: logging
             }
-            *inner.read_at.lock().unwrap() = Some(Instant::now());
-            inner.reading.store(false, Ordering::Release);
+            *state.read_at.lock().unwrap() = Some(Instant::now());
+            state.reading.store(false, Ordering::Release);
         });
     }
 }
 
 impl AppCatalog for WindowsAppCatalog {
     fn apps(&self) -> Vec<App> {
-        let stale = self.inner.read_at.lock().unwrap().is_none_or(|t| t.elapsed() > STALE_AFTER);
+        let stale = self.state.read_at.lock().unwrap().is_none_or(|t| t.elapsed() > STALE_AFTER);
         if stale {
             self.read_in_background();
         }
-        self.inner.apps.lock().unwrap().clone()
+        self.state.apps.lock().unwrap().clone()
     }
 }
 
@@ -106,7 +106,7 @@ impl AppCatalog for WindowsAppCatalog {
 /// since some Apps take a moment to accept it.
 pub fn launch(id: String) {
     std::thread::spawn(move || {
-        let target = HSTRING::from(format!("shell:AppsFolder\\{id}"));
+        let target = shell_path(&id);
         let _ = with_com(|| {
             // SAFETY: plain Win32 call with valid strings; failure is in the return value.
             let result =
@@ -129,16 +129,16 @@ pub struct IconLoader {
 }
 
 /// An icon's PNG bytes, or `None` if the App has none. Shared, not copied.
-pub type Icon = Option<Arc<Vec<u8>>>;
+pub type IconPng = Option<Arc<Vec<u8>>>;
 
 /// Called with the icon once it is loaded.
-pub type IconReply = Box<dyn FnOnce(Icon) + Send>;
+pub type IconReply = Box<dyn FnOnce(IconPng) + Send>;
 
 struct IconShared {
     queue: Mutex<IconQueue>,
     /// Wakes the loader thread when the queue gets work.
     work: Condvar,
-    cache: Mutex<HashMap<String, Icon>>,
+    cache: Mutex<HashMap<String, IconPng>>,
 }
 
 #[derive(Default)]
@@ -214,6 +214,11 @@ impl IconShared {
     }
 }
 
+/// Where an App lives in the shell namespace: enough to launch it or find its icon.
+fn shell_path(id: &str) -> HSTRING {
+    HSTRING::from(format!("shell:AppsFolder\\{id}"))
+}
+
 /// Run `f` with COM initialised on this thread (single-threaded apartment, which
 /// shell extensions expect).
 fn with_com<T>(f: impl FnOnce() -> windows::core::Result<T>) -> windows::core::Result<T> {
@@ -263,7 +268,8 @@ unsafe fn display_name(item: &IShellItem, kind: SIGDN) -> windows::core::Result<
 fn is_real_app(name: &str, id: &str) -> bool {
     const NOT_APPS: [&str; 10] = [".chm", ".hlp", ".url", ".htm", ".html", ".txt", ".pdf", ".rtf", ".md", ".log"];
     let id = id.to_lowercase();
-    let uninstaller = name.to_lowercase().contains("uninstall") || id.contains("unins");
+    let file_name = id.rsplit(['\\', '/']).next().unwrap_or(&id);
+    let uninstaller = name.to_lowercase().contains("uninstall") || file_name.starts_with("unins");
     let document = NOT_APPS.iter().any(|ext| id.ends_with(ext));
     let web_link = id.starts_with("http://") || id.starts_with("https://");
     !(uninstaller || document || web_link)
@@ -273,8 +279,7 @@ fn is_real_app(name: &str, id: &str) -> bool {
 fn icon_png(id: &str, size: i32) -> Option<Vec<u8>> {
     // SAFETY: COM and GDI calls on a COM thread; the bitmap and DC are released.
     unsafe {
-        let path = HSTRING::from(format!("shell:AppsFolder\\{id}"));
-        let item: IShellItem = SHCreateItemFromParsingName(&path, None).ok()?;
+        let item: IShellItem = SHCreateItemFromParsingName(&shell_path(id), None).ok()?;
         let factory: IShellItemImageFactory = item.cast().ok()?;
         let bitmap = factory.GetImage(SIZE { cx: size, cy: size }, SIIGBF_ICONONLY).ok()?;
         let pixels = bgra_pixels(bitmap, size);
@@ -352,6 +357,7 @@ mod tests {
         assert!(!is_real_app("Foo", r"{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}\Foo\unins000.exe"));
         assert!(!is_real_app("Foo Help", r"C:\Program Files\Foo\foo.chm"));
         assert!(!is_real_app("Foo Website", "https://foo.example"));
+        assert!(is_real_app("Unison", r"{6D809377-6AF0-444B-8957-A3773F02200E}\Unins Tools\unison.exe"));
     }
 
     #[test]

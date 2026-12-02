@@ -16,10 +16,6 @@ impl Plugin for AppsPlugin {
         Manifest { id: "apps".into(), name: "Apps".into(), commands: vec![], root_search: true }
     }
 
-    fn run_command(&mut self, _command_id: &str) -> Vec<Request> {
-        vec![]
-    }
-
     /// Every App; the launcher does the matching. Asked each time, so Apps installed
     /// while the launcher runs show up.
     fn root_search(&mut self, _query: &str) -> Vec<ResultSpec> {

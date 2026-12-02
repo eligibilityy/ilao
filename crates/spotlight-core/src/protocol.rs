@@ -8,7 +8,10 @@ pub trait Plugin: Send {
 
     /// The person ran one of this Plugin's Commands. The Plugin answers with what it
     /// wants the launcher to do.
-    fn run_command(&mut self, command_id: &str) -> Vec<Request>;
+    /// The person ran one of this Plugin's Commands.
+    fn run_command(&mut self, _command_id: &str) -> Vec<Request> {
+        vec![]
+    }
 
     /// Candidate Results for a Root Search query. Only called for Plugins whose
     /// [`Manifest::root_search`] is set. The launcher matches and ranks them, so a
