@@ -95,6 +95,7 @@ impl Launcher {
         let below: Vec<RootResult> = self.results.drain(keep..).chain(late).collect();
         let below = ranking::rank(&self.query, below, &self.frecency, self.now);
         self.results.extend(below);
+        self.find_reselected();
     }
 
     fn show_ranked(&mut self, candidates: Vec<RootResult>) {
@@ -102,15 +103,23 @@ impl Launcher {
         self.settle_selection();
     }
 
-    /// Fresh Results are in: select the Result to reselect if it's among them, and
-    /// keep the selection inside the list either way.
+    /// Fresh Results are in: select the Result to reselect if it's among them. If it
+    /// isn't (yet: its Plugin may answer late), select the top rather than leave the
+    /// old row number pointing at some other Result.
     fn settle_selection(&mut self) {
-        if let Some(id) = self.reselect.take()
-            && let Some(at) = self.results.iter().position(|r| r.row.id == id)
-        {
-            self.selected = at;
+        if self.reselect.is_some() && !self.find_reselected() {
+            self.selected = 0;
         }
         self.selected = self.selected.min(self.results.len().saturating_sub(1));
+    }
+
+    /// Select the Result to reselect if it's on screen now, and stop looking for it.
+    fn find_reselected(&mut self) -> bool {
+        let Some(id) = &self.reselect else { return false };
+        let Some(at) = self.results.iter().position(|r| &r.row.id == id) else { return false };
+        self.selected = at;
+        self.reselect = None;
+        true
     }
 
     /// The Results an empty Root Search shows: those picked before, most frecent

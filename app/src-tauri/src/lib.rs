@@ -42,7 +42,7 @@ const HOTKEY: &str = "Alt+Space";
 
 /// In app data once Spotlight has set itself to start at login, the first time it ran.
 /// From then on it's the person's choice, made in the tray menu or Windows' Startup page.
-const START_AT_LOGIN_OFFERED: &str = "start-at-login-offered";
+const START_AT_LOGIN_SET_UP: &str = "start-at-login-set-up";
 
 /// App icons are drawn at 24 CSS pixels; 48 stays sharp up to 200% display scaling.
 const ICON_PIXELS: i32 = 48;
@@ -216,7 +216,7 @@ pub fn run() {
             // Ticket 09 makes the backdrop a Theme setting.
             let _ = w.set_effects(EffectsBuilder::new().effect(WindowEffect::Acrylic).build());
             prewarm(&w);
-            start_at_login_first_time(&app.path().app_data_dir()?.join(START_AT_LOGIN_OFFERED));
+            set_up_start_at_login(&app.path().app_data_dir()?.join(START_AT_LOGIN_SET_UP));
             add_tray(app)?;
             let alt_space = Shortcut::new(Some(Modifiers::ALT), Code::Space);
             if let Err(e) = app.global_shortcut().register(alt_space) {
@@ -296,40 +296,59 @@ fn start_at_login() -> StartAtLogin {
     StartAtLogin::new("Spotlight")
 }
 
+/// Development builds leave the start-at-login entry alone, so a debug build never ends
+/// up starting at login, nor takes the place of the real one there.
+const MANAGES_START_AT_LOGIN: bool = !cfg!(debug_assertions);
+
 /// How Windows should start this program at login.
 fn login_command() -> Option<String> {
     let exe = std::env::current_exe().ok()?;
     Some(format!("\"{}\"", exe.display()))
 }
 
-/// The first time Spotlight runs, set it to start at login; after that, only keep the
-/// entry pointing at this program (it may have moved), on or off as the person left it.
-///
-/// Development builds leave the entry alone, so a debug build never ends up starting
-/// at login, nor takes the place of the real one there.
-fn start_at_login_first_time(offered: &std::path::Path) {
-    if cfg!(debug_assertions) {
+/// Set Spotlight to start at login. True if it worked.
+fn turn_on_start_at_login() -> bool {
+    let Some(command) = login_command() else { return false };
+    match start_at_login().turn_on(&command) {
+        Ok(()) => true,
+        Err(e) => {
+            eprintln!("could not set Spotlight to start at login: {e}");
+            false
+        }
+    }
+}
+
+/// The first time Spotlight runs, set it to start at login (and again next time if
+/// that failed); after that, only keep the entry pointing at this program (it may
+/// have moved), on or off as the person left it.
+fn set_up_start_at_login(done: &std::path::Path) {
+    if !MANAGES_START_AT_LOGIN {
         return;
     }
-    let Some(command) = login_command() else { return };
-    let entry = start_at_login();
-    let result = if !offered.exists() {
-        let _ = std::fs::create_dir_all(offered.parent().unwrap_or(offered));
-        let _ = std::fs::write(offered, "");
-        entry.turn_on(&command)
-    } else if entry.registered() {
-        entry.register(&command)
-    } else {
-        Ok(())
-    };
-    if let Err(e) = result {
-        eprintln!("could not set Spotlight to start at login: {e}");
+    if !done.exists() {
+        if turn_on_start_at_login() {
+            let _ = std::fs::create_dir_all(done.parent().unwrap_or(done));
+            let _ = std::fs::write(done, "");
+        }
+    } else if let Some(command) = login_command()
+        // Rust lesson: a "let chain": each `let` must match, in order, for the branch to
+        // run, and names bound by one are usable in the next.
+        && let Err(e) = start_at_login().repoint(&command)
+    {
+        eprintln!("could not point the start-at-login entry at Spotlight: {e}");
     }
 }
 
 fn add_tray(app: &tauri::App) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", "Quit Spotlight", true, None::<&str>)?;
-    let login = CheckMenuItem::with_id(app, "login", "Start at Login", true, start_at_login().is_on(), None::<&str>)?;
+    let login = CheckMenuItem::with_id(
+        app,
+        "login",
+        "Start at Login",
+        MANAGES_START_AT_LOGIN,
+        start_at_login().is_on(),
+        None::<&str>,
+    )?;
     let menu = Menu::with_items(app, &[&login, &quit])?;
     let mut tray = TrayIconBuilder::new()
         .tooltip("Spotlight")
@@ -346,10 +365,8 @@ fn add_tray(app: &tauri::App) -> tauri::Result<()> {
                 let entry = start_at_login();
                 if entry.is_on() {
                     entry.turn_off();
-                } else if let Some(command) = login_command()
-                    && let Err(e) = entry.turn_on(&command)
-                {
-                    eprintln!("could not set Spotlight to start at login: {e}");
+                } else {
+                    turn_on_start_at_login();
                 }
                 // The menu ticks itself on click; show what Windows actually does now.
                 let _ = login.set_checked(entry.is_on());

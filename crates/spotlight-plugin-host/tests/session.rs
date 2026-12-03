@@ -49,16 +49,18 @@ fn reopening_after_90_seconds_hidden_shows_an_empty_root_search() {
 }
 
 #[test]
-fn reopening_just_before_90_seconds_still_keeps_the_query() {
+fn reopening_just_before_90_seconds_still_keeps_the_query_and_selection() {
     let mut launcher = launcher();
     launcher.hotkey();
     launcher.type_text("vsc");
+    launcher.press(Key::Down);
     launcher.press(Key::Escape);
 
     launcher.advance(Duration::from_secs(89));
     launcher.hotkey();
 
     assert_eq!(launcher.screen().root_search().query, "vsc");
+    assert_eq!(launcher.screen().root_search().selected, Some(1));
 }
 
 #[test]
@@ -72,6 +74,7 @@ fn a_hotkey_another_app_has_taken_is_reported_with_what_to_do() {
     };
     assert!(title.contains("Alt+Space"), "{title}");
     assert!(message.contains("tray icon"), "says how to open it meanwhile: {message}");
+    assert!(!message.contains("  "), "reads as one sentence: {message}");
     assert!(!launcher.screen().visible);
 }
 

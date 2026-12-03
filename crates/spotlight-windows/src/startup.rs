@@ -36,7 +36,7 @@ impl StartAtLogin {
     }
 
     /// There is an entry, whether or not it's switched off in Windows' Startup page.
-    pub fn registered(&self) -> bool {
+    fn registered(&self) -> bool {
         // SAFETY: only asks whether the value exists; no buffer is passed.
         let found = unsafe {
             RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(RUN), &self.name, RRF_RT_REG_SZ, None, None, None)
@@ -55,8 +55,14 @@ impl StartAtLogin {
         Ok(())
     }
 
-    /// Point the entry at `command` (the app may have moved), leaving it on or off.
-    pub fn register(&self, command: &str) -> windows::core::Result<()> {
+    /// If there is an entry, point it at `command` (the app may have moved), leaving it
+    /// on or off as it was. Without an entry, nothing changes.
+    pub fn repoint(&self, command: &str) -> windows::core::Result<()> {
+        if self.registered() { self.register(command) } else { Ok(()) }
+    }
+
+    /// Make the entry start `command`.
+    fn register(&self, command: &str) -> windows::core::Result<()> {
         let data: Vec<u16> = command.encode_utf16().chain([0]).collect();
         // SAFETY: `data` is a NUL-terminated UTF-16 string and its size in bytes is given.
         unsafe {

@@ -1,9 +1,11 @@
-//! Telling the person something while the launcher is closed: a notification from
-//! the notification area (a "balloon", which Windows 10 and 11 show as a toast).
+//! Telling the person something while the launcher is closed: a Windows notification
+//! from the notification area (a "balloon", which Windows 10 and 11 show like any
+//! other app's notification).
 //!
 //! A balloon belongs to a notify icon. Tauri doesn't hand out its tray icon's handle,
-//! and a toast proper needs an AppUserModelID that only an installed app has, so the
-//! balloon brings a short-lived notify icon of its own and takes it away afterwards.
+//! and a modern Windows notification needs an AppUserModelID that only an installed
+//! app has, so the balloon brings a short-lived notify icon of its own and takes it
+//! away afterwards.
 
 use std::time::Duration;
 
@@ -36,13 +38,10 @@ const APP_ICON_RESOURCE: usize = 32512;
 /// window `owner`. Returns at once.
 pub fn warn(owner: isize, title: &str, message: &str) {
     let mut data = NOTIFYICONDATAW {
-        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
-        hWnd: HWND(owner as *mut _),
-        uID: BALLOON_ICON_ID,
         uFlags: NIF_ICON | NIF_TIP | NIF_INFO,
         hIcon: app_icon(),
         dwInfoFlags: NIIF_WARNING,
-        ..Default::default()
+        ..balloon_icon(owner)
     };
     copy_into(&mut data.szTip, "Spotlight");
     copy_into(&mut data.szInfoTitle, title);
@@ -55,18 +54,21 @@ pub fn warn(owner: isize, title: &str, message: &str) {
     }
     std::thread::spawn(move || {
         std::thread::sleep(SHOWN_FOR);
-        // Only the window and id say which icon to remove.
-        let data = NOTIFYICONDATAW {
-            cbSize: size_of::<NOTIFYICONDATAW>() as u32,
-            hWnd: HWND(owner as *mut _),
-            uID: BALLOON_ICON_ID,
-            ..Default::default()
-        };
         // SAFETY: as above.
         unsafe {
-            let _ = Shell_NotifyIconW(NIM_DELETE, &data);
+            let _ = Shell_NotifyIconW(NIM_DELETE, &balloon_icon(owner));
         }
     });
+}
+
+/// Which notify icon is the balloon's: only the window and id say that.
+fn balloon_icon(owner: isize) -> NOTIFYICONDATAW {
+    NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: HWND(owner as *mut _),
+        uID: BALLOON_ICON_ID,
+        ..Default::default()
+    }
 }
 
 /// The program's own icon, or none (Windows then shows a blank one).

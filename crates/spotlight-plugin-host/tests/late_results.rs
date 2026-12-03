@@ -174,3 +174,40 @@ fn hiding_cancels_queries_still_in_flight() {
 
     assert!(slow.cancelled().contains(&query));
 }
+
+#[test]
+fn reopening_finds_the_selected_result_again_when_its_plugin_answers_late() {
+    let slow = SlowPlugin::default();
+    let mut launcher = launcher_with_slow(&slow);
+    launcher.hotkey();
+    launcher.type_text("v");
+    launcher.deliver("slow", slow.last_query(), vec![result("V")]);
+    assert_eq!(launcher.titles()[0], "V");
+    launcher.press(Key::Escape);
+
+    launcher.hotkey();
+    launcher.advance(ROOT_SEARCH_DEADLINE);
+    launcher.deliver("slow", slow.last_query(), vec![result("V")]);
+
+    let root = launcher.screen().root_search().clone();
+    assert_eq!(root.results[root.selected.unwrap()].title, "V");
+}
+
+#[test]
+fn a_late_answer_after_reopening_never_moves_a_selection_the_person_moved() {
+    let slow = SlowPlugin::default();
+    let mut launcher = launcher_with_slow(&slow);
+    launcher.hotkey();
+    launcher.type_text("v");
+    launcher.deliver("slow", slow.last_query(), vec![result("V")]);
+    launcher.press(Key::Escape);
+
+    launcher.hotkey();
+    launcher.advance(ROOT_SEARCH_DEADLINE);
+    launcher.press(Key::Down);
+    let chosen = launcher.titles()[1].clone();
+    launcher.deliver("slow", slow.last_query(), vec![result("V")]);
+
+    let root = launcher.screen().root_search().clone();
+    assert_eq!(root.results[root.selected.unwrap()].title, chosen);
+}

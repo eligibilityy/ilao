@@ -328,8 +328,9 @@ pub struct Launcher {
     now: Timestamp,
     /// The Action Panel, while it's open.
     action_panel: Option<actions::OpenActionPanel>,
-    /// The Result to select once the current query's Results are shown: the one that
-    /// was selected when the launcher reopened, wherever re-ranking has moved it.
+    /// The Result that was selected when the launcher reopened, to select again
+    /// wherever re-ranking puts it, even if its Plugin answers late. Forgotten as soon
+    /// as the person moves the selection or presses a key themselves.
     reselect: Option<String>,
     /// When the launcher was last hidden (never, if it hasn't been shown yet).
     hidden_at: Option<Timestamp>,
@@ -367,6 +368,11 @@ impl Launcher {
             // A key acts on what the query will show, not on what was left on screen
             // while Plugins were still answering.
             self.stop_waiting();
+        }
+        if let Input::Key(_) | Input::Shortcut(_) | Input::PointedAt(_) | Input::Clicked(_) | Input::RightClicked(_) =
+            input
+        {
+            self.reselect = None; // the person has taken over the selection
         }
         match input {
             Input::Hotkey if self.visible => self.hide(true),
@@ -488,7 +494,7 @@ fn hotkey_unavailable(hotkey: &str) -> Effect {
     Effect::Notify {
         title: format!("Spotlight can't use {hotkey}"),
         message: format!(
-            "Another app is using {hotkey}. Click Spotlight's tray icon to open it for now,              or close that app and start Spotlight again."
+            "Another app is using {hotkey}. Click Spotlight's tray icon to open it for now, or close that app and start Spotlight again."
         ),
     }
 }
