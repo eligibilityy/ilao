@@ -5,13 +5,16 @@
   --sl-text: #f2f2f2;
   --sl-text-muted: #9a9a9a;
   --sl-accent: #5b8def;
-  --sl-selection: rgba(255, 255, 255, 0.09);
+  --sl-selection: rgba(255, 255, 255, 0.1);
   --sl-divider: rgba(255, 255, 255, 0.08);
   --sl-tint: rgba(24, 24, 28, 0.55); /* laid over the Acrylic backdrop */
   --sl-surface: rgba(38, 38, 44, 0.97); /* panels floating over the list */
+  --sl-bar: rgba(0, 0, 0, 0.12); /* the footer, a shade under the list */
   --sl-key: rgba(255, 255, 255, 0.1);
+  --sl-shadow: rgba(0, 0, 0, 0.5);
   --sl-radius: 8px;
   --sl-font: "ABC Areal", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --sl-icon-font: "Segoe Fluent Icons", "Segoe MDL2 Assets";
   --sl-font-size: 14px;
 }
 
@@ -28,6 +31,17 @@ body,
   user-select: none;
 }
 
+input {
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--sl-text);
+  font: inherit;
+}
+input::placeholder {
+  color: var(--sl-text-muted);
+}
+
 .launcher {
   position: relative;
   display: flex;
@@ -36,28 +50,31 @@ body,
   background: var(--sl-tint);
 }
 
-.search {
+/* Search */
+.search-bar {
   flex: none;
-  height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 60px;
   padding: 0 18px;
-  border: none;
   border-bottom: 1px solid var(--sl-divider);
-  outline: none;
-  background: transparent;
-  color: var(--sl-text);
-  font: inherit;
-  font-size: 18px;
 }
-.search::placeholder {
+.search-glyph {
+  font-family: var(--sl-icon-font);
+  font-size: 16px;
   color: var(--sl-text-muted);
 }
+.search {
+  flex: 1;
+  font-size: 19px;
+}
 
+/* Results */
 .results {
   flex: 1;
-  margin: 0;
-  padding: 6px;
-  list-style: none;
   overflow-y: auto;
+  padding: 4px 8px 8px;
 }
 .results::-webkit-scrollbar {
   width: 8px;
@@ -66,25 +83,85 @@ body,
   background: var(--sl-divider);
   border-radius: 4px;
 }
-
+.section {
+  margin: 8px 10px 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--sl-text-muted);
+}
 .result {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 44px;
-  padding: 0 8px;
+  height: 40px;
+  padding: 0 10px;
   border-radius: var(--sl-radius);
 }
-.result.selected {
+.result.selected,
+.answer.selected,
+.action.selected {
   background: var(--sl-selection);
 }
+.result .icon {
+  width: 22px;
+  height: 22px;
+}
+.title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.subtitle {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--sl-text-muted);
+}
+.empty {
+  margin: 60px 0;
+  text-align: center;
+  color: var(--sl-text-muted);
+}
+
+/* An answer worked out from the query: a card, not a row. */
+.answer {
+  display: flex;
+  align-items: center;
+  height: 76px;
+  margin-bottom: 4px;
+  padding: 0 20px;
+  border: 1px solid var(--sl-divider);
+  border-radius: 12px;
+}
+.answer.selected {
+  border-color: var(--sl-accent);
+}
+.answer-equals {
+  font-size: 22px;
+  color: var(--sl-text-muted);
+}
+.answer-value {
+  margin-left: 10px;
+  font-size: 32px;
+  font-weight: 300;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.answer-source {
+  margin-left: auto;
+  padding-left: 16px;
+  font-size: 12.5px;
+  color: var(--sl-text-muted);
+}
+
+/* Icons */
 .icon {
   width: 24px;
   height: 24px;
   flex: none;
 }
 .icon.symbol {
-  font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+  font-family: var(--sl-icon-font);
   font-size: 16px;
   line-height: 24px;
   text-align: center;
@@ -93,25 +170,59 @@ body,
   border-radius: 6px;
   background: var(--sl-accent);
 }
-.subtitle {
-  margin-left: auto;
-  color: var(--sl-text-muted);
-}
 
+/* Footer: the selected Result, what Enter does to it, and the Actions hint. */
 .footer {
   flex: none;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  height: 30px;
-  padding: 0 14px;
-  line-height: 30px;
+  gap: 10px;
+  height: 40px;
+  padding: 0 10px 0 14px;
   border-top: 1px solid var(--sl-divider);
+  background: var(--sl-bar);
+  font-size: 12.5px;
   color: var(--sl-text-muted);
+}
+.footer-result {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.footer-result .icon {
+  width: 16px;
+  height: 16px;
+  line-height: 16px;
   font-size: 12px;
 }
-
-.hint.active {
+.footer-primary {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  color: var(--sl-text);
+}
+.footer-primary .keys,
+.footer-actions .keys {
+  margin-left: 6px;
+}
+.footer-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--sl-divider);
+}
+.footer-actions {
+  display: flex;
+  align-items: center;
+  padding: 3px 4px 3px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.footer-actions.open {
+  background: var(--sl-selection);
   color: var(--sl-text);
 }
 
@@ -120,9 +231,6 @@ body,
   display: inline-flex;
   gap: 3px;
   margin-left: auto;
-}
-.hint .keys {
-  margin-left: 6px;
 }
 kbd {
   min-width: 12px;
@@ -136,23 +244,32 @@ kbd {
   text-align: center;
 }
 
-/* The Action Panel floats over the bottom right of the list, above the footer. */
+/* The Action Panel: a popover above the footer's Actions hint. */
 .action-panel {
   position: absolute;
-  right: 10px;
-  bottom: 40px;
-  width: 340px;
+  right: 8px;
+  bottom: 46px;
+  width: 330px;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--sl-divider);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--sl-surface);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 32px var(--sl-shadow);
+}
+.action-panel-title {
+  margin: 10px 14px 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--sl-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .actions {
-  max-height: 260px;
+  max-height: 240px;
   margin: 0;
-  padding: 6px;
+  padding: 4px 6px 6px;
   list-style: none;
   overflow-y: auto;
 }
@@ -162,15 +279,13 @@ kbd {
   gap: 10px;
   height: 34px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: 7px;
 }
 .action .icon {
-  width: 20px;
-  height: 20px;
-  line-height: 20px;
-}
-.action.selected {
-  background: var(--sl-selection);
+  width: 18px;
+  height: 18px;
+  font-size: 14px;
+  line-height: 18px;
 }
 .action.none {
   color: var(--sl-text-muted);
@@ -178,13 +293,5 @@ kbd {
 .action-filter {
   height: 38px;
   padding: 0 14px;
-  border: none;
   border-top: 1px solid var(--sl-divider);
-  outline: none;
-  background: transparent;
-  color: var(--sl-text);
-  font: inherit;
-}
-.action-filter::placeholder {
-  color: var(--sl-text-muted);
 }

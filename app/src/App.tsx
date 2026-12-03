@@ -6,6 +6,7 @@ import type { Input } from "./bindings/Input";
 import type { ScreenModel } from "./bindings/ScreenModel";
 import { ActionPanel, Keys } from "./ActionPanel";
 import { IconView } from "./IconView";
+import { ResultList } from "./ResultList";
 import { keyInput } from "./keys";
 import "./theme.css";
 
@@ -24,7 +25,7 @@ export default function App() {
   // (a new queryRevision), such as clearing it after a Result runs.
   const [text, setText] = useState("");
   const search = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLUListElement>(null);
+  const list = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     invoke<ScreenModel>("screen").then(setScreen);
@@ -54,7 +55,7 @@ export default function App() {
 
   const selected = screen?.view.selected;
   useEffect(() => {
-    if (selected != null) list.current?.children[selected]?.scrollIntoView({ block: "nearest" });
+    list.current?.querySelector(".selected")?.scrollIntoView({ block: "nearest" });
   }, [selected, screen]);
 
   // The Action Panel's search box has focus while it's open; give it back after.
@@ -66,42 +67,53 @@ export default function App() {
   if (!screen) return null;
   const root = screen.view;
 
+  const current = root.selected != null ? root.results[root.selected] : undefined;
+  const enter = { ctrl: false, shift: false, alt: false, key: "Enter" };
+
   return (
     <main className="launcher">
-      <input
-        ref={search}
-        className="search"
-        placeholder="Search for apps and commands..."
-        spellCheck={false}
-        autoFocus
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          send({ type: "queryChanged", value: e.target.value });
-        }}
-        onKeyDown={(e) => {
-          const input = keyInput(e.nativeEvent);
-          if (!input) return;
-          send(input);
-          e.preventDefault();
-        }}
-      />
-      <ul ref={list} className="results">
-        {root.results.map((r, i) => (
-          <li key={r.id} className={i === root.selected ? "result selected" : "result"}>
-            {r.icon ? <IconView icon={r.icon} /> : <span className="icon placeholder" />}
-            <span className="title">{r.title}</span>
-            <span className="subtitle">{r.subtitle}</span>
-          </li>
-        ))}
-      </ul>
-      {screen.actionPanel && <ActionPanel panel={screen.actionPanel} send={send} />}
+      <header className="search-bar">
+        <span className="search-glyph">{""}</span>
+        <input
+          ref={search}
+          className="search"
+          placeholder="Search apps, commands and more..."
+          spellCheck={false}
+          autoFocus
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            send({ type: "queryChanged", value: e.target.value });
+          }}
+          onKeyDown={(e) => {
+            const input = keyInput(e.nativeEvent);
+            if (!input) return;
+            send(input);
+            e.preventDefault();
+          }}
+        />
+      </header>
+      <ResultList ref={list} root={root} />
       <footer className="footer">
-        <span>Spotlight</span>
-        <span className={screen.actionPanel ? "hint active" : "hint"}>
+        <span className="footer-result">
+          {current && !current.answer && (
+            <>
+              <IconView icon={current.icon} />
+              {current.title}
+            </>
+          )}
+        </span>
+        {root.primaryAction && (
+          <span className="footer-primary">
+            {root.primaryAction} <Keys shortcut={enter} />
+          </span>
+        )}
+        <span className="footer-divider" />
+        <span className={screen.actionPanel ? "footer-actions open" : "footer-actions"}>
           Actions <Keys shortcut={screen.actionPanelShortcut} />
         </span>
       </footer>
+      {screen.actionPanel && <ActionPanel panel={screen.actionPanel} title={current?.title ?? ""} send={send} />}
     </main>
   );
 }

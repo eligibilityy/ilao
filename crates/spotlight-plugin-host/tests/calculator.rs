@@ -135,3 +135,12 @@ fn shorthand_works_with_or_without_a_space_after_the_number() {
         assert!(answer(spaced).is_some(), "{spaced}");
     }
 }
+
+#[test]
+fn the_answer_is_marked_as_one_so_it_can_be_drawn_as_an_answer() {
+    let launcher = type_in("2+2");
+
+    let rows = launcher.screen().root_search().results.clone();
+    let answers: Vec<&str> = rows.iter().filter(|r| r.answer).map(|r| r.title.as_str()).collect();
+    assert_eq!(answers, ["4"]);
+}

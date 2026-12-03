@@ -211,6 +211,8 @@ pub struct RootSearch {
     pub results: Vec<ResultRow>,
     /// Index into `results` of the Result that Enter runs.
     pub selected: Option<usize>,
+    /// What Enter does to the selected Result, such as "Open".
+    pub primary_action: Option<String>,
 }
 
 /// One Result in a list View.
@@ -222,6 +224,9 @@ pub struct ResultRow {
     pub title: String,
     pub subtitle: String,
     pub icon: Option<Icon>,
+    /// Worked out from the query itself (a calculation), so it's drawn as an answer
+    /// to the question typed rather than as one more thing that matched.
+    pub answer: bool,
 }
 
 /// Which icon to draw for a Result. A reference, not image data: the Shell loads
@@ -388,7 +393,9 @@ impl Launcher {
     fn root_search(&self) -> RootSearch {
         let results: Vec<ResultRow> = self.results.iter().map(|r| r.row.clone()).collect();
         let selected = (!results.is_empty()).then_some(self.selected);
-        RootSearch { query: self.query.clone(), query_revision: self.query_revision, results, selected }
+        let primary_action =
+            self.results.get(self.selected).and_then(|r| r.actions.get(PRIMARY)).map(|a| a.title.clone());
+        RootSearch { query: self.query.clone(), query_revision: self.query_revision, results, selected, primary_action }
     }
 
     /// Count `result` as picked, for frecency and the empty Root Search.

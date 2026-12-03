@@ -8,4 +8,9 @@ export type ResultRow = {
 /**
  * Stable within the View, e.g. "spotlight/quit".
  */
-id: string, title: string, subtitle: string, icon: Icon | null, };
+id: string, title: string, subtitle: string, icon: Icon | null, 
+/**
+ * Worked out from the query itself (a calculation), so it's drawn as an answer
+ * to the question typed rather than as one more thing that matched.
+ */
+answer: boolean, };

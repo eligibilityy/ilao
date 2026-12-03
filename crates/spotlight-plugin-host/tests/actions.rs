@@ -274,3 +274,12 @@ fn the_screen_says_which_keys_open_the_action_panel() {
 
     assert_eq!(launcher.screen().action_panel_shortcut, Shortcut::ctrl("K"));
 }
+
+#[test]
+fn the_screen_names_what_enter_does_to_the_selected_result() {
+    let (mut launcher, _) = notes_open();
+
+    assert_eq!(launcher.screen().root_search().primary_action.as_deref(), Some("Open Note"));
+    launcher.type_over("zzz");
+    assert_eq!(launcher.screen().root_search().primary_action, None);
+}

@@ -147,6 +147,7 @@ impl Launcher {
                         title: c.title,
                         subtitle: manifest.name.clone(),
                         icon: None,
+                        answer: false,
                     },
                     source: Source::Command { plugin, command_id: c.id },
                     ranking: Ranking::ByTitle,
@@ -169,7 +170,13 @@ impl Launcher {
         results
             .into_iter()
             .map(|r| RootResult {
-                row: ResultRow { id: result_id(&plugin_id, &r.id), title: r.title, subtitle: r.subtitle, icon: r.icon },
+                row: ResultRow {
+                    id: result_id(&plugin_id, &r.id),
+                    title: r.title,
+                    subtitle: r.subtitle,
+                    icon: r.icon,
+                    answer: r.ranking == Ranking::FromQuery,
+                },
                 source: Source::PluginResult { plugin, result_id: r.id },
                 ranking: r.ranking,
                 actions: r.actions,

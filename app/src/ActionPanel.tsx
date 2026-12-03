@@ -8,9 +8,10 @@ import { keyInput, shortcutKeys } from "./keys";
 
 /**
  * The Action Panel (Ctrl+K): the selected Result's Actions, with their shortcuts, and
- * a box to search them. Mounted fresh each time it opens, so the box starts empty.
+ * a box to search them. A popover above the footer's Actions hint, titled with the
+ * Result it acts on. Mounted fresh each time it opens, so the box starts empty.
  */
-export function ActionPanel({ panel, send }: { panel: Panel; send: (input: Input) => void }) {
+export function ActionPanel({ panel, title, send }: { panel: Panel; title: string; send: (input: Input) => void }) {
   // Like the main search box, it keeps its own text so typing never waits on the core.
   const [text, setText] = useState("");
   const list = useRef<HTMLUListElement>(null);
@@ -21,6 +22,7 @@ export function ActionPanel({ panel, send }: { panel: Panel; send: (input: Input
 
   return (
     <div className="action-panel">
+      <h3 className="action-panel-title">{title}</h3>
       <ul ref={list} className="actions">
         {panel.actions.map((a, i) => (
           <li key={a.id} className={i === panel.selected ? "action selected" : "action"}>
@@ -33,7 +35,7 @@ export function ActionPanel({ panel, send }: { panel: Panel; send: (input: Input
       </ul>
       <input
         className="action-filter"
-        placeholder="Search for actions..."
+        placeholder="Search actions..."
         spellCheck={false}
         autoFocus
         value={text}

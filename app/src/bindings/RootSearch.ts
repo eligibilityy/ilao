@@ -11,4 +11,8 @@ queryRevision: number, results: Array<ResultRow>,
 /**
  * Index into `results` of the Result that Enter runs.
  */
-selected: number | null, };
+selected: number | null, 
+/**
+ * What Enter does to the selected Result, such as "Open".
+ */
+primaryAction: string | null, };
