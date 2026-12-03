@@ -99,7 +99,7 @@ export default function App() {
       <footer className="footer">
         <span>Spotlight</span>
         <span className={screen.actionPanel ? "hint active" : "hint"}>
-          Actions <Keys shortcut={{ ctrl: true, shift: false, alt: false, key: "K" }} />
+          Actions <Keys shortcut={screen.actionPanelShortcut} />
         </span>
       </footer>
     </main>

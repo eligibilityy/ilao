@@ -81,7 +81,10 @@ pub struct ActionSpec {
     pub id: String,
     pub title: String,
     pub icon: Option<Icon>,
-    /// Runs it straight away, without opening the Action Panel.
+    /// Runs it straight away, without opening the Action Panel. Ignored on the first
+    /// two Actions (Enter and Ctrl+Enter run those), and taken by the launcher if it
+    /// is Ctrl+K or a key that edits text in the search box (Ctrl+A, C, V, X, Y, Z,
+    /// Ctrl+Shift+Z, Ctrl with Backspace, Delete, the arrows, Home or End).
     pub shortcut: Option<Shortcut>,
 }
 

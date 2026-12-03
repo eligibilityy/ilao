@@ -39,35 +39,37 @@ impl Plugin for AppsPlugin {
         let id = result_id.to_string();
         let path = || self.catalog.apps().into_iter().find(|app| app.id == result_id).and_then(|app| app.path);
         match action_id {
-            "open" => vec![Request::LaunchApp { id }],
-            "run-as-administrator" => vec![Request::LaunchAppAsAdministrator { id }],
-            "open-file-location" => path().map(|path| Request::ShowInExplorer { path }).into_iter().collect(),
-            "copy-path" => path().map(|text| Request::CopyToClipboard { text }).into_iter().collect(),
+            OPEN => vec![Request::LaunchApp { id }],
+            RUN_AS_ADMINISTRATOR => vec![Request::LaunchAppAsAdministrator { id }],
+            OPEN_FILE_LOCATION => path().map(|path| Request::ShowInExplorer { path }).into_iter().collect(),
+            COPY_PATH => path().map(|text| Request::CopyToClipboard { text }).into_iter().collect(),
             _ => vec![],
         }
     }
 }
 
+// The Apps' Actions, by id.
+const OPEN: &str = "open";
+const RUN_AS_ADMINISTRATOR: &str = "run-as-administrator";
+const OPEN_FILE_LOCATION: &str = "open-file-location";
+const COPY_PATH: &str = "copy-path";
+
 /// What the person can do with an App. Windows only says where desktop Apps live, and
 /// only those can run as administrator, so a Store app can only be opened (as in the
 /// Start menu).
 fn actions(app: &App) -> Vec<ActionSpec> {
-    let open = ActionSpec::new("open", "Open").with_icon(symbol(Symbol::Window));
+    let open = ActionSpec::new(OPEN, "Open").with_icon(Icon::symbol(Symbol::Window));
     if app.path.is_none() {
         return vec![open];
     }
     vec![
         open,
-        ActionSpec::new("run-as-administrator", "Run as Administrator").with_icon(symbol(Symbol::Shield)),
-        ActionSpec::new("open-file-location", "Open File Location")
-            .with_icon(symbol(Symbol::Folder))
+        ActionSpec::new(RUN_AS_ADMINISTRATOR, "Run as Administrator").with_icon(Icon::symbol(Symbol::Shield)),
+        ActionSpec::new(OPEN_FILE_LOCATION, "Open File Location")
+            .with_icon(Icon::symbol(Symbol::Folder))
             .with_shortcut(Shortcut::ctrl_shift("F")),
-        ActionSpec::new("copy-path", "Copy Path")
-            .with_icon(symbol(Symbol::Copy))
+        ActionSpec::new(COPY_PATH, "Copy Path")
+            .with_icon(Icon::symbol(Symbol::Copy))
             .with_shortcut(Shortcut::ctrl_shift("C")),
     ]
-}
-
-fn symbol(symbol: Symbol) -> Icon {
-    Icon::Symbol { symbol }
 }

@@ -17,6 +17,11 @@ pub(crate) struct OpenActionPanel {
     selected: usize,
 }
 
+/// The keys that open and close the Action Panel.
+pub(crate) fn action_panel_shortcut() -> Shortcut {
+    Shortcut::ctrl("K")
+}
+
 impl OpenActionPanel {
     /// Indices into the Result's Actions of those matching the filter, in order.
     fn shown(&self) -> Vec<usize> {
@@ -27,7 +32,7 @@ impl OpenActionPanel {
 impl Launcher {
     /// Run the Action at `index` (see [`crate::PRIMARY`]) of the Result the person is
     /// acting on.
-    pub(crate) fn run_selected(&mut self, index: usize) -> Vec<Effect> {
+    pub(crate) fn run_acted_on(&mut self, index: usize) -> Vec<Effect> {
         let Some(result) = self.acted_on() else { return vec![] };
         self.run_action(result, index)
     }
@@ -42,14 +47,17 @@ impl Launcher {
 
     /// Ctrl+K, Ctrl+Enter, or an Action's own shortcut.
     pub(crate) fn shortcut_pressed(&mut self, shortcut: &Shortcut) -> Vec<Effect> {
-        if *shortcut == Shortcut::ctrl("K") {
+        if *shortcut == action_panel_shortcut() {
             return self.toggle_action_panel();
         }
         if *shortcut == Shortcut::ctrl("Enter") {
-            return self.run_selected(SECONDARY);
+            return self.run_acted_on(SECONDARY);
         }
         let Some(result) = self.acted_on() else { return vec![] };
-        match result.actions.iter().position(|a| a.shortcut.as_ref() == Some(shortcut)) {
+        let own_shortcut = |(index, a): &(usize, &crate::protocol::ActionSpec)| {
+            *index > SECONDARY && a.shortcut.as_ref() == Some(shortcut)
+        };
+        match result.actions.iter().enumerate().find(own_shortcut).map(|(index, _)| index) {
             Some(index) => self.run_action(result, index),
             None => vec![],
         }

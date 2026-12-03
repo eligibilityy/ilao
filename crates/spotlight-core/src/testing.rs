@@ -75,6 +75,13 @@ impl Harness {
         }
     }
 
+    /// Click the main search box and type after what's there, even while the Action
+    /// Panel is open.
+    pub fn type_in_search_box(&mut self, text: &str) {
+        let query = format!("{}{text}", self.screen().root_search().query);
+        self.send(Input::QueryChanged(query));
+    }
+
     /// Select everything in the search box and type `text` over it.
     pub fn type_over(&mut self, text: &str) {
         self.send(Input::QueryChanged(text.into()));

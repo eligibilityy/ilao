@@ -34,7 +34,7 @@ use windows::{
             WindowsAndMessaging::SW_SHOWNORMAL,
         },
     },
-    core::{HSTRING, Interface, PCWSTR, w},
+    core::{HSTRING, Interface, PCWSTR, PWSTR, w},
 };
 
 /// How old the list may get before it is read again in the background.
@@ -277,7 +277,7 @@ fn with_com<T>(f: impl FnOnce() -> windows::core::Result<T>) -> windows::core::R
 /// Every App in All apps, minus uninstallers and help or web shortcuts.
 fn read_all_apps() -> windows::core::Result<Vec<App>> {
     // SAFETY: COM calls on a thread with COM initialised; every returned string is
-    // freed by `display_name`.
+    // freed by `take_string`.
     unsafe {
         let folder: IShellItem = SHGetKnownFolderItem(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, None)?;
         let items: IEnumShellItems = folder.BindToHandler(None, &BHID_EnumItems)?;
@@ -305,10 +305,7 @@ fn read_all_apps() -> windows::core::Result<Vec<App>> {
 unsafe fn program_path(item: &IShellItem) -> Option<String> {
     unsafe {
         let item: IShellItem2 = item.cast().ok()?;
-        let raw = item.GetString(&PKEY_Link_TargetParsingPath).ok()?;
-        let path = raw.to_string().ok();
-        CoTaskMemFree(Some(raw.0 as *const _));
-        path.filter(|p| is_file_path(p))
+        take_string(item.GetString(&PKEY_Link_TargetParsingPath).ok()?).filter(|p| is_file_path(p))
     }
 }
 
@@ -321,10 +318,17 @@ fn is_file_path(path: &str) -> bool {
 
 unsafe fn display_name(item: &IShellItem, kind: SIGDN) -> windows::core::Result<String> {
     unsafe {
-        let raw = item.GetDisplayName(kind)?;
-        let text = raw.to_string();
+        take_string(item.GetDisplayName(kind)?)
+            .ok_or_else(|| windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL))
+    }
+}
+
+/// A string Windows allocated for us, as a Rust string. Frees Windows' copy.
+unsafe fn take_string(raw: PWSTR) -> Option<String> {
+    unsafe {
+        let text = raw.to_string().ok();
         CoTaskMemFree(Some(raw.0 as *const _));
-        text.map_err(|_| windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL))
+        text
     }
 }
 

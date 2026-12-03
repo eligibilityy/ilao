@@ -27,10 +27,12 @@ export function keyInput(e: KeyboardEvent): Input | null {
 }
 
 /**
- * The key's name for a Shortcut. Letters and digits by their place on the keyboard,
- * so Ctrl+K is Ctrl+K whatever the keyboard layout, and Shift doesn't turn 1 into !.
+ * The key's name for a Shortcut: the letter or digit printed on it, so Ctrl+K is the
+ * K key on QWERTY, AZERTY and Dvorak alike. Only when the key types something else
+ * (a Cyrillic letter, or ! for Shift+1) does its place on a US keyboard name it.
  */
 function keyName(e: KeyboardEvent): string {
+  if (/^[a-z0-9]$/i.test(e.key)) return e.key.toUpperCase();
   const letterOrDigit = /^(?:Key|Digit)(.)$/.exec(e.code);
   if (letterOrDigit) return letterOrDigit[1];
   return e.key.length === 1 ? e.key.toUpperCase() : e.key;

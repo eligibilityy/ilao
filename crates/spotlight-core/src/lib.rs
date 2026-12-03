@@ -162,6 +162,8 @@ pub struct ScreenModel {
     pub view: View,
     /// The Action Panel, when it's open (over the View).
     pub action_panel: Option<ActionPanel>,
+    /// The keys that open and close the Action Panel, for the hint in the footer.
+    pub action_panel_shortcut: Shortcut,
 }
 
 /// The selected Result's Actions, to pick one by name (Ctrl+K).
@@ -232,6 +234,12 @@ pub enum Icon {
     App { id: String },
     /// One of the launcher's own small pictures.
     Symbol { symbol: Symbol },
+}
+
+impl Icon {
+    pub fn symbol(symbol: Symbol) -> Self {
+        Icon::Symbol { symbol }
+    }
 }
 
 /// The launcher's own small pictures, for Actions. Drawn from Windows' icon font, so
@@ -316,6 +324,7 @@ impl Launcher {
             Input::Hotkey if self.visible => self.hide(true),
             Input::Hotkey => self.show(),
             Input::QueryChanged(text) => {
+                self.action_panel = None; // its Result may not be shown any more
                 self.query = text;
                 self.selected = 0;
                 self.search()
@@ -325,7 +334,7 @@ impl Launcher {
                 self.filter_actions(text);
                 vec![]
             }
-            Input::Key(Key::Enter) => self.run_selected(PRIMARY),
+            Input::Key(Key::Enter) => self.run_acted_on(PRIMARY),
             Input::Shortcut(shortcut) => self.shortcut_pressed(&shortcut),
             Input::Key(Key::Escape) => self.hide(true),
             Input::Key(Key::Up) => {
@@ -372,6 +381,7 @@ impl Launcher {
             visible: self.visible,
             view: View::RootSearch(self.root_search()),
             action_panel: self.action_panel_screen(),
+            action_panel_shortcut: actions::action_panel_shortcut(),
         }
     }
 

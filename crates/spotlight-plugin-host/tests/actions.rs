@@ -257,3 +257,20 @@ fn running_any_action_counts_as_picking_the_result() {
 
     assert_eq!(launcher.titles(), ["Discord"]);
 }
+
+#[test]
+fn changing_the_query_closes_the_action_panel() {
+    let (mut launcher, _) = notes_open();
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+
+    launcher.type_in_search_box(" list");
+
+    assert_eq!(launcher.screen().action_panel, None);
+}
+
+#[test]
+fn the_screen_says_which_keys_open_the_action_panel() {
+    let (launcher, _) = notes_open();
+
+    assert_eq!(launcher.screen().action_panel_shortcut, Shortcut::ctrl("K"));
+}
