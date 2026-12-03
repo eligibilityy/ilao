@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use common::launcher_plus;
 use spotlight_core::{
     Effect, Key, ROOT_SEARCH_DEADLINE,
-    protocol::{Manifest, Plugin, QueryId, ResultSpec, RootSearchAnswer, RootSearchQuery},
+    protocol::{Manifest, Plugin, QueryId, Ranking, ResultSpec, RootSearchAnswer, RootSearchQuery},
     testing::Harness,
 };
 
@@ -60,7 +60,13 @@ fn launcher_with_slow(slow: &SlowPlugin) -> Harness {
 }
 
 fn result(title: &str) -> ResultSpec {
-    ResultSpec { id: title.to_lowercase(), title: title.into(), subtitle: "Slow".into(), ..Default::default() }
+    ResultSpec {
+        id: title.to_lowercase(),
+        title: title.into(),
+        subtitle: "Slow".into(),
+        icon: None,
+        ranking: Ranking::ByTitle,
+    }
 }
 
 #[test]

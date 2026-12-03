@@ -35,7 +35,7 @@ fn calculate(query: &str) -> Option<ResultSpec> {
     }
     let mut context = fend_core::Context::new();
     let give_up_at = GiveUpAt(Instant::now() + CALCULATION_TIME_LIMIT);
-    let answer = fend_core::evaluate_with_interrupt(query, &mut context, &give_up_at).ok()?;
+    let answer = fend_core::evaluate_with_interrupt(&as_people_mean_it(query), &mut context, &give_up_at).ok()?;
     let answer = answer.get_main_result();
     if answer.is_empty() || answer == query.trim() {
         return None; // nothing worked out ("2024" is just 2024)
@@ -47,19 +47,53 @@ fn calculate(query: &str) -> Option<ResultSpec> {
         title: answer.into(),
         subtitle: "Calculator".into(),
         icon: None,
-        ranking: Ranking::Top,
+        ranking: Ranking::FromQuery,
     })
 }
 
+/// Words that make a number a calculation: conversions ("10 kg to lb") and functions
+/// written without brackets ("sqrt 16").
+const CALCULATION_WORDS: &[&str] = &[
+    "to", "in", "as", "of", "sqrt", "cbrt", "log", "ln", "exp", "abs", "sin", "cos", "tan", "asin", "acos", "atan",
+    "floor", "ceil", "round",
+];
+
 /// Whether the person is clearly asking for a calculation: a number plus an operator,
-/// a bracket or a conversion word. `fend` makes sense of far more ("v" is a volt, "3d"
-/// three days), but an answer there would push the App they're looking for down.
+/// a bracket or a calculation word, and not a date. `fend` makes sense of far more ("v"
+/// is a volt, "3d" three days, "2024-01-15" a subtraction), but an answer there would
+/// push the App they're looking for down.
 fn looks_like_an_expression(query: &str) -> bool {
     let has_number = query.chars().any(|c| c.is_ascii_digit());
-    let has_operator = query.chars().any(|c| "+-*/^%()".contains(c));
-    let has_conversion =
-        query.split_whitespace().any(|word| ["to", "in", "as", "of"].contains(&word.to_lowercase().as_str()));
-    has_number && (has_operator || has_conversion)
+    let has_operator = query.chars().any(|c| "+-*/^%()!".contains(c));
+    let has_calculation_word =
+        query.split_whitespace().any(|word| CALCULATION_WORDS.contains(&word.to_lowercase().as_str()));
+    has_number && (has_operator || has_calculation_word) && !looks_like_a_date(query)
+}
+
+/// Digits joined by dashes with a part like "01", or more than one dash: "2024-01-15",
+/// "555-123-4567". (A plain "10-3" is still a subtraction.)
+fn looks_like_a_date(query: &str) -> bool {
+    let parts: Vec<&str> = query.trim().split('-').collect();
+    let only_digits = parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()));
+    only_digits && (parts.len() > 2 || parts[1..].iter().any(|p| p.len() > 1 && p.starts_with('0')))
+}
+
+/// `query` with the shorthand people type rewritten the way `fend` reads it: "gb" and
+/// "mb" mean gigabytes and megabytes (to `fend`, lowercase is gigabits and millibits),
+/// and a lone "f" or "c" means degrees Fahrenheit or Celsius.
+fn as_people_mean_it(query: &str) -> String {
+    // Rust lesson: `split_whitespace` + `map` + `collect::<Vec<_>>().join(" ")` is
+    // TypeScript's `query.trim().split(/\s+/).map(...).join(" ")`.
+    let words: Vec<String> = query
+        .split_whitespace()
+        .map(|word| match word {
+            "kb" | "mb" | "gb" | "tb" | "pb" => word.to_uppercase(),
+            "f" | "F" => "°F".into(),
+            "c" | "C" => "°C".into(),
+            _ => word.into(),
+        })
+        .collect();
+    words.join(" ")
 }
 
 /// Tells `fend` to stop once the time is up.

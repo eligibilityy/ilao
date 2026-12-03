@@ -197,7 +197,7 @@ impl Launcher {
             self.stop_waiting();
         }
         match input {
-            Input::Hotkey if self.visible => self.hide(),
+            Input::Hotkey if self.visible => self.hide(true),
             Input::Hotkey => self.show(),
             Input::QueryChanged(text) => {
                 self.query = text;
@@ -205,7 +205,7 @@ impl Launcher {
                 self.search()
             }
             Input::Key(Key::Enter) => self.run_selected(),
-            Input::Key(Key::Escape) => self.hide(),
+            Input::Key(Key::Escape) => self.hide(true),
             Input::Key(Key::Up) => {
                 self.selected = self.selected.saturating_sub(1);
                 vec![]
@@ -214,7 +214,7 @@ impl Launcher {
                 self.selected = (self.selected + 1).min(self.results.len().saturating_sub(1));
                 vec![]
             }
-            Input::FocusLost if self.visible => self.hide(),
+            Input::FocusLost if self.visible => self.hide(true),
             Input::FocusLost => vec![],
             Input::TrayQuit => vec![Effect::Quit],
             Input::LaunchedAgain => self.show(),
@@ -236,10 +236,12 @@ impl Launcher {
         effects
     }
 
-    fn hide(&mut self) -> Vec<Effect> {
+    /// Hide the launcher. Focus goes back to the app the person was using, unless
+    /// something else should have it (an App just launched).
+    fn hide(&mut self, give_focus_back: bool) -> Vec<Effect> {
         self.visible = false;
         self.cancel_pending(); // nobody is looking: Plugins can stop working on it
-        vec![Effect::Hide { give_focus_back: true }]
+        vec![Effect::Hide { give_focus_back }]
     }
 
     pub fn screen(&self) -> ScreenModel {
@@ -258,13 +260,12 @@ impl Launcher {
             match request {
                 Request::QuitLauncher => effects.push(Effect::Quit),
                 Request::LaunchApp { id } => {
-                    self.visible = false;
                     effects.push(Effect::LaunchApp { id });
-                    effects.push(Effect::Hide { give_focus_back: false });
+                    effects.extend(self.hide(false));
                 }
                 Request::CopyToClipboard { text } => {
                     effects.push(Effect::CopyToClipboard { text });
-                    effects.extend(self.hide());
+                    effects.extend(self.hide(true)); // so the answer can be pasted at once
                 }
             }
         }

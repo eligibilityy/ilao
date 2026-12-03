@@ -59,7 +59,7 @@ pub enum RootSearchAnswer {
 }
 
 /// A Result as a Plugin describes it. Plain data.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ResultSpec {
     /// Unique within the Plugin.
     pub id: String,
@@ -77,7 +77,7 @@ pub enum Ranking {
     ByTitle,
     /// The Plugin worked this Result out from the query itself (a calculation), so
     /// matching the title makes no sense: it goes first.
-    Top,
+    FromQuery,
 }
 
 /// Something a Plugin asks the launcher to do.

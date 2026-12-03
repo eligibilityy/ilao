@@ -17,7 +17,7 @@ A **Plugin** that ships with the launcher, built on the same plugin protocol as 
 _Avoid_: Core feature, native feature
 
 **Command**:
-One entry point a **Plugin** offers, such as "Search Clipboard" or "Calculator".
+One entry point a **Plugin** offers, such as "Search Clipboard" or "Quit Spotlight".
 _Avoid_: Action (that is a different thing), script, feature
 
 **View**:

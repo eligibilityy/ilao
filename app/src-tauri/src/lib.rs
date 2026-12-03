@@ -91,7 +91,7 @@ fn apply(app: &AppHandle, effect: Effect) {
         }
         Effect::LaunchApp { id } => apps::launch(id),
         Effect::CopyToClipboard { text } => {
-            if let Err(e) = clipboard::copy_text(&text) {
+            if let Err(e) = clipboard::copy_text(ours, &text) {
                 eprintln!("could not copy to the clipboard: {e}"); // ticket 08: logging
             }
         }

@@ -101,3 +101,27 @@ fn an_expression_too_big_to_work_out_quickly_gets_no_answer_and_does_not_hang() 
     let answer = receiver.recv_timeout(std::time::Duration::from_secs(2)).expect("gave up quickly");
     assert_eq!(answer, None);
 }
+
+#[test]
+fn functions_work_without_brackets() {
+    assert_eq!(calculator_answer(&type_in("sqrt 16")).map(|(a, _)| a), Some("4".to_string()));
+    assert_eq!(calculator_answer(&type_in("5!")).map(|(a, _)| a), Some("120".to_string()));
+}
+
+#[test]
+fn data_sizes_typed_in_lowercase_mean_bytes() {
+    // People type "gb" for gigabytes; a calculator would read gigabits (and "mb" millibits).
+    let (answer, _) = calculator_answer(&type_in("2 gb in mb")).expect("an answer");
+    assert_eq!(answer, "2000 MB");
+}
+
+#[test]
+fn temperatures_can_be_typed_as_f_and_c() {
+    let (answer, _) = calculator_answer(&type_in("100 f to c")).expect("an answer");
+    assert!(answer.contains("37.77") && answer.contains("°C"), "{answer}");
+}
+
+#[test]
+fn a_date_is_not_a_subtraction() {
+    assert_eq!(calculator_answer(&type_in("2024-01-15")), None);
+}
