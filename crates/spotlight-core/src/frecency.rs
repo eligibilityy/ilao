@@ -2,12 +2,20 @@ use std::{collections::HashMap, time::Duration};
 
 use serde::{Deserialize, Serialize};
 
-use crate::Timestamp;
+use crate::{Timestamp, protocol::ResultSpec};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Frecency {
     #[serde(alias = "picks")]
     scores: HashMap<String, DecayingScore>,
+    #[serde(default)]
+    seen: HashMap<String, Seen>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Seen {
+    pub plugin: String,
+    pub result: ResultSpec,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -36,6 +44,15 @@ impl Frecency {
         let score = self.score(id, now) + 1.0;
         self.scores.retain(|_, p| p.score_at(now) >= FORGET_BELOW);
         self.scores.insert(id.to_owned(), DecayingScore { score, at: now });
+        self.seen.retain(|id, _| self.scores.contains_key(id));
+    }
+
+    pub(crate) fn see(&mut self, id: &str, seen: Seen) {
+        self.seen.insert(id.to_owned(), seen);
+    }
+
+    pub(crate) fn seen(&self, id: &str) -> Option<&Seen> {
+        self.seen.get(id)
     }
 
     pub(crate) fn score(&self, id: &str, now: Timestamp) -> f64 {
@@ -56,9 +73,5 @@ impl Frecency {
     pub(crate) fn boost(&self, id: &str, now: Timestamp) -> f64 {
         let score = self.score(id, now);
         MAX_BOOST * score / (score + HALF_BOOST_AT)
-    }
-
-    pub(crate) fn remembers(&self, id: &str) -> bool {
-        self.scores.contains_key(id)
     }
 }

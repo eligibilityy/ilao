@@ -5,7 +5,9 @@ use std::sync::{Arc, Mutex};
 use common::{FakeCatalog, launcher_plus, launcher_with};
 use spotlight_core::{
     ActionPanel, Effect, Key, Shortcut,
-    protocol::{ActionSpec, Manifest, Plugin, Ranking, Request, ResultSpec, RootSearchAnswer, RootSearchQuery},
+    protocol::{
+        ActionRun, ActionSpec, Answer, Manifest, Plugin, Ranking, ResultSpec, RootSearchAnswer, RootSearchQuery,
+    },
     testing::Harness,
 };
 
@@ -20,7 +22,13 @@ impl Notes {
 
 impl Plugin for Notes {
     fn manifest(&self) -> Manifest {
-        Manifest { id: "notes".into(), name: "Notes".into(), commands: vec![], root_search: true }
+        Manifest {
+            id: "notes".into(),
+            name: "Notes".into(),
+            commands: vec![],
+            root_search: true,
+            ..Manifest::default()
+        }
     }
 
     fn root_search(&mut self, _query: &RootSearchQuery) -> RootSearchAnswer {
@@ -36,12 +44,13 @@ impl Plugin for Notes {
                 ActionSpec::new("share", "Share Note"),
                 ActionSpec::new("delete", "Delete Note").with_shortcut(Shortcut::ctrl_shift("D")),
             ],
+            completion: None,
         }])
     }
 
-    fn run_action(&mut self, result_id: &str, action_id: &str) -> Vec<Request> {
-        self.0.lock().unwrap().push(format!("{result_id}: {action_id}"));
-        vec![]
+    fn run_action(&mut self, run: &ActionRun) -> Answer {
+        self.0.lock().unwrap().push(format!("{}: {}", run.result_id, run.action_id));
+        Answer::Now(vec![])
     }
 }
 

@@ -23,6 +23,17 @@
         "vite": "^8.0.16",
       },
     },
+    "packages/api": {
+      "name": "@spotlight/api",
+      "version": "0.1.0",
+    },
+    "plugins/bangs": {
+      "name": "@spotlight/plugin-bangs",
+      "version": "0.1.0",
+      "dependencies": {
+        "@spotlight/api": "workspace:*",
+      },
+    },
   },
   "packages": {
     "@oxc-project/types": ["@oxc-project/types@0.160.0", "", {}, "sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA=="],
@@ -61,7 +72,11 @@
 
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.1.1", "", {}, "sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA=="],
 
+    "@spotlight/api": ["@spotlight/api@workspace:packages/api"],
+
     "@spotlight/app": ["@spotlight/app@workspace:app"],
+
+    "@spotlight/plugin-bangs": ["@spotlight/plugin-bangs@workspace:plugins/bangs"],
 
     "@tauri-apps/api": ["@tauri-apps/api@2.13.0", "", {}, "sha512-O0uLpOZcFxbHMtkSv8sE6WNTuoUu4pOHtKQn0R6GPAFNJaOgaFa+LrR3emw1jRWA9ebVC8PZUS3Q2p881yFNrA=="],
 

@@ -8,7 +8,7 @@ use spotlight_core::{
     protocol::{CommandSpec, Manifest, Plugin},
     testing::Harness,
 };
-use spotlight_plugin_host::builtin_plugins;
+use spotlight_plugin_host::rust_plugins;
 
 fn search(launcher: &mut Harness, query: &str) -> Vec<String> {
     search_rows(launcher, query).into_iter().map(|row| row.title).collect()
@@ -95,7 +95,7 @@ fn frecency_survives_a_restart() {
     let mut launcher = launcher_with(catalog.clone());
     run(&mut launcher, "paint 3d");
 
-    let mut launcher = launcher.restart(builtin_plugins(Box::new(catalog)));
+    let mut launcher = launcher.restart(rust_plugins(Box::new(catalog)));
 
     launcher.hotkey();
     assert_eq!(launcher.titles(), ["Paint 3D"]);
@@ -123,7 +123,7 @@ impl Plugin for Brushes {
             id: "brushes".into(),
             name: "Brushes".into(),
             commands: vec![CommandSpec { id: "voice".into(), title: "Voice Recorder".into() }],
-            root_search: false,
+            ..Manifest::default()
         }
     }
 }

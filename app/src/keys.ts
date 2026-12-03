@@ -2,7 +2,7 @@ import type { Input } from "./bindings/Input";
 import type { Key } from "./bindings/Key";
 import type { Shortcut } from "./bindings/Shortcut";
 
-const KEYS: Record<string, Key> = { Enter: "enter", Escape: "escape", ArrowUp: "up", ArrowDown: "down" };
+const KEYS: Record<string, Key> = { Enter: "enter", Escape: "escape", ArrowUp: "up", ArrowDown: "down", Tab: "tab" };
 
 const MODIFIERS = new Set(["Control", "Shift", "Alt", "Meta", "AltGraph"]);
 

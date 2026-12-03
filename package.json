@@ -1,5 +1,9 @@
 {
   "name": "spotlight",
   "private": true,
-  "workspaces": ["app"]
+  "workspaces": [
+    "app",
+    "packages/*",
+    "plugins/*"
+  ]
 }

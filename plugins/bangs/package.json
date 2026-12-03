@@ -1,0 +1,9 @@
+{
+  "name": "@spotlight/plugin-bangs",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "dependencies": {
+    "@spotlight/api": "workspace:*"
+  }
+}

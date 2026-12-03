@@ -1,9 +1,9 @@
 #![allow(dead_code)]
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 
 use spotlight_core::{Key, protocol::Plugin, testing::Harness};
-use spotlight_plugin_host::{App, AppCatalog, builtin_plugins};
+use spotlight_plugin_host::{App, AppCatalog, builtin_plugins, rust_plugins, typescript::Deliver};
 
 #[derive(Clone, Default)]
 pub struct FakeCatalog(Arc<Mutex<Vec<App>>>);
@@ -56,13 +56,22 @@ pub fn launcher() -> Harness {
 }
 
 pub fn launcher_with(catalog: FakeCatalog) -> Harness {
-    Harness::new(builtin_plugins(Box::new(catalog)))
+    Harness::new(rust_plugins(Box::new(catalog)))
 }
 
 pub fn launcher_plus(extra: Vec<Box<dyn Plugin>>) -> Harness {
-    let mut plugins = builtin_plugins(Box::new(FakeCatalog::with(START_MENU)));
+    let mut plugins = rust_plugins(Box::new(FakeCatalog::with(START_MENU)));
     plugins.extend(extra);
     Harness::new(plugins)
+}
+
+pub fn launcher_with_builtins() -> Harness {
+    let (inbox, received) = mpsc::channel();
+    let inbox = Mutex::new(inbox);
+    let deliver: Deliver = Arc::new(move |input| {
+        let _ = inbox.lock().unwrap().send(input);
+    });
+    Harness::new(builtin_plugins(Box::new(FakeCatalog::with(START_MENU)), deliver)).receiving_from(received)
 }
 
 pub fn run(launcher: &mut Harness, query: &str) {

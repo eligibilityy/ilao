@@ -1,6 +1,9 @@
 use spotlight_core::{
     Icon, Shortcut, Symbol,
-    protocol::{ActionSpec, Manifest, Plugin, Ranking, Request, ResultSpec, RootSearchAnswer, RootSearchQuery},
+    protocol::{
+        ActionRun, ActionSpec, Answer, Manifest, Plugin, Ranking, Request, ResultSpec, RootSearchAnswer,
+        RootSearchQuery,
+    },
 };
 
 use crate::{App, AppCatalog};
@@ -11,7 +14,7 @@ pub struct AppsPlugin {
 
 impl Plugin for AppsPlugin {
     fn manifest(&self) -> Manifest {
-        Manifest { id: "apps".into(), name: "Apps".into(), commands: vec![], root_search: true }
+        Manifest { id: "apps".into(), name: "Apps".into(), commands: vec![], root_search: true, ..Manifest::default() }
     }
 
     fn root_search(&mut self, _query: &RootSearchQuery) -> RootSearchAnswer {
@@ -22,6 +25,7 @@ impl Plugin for AppsPlugin {
             .map(|app| ResultSpec {
                 icon: Some(Icon::App { id: app.id.clone() }),
                 actions: actions(&app),
+                completion: None,
                 id: app.id,
                 title: app.name,
                 subtitle: "App".into(),
@@ -31,16 +35,16 @@ impl Plugin for AppsPlugin {
         RootSearchAnswer::Now(apps)
     }
 
-    fn run_action(&mut self, result_id: &str, action_id: &str) -> Vec<Request> {
-        let id = result_id.to_string();
-        let path = || self.catalog.apps().into_iter().find(|app| app.id == result_id).and_then(|app| app.path);
-        match action_id {
+    fn run_action(&mut self, run: &ActionRun) -> Answer {
+        let id = run.result_id.clone();
+        let path = || self.catalog.apps().into_iter().find(|app| app.id == run.result_id).and_then(|app| app.path);
+        Answer::Now(match run.action_id.as_str() {
             OPEN => vec![Request::LaunchApp { id }],
             RUN_AS_ADMINISTRATOR => vec![Request::LaunchAppAsAdministrator { id }],
             OPEN_FILE_LOCATION => path().map(|path| Request::ShowInExplorer { path }).into_iter().collect(),
             COPY_PATH => path().map(|text| Request::CopyToClipboard { text }).into_iter().collect(),
             _ => vec![],
-        }
+        })
     }
 }
 

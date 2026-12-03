@@ -104,6 +104,21 @@ pub fn launch(id: String) {
     });
 }
 
+pub fn open(target: String) {
+    std::thread::spawn(move || {
+        let file = HSTRING::from(&target);
+        let _ = with_com(|| {
+            // SAFETY: plain Win32 call with valid strings; failure is in the return value.
+            let result =
+                unsafe { ShellExecuteW(None, w!("open"), &file, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+            if result.0 as usize <= 32 {
+                eprintln!("could not open {target}: ShellExecute returned {}", result.0 as usize);
+            }
+            Ok(())
+        });
+    });
+}
+
 pub fn launch_as_administrator(id: String) {
     std::thread::spawn(move || {
         let target = shell_path(&id);

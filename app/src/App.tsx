@@ -103,7 +103,8 @@ export default function App() {
       <ResultList ref={list} root={root} send={send} />
       <footer className="footer">
         <span className="footer-result">
-          {current && !current.answer && (
+          {screen.busy && <span className="busy" aria-label="Working" />}
+          {!screen.busy && current && !current.answer && (
             <>
               <IconView icon={current.icon} />
               {current.title}

@@ -7,13 +7,14 @@ mod themes_folder;
 
 use std::{
     sync::{
-        Mutex,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
 };
 
-use spotlight_core::{Appearance, Backdrop, Effect, Input, Launcher, ScreenModel, Timestamp};
+use spotlight_core::{Appearance, Backdrop, Effect, Input, Launcher, ScreenModel, Timestamp, protocol};
+use spotlight_plugin_host::{Loaded, load_plugins, typescript::Deliver};
 use spotlight_windows::{
     appearance,
     apps::{self, IconLoader, WindowsAppCatalog},
@@ -37,6 +38,8 @@ const HOTKEY: &str = "Alt+Space";
 const START_AT_LOGIN_SET_UP: &str = "start-at-login-set-up";
 
 const ICON_PIXELS: i32 = 48;
+
+const PLUGINS_FOLDER: &str = "plugins";
 
 struct Shell {
     launcher: Mutex<Launcher>,
@@ -68,6 +71,14 @@ fn dispatch(app: &AppHandle, input: Input) {
     }
 }
 
+fn deliver_on_main_thread(app: &AppHandle) -> Deliver {
+    let app = app.clone();
+    Arc::new(move |input| {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || dispatch(&handle, input));
+    })
+}
+
 fn apply(app: &AppHandle, effect: Effect) {
     let w = main_window(app);
     let ours = hwnd_of(&w);
@@ -89,6 +100,7 @@ fn apply(app: &AppHandle, effect: Effect) {
         Effect::LaunchApp { id } => apps::launch(id),
         Effect::LaunchAppAsAdministrator { id } => apps::launch_as_administrator(id),
         Effect::ShowInExplorer { path } => apps::show_in_explorer(path),
+        Effect::Open { target } => apps::open(target),
         Effect::SaveFrecency(frecency) => shell.frecency_saver.save(frecency),
         Effect::CopyToClipboard { text } => {
             if let Err(e) = clipboard::copy_text(ours, &text) {
@@ -195,7 +207,15 @@ pub fn run() {
         })
         .setup(|app| {
             let frecency_path = app.path().app_data_dir()?.join(frecency_file::FILE_NAME);
-            let plugins = spotlight_plugin_host::builtin_plugins(Box::new(catalog));
+            let plugins_folder = app.path().app_data_dir()?.join(PLUGINS_FOLDER);
+            let schema = plugins_folder.join(protocol::MANIFEST_SCHEMA_FILE_NAME);
+            if let Err(e) = std::fs::create_dir_all(&plugins_folder)
+                .and_then(|()| std::fs::write(&schema, protocol::MANIFEST_SCHEMA))
+            {
+                eprintln!("could not set up {}: {e}", plugins_folder.display());
+            }
+            let Loaded { plugins, problems } =
+                load_plugins(Box::new(catalog), Some(&plugins_folder), deliver_on_main_thread(app.handle()));
             app.manage(Shell {
                 launcher: Mutex::new(Launcher::new(plugins, frecency_file::load(&frecency_path))),
                 frecency_saver: frecency_file::Saver::new(frecency_path),
@@ -204,6 +224,9 @@ pub fn run() {
                 painted: AtomicBool::new(false),
             });
             let w = main_window(app.handle());
+            for problem in problems {
+                notify::warn(hwnd_of(&w), "A Plugin wasn't loaded", &problem);
+            }
             place_home(app.handle(), &w)?;
             disable_alt_menu(hwnd_of(&w));
             follow_themes(app.handle(), app.path().app_data_dir()?.join(themes_folder::FOLDER_NAME));

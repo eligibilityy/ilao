@@ -2,12 +2,13 @@ mod common;
 
 use std::sync::{Arc, Mutex};
 
-use common::launcher_plus;
+use common::{FakeCatalog, START_MENU, launcher_plus};
 use spotlight_core::{
     Effect, Key, ROOT_SEARCH_DEADLINE,
     protocol::{ActionSpec, Manifest, Plugin, QueryId, Ranking, ResultSpec, RootSearchAnswer, RootSearchQuery},
     testing::Harness,
 };
+use spotlight_plugin_host::rust_plugins;
 
 #[derive(Clone, Default)]
 struct SlowPlugin(Arc<Mutex<Asked>>);
@@ -34,7 +35,7 @@ impl SlowPlugin {
 
 impl Plugin for SlowPlugin {
     fn manifest(&self) -> Manifest {
-        Manifest { id: "slow".into(), name: "Slow".into(), commands: vec![], root_search: true }
+        Manifest { id: "slow".into(), name: "Slow".into(), commands: vec![], root_search: true, ..Manifest::default() }
     }
 
     fn root_search(&mut self, query: &RootSearchQuery) -> RootSearchAnswer {
@@ -59,6 +60,7 @@ fn result(title: &str) -> ResultSpec {
         icon: None,
         ranking: Ranking::ByTitle,
         actions: vec![ActionSpec::new("open", "Open")],
+        completion: None,
     }
 }
 
@@ -148,6 +150,24 @@ fn a_slow_plugins_result_stays_in_recently_used() {
     launcher.press(Key::Enter);
     launcher.press(Key::Escape);
 
+    launcher.hotkey();
+
+    assert_eq!(launcher.titles(), ["V"]);
+}
+
+#[test]
+fn a_slow_plugins_result_stays_in_recently_used_after_a_restart() {
+    let slow = SlowPlugin::default();
+    let mut launcher = launcher_with_slow(&slow);
+    launcher.hotkey();
+    launcher.type_text("v");
+    launcher.deliver("slow", slow.last_query(), vec![result("V")]);
+    launcher.press(Key::Enter);
+    launcher.press(Key::Escape);
+
+    let mut plugins = rust_plugins(Box::new(FakeCatalog::with(START_MENU)));
+    plugins.push(Box::new(slow.clone()));
+    let mut launcher = launcher.restart(plugins);
     launcher.hotkey();
 
     assert_eq!(launcher.titles(), ["V"]);

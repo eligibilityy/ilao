@@ -1,0 +1,139 @@
+mod common;
+
+use std::{
+    fs,
+    path::PathBuf,
+    sync::{Arc, Mutex, mpsc},
+};
+
+use common::{FakeCatalog, START_MENU};
+use spotlight_core::{Effect, Key, testing::Harness};
+use spotlight_plugin_host::{Loaded, load_plugins, typescript::Deliver};
+
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(test: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("spotlight-plugins-{test}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&path);
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    fn add(&self, folder: &str, manifest: &str, source: &str) {
+        let plugin = self.0.join(folder);
+        fs::create_dir_all(&plugin).unwrap();
+        fs::write(plugin.join("manifest.json"), manifest).unwrap();
+        fs::write(plugin.join("index.js"), source).unwrap();
+    }
+
+    fn load(&self) -> (Harness, Vec<String>) {
+        let (inbox, received) = mpsc::channel();
+        let inbox = Mutex::new(inbox);
+        let deliver: Deliver = Arc::new(move |input| {
+            let _ = inbox.lock().unwrap().send(input);
+        });
+        let Loaded { plugins, problems } =
+            load_plugins(Box::new(FakeCatalog::with(START_MENU)), Some(&self.0), deliver);
+        let mut launcher = Harness::new(plugins).receiving_from(received);
+        launcher.hotkey();
+        (launcher, problems)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+const GREETER: &str = r#"{ "id": "greeter", "name": "Greeter", "apiVersion": 1,
+    "commands": [{ "id": "hi", "title": "Say Hi" }], "permissions": ["open"] }"#;
+
+#[test]
+fn a_plugin_in_the_plugins_folder_runs() {
+    let folder = Folder::new("runs");
+    folder.add(
+        "greeter",
+        GREETER,
+        r#"export default { commands: { hi: () => __spotlight.open("https://hi.example") } };"#,
+    );
+    let (mut launcher, problems) = folder.load();
+    assert_eq!(problems, Vec::<String>::new());
+
+    launcher.type_text("say hi");
+    launcher.press(Key::Enter);
+    launcher.wait_for_answer();
+
+    assert!(launcher.effects().contains(&Effect::Open { target: "https://hi.example".into() }));
+}
+
+#[test]
+fn calling_an_api_without_its_permission_is_refused() {
+    let folder = Folder::new("permission");
+    let manifest = r#"{ "id": "sneaky", "name": "Sneaky", "apiVersion": 1,
+        "commands": [{ "id": "go", "title": "Sneak Out" }], "permissions": ["clipboard-write"] }"#;
+    let source = r#"export default { commands: { go: () => {
+        try { __spotlight.open("https://out.example"); } catch (e) { __spotlight.copy(e.message); }
+    } } };"#;
+    folder.add("sneaky", manifest, source);
+    let (mut launcher, _) = folder.load();
+
+    launcher.type_text("sneak out");
+    launcher.press(Key::Enter);
+    launcher.wait_for_answer();
+
+    assert!(launcher.effects().contains(&Effect::CopyToClipboard { text: "missing Permission: open".into() }));
+    assert!(!launcher.effects().iter().any(|e| matches!(e, Effect::Open { .. })));
+}
+
+#[test]
+fn a_folder_plugin_replaces_the_built_in_plugin_with_its_id() {
+    let folder = Folder::new("override");
+    let manifest = r#"{ "id": "bangs", "name": "My Bangs", "apiVersion": 1, "bangs": true }"#;
+    let source = r#"export default { rootSearch: () => [{ id: "mine", title: "My Bang", ranking: "fromQuery" }] };"#;
+    folder.add("my-bangs", manifest, source);
+    let (mut launcher, _) = folder.load();
+
+    launcher.type_text("!yt lofi");
+    launcher.wait_for_answer();
+
+    assert_eq!(launcher.titles(), ["My Bang"]);
+}
+
+#[test]
+fn a_plugin_for_an_unknown_api_version_is_not_loaded() {
+    let folder = Folder::new("version");
+    let manifest = GREETER.replace(r#""apiVersion": 1"#, r#""apiVersion": 2"#);
+    folder.add("greeter", &manifest, "export default {};");
+    let (mut launcher, problems) = folder.load();
+
+    launcher.type_text("say hi");
+
+    assert!(!launcher.titles().contains(&"Say Hi".to_string()));
+    assert_eq!(problems, ["Greeter needs Spotlight's Plugin API version 2, and this Spotlight has version 1."]);
+}
+
+#[test]
+fn only_one_plugin_may_handle_bangs() {
+    let folder = Folder::new("two-bangs");
+    let manifest = r#"{ "id": "other-bangs", "name": "Other Bangs", "apiVersion": 1, "bangs": true }"#;
+    folder.add("other-bangs", manifest, "export default { rootSearch: () => [] };");
+    let (mut launcher, problems) = folder.load();
+
+    launcher.type_text("!yt lofi");
+    launcher.wait_for_answer();
+
+    assert_eq!(launcher.titles(), ["Search YouTube for lofi"]);
+    assert_eq!(problems, ["Other Bangs wasn't loaded, because Bangs already handles Bangs."]);
+}
+
+#[test]
+fn a_broken_manifest_is_reported() {
+    let folder = Folder::new("broken");
+    folder.add("broken", r#"{ "id": "broken" "#, "export default {};");
+    let (_, problems) = folder.load();
+
+    assert_eq!(problems.len(), 1);
+    assert!(problems[0].starts_with("broken: "), "{problems:?}");
+}

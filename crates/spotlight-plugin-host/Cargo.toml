@@ -6,6 +6,9 @@ publish.workspace = true
 
 [dependencies]
 fend-core = "1.5.9"
+rquickjs = "0.15"
+serde = { workspace = true, features = ["derive"] }
+serde_json = "1.0.154"
 spotlight-core.workspace = true
 
 [dev-dependencies]

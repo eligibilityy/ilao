@@ -8,13 +8,10 @@ mod search;
 pub mod testing;
 pub mod theme;
 
-use std::{
-    collections::{BTreeMap, HashMap},
-    time::Duration,
-};
+use std::{collections::BTreeMap, time::Duration};
 
 pub use frecency::Frecency;
-use protocol::{ActionSpec, Plugin, QueryId, Ranking, ResultSpec};
+use protocol::{ActionSpec, Plugin, QueryId, Ranking, Request, ResultSpec, RunId};
 use serde::{Deserialize, Serialize};
 pub use theme::{Appearance, Backdrop, Colors, Theme};
 
@@ -60,6 +57,12 @@ pub enum Input {
         results: Vec<ResultSpec>,
     },
     #[serde(skip)]
+    Answered {
+        plugin: String,
+        run: RunId,
+        requests: Vec<Request>,
+    },
+    #[serde(skip)]
     HotkeyUnavailable(String),
     #[serde(skip)]
     TimerFired(Timer),
@@ -83,6 +86,7 @@ pub enum Target {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Timer {
     RootSearchDeadline(QueryId),
+    Busy(RunId),
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -93,6 +97,7 @@ pub enum Key {
     Escape,
     Up,
     Down,
+    Tab,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -127,6 +132,7 @@ pub enum Effect {
     LaunchAppAsAdministrator { id: String },
     ShowInExplorer { path: String },
     CopyToClipboard { text: String },
+    Open { target: String },
     Quit,
     Notify { title: String, message: String },
     StartTimer { timer: Timer, after: Duration },
@@ -139,6 +145,7 @@ pub enum Effect {
 #[serde(rename_all = "camelCase")]
 pub struct ScreenModel {
     pub visible: bool,
+    pub busy: bool,
     pub view: View,
     pub action_panel: Option<ActionPanel>,
     pub action_panel_shortcut: Shortcut,
@@ -192,7 +199,7 @@ pub struct ResultRow {
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Icon {
     App { id: String },
@@ -206,13 +213,14 @@ impl Icon {
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Symbol {
     Window,
     Shield,
     Folder,
     Copy,
+    Globe,
 }
 
 impl ScreenModel {
@@ -230,9 +238,11 @@ pub struct Launcher {
     query_revision: u32,
     results: Vec<RootResult>,
     selected: usize,
-    last_seen: HashMap<String, RootResult>,
     next_query: u32,
     pending: Option<search::Pending>,
+    next_run: u32,
+    running: Option<actions::Running>,
+    busy: bool,
     frecency: Frecency,
     now: Timestamp,
     action_panel: Option<actions::OpenActionPanel>,
@@ -256,9 +266,11 @@ impl Launcher {
             query_revision: 0,
             results: vec![],
             selected: 0,
-            last_seen: HashMap::new(),
             next_query: 0,
             pending: None,
+            next_run: 0,
+            running: None,
+            busy: false,
             frecency,
             now: Timestamp(0),
             action_panel: None,
@@ -288,6 +300,7 @@ impl Launcher {
             Input::Hotkey => self.show(),
             Input::QueryChanged(text) => {
                 self.action_panel = None;
+                self.abandon_run();
                 self.query = text;
                 self.select_top();
                 self.search()
@@ -303,9 +316,14 @@ impl Launcher {
                 self.filter_actions(text);
                 vec![]
             }
+            Input::Key(Key::Enter) if self.hold_enter_for_bang() => vec![],
             Input::Key(Key::Enter) => self.run_acted_on(PRIMARY),
             Input::Shortcut(shortcut) => self.shortcut_pressed(&shortcut),
             Input::Key(Key::Escape) => self.hide(true),
+            Input::Key(Key::Tab) => match self.results.get(self.selected).and_then(|r| r.completion.clone()) {
+                Some(completion) => self.set_query(completion),
+                None => vec![],
+            },
             Input::Key(Key::Up) => {
                 self.selected = self.selected.saturating_sub(1);
                 vec![]
@@ -318,8 +336,10 @@ impl Launcher {
             Input::FocusLost => vec![],
             Input::TrayQuit => vec![Effect::Quit],
             Input::LaunchedAgain | Input::TrayClicked => self.show(),
-            Input::RootSearchResults { plugin, query, results } => {
-                self.answer_arrived(&plugin, query, results);
+            Input::RootSearchResults { plugin, query, results } => self.answer_arrived(&plugin, query, results),
+            Input::Answered { plugin, run, requests } => self.answered(&plugin, run, requests),
+            Input::TimerFired(Timer::Busy(run)) => {
+                self.busy_timer_fired(run);
                 vec![]
             }
             Input::HotkeyUnavailable(hotkey) => vec![hotkey_unavailable(&hotkey)],
@@ -356,6 +376,7 @@ impl Launcher {
         self.visible = false;
         self.hidden_at = Some(self.now);
         self.action_panel = None;
+        self.abandon_run();
         self.cancel_pending();
         vec![Effect::Hide { give_focus_back }]
     }
@@ -386,6 +407,7 @@ impl Launcher {
     pub fn screen(&self) -> ScreenModel {
         ScreenModel {
             visible: self.visible,
+            busy: self.busy,
             view: View::RootSearch(self.root_search()),
             action_panel: self.action_panel_screen(),
             action_panel_shortcut: actions::action_panel_shortcut(),
@@ -403,8 +425,21 @@ impl Launcher {
 
     fn remember(&mut self, result: &RootResult) {
         self.frecency.pick(&result.row.id, self.now);
-        self.last_seen.insert(result.row.id.clone(), result.clone());
-        self.last_seen.retain(|id, _| self.frecency.remembers(id));
+        if let Source::PluginResult { plugin, result_id } = &result.source {
+            let seen = frecency::Seen {
+                plugin: self.plugins[*plugin].manifest().id,
+                result: ResultSpec {
+                    id: result_id.clone(),
+                    title: result.row.title.clone(),
+                    subtitle: result.row.subtitle.clone(),
+                    icon: result.row.icon.clone(),
+                    ranking: result.ranking,
+                    actions: result.actions.clone(),
+                    completion: result.completion.clone(),
+                },
+            };
+            self.frecency.see(&result.row.id, seen);
+        }
     }
 
     fn select_top(&mut self) {
@@ -446,6 +481,7 @@ struct RootResult {
     source: Source,
     ranking: Ranking,
     actions: Vec<ActionSpec>,
+    completion: Option<String>,
 }
 
 const PRIMARY: usize = 0;
@@ -455,4 +491,5 @@ const SECONDARY: usize = 1;
 enum Source {
     Command { plugin: usize, command_id: String },
     PluginResult { plugin: usize, result_id: String },
+    Fallback { plugin: usize, command_id: String },
 }

@@ -1,8 +1,8 @@
-use std::time::Duration;
+use std::{sync::mpsc::Receiver, time::Duration};
 
 use crate::{
     Appearance, Effect, Frecency, Input, Key, Launcher, ScreenModel, Shortcut, Target, Timer, Timestamp,
-    protocol::{Plugin, QueryId, ResultSpec},
+    protocol::{Plugin, QueryId, Request, ResultSpec, RunId},
 };
 
 const START: Timestamp = Timestamp(1_767_225_600_000);
@@ -12,6 +12,7 @@ pub struct Harness {
     effects: Vec<Effect>,
     now: Duration,
     timers: Vec<(Duration, Timer)>,
+    inbox: Option<Receiver<Input>>,
 }
 
 impl Harness {
@@ -20,7 +21,17 @@ impl Harness {
     }
 
     fn started_with(plugins: Vec<Box<dyn Plugin>>, frecency: Frecency, now: Duration) -> Self {
-        Self { launcher: Launcher::new(plugins, frecency), effects: vec![], now, timers: vec![] }
+        Self { launcher: Launcher::new(plugins, frecency), effects: vec![], now, timers: vec![], inbox: None }
+    }
+
+    pub fn receiving_from(self, inbox: Receiver<Input>) -> Self {
+        Self { inbox: Some(inbox), ..self }
+    }
+
+    pub fn wait_for_answer(&mut self) {
+        let inbox = self.inbox.as_ref().expect("a Harness receiving from Plugins");
+        let input = inbox.recv_timeout(Duration::from_secs(5)).expect("a Plugin answered within 5 seconds");
+        self.send(input);
     }
 
     pub fn restart(self, plugins: Vec<Box<dyn Plugin>>) -> Self {
@@ -48,6 +59,10 @@ impl Harness {
 
     pub fn deliver(&mut self, plugin: &str, query: QueryId, results: Vec<ResultSpec>) {
         self.send(Input::RootSearchResults { plugin: plugin.into(), query, results });
+    }
+
+    pub fn answer(&mut self, plugin: &str, run: RunId, requests: Vec<Request>) {
+        self.send(Input::Answered { plugin: plugin.into(), run, requests });
     }
 
     pub fn hotkey(&mut self) {

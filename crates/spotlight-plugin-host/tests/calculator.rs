@@ -132,3 +132,13 @@ fn the_answer_is_marked_as_one_so_it_can_be_drawn_as_an_answer() {
     let answers: Vec<&str> = rows.iter().filter(|r| r.answer).map(|r| r.title.as_str()).collect();
     assert_eq!(answers, ["4"]);
 }
+
+#[test]
+fn copied_answers_are_not_remembered() {
+    let mut launcher = type_in("2+2");
+    launcher.press(Key::Enter);
+
+    launcher.hotkey();
+
+    assert_eq!(calculator_answer(&launcher), None);
+}

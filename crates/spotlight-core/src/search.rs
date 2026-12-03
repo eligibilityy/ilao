@@ -1,5 +1,5 @@
 use crate::{
-    EMPTY_ROOT_SEARCH_LIMIT, Effect, Launcher, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Source, Timer,
+    EMPTY_ROOT_SEARCH_LIMIT, Effect, Launcher, PRIMARY, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Source, Timer,
     protocol::{ActionSpec, QueryId, Ranking, ResultSpec, RootSearchAnswer, RootSearchQuery},
     ranking,
 };
@@ -9,13 +9,22 @@ pub(crate) struct Pending {
     waiting: Vec<usize>,
     gathered: Vec<RootResult>,
     shown: bool,
+    bang: Option<HeldEnter>,
 }
+
+#[derive(Default)]
+pub(crate) struct HeldEnter(bool);
 
 impl Launcher {
     pub(crate) fn search(&mut self) -> Vec<Effect> {
         self.cancel_pending();
         let id = QueryId(self.next_query);
         self.next_query = self.next_query.wrapping_add(1);
+        if self.query.starts_with('!')
+            && let Some(plugin) = self.plugins.iter().position(|p| p.manifest().bangs)
+        {
+            return self.ask_for_bang(id, plugin);
+        }
         let (candidates, waiting) = self.ask_plugins(id);
 
         if self.query.is_empty() {
@@ -30,8 +39,36 @@ impl Launcher {
             self.show_ranked(candidates);
             return vec![];
         }
-        self.pending = Some(Pending { id, waiting, gathered: candidates, shown: false });
+        self.pending = Some(Pending { id, waiting, gathered: candidates, shown: false, bang: None });
         vec![Effect::StartTimer { timer: Timer::RootSearchDeadline(id), after: ROOT_SEARCH_DEADLINE }]
+    }
+
+    fn ask_for_bang(&mut self, id: QueryId, plugin: usize) -> Vec<Effect> {
+        let query = RootSearchQuery { id, text: self.query.clone(), deadline: ROOT_SEARCH_DEADLINE };
+        match self.plugins[plugin].root_search(&query) {
+            RootSearchAnswer::Now(results) => self.show_bang_answer(plugin, results),
+            RootSearchAnswer::Later => {
+                let bang = Some(HeldEnter::default());
+                self.pending = Some(Pending { id, waiting: vec![plugin], gathered: vec![], shown: false, bang });
+                vec![]
+            }
+        }
+    }
+
+    fn show_bang_answer(&mut self, plugin: usize, results: Vec<ResultSpec>) -> Vec<Effect> {
+        self.results = self.plugin_results(plugin, results);
+        self.selected = 0;
+        vec![]
+    }
+
+    pub(crate) fn hold_enter_for_bang(&mut self) -> bool {
+        match self.pending.as_mut().and_then(|p| p.bang.as_mut()) {
+            Some(held) => {
+                held.0 = true;
+                true
+            }
+            None => false,
+        }
     }
 
     pub(crate) fn deadline_passed(&mut self, query: QueryId) {
@@ -41,16 +78,24 @@ impl Launcher {
     }
 
     pub(crate) fn stop_waiting(&mut self) {
-        let Some(pending) = self.pending.as_mut().filter(|p| !p.shown) else { return };
+        let Some(pending) = self.pending.as_mut().filter(|p| !p.shown && p.bang.is_none()) else { return };
         pending.shown = true;
         let gathered = std::mem::take(&mut pending.gathered);
         self.show_ranked(gathered);
     }
 
-    pub(crate) fn answer_arrived(&mut self, plugin_id: &str, query: QueryId, results: Vec<ResultSpec>) {
-        let Some(plugin) = self.plugins.iter().position(|p| p.manifest().id == plugin_id) else { return };
-        let Some(pending) = self.pending.as_mut().filter(|p| p.id == query) else { return };
-        let Some(at) = pending.waiting.iter().position(|&p| p == plugin) else { return };
+    pub(crate) fn answer_arrived(&mut self, plugin_id: &str, query: QueryId, results: Vec<ResultSpec>) -> Vec<Effect> {
+        let Some(plugin) = self.plugins.iter().position(|p| p.manifest().id == plugin_id) else { return vec![] };
+        let Some(pending) = self.pending.as_mut().filter(|p| p.id == query) else { return vec![] };
+        let Some(at) = pending.waiting.iter().position(|&p| p == plugin) else { return vec![] };
+        if let Some(HeldEnter(held)) = pending.bang {
+            self.pending = None;
+            let mut effects = self.show_bang_answer(plugin, results);
+            if held {
+                effects.extend(self.run_acted_on(PRIMARY));
+            }
+            return effects;
+        }
         pending.waiting.remove(at);
         let (late, all_in) = (pending.shown, pending.waiting.is_empty());
 
@@ -66,18 +111,22 @@ impl Launcher {
         if all_in {
             self.pending = None;
         }
+        vec![]
     }
 
     fn insert_below_selection(&mut self, late: Vec<RootResult>) {
         let keep = if self.results.is_empty() { 0 } else { self.selected + 1 };
-        let below: Vec<RootResult> = self.results.drain(keep..).chain(late).collect();
+        let (fallbacks, below): (Vec<RootResult>, Vec<RootResult>) =
+            self.results.drain(keep..).chain(late).partition(|r| matches!(r.source, Source::Fallback { .. }));
         let below = ranking::rank(&self.query, below, &self.frecency, self.now);
         self.results.extend(below);
+        self.results.extend(fallbacks);
         self.find_reselected();
     }
 
     fn show_ranked(&mut self, candidates: Vec<RootResult>) {
         self.results = ranking::rank(&self.query, candidates, &self.frecency, self.now);
+        self.results.extend(self.fallbacks());
         self.settle_selection();
     }
 
@@ -97,16 +146,21 @@ impl Launcher {
     }
 
     fn remembered_results(&self, candidates: &[RootResult], answering_later: &[usize]) -> Vec<RootResult> {
-        let from_a_plugin_answering_later = |r: &&RootResult| matches!(r.source, Source::PluginResult { plugin, .. } if answering_later.contains(&plugin));
         self.frecency
             .most_frecent(self.now)
             .into_iter()
             .filter_map(|id| {
                 let current = candidates.iter().find(|c| c.row.id == id);
-                current.or_else(|| self.last_seen.get(&id).filter(from_a_plugin_answering_later)).cloned()
+                current.cloned().or_else(|| self.as_last_seen(&id, answering_later))
             })
             .take(EMPTY_ROOT_SEARCH_LIMIT)
             .collect()
+    }
+
+    fn as_last_seen(&self, id: &str, answering_later: &[usize]) -> Option<RootResult> {
+        let seen = self.frecency.seen(id)?;
+        let plugin = answering_later.iter().copied().find(|&p| self.plugins[p].manifest().id == seen.plugin)?;
+        self.plugin_results(plugin, vec![seen.result.clone()]).pop()
     }
 
     pub(crate) fn cancel_pending(&mut self) {
@@ -135,6 +189,7 @@ impl Launcher {
                     source: Source::Command { plugin, command_id: c.id },
                     ranking: Ranking::ByTitle,
                     actions: vec![ActionSpec::new("run", "Run Command")],
+                    completion: None,
                 });
             }
             if manifest.root_search {
@@ -145,6 +200,30 @@ impl Launcher {
             }
         }
         (candidates, waiting)
+    }
+
+    fn fallbacks(&self) -> Vec<RootResult> {
+        if self.query.is_empty() {
+            return vec![];
+        }
+        let mut fallbacks = vec![];
+        for (plugin, p) in self.plugins.iter().enumerate() {
+            let manifest = p.manifest();
+            fallbacks.extend(manifest.fallbacks.into_iter().map(|f| RootResult {
+                row: ResultRow {
+                    id: result_id(&manifest.id, &f.id),
+                    title: f.title.replace("{query}", &self.query),
+                    subtitle: manifest.name.clone(),
+                    icon: None,
+                    answer: false,
+                },
+                source: Source::Fallback { plugin, command_id: f.id },
+                ranking: Ranking::ByTitle,
+                actions: vec![ActionSpec::new("run", "Run Command")],
+                completion: None,
+            }));
+        }
+        fallbacks
     }
 
     fn plugin_results(&self, plugin: usize, results: Vec<ResultSpec>) -> Vec<RootResult> {
@@ -162,6 +241,7 @@ impl Launcher {
                 source: Source::PluginResult { plugin, result_id: r.id },
                 ranking: r.ranking,
                 actions: r.actions,
+                completion: r.completion,
             })
             .collect()
     }

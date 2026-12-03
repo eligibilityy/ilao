@@ -1,7 +1,18 @@
+use std::time::Duration;
+
 use crate::{
-    ActionPanel, ActionRow, Effect, Key, Launcher, PRIMARY, RootResult, SECONDARY, Shortcut, Source, protocol::Request,
+    ActionPanel, ActionRow, Effect, Key, Launcher, PRIMARY, RootResult, SECONDARY, Shortcut, Source, Timer,
+    protocol::{ActionRun, Answer, CommandRun, Ranking, Request, RunId},
     ranking,
 };
+
+const BUSY_AFTER: Duration = Duration::from_millis(150);
+
+pub(crate) struct Running {
+    id: RunId,
+    plugin: usize,
+    result: RootResult,
+}
 
 pub(crate) struct OpenActionPanel {
     result: RootResult,
@@ -56,6 +67,7 @@ impl Launcher {
             Key::Up => panel.selected = panel.selected.saturating_sub(1),
             Key::Down => panel.selected = (panel.selected + 1).min(shown.len().saturating_sub(1)),
             Key::Escape => self.action_panel = None,
+            Key::Tab => {}
             Key::Enter => {
                 let selected = panel.selected;
                 return self.run_shown_action(selected);
@@ -120,12 +132,54 @@ impl Launcher {
     fn run_action(&mut self, result: RootResult, index: usize) -> Vec<Effect> {
         let Some(action) = result.actions.get(index) else { return vec![] };
         self.action_panel = None;
-        let requests = match &result.source {
-            Source::Command { plugin, command_id } => self.plugins[*plugin].run_command(command_id),
-            Source::PluginResult { plugin, result_id } => self.plugins[*plugin].run_action(result_id, &action.id),
+        let id = RunId(self.next_run);
+        self.next_run = self.next_run.wrapping_add(1);
+        let (plugin, answer) = match &result.source {
+            Source::Command { plugin, command_id } | Source::Fallback { plugin, command_id } => {
+                let run = CommandRun { id, command_id: command_id.clone(), query: self.query.clone() };
+                (*plugin, self.plugins[*plugin].run_command(&run))
+            }
+            Source::PluginResult { plugin, result_id } => {
+                let run = ActionRun { id, result_id: result_id.clone(), action_id: action.id.clone() };
+                (*plugin, self.plugins[*plugin].run_action(&run))
+            }
         };
+        match answer {
+            Answer::Now(requests) => self.carry_out(result, requests),
+            Answer::Later => {
+                self.running = Some(Running { id, plugin, result });
+                vec![Effect::StartTimer { timer: Timer::Busy(id), after: BUSY_AFTER }]
+            }
+        }
+    }
+
+    pub(crate) fn answered(&mut self, plugin_id: &str, run: RunId, requests: Vec<Request>) -> Vec<Effect> {
+        let matches = |r: &Running| r.id == run && self.plugins[r.plugin].manifest().id == plugin_id;
+        match self.running.take_if(|r| matches(r)) {
+            Some(running) => {
+                self.busy = false;
+                self.carry_out(running.result, requests)
+            }
+            None => vec![],
+        }
+    }
+
+    pub(crate) fn busy_timer_fired(&mut self, run: RunId) {
+        if self.running.as_ref().is_some_and(|r| r.id == run) {
+            self.busy = true;
+        }
+    }
+
+    pub(crate) fn abandon_run(&mut self) {
+        self.running = None;
+        self.busy = false;
+    }
+
+    fn carry_out(&mut self, result: RootResult, requests: Vec<Request>) -> Vec<Effect> {
         // Remembering Quit would make Alt+Space then Enter quit again after every restart.
-        let remembered = !requests.contains(&Request::QuitLauncher);
+        let from_query = result.ranking == Ranking::FromQuery || matches!(result.source, Source::Fallback { .. });
+        let sets_query = requests.iter().any(|r| matches!(r, Request::SetQuery { .. }));
+        let remembered = !from_query && !sets_query && !requests.contains(&Request::QuitLauncher);
         if remembered {
             self.remember(&result);
         }
@@ -149,6 +203,11 @@ impl Launcher {
                     effects.push(Effect::CopyToClipboard { text });
                     effects.extend(self.hide(true));
                 }
+                Request::Open { target } => {
+                    effects.push(Effect::Open { target });
+                    effects.extend(self.hide(false));
+                }
+                Request::SetQuery { text } => effects.extend(self.set_query(text)),
             }
         }
         if remembered {

@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use common::{FakeCatalog, START_MENU, launcher, launcher_with, run};
 use spotlight_core::{Effect, Key, testing::Harness};
-use spotlight_plugin_host::builtin_plugins;
+use spotlight_plugin_host::rust_plugins;
 
 #[test]
 fn hotkey_shows_an_empty_root_search() {
@@ -175,11 +175,8 @@ impl spotlight_core::protocol::Plugin for ShyPlugin {
             id: "shy".into(),
             name: "Shy".into(),
             commands: vec![],
-            root_search: false,
+            ..Default::default()
         }
-    }
-    fn run_command(&mut self, _: &str) -> Vec<spotlight_core::protocol::Request> {
-        vec![]
     }
     fn root_search(
         &mut self,
@@ -193,6 +190,7 @@ impl spotlight_core::protocol::Plugin for ShyPlugin {
             icon: None,
             ranking: spotlight_core::protocol::Ranking::ByTitle,
             actions: vec![],
+            completion: None,
         }])
     }
 }
@@ -200,7 +198,7 @@ impl spotlight_core::protocol::Plugin for ShyPlugin {
 #[test]
 fn plugins_that_do_not_opt_in_are_not_asked_for_root_search_results() {
     let asked = Arc::new(Mutex::new(0));
-    let mut plugins = builtin_plugins(Box::new(FakeCatalog::with(START_MENU)));
+    let mut plugins = rust_plugins(Box::new(FakeCatalog::with(START_MENU)));
     plugins.push(Box::new(ShyPlugin { asked: asked.clone() }));
     let mut launcher = Harness::new(plugins);
     launcher.hotkey();

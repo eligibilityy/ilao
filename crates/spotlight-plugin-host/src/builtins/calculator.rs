@@ -2,7 +2,10 @@ use std::time::{Duration, Instant};
 
 use spotlight_core::{
     Icon, Symbol,
-    protocol::{ActionSpec, Manifest, Plugin, Ranking, Request, ResultSpec, RootSearchAnswer, RootSearchQuery},
+    protocol::{
+        ActionRun, ActionSpec, Answer, Manifest, Plugin, Ranking, Request, ResultSpec, RootSearchAnswer,
+        RootSearchQuery,
+    },
 };
 
 // Comes out of the keystroke's 16 ms budget. `9^9^9` would never finish.
@@ -12,15 +15,21 @@ pub struct CalculatorPlugin;
 
 impl Plugin for CalculatorPlugin {
     fn manifest(&self) -> Manifest {
-        Manifest { id: "calculator".into(), name: "Calculator".into(), commands: vec![], root_search: true }
+        Manifest {
+            id: "calculator".into(),
+            name: "Calculator".into(),
+            commands: vec![],
+            root_search: true,
+            ..Manifest::default()
+        }
     }
 
     fn root_search(&mut self, query: &RootSearchQuery) -> RootSearchAnswer {
         RootSearchAnswer::Now(calculate(&query.text).into_iter().collect())
     }
 
-    fn run_action(&mut self, result_id: &str, _action_id: &str) -> Vec<Request> {
-        vec![Request::CopyToClipboard { text: result_id.into() }]
+    fn run_action(&mut self, run: &ActionRun) -> Answer {
+        Answer::Now(vec![Request::CopyToClipboard { text: run.result_id.clone() }])
     }
 }
 
@@ -43,6 +52,7 @@ fn calculate(query: &str) -> Option<ResultSpec> {
         icon: None,
         ranking: Ranking::FromQuery,
         actions: vec![ActionSpec::new("copy", "Copy Answer").with_icon(Icon::symbol(Symbol::Copy))],
+        completion: None,
     })
 }
 

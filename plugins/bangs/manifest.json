@@ -1,0 +1,9 @@
+{
+  "$schema": "../../crates/spotlight-core/plugins/manifest.schema.json",
+  "id": "bangs",
+  "name": "Bangs",
+  "apiVersion": 1,
+  "bangs": true,
+  "fallbacks": [{ "id": "search-google", "title": "Search Google for {query}" }],
+  "permissions": ["open", "clipboard-write"]
+}
