@@ -29,9 +29,19 @@ impl FakeCatalog {
         self.0.lock().unwrap().retain(|app| app.name != name);
     }
 
+    /// Install a desktop App, in `C:\Program Files\<name>\<name>.exe`.
     pub fn install(&self, name: &str) {
-        let id = format!("{}.app", name.to_lowercase().replace(' ', "-"));
-        self.0.lock().unwrap().push(App { id, name: name.into() });
+        let path = format!(r"C:\Program Files\{name}\{name}.exe");
+        self.0.lock().unwrap().push(App { id: Self::id(name), name: name.into(), path: Some(path) });
+    }
+
+    /// Install a Store app: Windows doesn't say where those live.
+    pub fn install_store_app(&self, name: &str) {
+        self.0.lock().unwrap().push(App { id: Self::id(name), name: name.into(), path: None });
+    }
+
+    fn id(name: &str) -> String {
+        format!("{}.app", name.to_lowercase().replace(' ', "-"))
     }
 }
 

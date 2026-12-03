@@ -3,7 +3,10 @@
 
 use std::time::{Duration, Instant};
 
-use spotlight_core::protocol::{Manifest, Plugin, Ranking, Request, ResultSpec, RootSearchAnswer, RootSearchQuery};
+use spotlight_core::{
+    Icon, Symbol,
+    protocol::{ActionSpec, Manifest, Plugin, Ranking, Request, ResultSpec, RootSearchAnswer, RootSearchQuery},
+};
 
 /// The longest a calculation may take before it's given up. The Calculator answers
 /// Root Search at once, so this comes out of the keystroke's 16 ms; everyday
@@ -23,7 +26,7 @@ impl Plugin for CalculatorPlugin {
 
     /// Copy the answer. Its Result's id is the text to copy, so there's nothing to
     /// remember between showing it and running it.
-    fn run_result(&mut self, result_id: &str) -> Vec<Request> {
+    fn run_action(&mut self, result_id: &str, _action_id: &str) -> Vec<Request> {
         vec![Request::CopyToClipboard { text: result_id.into() }]
     }
 }
@@ -48,6 +51,7 @@ fn calculate(query: &str) -> Option<ResultSpec> {
         subtitle: "Calculator".into(),
         icon: None,
         ranking: Ranking::FromQuery,
+        actions: vec![ActionSpec::new("copy", "Copy Answer").with_icon(Icon::Symbol { symbol: Symbol::Copy })],
     })
 }
 

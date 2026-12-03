@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use crate::{
-    Effect, Frecency, Input, Key, Launcher, ScreenModel, Timer, Timestamp,
+    Effect, Frecency, Input, Key, Launcher, ScreenModel, Shortcut, Timer, Timestamp,
     protocol::{Plugin, QueryId, ResultSpec},
 };
 
@@ -65,10 +65,14 @@ impl Harness {
         self.send(Input::Hotkey);
     }
 
-    /// Type into the search box, after whatever is already there.
+    /// Type after whatever is already in the search box, or in the Action Panel's
+    /// search box when it's open (it has focus then).
     pub fn type_text(&mut self, text: &str) {
-        let query = format!("{}{text}", self.screen().root_search().query);
-        self.send(Input::QueryChanged(query));
+        let screen = self.screen();
+        match screen.action_panel {
+            Some(panel) => self.send(Input::ActionFilterChanged(format!("{}{text}", panel.filter))),
+            None => self.send(Input::QueryChanged(format!("{}{text}", screen.root_search().query))),
+        }
     }
 
     /// Select everything in the search box and type `text` over it.
@@ -78,6 +82,11 @@ impl Harness {
 
     pub fn press(&mut self, key: Key) {
         self.send(Input::Key(key));
+    }
+
+    /// Press a key with Ctrl or Alt, such as Ctrl+Enter.
+    pub fn press_shortcut(&mut self, shortcut: Shortcut) {
+        self.send(Input::Shortcut(shortcut));
     }
 
     /// Click or switch to another app.

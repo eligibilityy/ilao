@@ -4,6 +4,8 @@
 
 use std::time::Duration;
 
+use crate::{Icon, Shortcut};
+
 /// A Plugin, as the launcher sees it.
 pub trait Plugin: Send {
     fn manifest(&self) -> Manifest;
@@ -29,8 +31,8 @@ pub trait Plugin: Send {
     /// ignored anyway.
     fn cancel_root_search(&mut self, _query: QueryId) {}
 
-    /// The person ran one of this Plugin's Results (its primary Action).
-    fn run_result(&mut self, _result_id: &str) -> Vec<Request> {
+    /// The person ran one of the Actions of one of this Plugin's Results.
+    fn run_action(&mut self, _result_id: &str, _action_id: &str) -> Vec<Request> {
         vec![]
     }
 }
@@ -65,8 +67,38 @@ pub struct ResultSpec {
     pub id: String,
     pub title: String,
     pub subtitle: String,
-    pub icon: Option<crate::Icon>,
+    pub icon: Option<Icon>,
     pub ranking: Ranking,
+    /// What the person can do with it. The first is its primary Action (Enter), the
+    /// second its secondary Action (Ctrl+Enter); the Action Panel lists them all.
+    pub actions: Vec<ActionSpec>,
+}
+
+/// Something the person can do with a Result, as a Plugin describes it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ActionSpec {
+    /// Unique within the Result; handed back to [`Plugin::run_action`].
+    pub id: String,
+    pub title: String,
+    pub icon: Option<Icon>,
+    /// Runs it straight away, without opening the Action Panel.
+    pub shortcut: Option<Shortcut>,
+}
+
+impl ActionSpec {
+    pub fn new(id: &str, title: &str) -> Self {
+        Self { id: id.into(), title: title.into(), icon: None, shortcut: None }
+    }
+
+    /// Rust lesson: a method that takes `self` by value and returns it changed lets
+    /// calls chain, like a TypeScript builder: `ActionSpec::new(..).with_icon(..)`.
+    pub fn with_icon(self, icon: Icon) -> Self {
+        Self { icon: Some(icon), ..self }
+    }
+
+    pub fn with_shortcut(self, shortcut: Shortcut) -> Self {
+        Self { shortcut: Some(shortcut), ..self }
+    }
 }
 
 /// How Root Search places a Plugin's Result.
@@ -87,6 +119,10 @@ pub enum Request {
     QuitLauncher,
     /// Launch an App (by its id from the app catalog) and get out of its way.
     LaunchApp { id: String },
+    /// The same, with administrator rights (Windows asks the person first).
+    LaunchAppAsAdministrator { id: String },
+    /// Open the folder a file is in, with the file selected.
+    ShowInExplorer { path: String },
     /// Copy this text and give focus back, so the person can paste it right away.
     CopyToClipboard { text: String },
 }

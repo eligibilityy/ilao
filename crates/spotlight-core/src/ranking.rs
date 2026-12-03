@@ -45,6 +45,20 @@ pub(crate) fn rank(query: &str, results: Vec<RootResult>, frecency: &Frecency, n
     from_query
 }
 
+/// The indices of the `titles` that fuzzy-match `query`, in their own order. An empty
+/// query matches them all.
+pub(crate) fn matching<'a>(query: &str, titles: impl IntoIterator<Item = &'a str>) -> Vec<usize> {
+    let pattern = Pattern::parse(query, CaseMatching::Ignore, Normalization::Smart);
+    let mut matcher = Matcher::new(Config::DEFAULT);
+    let mut buf = vec![];
+    titles
+        .into_iter()
+        .enumerate()
+        .filter(|(_, title)| pattern.score(Utf32Str::new(title, &mut buf), &mut matcher).is_some())
+        .map(|(index, _)| index)
+        .collect()
+}
+
 /// The first letter of each word, lowercased: "Visual Studio Code - Insiders" → "vsci".
 fn initials(title: &str) -> String {
     title

@@ -196,6 +196,7 @@ impl spotlight_core::protocol::Plugin for ShyPlugin {
             subtitle: String::new(),
             icon: None,
             ranking: spotlight_core::protocol::Ranking::ByTitle,
+            actions: vec![],
         }])
     }
 }

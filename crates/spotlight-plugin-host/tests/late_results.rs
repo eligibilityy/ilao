@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use common::launcher_plus;
 use spotlight_core::{
     Effect, Key, ROOT_SEARCH_DEADLINE,
-    protocol::{Manifest, Plugin, QueryId, Ranking, ResultSpec, RootSearchAnswer, RootSearchQuery},
+    protocol::{ActionSpec, Manifest, Plugin, QueryId, Ranking, ResultSpec, RootSearchAnswer, RootSearchQuery},
     testing::Harness,
 };
 
@@ -66,6 +66,7 @@ fn result(title: &str) -> ResultSpec {
         subtitle: "Slow".into(),
         icon: None,
         ranking: Ranking::ByTitle,
+        actions: vec![ActionSpec::new("open", "Open")],
     }
 }
 

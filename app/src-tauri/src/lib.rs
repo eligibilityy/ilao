@@ -96,6 +96,8 @@ fn apply(app: &AppHandle, effect: Effect) {
             }
         }
         Effect::LaunchApp { id } => apps::launch(id),
+        Effect::LaunchAppAsAdministrator { id } => apps::launch_as_administrator(id),
+        Effect::ShowInExplorer { path } => apps::show_in_explorer(path),
         Effect::SaveFrecency(frecency) => shell.frecency_saver.save(frecency),
         Effect::CopyToClipboard { text } => {
             if let Err(e) = clipboard::copy_text(ours, &text) {

@@ -22,12 +22,14 @@ use windows::{
             BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject,
             GetDIBits, HBITMAP,
         },
+        Storage::EnhancedStorage::PKEY_Link_TargetParsingPath,
         System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize},
         UI::{
             Shell::{
-                BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, IShellItemImageFactory,
-                KF_FLAG_DEFAULT, SHCreateItemFromParsingName, SHGetKnownFolderItem, SIGDN, SIGDN_NORMALDISPLAY,
-                SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY, ShellExecuteW,
+                BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, ILFree, IShellItem, IShellItem2,
+                IShellItemImageFactory, KF_FLAG_DEFAULT, SEE_MASK_INVOKEIDLIST, SHCreateItemFromParsingName,
+                SHELLEXECUTEINFOW, SHGetKnownFolderItem, SHOpenFolderAndSelectItems, SHParseDisplayName, SIGDN,
+                SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY, ShellExecuteExW, ShellExecuteW,
             },
             WindowsAndMessaging::SW_SHOWNORMAL,
         },
@@ -116,6 +118,49 @@ pub fn launch(id: String) {
             }
             Ok(())
         });
+    });
+}
+
+/// Start an App with administrator rights, the way the Start menu's "Run as
+/// administrator" does. Windows asks the person first; saying no is not an error.
+pub fn launch_as_administrator(id: String) {
+    std::thread::spawn(move || {
+        let target = shell_path(&id);
+        let _ = with_com(|| {
+            let mut info = SHELLEXECUTEINFOW {
+                cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+                // Run the App's own "runas" verb, as its right-click menu would.
+                fMask: SEE_MASK_INVOKEIDLIST,
+                lpVerb: w!("runas"),
+                lpFile: PCWSTR(target.as_ptr()),
+                nShow: SW_SHOWNORMAL.0,
+                ..Default::default()
+            };
+            // SAFETY: `info` and the strings it points to outlive the call.
+            if let Err(e) = unsafe { ShellExecuteExW(&mut info) } {
+                eprintln!("could not run {id} as administrator: {e}"); // ticket 08: logging
+            }
+            Ok(())
+        });
+    });
+}
+
+/// Open a File Explorer window on the folder `path` is in, with `path` selected.
+pub fn show_in_explorer(path: String) {
+    std::thread::spawn(move || {
+        let shown = with_com(|| {
+            // SAFETY: `pidl` is allocated by SHParseDisplayName and freed exactly once.
+            unsafe {
+                let mut pidl = std::ptr::null_mut();
+                SHParseDisplayName(&HSTRING::from(&path), None, &mut pidl, 0, None)?;
+                let shown = SHOpenFolderAndSelectItems(pidl, None, 0);
+                ILFree(Some(pidl));
+                shown
+            }
+        });
+        if let Err(e) = shown {
+            eprintln!("could not show {path} in Explorer: {e}"); // ticket 08: logging
+        }
     });
 }
 
@@ -248,11 +293,30 @@ fn read_all_apps() -> windows::core::Result<Vec<App>> {
                 continue;
             };
             if is_real_app(&name, &id) {
-                apps.push(App { id, name });
+                apps.push(App { path: program_path(&item), id, name });
             }
         }
         Ok(apps)
     }
+}
+
+/// The program a desktop App's Start menu shortcut starts. Store apps have none, and
+/// shortcuts to things that aren't files (a Control Panel page) don't count.
+unsafe fn program_path(item: &IShellItem) -> Option<String> {
+    unsafe {
+        let item: IShellItem2 = item.cast().ok()?;
+        let raw = item.GetString(&PKEY_Link_TargetParsingPath).ok()?;
+        let path = raw.to_string().ok();
+        CoTaskMemFree(Some(raw.0 as *const _));
+        path.filter(|p| is_file_path(p))
+    }
+}
+
+/// `C:\...` or `\\server\share\...`.
+fn is_file_path(path: &str) -> bool {
+    let b = path.as_bytes();
+    let on_a_drive = b.len() > 3 && b[0].is_ascii_alphabetic() && &b[1..3] == b":\\";
+    on_a_drive || path.starts_with(r"\\")
 }
 
 unsafe fn display_name(item: &IShellItem, kind: SIGDN) -> windows::core::Result<String> {
@@ -349,6 +413,26 @@ mod tests {
         assert!(apps.iter().any(|a| a.id.eq_ignore_ascii_case(SETTINGS)), "Settings is missing");
         assert!(apps.iter().all(|a| !a.name.to_lowercase().contains("uninstall")), "an uninstaller is listed");
         assert!(apps.iter().all(|a| !a.name.is_empty() && !a.id.is_empty()));
+    }
+
+    #[test]
+    fn desktop_apps_say_where_their_program_is_and_store_apps_do_not() {
+        let apps = with_com(read_all_apps).unwrap();
+
+        let settings = apps.iter().find(|a| a.id.eq_ignore_ascii_case(SETTINGS)).expect("Settings is listed");
+        assert_eq!(settings.path, None);
+        let with_path: Vec<&String> = apps.iter().filter_map(|a| a.path.as_ref()).collect();
+        assert!(!with_path.is_empty(), "no App has a program path");
+        assert!(with_path.iter().all(|p| is_file_path(p)));
+        assert!(with_path.iter().any(|p| std::path::Path::new(p).exists()));
+    }
+
+    #[test]
+    fn a_program_path_is_a_file_on_a_drive_or_a_share() {
+        assert!(is_file_path(r"C:\Program Files\Discord\Discord.exe"));
+        assert!(is_file_path(r"\\server\tools\tool.exe"));
+        assert!(!is_file_path("::{26EE0668-A00A-44D7-9371-BEB064C98683}"));
+        assert!(!is_file_path("shell:AppsFolder"));
     }
 
     #[test]

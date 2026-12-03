@@ -7,6 +7,7 @@
 //! The screen model and `Input` are also TypeScript types for the web UI:
 //! `cargo test -p spotlight-core` regenerates them in `app/src/bindings/` (ts-rs).
 
+mod actions;
 mod frecency;
 pub mod protocol;
 mod ranking;
@@ -17,7 +18,7 @@ pub mod testing;
 use std::{collections::HashMap, time::Duration};
 
 pub use frecency::Frecency;
-use protocol::{Plugin, QueryId, Ranking, Request, ResultSpec};
+use protocol::{ActionSpec, Plugin, QueryId, Ranking, ResultSpec};
 use serde::{Deserialize, Serialize};
 
 /// How long Plugins have to answer a Root Search query before the Results that are
@@ -55,6 +56,10 @@ pub enum Input {
     /// The search box's text is now this.
     QueryChanged(String),
     Key(Key),
+    /// A key pressed with Ctrl or Alt, such as Ctrl+Enter.
+    Shortcut(Shortcut),
+    /// The Action Panel's search box's text is now this.
+    ActionFilterChanged(String),
     /// The launcher window lost focus (the person clicked or switched elsewhere).
     FocusLost,
     /// The person chose Quit in the tray icon's menu.
@@ -94,6 +99,35 @@ pub enum Key {
     Down,
 }
 
+/// A key pressed together with modifiers, such as Ctrl+K. `key` is the key's name as
+/// the keyboard gives it, with letters in capitals: "K", "7", "Enter".
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Shortcut {
+    pub ctrl: bool,
+    pub shift: bool,
+    pub alt: bool,
+    pub key: String,
+}
+
+impl Shortcut {
+    /// `key` alone.
+    pub fn plain(key: &str) -> Self {
+        Self { ctrl: false, shift: false, alt: false, key: key.into() }
+    }
+
+    /// Ctrl plus `key`.
+    pub fn ctrl(key: &str) -> Self {
+        Self { ctrl: true, ..Self::plain(key) }
+    }
+
+    /// Ctrl+Shift plus `key`.
+    pub fn ctrl_shift(key: &str) -> Self {
+        Self { shift: true, ..Self::ctrl(key) }
+    }
+}
+
 /// Something the Shell must do in the outside world.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
@@ -105,6 +139,10 @@ pub enum Effect {
     Hide { give_focus_back: bool },
     /// Start an App, by its id from the app catalog.
     LaunchApp { id: String },
+    /// Start an App with administrator rights, by its id from the app catalog.
+    LaunchAppAsAdministrator { id: String },
+    /// Open a File Explorer window on the folder `path` is in, with it selected.
+    ShowInExplorer { path: String },
     /// Put this text on the clipboard.
     CopyToClipboard { text: String },
     /// Exit the launcher process.
@@ -122,6 +160,34 @@ pub enum Effect {
 pub struct ScreenModel {
     pub visible: bool,
     pub view: View,
+    /// The Action Panel, when it's open (over the View).
+    pub action_panel: Option<ActionPanel>,
+}
+
+/// The selected Result's Actions, to pick one by name (Ctrl+K).
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionPanel {
+    /// What's typed in the panel's own search box.
+    pub filter: String,
+    /// The Actions matching `filter`, primary first.
+    pub actions: Vec<ActionRow>,
+    /// Index into `actions` of the Action that Enter runs.
+    pub selected: Option<usize>,
+}
+
+/// One Action in the Action Panel.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ActionRow {
+    /// Unique within the panel.
+    pub id: String,
+    pub title: String,
+    pub icon: Option<Icon>,
+    /// The keys that run it without the panel: Enter for the primary Action,
+    /// Ctrl+Enter for the secondary one.
+    pub shortcut: Option<Shortcut>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -164,6 +230,22 @@ pub struct ResultRow {
 pub enum Icon {
     /// The icon Windows shows for an App, by its id from the app catalog.
     App { id: String },
+    /// One of the launcher's own small pictures.
+    Symbol { symbol: Symbol },
+}
+
+/// The launcher's own small pictures, for Actions. Drawn from Windows' icon font, so
+/// they match the rest of Windows.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Symbol {
+    /// Open in a new window.
+    Window,
+    /// Administrator rights.
+    Shield,
+    Folder,
+    Copy,
 }
 
 impl ScreenModel {
@@ -195,6 +277,8 @@ pub struct Launcher {
     frecency: Frecency,
     /// When the Input being handled happened.
     now: Timestamp,
+    /// The Action Panel, while it's open.
+    action_panel: Option<actions::OpenActionPanel>,
 }
 
 /// How many remembered Results an empty Root Search shows.
@@ -216,13 +300,14 @@ impl Launcher {
             pending: None,
             frecency,
             now: Timestamp(0),
+            action_panel: None,
         }
     }
 
     /// React to `input`, which happened at `now`.
     pub fn handle(&mut self, input: Input, now: Timestamp) -> Vec<Effect> {
         self.now = now;
-        if let Input::Key(_) = input {
+        if let Input::Key(_) | Input::Shortcut(_) = input {
             // A key acts on what the query will show, not on what was left on screen
             // while Plugins were still answering.
             self.stop_waiting();
@@ -235,7 +320,13 @@ impl Launcher {
                 self.selected = 0;
                 self.search()
             }
-            Input::Key(Key::Enter) => self.run_selected(),
+            Input::Key(key) if self.action_panel.is_some() => self.action_panel_key(key),
+            Input::ActionFilterChanged(text) => {
+                self.filter_actions(text);
+                vec![]
+            }
+            Input::Key(Key::Enter) => self.run_selected(PRIMARY),
+            Input::Shortcut(shortcut) => self.shortcut_pressed(&shortcut),
             Input::Key(Key::Escape) => self.hide(true),
             Input::Key(Key::Up) => {
                 self.selected = self.selected.saturating_sub(1);
@@ -271,44 +362,17 @@ impl Launcher {
     /// something else should have it (an App just launched).
     fn hide(&mut self, give_focus_back: bool) -> Vec<Effect> {
         self.visible = false;
+        self.action_panel = None;
         self.cancel_pending(); // nobody is looking: Plugins can stop working on it
         vec![Effect::Hide { give_focus_back }]
     }
 
     pub fn screen(&self) -> ScreenModel {
-        ScreenModel { visible: self.visible, view: View::RootSearch(self.root_search()) }
-    }
-
-    fn run_selected(&mut self) -> Vec<Effect> {
-        let Some(selected) = self.results.get(self.selected).cloned() else { return vec![] };
-        let requests = match &selected.source {
-            Source::Command { plugin, command_id } => self.plugins[*plugin].run_command(command_id),
-            Source::PluginResult { plugin, result_id } => self.plugins[*plugin].run_result(result_id),
-        };
-        // Quitting is never remembered: it would be the last pick before every
-        // restart, so Alt+Space then Enter would quit again.
-        let remembered = !requests.contains(&Request::QuitLauncher);
-        if remembered {
-            self.remember(&selected);
+        ScreenModel {
+            visible: self.visible,
+            view: View::RootSearch(self.root_search()),
+            action_panel: self.action_panel_screen(),
         }
-        let mut effects = self.set_query(String::new());
-        for request in requests {
-            match request {
-                Request::QuitLauncher => effects.push(Effect::Quit),
-                Request::LaunchApp { id } => {
-                    effects.push(Effect::LaunchApp { id });
-                    effects.extend(self.hide(false));
-                }
-                Request::CopyToClipboard { text } => {
-                    effects.push(Effect::CopyToClipboard { text });
-                    effects.extend(self.hide(true)); // so the answer can be pasted at once
-                }
-            }
-        }
-        if remembered {
-            effects.push(Effect::SaveFrecency(self.frecency.clone())); // last: what the person asked for comes first
-        }
-        effects
     }
 
     fn root_search(&self) -> RootSearch {
@@ -341,7 +405,13 @@ struct RootResult {
     row: ResultRow,
     source: Source,
     ranking: Ranking,
+    /// Primary first, then secondary, then the rest.
+    actions: Vec<ActionSpec>,
 }
+
+/// Where the primary and secondary Actions are in a Result's Actions.
+const PRIMARY: usize = 0;
+const SECONDARY: usize = 1;
 
 /// Where a Root Search Result came from, so Enter can run it.
 #[derive(Clone)]

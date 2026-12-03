@@ -8,6 +8,8 @@
   --sl-selection: rgba(255, 255, 255, 0.09);
   --sl-divider: rgba(255, 255, 255, 0.08);
   --sl-tint: rgba(24, 24, 28, 0.55); /* laid over the Acrylic backdrop */
+  --sl-surface: rgba(38, 38, 44, 0.97); /* panels floating over the list */
+  --sl-key: rgba(255, 255, 255, 0.1);
   --sl-radius: 8px;
   --sl-font: "ABC Areal", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --sl-font-size: 14px;
@@ -27,6 +29,7 @@ body,
 }
 
 .launcher {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -80,6 +83,12 @@ body,
   height: 24px;
   flex: none;
 }
+.icon.symbol {
+  font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+  font-size: 16px;
+  line-height: 24px;
+  text-align: center;
+}
 .icon.placeholder {
   border-radius: 6px;
   background: var(--sl-accent);
@@ -91,10 +100,91 @@ body,
 
 .footer {
   flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   height: 30px;
   padding: 0 14px;
   line-height: 30px;
   border-top: 1px solid var(--sl-divider);
   color: var(--sl-text-muted);
   font-size: 12px;
+}
+
+.hint.active {
+  color: var(--sl-text);
+}
+
+/* Key caps for shortcuts: [Ctrl] [K]. */
+.keys {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: auto;
+}
+.hint .keys {
+  margin-left: 6px;
+}
+kbd {
+  min-width: 12px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--sl-key);
+  color: var(--sl-text-muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* The Action Panel floats over the bottom right of the list, above the footer. */
+.action-panel {
+  position: absolute;
+  right: 10px;
+  bottom: 40px;
+  width: 340px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--sl-divider);
+  border-radius: 10px;
+  background: var(--sl-surface);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+.actions {
+  max-height: 260px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  overflow-y: auto;
+}
+.action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+.action .icon {
+  width: 20px;
+  height: 20px;
+  line-height: 20px;
+}
+.action.selected {
+  background: var(--sl-selection);
+}
+.action.none {
+  color: var(--sl-text-muted);
+}
+.action-filter {
+  height: 38px;
+  padding: 0 14px;
+  border: none;
+  border-top: 1px solid var(--sl-divider);
+  outline: none;
+  background: transparent;
+  color: var(--sl-text);
+  font: inherit;
+}
+.action-filter::placeholder {
+  color: var(--sl-text-muted);
 }

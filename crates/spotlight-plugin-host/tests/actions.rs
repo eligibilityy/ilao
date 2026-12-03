@@ -1,0 +1,259 @@
+//! Actions: every Result carries several. Enter runs the primary one, Ctrl+Enter the
+//! secondary one, a shortcut its own, and Ctrl+K opens the Action Panel listing all.
+
+mod common;
+
+use std::sync::{Arc, Mutex};
+
+use common::{FakeCatalog, launcher_plus, launcher_with};
+use spotlight_core::{
+    ActionPanel, Effect, Key, Shortcut,
+    protocol::{ActionSpec, Manifest, Plugin, Ranking, Request, ResultSpec, RootSearchAnswer, RootSearchQuery},
+    testing::Harness,
+};
+
+/// A Plugin with one note, "Groceries", that records which of its Actions ran.
+#[derive(Clone, Default)]
+struct Notes(Arc<Mutex<Vec<String>>>);
+
+impl Notes {
+    fn ran(&self) -> Vec<String> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+impl Plugin for Notes {
+    fn manifest(&self) -> Manifest {
+        Manifest { id: "notes".into(), name: "Notes".into(), commands: vec![], root_search: true }
+    }
+
+    fn root_search(&mut self, _query: &RootSearchQuery) -> RootSearchAnswer {
+        RootSearchAnswer::Now(vec![ResultSpec {
+            id: "groceries".into(),
+            title: "Groceries".into(),
+            subtitle: "Note".into(),
+            icon: None,
+            ranking: Ranking::ByTitle,
+            actions: vec![
+                ActionSpec::new("open", "Open Note"),
+                ActionSpec::new("pin", "Pin Note"),
+                ActionSpec::new("share", "Share Note"),
+                ActionSpec::new("delete", "Delete Note").with_shortcut(Shortcut::ctrl_shift("D")),
+            ],
+        }])
+    }
+
+    fn run_action(&mut self, result_id: &str, action_id: &str) -> Vec<Request> {
+        self.0.lock().unwrap().push(format!("{result_id}: {action_id}"));
+        vec![]
+    }
+}
+
+/// The launcher with the Notes Plugin, open, "groceries" typed.
+fn notes_open() -> (Harness, Notes) {
+    let notes = Notes::default();
+    let mut launcher = launcher_plus(vec![Box::new(notes.clone())]);
+    launcher.hotkey();
+    launcher.type_text("groceries");
+    (launcher, notes)
+}
+
+#[test]
+fn ctrl_enter_runs_the_secondary_action() {
+    let (mut launcher, notes) = notes_open();
+
+    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+
+    assert_eq!(notes.ran(), ["groceries: pin"]);
+}
+
+/// The titles of the Actions the open Action Panel lists.
+fn action_titles(launcher: &Harness) -> Vec<String> {
+    panel(launcher).actions.into_iter().map(|a| a.title).collect()
+}
+
+/// The open Action Panel. Panics if it's closed.
+fn panel(launcher: &Harness) -> ActionPanel {
+    launcher.screen().action_panel.expect("the Action Panel is open")
+}
+
+#[test]
+fn ctrl_k_opens_the_action_panel_listing_every_action_with_its_shortcut() {
+    let (mut launcher, _) = notes_open();
+
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+
+    let listed: Vec<(String, Option<Shortcut>)> =
+        panel(&launcher).actions.into_iter().map(|a| (a.title, a.shortcut)).collect();
+    assert_eq!(
+        listed,
+        [
+            ("Open Note".to_string(), Some(Shortcut::plain("Enter"))),
+            ("Pin Note".to_string(), Some(Shortcut::ctrl("Enter"))),
+            ("Share Note".to_string(), None),
+            ("Delete Note".to_string(), Some(Shortcut::ctrl_shift("D"))),
+        ]
+    );
+    assert!(launcher.screen().visible);
+}
+
+#[test]
+fn enter_in_the_action_panel_runs_the_chosen_action() {
+    let (mut launcher, notes) = notes_open();
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+
+    launcher.press(Key::Down);
+    launcher.press(Key::Down);
+    launcher.press(Key::Enter);
+
+    assert_eq!(notes.ran(), ["groceries: share"]);
+    assert_eq!(launcher.screen().action_panel, None);
+}
+
+#[test]
+fn typing_filters_the_action_panel_and_enter_runs_the_match() {
+    let (mut launcher, notes) = notes_open();
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+
+    launcher.type_text("del");
+
+    assert_eq!(action_titles(&launcher), ["Delete Note"]);
+    assert_eq!(launcher.screen().root_search().query, "groceries");
+    launcher.press(Key::Enter);
+    assert_eq!(notes.ran(), ["groceries: delete"]);
+}
+
+#[test]
+fn esc_closes_the_action_panel_and_keeps_the_launcher_open() {
+    let (mut launcher, notes) = notes_open();
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+
+    launcher.press(Key::Escape);
+
+    assert_eq!(launcher.screen().action_panel, None);
+    assert!(launcher.screen().visible);
+    assert_eq!(launcher.screen().root_search().query, "groceries");
+    assert_eq!(notes.ran(), Vec::<String>::new());
+}
+
+#[test]
+fn ctrl_k_again_closes_the_action_panel() {
+    let (mut launcher, _) = notes_open();
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+
+    assert_eq!(launcher.screen().action_panel, None);
+    assert!(launcher.screen().visible);
+}
+
+#[test]
+fn an_actions_shortcut_runs_it_without_opening_the_panel() {
+    let (mut launcher, notes) = notes_open();
+
+    launcher.press_shortcut(Shortcut::ctrl_shift("D"));
+
+    assert_eq!(notes.ran(), ["groceries: delete"]);
+}
+
+#[test]
+fn the_action_panel_is_closed_when_the_launcher_opens_again() {
+    let (mut launcher, _) = notes_open();
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+
+    launcher.lose_focus();
+    launcher.hotkey();
+
+    assert_eq!(launcher.screen().action_panel, None);
+}
+
+// Apps
+
+/// The launcher with Discord installed (a desktop App) and Spotify (a Store app),
+/// open, `query` typed.
+fn apps_open(query: &str) -> Harness {
+    let catalog = FakeCatalog::with(&["Discord"]);
+    catalog.install_store_app("Spotify");
+    let mut launcher = launcher_with(catalog);
+    launcher.hotkey();
+    launcher.type_text(query);
+    launcher
+}
+
+/// The Effects asked for while doing `what`, leaving out saving Frecency.
+fn effects_of(launcher: &mut Harness, what: impl FnOnce(&mut Harness)) -> Vec<Effect> {
+    let before = launcher.effects().len();
+    what(launcher);
+    let effects = launcher.effects()[before..].iter().cloned();
+    effects.filter(|e| !matches!(e, Effect::SaveFrecency(_))).collect()
+}
+
+#[test]
+fn an_app_offers_open_run_as_administrator_open_file_location_and_copy_path() {
+    let mut launcher = apps_open("discord");
+
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+
+    assert_eq!(action_titles(&launcher), ["Open", "Run as Administrator", "Open File Location", "Copy Path"]);
+}
+
+#[test]
+fn ctrl_enter_runs_an_app_as_administrator() {
+    let mut launcher = apps_open("discord");
+
+    let effects = effects_of(&mut launcher, |l| l.press_shortcut(Shortcut::ctrl("Enter")));
+
+    assert_eq!(
+        effects,
+        [Effect::LaunchAppAsAdministrator { id: "discord.app".into() }, Effect::Hide { give_focus_back: false }]
+    );
+}
+
+#[test]
+fn open_file_location_shows_the_app_in_explorer() {
+    let mut launcher = apps_open("discord");
+
+    let effects = effects_of(&mut launcher, |l| l.press_shortcut(Shortcut::ctrl_shift("F")));
+
+    assert_eq!(
+        effects,
+        [
+            Effect::ShowInExplorer { path: r"C:\Program Files\Discord\Discord.exe".into() },
+            Effect::Hide { give_focus_back: false }
+        ]
+    );
+}
+
+#[test]
+fn copy_path_copies_where_the_app_is_installed() {
+    let mut launcher = apps_open("discord");
+
+    let effects = effects_of(&mut launcher, |l| l.press_shortcut(Shortcut::ctrl_shift("C")));
+
+    assert_eq!(
+        effects,
+        [
+            Effect::CopyToClipboard { text: r"C:\Program Files\Discord\Discord.exe".into() },
+            Effect::Hide { give_focus_back: true }
+        ]
+    );
+}
+
+#[test]
+fn a_store_app_can_only_be_opened() {
+    let mut launcher = apps_open("spotify");
+
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+
+    assert_eq!(action_titles(&launcher), ["Open"]);
+}
+
+#[test]
+fn running_any_action_counts_as_picking_the_result() {
+    let mut launcher = apps_open("discord");
+    launcher.press_shortcut(Shortcut::ctrl_shift("C"));
+
+    launcher.hotkey();
+
+    assert_eq!(launcher.titles(), ["Discord"]);
+}

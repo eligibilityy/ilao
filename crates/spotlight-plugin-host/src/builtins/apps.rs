@@ -1,11 +1,11 @@
 //! The "Apps" Built-in Plugin: every App in the Start menu's All apps, in Root Search.
 
 use spotlight_core::{
-    Icon,
-    protocol::{Manifest, Plugin, Ranking, Request, ResultSpec, RootSearchAnswer, RootSearchQuery},
+    Icon, Shortcut, Symbol,
+    protocol::{ActionSpec, Manifest, Plugin, Ranking, Request, ResultSpec, RootSearchAnswer, RootSearchQuery},
 };
 
-use crate::AppCatalog;
+use crate::{App, AppCatalog};
 
 pub struct AppsPlugin {
     pub catalog: Box<dyn AppCatalog>,
@@ -25,6 +25,7 @@ impl Plugin for AppsPlugin {
             .into_iter()
             .map(|app| ResultSpec {
                 icon: Some(Icon::App { id: app.id.clone() }),
+                actions: actions(&app),
                 id: app.id,
                 title: app.name,
                 subtitle: "App".into(),
@@ -34,7 +35,39 @@ impl Plugin for AppsPlugin {
         RootSearchAnswer::Now(apps)
     }
 
-    fn run_result(&mut self, result_id: &str) -> Vec<Request> {
-        vec![Request::LaunchApp { id: result_id.into() }]
+    fn run_action(&mut self, result_id: &str, action_id: &str) -> Vec<Request> {
+        let id = result_id.to_string();
+        let path = || self.catalog.apps().into_iter().find(|app| app.id == result_id).and_then(|app| app.path);
+        match action_id {
+            "open" => vec![Request::LaunchApp { id }],
+            "run-as-administrator" => vec![Request::LaunchAppAsAdministrator { id }],
+            "open-file-location" => path().map(|path| Request::ShowInExplorer { path }).into_iter().collect(),
+            "copy-path" => path().map(|text| Request::CopyToClipboard { text }).into_iter().collect(),
+            _ => vec![],
+        }
     }
+}
+
+/// What the person can do with an App. Windows only says where desktop Apps live, and
+/// only those can run as administrator, so a Store app can only be opened (as in the
+/// Start menu).
+fn actions(app: &App) -> Vec<ActionSpec> {
+    let open = ActionSpec::new("open", "Open").with_icon(symbol(Symbol::Window));
+    if app.path.is_none() {
+        return vec![open];
+    }
+    vec![
+        open,
+        ActionSpec::new("run-as-administrator", "Run as Administrator").with_icon(symbol(Symbol::Shield)),
+        ActionSpec::new("open-file-location", "Open File Location")
+            .with_icon(symbol(Symbol::Folder))
+            .with_shortcut(Shortcut::ctrl_shift("F")),
+        ActionSpec::new("copy-path", "Copy Path")
+            .with_icon(symbol(Symbol::Copy))
+            .with_shortcut(Shortcut::ctrl_shift("C")),
+    ]
+}
+
+fn symbol(symbol: Symbol) -> Icon {
+    Icon::Symbol { symbol }
 }

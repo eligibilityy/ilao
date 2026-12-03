@@ -8,7 +8,7 @@
 
 use crate::{
     EMPTY_ROOT_SEARCH_LIMIT, Effect, Launcher, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Source, Timer,
-    protocol::{QueryId, Ranking, ResultSpec, RootSearchAnswer, RootSearchQuery},
+    protocol::{ActionSpec, QueryId, Ranking, ResultSpec, RootSearchAnswer, RootSearchQuery},
     ranking,
 };
 
@@ -150,6 +150,7 @@ impl Launcher {
                     },
                     source: Source::Command { plugin, command_id: c.id },
                     ranking: Ranking::ByTitle,
+                    actions: vec![ActionSpec::new("run", "Run Command")],
                 });
             }
             if manifest.root_search {
@@ -171,6 +172,7 @@ impl Launcher {
                 row: ResultRow { id: result_id(&plugin_id, &r.id), title: r.title, subtitle: r.subtitle, icon: r.icon },
                 source: Source::PluginResult { plugin, result_id: r.id },
                 ranking: r.ranking,
+                actions: r.actions,
             })
             .collect()
     }

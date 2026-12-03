@@ -29,7 +29,7 @@ One row in a list **View**, such as an app, a file or a calculation.
 _Avoid_: Item, entry, hit
 
 **Action**:
-Something the user can do to a **Result**, such as Open, Copy or Reveal in Explorer.
+Something the user can do to a **Result**, such as Open, Copy or Reveal in Explorer. A **Result**'s first **Action** is its primary **Action**, run by Enter; its second is its secondary **Action**, run by Ctrl+Enter.
 _Avoid_: Command (that is a different thing), operation
 
 **Root Search**:

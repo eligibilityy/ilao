@@ -23,6 +23,9 @@ pub struct App {
     pub id: String,
     /// The name Windows shows for it.
     pub name: String,
+    /// The program a desktop App starts, such as `C:\Program Files\Discord\Discord.exe`.
+    /// Windows doesn't say for Store apps.
+    pub path: Option<String>,
 }
 
 /// The Windows Adapter that lists the Start menu's All apps (faked in core tests).

@@ -1,23 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 // Generated from the Rust types by `cargo test -p spotlight-core` (ts-rs); don't edit.
-import type { Icon } from "./bindings/Icon";
 import type { Input } from "./bindings/Input";
-import type { Key } from "./bindings/Key";
 import type { ScreenModel } from "./bindings/ScreenModel";
+import { ActionPanel, Keys } from "./ActionPanel";
+import { IconView } from "./IconView";
+import { keyInput } from "./keys";
 import "./theme.css";
 
 function send(input: Input) {
   invoke("input", { input });
-}
-
-/** Keys the core handles; everything else is typing. */
-const KEYS: Record<string, Key> = { Enter: "enter", Escape: "escape", ArrowUp: "up", ArrowDown: "down" };
-
-/** Where the Shell serves an icon's image. */
-function iconSrc(icon: Icon): string {
-  return convertFileSrc(icon.id, "icon");
 }
 
 /**
@@ -64,6 +57,12 @@ export default function App() {
     if (selected != null) list.current?.children[selected]?.scrollIntoView({ block: "nearest" });
   }, [selected, screen]);
 
+  // The Action Panel's search box has focus while it's open; give it back after.
+  const panelOpen = screen?.actionPanel != null;
+  useEffect(() => {
+    if (!panelOpen) search.current?.focus();
+  }, [panelOpen]);
+
   if (!screen) return null;
   const root = screen.view;
 
@@ -81,26 +80,28 @@ export default function App() {
           send({ type: "queryChanged", value: e.target.value });
         }}
         onKeyDown={(e) => {
-          const key = KEYS[e.key];
-          if (!key) return;
-          send({ type: "key", value: key });
+          const input = keyInput(e.nativeEvent);
+          if (!input) return;
+          send(input);
           e.preventDefault();
         }}
       />
       <ul ref={list} className="results">
         {root.results.map((r, i) => (
           <li key={r.id} className={i === root.selected ? "result selected" : "result"}>
-            {r.icon ? (
-              <img className="icon" src={iconSrc(r.icon)} alt="" loading="lazy" />
-            ) : (
-              <span className="icon placeholder" />
-            )}
+            {r.icon ? <IconView icon={r.icon} /> : <span className="icon placeholder" />}
             <span className="title">{r.title}</span>
             <span className="subtitle">{r.subtitle}</span>
           </li>
         ))}
       </ul>
-      <footer className="footer">Spotlight</footer>
+      {screen.actionPanel && <ActionPanel panel={screen.actionPanel} send={send} />}
+      <footer className="footer">
+        <span>Spotlight</span>
+        <span className={screen.actionPanel ? "hint active" : "hint"}>
+          Actions <Keys shortcut={{ ctrl: true, shift: false, alt: false, key: "K" }} />
+        </span>
+      </footer>
     </main>
   );
 }
