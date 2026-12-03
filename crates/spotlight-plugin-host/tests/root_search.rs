@@ -290,7 +290,7 @@ fn an_empty_root_search_shows_recently_used_results_most_recent_first() {
 }
 
 #[test]
-fn recently_used_shows_eight_at_most() {
+fn an_empty_root_search_shows_eight_at_most() {
     let names: Vec<String> = (1..=9).map(|n| format!("App {n}")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let mut launcher = launcher_with(FakeCatalog::with(&names));

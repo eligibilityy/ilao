@@ -7,7 +7,7 @@
 //! it. A newer query cancels the older one, and answers to it are ignored.
 
 use crate::{
-    Effect, Launcher, RECENT_LIMIT, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Source, Timer,
+    EMPTY_ROOT_SEARCH_LIMIT, Effect, Launcher, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Source, Timer,
     protocol::{QueryId, Ranking, ResultSpec, RootSearchAnswer, RootSearchQuery},
     ranking,
 };
@@ -37,7 +37,7 @@ impl Launcher {
             for &plugin in &waiting {
                 self.plugins[plugin].cancel_root_search(id); // no late answers for recents
             }
-            self.results = self.recently_used(&candidates, &waiting);
+            self.results = self.remembered_results(&candidates, &waiting);
             self.clamp_selection();
             return vec![];
         }
@@ -110,16 +110,16 @@ impl Launcher {
     /// first. One whose Plugin answered at once shows as it is now, or not at all if
     /// it's gone (an App uninstalled since); one whose Plugin answers later shows as
     /// it was last seen.
-    fn recently_used(&self, candidates: &[RootResult], answering_later: &[usize]) -> Vec<RootResult> {
-        let answers_later = |r: &&RootResult| matches!(r.source, Source::PluginResult { plugin, .. } if answering_later.contains(&plugin));
+    fn remembered_results(&self, candidates: &[RootResult], answering_later: &[usize]) -> Vec<RootResult> {
+        let from_a_plugin_answering_later = |r: &&RootResult| matches!(r.source, Source::PluginResult { plugin, .. } if answering_later.contains(&plugin));
         self.frecency
             .most_frecent(self.now)
             .into_iter()
             .filter_map(|id| {
                 let current = candidates.iter().find(|c| c.row.id == id);
-                current.or_else(|| self.last_seen.get(&id).filter(answers_later)).cloned()
+                current.or_else(|| self.last_seen.get(&id).filter(from_a_plugin_answering_later)).cloned()
             })
-            .take(RECENT_LIMIT)
+            .take(EMPTY_ROOT_SEARCH_LIMIT)
             .collect()
     }
 

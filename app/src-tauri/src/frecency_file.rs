@@ -83,7 +83,7 @@ mod tests {
 
     /// Frecency as the launcher saves it, with one picked Result.
     fn some_frecency() -> Frecency {
-        serde_json::from_str(r#"{"picks":{"apps/paint.app":{"score":2.5,"at":1767225600000}}}"#).unwrap()
+        serde_json::from_str(r#"{"scores":{"apps/paint.app":{"score":2.5,"at":1767225600000}}}"#).unwrap()
     }
 
     #[test]

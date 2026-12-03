@@ -197,8 +197,8 @@ pub struct Launcher {
     now: Timestamp,
 }
 
-/// How many recently used Results an empty Root Search shows.
-const RECENT_LIMIT: usize = 8;
+/// How many remembered Results an empty Root Search shows.
+const EMPTY_ROOT_SEARCH_LIMIT: usize = 8;
 
 impl Launcher {
     /// A launcher with these Plugins, remembering what was saved last time it ran
@@ -321,6 +321,9 @@ impl Launcher {
     fn remember(&mut self, result: &RootResult) {
         self.frecency.pick(&result.row.id, self.now);
         self.last_seen.insert(result.row.id.clone(), result.clone());
+        // Rust lesson: the closure reads `self.frecency` while `retain` changes
+        // `self.last_seen`; the borrow checker allows it because they're different fields.
+        self.last_seen.retain(|id, _| self.frecency.remembers(id));
     }
 
     /// The launcher itself changes the query (as opposed to echoing typing).

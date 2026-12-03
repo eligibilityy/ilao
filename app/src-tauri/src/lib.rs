@@ -42,7 +42,7 @@ const ICON_PIXELS: i32 = 48;
 struct Shell {
     launcher: Mutex<Launcher>,
     /// Keeps Frecency in app data ([`Effect::SaveFrecency`]).
-    frecency_file: frecency_file::Saver,
+    frecency_saver: frecency_file::Saver,
     /// Where the window sits when it's on screen.
     home: Mutex<PhysicalPosition<i32>>,
     /// The app that had focus before the launcher appeared, to give it back.
@@ -96,7 +96,7 @@ fn apply(app: &AppHandle, effect: Effect) {
             }
         }
         Effect::LaunchApp { id } => apps::launch(id),
-        Effect::SaveFrecency(frecency) => shell.frecency_file.save(frecency),
+        Effect::SaveFrecency(frecency) => shell.frecency_saver.save(frecency),
         Effect::CopyToClipboard { text } => {
             if let Err(e) = clipboard::copy_text(ours, &text) {
                 eprintln!("could not copy to the clipboard: {e}"); // ticket 08: logging
@@ -194,7 +194,7 @@ pub fn run() {
             let plugins = spotlight_plugin_host::builtin_plugins(Box::new(catalog));
             app.manage(Shell {
                 launcher: Mutex::new(Launcher::new(plugins, frecency_file::load(&frecency_path))),
-                frecency_file: frecency_file::Saver::new(frecency_path),
+                frecency_saver: frecency_file::Saver::new(frecency_path),
                 home: Mutex::new(PhysicalPosition::new(0, 0)),
                 previous_app: Mutex::new(None),
                 painted: AtomicBool::new(false),

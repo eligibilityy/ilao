@@ -13,7 +13,7 @@ use crate::{RootResult, Timestamp, frecency::Frecency, protocol::Ranking};
 ///
 /// Typing a title's initials beats any other match (`vsc` puts Visual Studio Code
 /// above VSCodium), as long as the query is at least two letters. Then the fuzzy
-/// score, boosted by frecency (up to double for a favorite), decides; ties go to the
+/// score, boosted by frecency (by up to a quarter for a favorite), decides; ties go to the
 /// shorter title, then alphabetical order, so the order is stable.
 pub(crate) fn rank(query: &str, results: Vec<RootResult>, frecency: &Frecency, now: Timestamp) -> Vec<RootResult> {
     // Rust lesson: `partition` splits one iterator into two collections by a test,
