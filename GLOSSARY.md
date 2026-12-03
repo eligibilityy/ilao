@@ -12,6 +12,10 @@ _Avoid_: Extension, addon, module
 A capability a **Plugin** declares up front, such as network, clipboard or a filesystem path, before the launcher lets it use that part of the API.
 _Avoid_: Scope, entitlement, capability
 
+**Manifest**:
+What a **Plugin** declares up front, before any of its code runs: its **Commands**, **Keywords**, **Fallback Commands**, **Permissions**, whether it adds **Results** to **Root Search** or handles **Bangs**, and the API version it targets.
+_Avoid_: Config, package info
+
 **Built-in Plugin**:
 A **Plugin** that ships with the launcher, built on the same plugin protocol as any other **Plugin**.
 _Avoid_: Core feature, native feature
