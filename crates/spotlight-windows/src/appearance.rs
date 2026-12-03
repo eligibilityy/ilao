@@ -5,10 +5,13 @@ use std::thread;
 
 use windows::{
     Win32::{
-        Foundation::ERROR_SUCCESS,
-        System::Registry::{
-            HKEY, HKEY_CURRENT_USER, KEY_NOTIFY, REG_NOTIFY_CHANGE_LAST_SET, RRF_RT_REG_DWORD, RegCloseKey,
-            RegGetValueW, RegNotifyChangeKeyValue, RegOpenKeyExW,
+        Foundation::{CloseHandle, ERROR_SUCCESS},
+        System::{
+            Registry::{
+                HKEY, HKEY_CURRENT_USER, KEY_NOTIFY, REG_NOTIFY_CHANGE_LAST_SET, RRF_RT_REG_DWORD, RegCloseKey,
+                RegGetValueW, RegNotifyChangeKeyValue, RegOpenKeyExW,
+            },
+            Threading::{CreateEventW, INFINITE, WaitForSingleObject},
         },
     },
     core::HSTRING,
@@ -36,9 +39,9 @@ pub fn apps_use_dark_mode() -> bool {
     read == ERROR_SUCCESS && light == 0
 }
 
-/// Call `changed` with the new answer to [`apps_use_dark_mode`] whenever the person
-/// switches between light and dark apps, from a thread of its own, for as long as
-/// the program runs.
+/// Call `changed` with [`apps_use_dark_mode`]'s answer once at the start, then each
+/// time the person switches between light and dark apps, from a thread of its own, for
+/// as long as the program runs.
 pub fn watch(changed: impl Fn(bool) + Send + 'static) {
     thread::spawn(move || {
         let mut key = HKEY::default();
@@ -49,24 +52,33 @@ pub fn watch(changed: impl Fn(bool) + Send + 'static) {
             eprintln!("can't follow Windows' light and dark mode: {opened:?}"); // ticket 08: logging
             return;
         }
-        let mut dark = apps_use_dark_mode();
+        // SAFETY: an unnamed auto-reset event, owned by this thread until it ends.
+        let Ok(signal) = (unsafe { CreateEventW(None, false, false, None) }) else {
+            eprintln!("can't follow Windows' light and dark mode: no event"); // ticket 08: logging
+            return;
+        };
+        let mut dark = None;
         loop {
-            // Blocks until any value under the key is set (the accent color, say, as
-            // well as light or dark), so check whether this one actually changed.
-            // SAFETY: `key` is open; no event handle, so the call waits.
-            let waited = unsafe { RegNotifyChangeKeyValue(key, false, REG_NOTIFY_CHANGE_LAST_SET, None, false) };
-            if waited != ERROR_SUCCESS {
-                eprintln!("stopped following Windows' light and dark mode: {waited:?}"); // ticket 08: logging
+            // Ask to be signalled *before* reading, so a change between the read and
+            // the wait is never missed. Any value under the key counts (the accent
+            // color, say), hence the comparison below.
+            // SAFETY: `key` is open and `signal` is a valid event.
+            let armed = unsafe { RegNotifyChangeKeyValue(key, false, REG_NOTIFY_CHANGE_LAST_SET, Some(signal), true) };
+            if armed != ERROR_SUCCESS {
+                eprintln!("stopped following Windows' light and dark mode: {armed:?}"); // ticket 08: logging
                 break;
             }
             let now = apps_use_dark_mode();
-            if now != dark {
-                dark = now;
-                changed(dark);
+            if dark != Some(now) {
+                dark = Some(now);
+                changed(now);
             }
+            // SAFETY: waits on the event created above.
+            unsafe { WaitForSingleObject(signal, INFINITE) };
         }
-        // SAFETY: closes the key opened above, once.
+        // SAFETY: closes the event and key opened above, once.
         unsafe {
+            let _ = CloseHandle(signal);
             let _ = RegCloseKey(key);
         }
     });
@@ -87,5 +99,15 @@ mod tests {
         let dark = stored.contains("0x0\r") || stored.trim_end().ends_with("0x0");
 
         assert_eq!(apps_use_dark_mode(), dark, "reg.exe says: {stored}");
+    }
+
+    #[test]
+    fn watching_reports_the_current_mode_as_it_starts() {
+        let (sender, received) = std::sync::mpsc::channel();
+        watch(move |dark| {
+            let _ = sender.send(dark);
+        });
+        let first = received.recv_timeout(std::time::Duration::from_secs(1)).expect("reported at once");
+        assert_eq!(first, apps_use_dark_mode());
     }
 }

@@ -256,6 +256,8 @@ pub fn run() {
 /// holds, now and whenever either changes.
 fn follow_themes(app: &AppHandle, folder: std::path::PathBuf) {
     let appearance_of = |dark| if dark { Appearance::Dark } else { Appearance::Light };
+    // Now, for the first frame; the watcher reports it again (harmlessly) as it starts,
+    // so a change made in between isn't missed.
     dispatch(app, Input::WindowsAppearance(appearance_of(appearance::apps_use_dark_mode())));
     let handle = app.clone();
     appearance::watch(move |dark| dispatch(&handle, Input::WindowsAppearance(appearance_of(dark))));

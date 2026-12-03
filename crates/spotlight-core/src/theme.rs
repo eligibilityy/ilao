@@ -104,23 +104,23 @@ pub fn from_file(text: &str) -> Result<Theme, String> {
     let colors = file.colors;
     // Rust lesson: a closure that takes ownership of each optional color and falls
     // back to the base's, so each line below reads like the schema.
-    let or = |c: Option<Color>, base: String| c.map(|c| c.0).unwrap_or(base);
-    let b = base.colors;
+    let or_base = |c: Option<Color>, base: String| c.map(|c| c.0).unwrap_or(base);
+    let base_colors = base.colors;
     Ok(Theme {
         appearance: file.appearance,
         backdrop: file.backdrop.unwrap_or(base.backdrop),
         colors: Colors {
-            backdrop: or(colors.backdrop, b.backdrop),
-            background: or(colors.background, b.background),
-            surface: or(colors.surface, b.surface),
-            bar: or(colors.bar, b.bar),
-            text: or(colors.text, b.text),
-            text_secondary: or(colors.text_secondary, b.text_secondary),
-            accent: or(colors.accent, b.accent),
-            selection: or(colors.selection, b.selection),
-            border: or(colors.border, b.border),
-            key_cap: or(colors.key_cap, b.key_cap),
-            shadow: or(colors.shadow, b.shadow),
+            backdrop: or_base(colors.backdrop, base_colors.backdrop),
+            background: or_base(colors.background, base_colors.background),
+            surface: or_base(colors.surface, base_colors.surface),
+            bar: or_base(colors.bar, base_colors.bar),
+            text: or_base(colors.text, base_colors.text),
+            text_secondary: or_base(colors.text_secondary, base_colors.text_secondary),
+            accent: or_base(colors.accent, base_colors.accent),
+            selection: or_base(colors.selection, base_colors.selection),
+            border: or_base(colors.border, base_colors.border),
+            key_cap: or_base(colors.key_cap, base_colors.key_cap),
+            shadow: or_base(colors.shadow, base_colors.shadow),
         },
     })
 }
@@ -138,47 +138,59 @@ pub fn active_file_name(appearance: Appearance) -> &'static str {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct ThemeFile {
-    #[serde(rename = "$schema")]
+    #[serde(rename = "$schema", default, deserialize_with = "not_null")]
     _schema: Option<String>,
     #[serde(rename = "name")]
     _name: Name,
     appearance: Appearance,
+    #[serde(default, deserialize_with = "not_null")]
     backdrop: Option<Backdrop>,
     #[serde(default)]
     colors: FileColors,
     // Reserved in the schema for later versions: checked, not yet applied.
-    #[serde(rename = "fonts")]
+    #[serde(rename = "fonts", default, deserialize_with = "not_null")]
     _fonts: Option<Fonts>,
-    #[serde(rename = "cornerRadius")]
+    #[serde(rename = "cornerRadius", default, deserialize_with = "not_null")]
     _corner_radius: Option<NonNegative>,
-    #[serde(rename = "layout")]
+    #[serde(rename = "layout", default, deserialize_with = "not_null")]
     _layout: Option<Layout>,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct FileColors {
+    #[serde(default, deserialize_with = "not_null")]
     backdrop: Option<Color>,
+    #[serde(default, deserialize_with = "not_null")]
     background: Option<Color>,
+    #[serde(default, deserialize_with = "not_null")]
     surface: Option<Color>,
+    #[serde(default, deserialize_with = "not_null")]
     bar: Option<Color>,
+    #[serde(default, deserialize_with = "not_null")]
     text: Option<Color>,
+    #[serde(default, deserialize_with = "not_null")]
     text_secondary: Option<Color>,
+    #[serde(default, deserialize_with = "not_null")]
     accent: Option<Color>,
+    #[serde(default, deserialize_with = "not_null")]
     selection: Option<Color>,
+    #[serde(default, deserialize_with = "not_null")]
     border: Option<Color>,
+    #[serde(default, deserialize_with = "not_null")]
     key_cap: Option<Color>,
+    #[serde(default, deserialize_with = "not_null")]
     shadow: Option<Color>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Fonts {
-    #[serde(rename = "text")]
+    #[serde(rename = "text", default, deserialize_with = "not_null")]
     _text: Option<String>,
-    #[serde(rename = "icons")]
+    #[serde(rename = "icons", default, deserialize_with = "not_null")]
     _icons: Option<String>,
-    #[serde(rename = "size")]
+    #[serde(rename = "size", default, deserialize_with = "not_null")]
     _size: Option<Positive>,
 }
 
@@ -187,6 +199,12 @@ struct Fonts {
 enum Layout {
     Compact,
     Comfortable,
+}
+
+/// For a key that may be left out but, as in the schema, never set to null (serde
+/// would otherwise read null as left out).
+fn not_null<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
 }
 
 /// A Theme's name: not empty.
@@ -306,6 +324,15 @@ mod tests {
             r##"{ "name": "Size", "appearance": "dark", "fonts": { "size": 0 } }"##,
             r##"{ "name": "Layout", "appearance": "dark", "layout": "roomy" }"##,
             r##"[]"##,
+            // Leaving something out is fine; null is not.
+            r##"{ "name": "Null", "appearance": "dark", "backdrop": null }"##,
+            r##"{ "name": "Null", "appearance": "dark", "colors": { "text": null } }"##,
+            r##"{ "name": "Null", "appearance": "dark", "colors": null }"##,
+            r##"{ "name": "Null", "appearance": "dark", "fonts": null }"##,
+            r##"{ "name": "Null", "appearance": "dark", "fonts": { "text": null } }"##,
+            r##"{ "name": "Null", "appearance": "dark", "cornerRadius": null }"##,
+            r##"{ "name": "Null", "appearance": "dark", "layout": null }"##,
+            r##"{ "$schema": null, "name": "Null", "appearance": "dark" }"##,
         ];
         for text in themes {
             let schema = schema_says(text).is_ok();

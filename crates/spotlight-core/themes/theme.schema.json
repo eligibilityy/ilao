@@ -1,6 +1,5 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://spotlight.dev/schemas/theme.schema.json",
   "title": "Spotlight Theme",
   "description": "How the launcher looks. Save the file in Spotlight's themes folder and the launcher applies it at once. Any color left out comes from the built-in Light or Dark Theme, whichever matches `appearance`.",
   "type": "object",
