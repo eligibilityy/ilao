@@ -38,7 +38,7 @@ impl Launcher {
                 self.plugins[plugin].cancel_root_search(id); // no late answers for recents
             }
             self.results = self.remembered_results(&candidates, &waiting);
-            self.clamp_selection();
+            self.settle_selection();
             return vec![];
         }
         if waiting.is_empty() {
@@ -99,10 +99,17 @@ impl Launcher {
 
     fn show_ranked(&mut self, candidates: Vec<RootResult>) {
         self.results = ranking::rank(&self.query, candidates, &self.frecency, self.now);
-        self.clamp_selection();
+        self.settle_selection();
     }
 
-    fn clamp_selection(&mut self) {
+    /// Fresh Results are in: select the Result to reselect if it's among them, and
+    /// keep the selection inside the list either way.
+    fn settle_selection(&mut self) {
+        if let Some(id) = self.reselect.take()
+            && let Some(at) = self.results.iter().position(|r| r.row.id == id)
+        {
+            self.selected = at;
+        }
         self.selected = self.selected.min(self.results.len().saturating_sub(1));
     }
 

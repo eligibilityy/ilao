@@ -21,20 +21,28 @@ use std::{
 use spotlight_core::{Effect, Input, Launcher, ScreenModel, Timestamp};
 use spotlight_windows::{
     apps::{self, IconLoader, WindowsAppCatalog},
-    clipboard, focus,
+    clipboard, focus, notify,
+    startup::StartAtLogin,
     window::{disable_alt_menu, set_cloaked},
 };
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
     http::{Response, StatusCode, header},
-    menu::{Menu, MenuItem},
-    tray::TrayIconBuilder,
+    menu::{CheckMenuItem, Menu, MenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     window::{Effect as WindowEffect, EffectsBuilder},
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 /// Far outside every monitor.
 const PARKED: PhysicalPosition<i32> = PhysicalPosition { x: -32000, y: -32000 };
+
+/// The hotkey that opens the launcher (ticket 20 makes it a setting).
+const HOTKEY: &str = "Alt+Space";
+
+/// In app data once Spotlight has set itself to start at login, the first time it ran.
+/// From then on it's the person's choice, made in the tray menu or Windows' Startup page.
+const START_AT_LOGIN_OFFERED: &str = "start-at-login-offered";
 
 /// App icons are drawn at 24 CSS pixels; 48 stays sharp up to 200% display scaling.
 const ICON_PIXELS: i32 = 48;
@@ -111,6 +119,7 @@ fn apply(app: &AppHandle, effect: Effect) {
                 dispatch(&app, Input::TimerFired(timer));
             });
         }
+        Effect::Notify { title, message } => notify::warn(ours, &title, &message),
         Effect::Quit => {
             give_focus_back(&shell, ours);
             app.exit(0);
@@ -207,11 +216,12 @@ pub fn run() {
             // Ticket 09 makes the backdrop a Theme setting.
             let _ = w.set_effects(EffectsBuilder::new().effect(WindowEffect::Acrylic).build());
             prewarm(&w);
+            start_at_login_first_time(&app.path().app_data_dir()?.join(START_AT_LOGIN_OFFERED));
             add_tray(app)?;
             let alt_space = Shortcut::new(Some(Modifiers::ALT), Code::Space);
             if let Err(e) = app.global_shortcut().register(alt_space) {
-                // Ticket 08 turns this into a proper notification.
-                eprintln!("could not register Alt+Space: {e}");
+                eprintln!("could not register {HOTKEY}: {e}");
+                dispatch(app.handle(), Input::HotkeyUnavailable(HOTKEY.into()));
             }
             Ok(())
         })
@@ -281,14 +291,71 @@ fn prewarm(w: &WebviewWindow) {
     });
 }
 
+/// Spotlight's entry among the apps Windows starts at login.
+fn start_at_login() -> StartAtLogin {
+    StartAtLogin::new("Spotlight")
+}
+
+/// How Windows should start this program at login.
+fn login_command() -> Option<String> {
+    let exe = std::env::current_exe().ok()?;
+    Some(format!("\"{}\"", exe.display()))
+}
+
+/// The first time Spotlight runs, set it to start at login; after that, only keep the
+/// entry pointing at this program (it may have moved), on or off as the person left it.
+///
+/// Development builds leave the entry alone, so a debug build never ends up starting
+/// at login, nor takes the place of the real one there.
+fn start_at_login_first_time(offered: &std::path::Path) {
+    if cfg!(debug_assertions) {
+        return;
+    }
+    let Some(command) = login_command() else { return };
+    let entry = start_at_login();
+    let result = if !offered.exists() {
+        let _ = std::fs::create_dir_all(offered.parent().unwrap_or(offered));
+        let _ = std::fs::write(offered, "");
+        entry.turn_on(&command)
+    } else if entry.registered() {
+        entry.register(&command)
+    } else {
+        Ok(())
+    };
+    if let Err(e) = result {
+        eprintln!("could not set Spotlight to start at login: {e}");
+    }
+}
+
 fn add_tray(app: &tauri::App) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", "Quit Spotlight", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&quit])?;
-    let mut tray = TrayIconBuilder::new().tooltip("Spotlight").menu(&menu).on_menu_event(|app, event| {
-        if event.id.as_ref() == "quit" {
-            dispatch(app, Input::TrayQuit);
-        }
-    });
+    let login = CheckMenuItem::with_id(app, "login", "Start at Login", true, start_at_login().is_on(), None::<&str>)?;
+    let menu = Menu::with_items(app, &[&login, &quit])?;
+    let mut tray = TrayIconBuilder::new()
+        .tooltip("Spotlight")
+        .menu(&menu)
+        .show_menu_on_left_click(false) // left-click opens the launcher; the menu is on the right
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                dispatch(tray.app_handle(), Input::TrayClicked);
+            }
+        })
+        .on_menu_event(move |app, event| match event.id.as_ref() {
+            "quit" => dispatch(app, Input::TrayQuit),
+            "login" => {
+                let entry = start_at_login();
+                if entry.is_on() {
+                    entry.turn_off();
+                } else if let Some(command) = login_command()
+                    && let Err(e) = entry.turn_on(&command)
+                {
+                    eprintln!("could not set Spotlight to start at login: {e}");
+                }
+                // The menu ticks itself on click; show what Windows actually does now.
+                let _ = login.set_checked(entry.is_on());
+            }
+            _ => {}
+        });
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }

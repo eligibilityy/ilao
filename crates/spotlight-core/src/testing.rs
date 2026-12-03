@@ -119,6 +119,16 @@ impl Harness {
         self.send(Input::LaunchedAgain);
     }
 
+    /// The Shell couldn't register `hotkey` at startup (another app has it).
+    pub fn hotkey_unavailable(&mut self, hotkey: &str) {
+        self.send(Input::HotkeyUnavailable(hotkey.into()));
+    }
+
+    /// Left-click Spotlight's icon in the notification area.
+    pub fn click_tray_icon(&mut self) {
+        self.send(Input::TrayClicked);
+    }
+
     pub fn quit_from_tray(&mut self) {
         self.send(Input::TrayQuit);
     }

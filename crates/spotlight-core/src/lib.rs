@@ -28,6 +28,10 @@ use serde::{Deserialize, Serialize};
 /// page and drawing.
 pub const ROOT_SEARCH_DEADLINE: Duration = Duration::from_millis(8);
 
+/// How long the launcher can stay hidden and still reopen where the person left it.
+/// After that it reopens to an empty Root Search: they've moved on to something else.
+pub const KEEP_PLACE_FOR: Duration = Duration::from_secs(90);
+
 /// A moment in time, as milliseconds since 1970 began (UTC), like JavaScript's
 /// `Date.now()`. The Shell reads the clock; the core is only ever told the time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -69,6 +73,10 @@ pub enum Input {
     FocusLost,
     /// The person chose Quit in the tray icon's menu.
     TrayQuit,
+    /// The person left-clicked the tray icon. Like [`Input::LaunchedAgain`], it
+    /// brings the launcher up and never hides it. From the Shell, never the page.
+    #[serde(skip)]
+    TrayClicked,
     /// Spotlight was started again while already running (from the Start menu, say).
     /// Unlike the hotkey this never hides: it brings the launcher up and focuses it.
     LaunchedAgain,
@@ -80,6 +88,10 @@ pub enum Input {
         query: QueryId,
         results: Vec<ResultSpec>,
     },
+    /// The global hotkey, named like "Alt+Space", couldn't be registered at startup:
+    /// another app has it. From the Shell, never the page.
+    #[serde(skip)]
+    HotkeyUnavailable(String),
     /// A timer the core asked for ([`Effect::StartTimer`]) has run out. From the
     /// Shell, never the page.
     #[serde(skip)]
@@ -169,6 +181,8 @@ pub enum Effect {
     CopyToClipboard { text: String },
     /// Exit the launcher process.
     Quit,
+    /// Tell the person something from the tray icon, while the launcher isn't open.
+    Notify { title: String, message: String },
     /// Report [`Input::TimerFired`] with `timer` once `after` has passed.
     StartTimer { timer: Timer, after: Duration },
     /// Keep this in app data, and give it back to [`Launcher::new`] next time.
@@ -314,6 +328,11 @@ pub struct Launcher {
     now: Timestamp,
     /// The Action Panel, while it's open.
     action_panel: Option<actions::OpenActionPanel>,
+    /// The Result to select once the current query's Results are shown: the one that
+    /// was selected when the launcher reopened, wherever re-ranking has moved it.
+    reselect: Option<String>,
+    /// When the launcher was last hidden (never, if it hasn't been shown yet).
+    hidden_at: Option<Timestamp>,
 }
 
 /// How many remembered Results an empty Root Search shows.
@@ -336,6 +355,8 @@ impl Launcher {
             frecency,
             now: Timestamp(0),
             action_panel: None,
+            reselect: None,
+            hidden_at: None,
         }
     }
 
@@ -353,7 +374,7 @@ impl Launcher {
             Input::QueryChanged(text) => {
                 self.action_panel = None; // its Result may not be shown any more
                 self.query = text;
-                self.selected = 0;
+                self.select_top();
                 self.search()
             }
             Input::Key(key) if self.action_panel.is_some() => self.action_panel_key(key),
@@ -381,11 +402,12 @@ impl Launcher {
             Input::FocusLost if self.visible => self.hide(true),
             Input::FocusLost => vec![],
             Input::TrayQuit => vec![Effect::Quit],
-            Input::LaunchedAgain => self.show(),
+            Input::LaunchedAgain | Input::TrayClicked => self.show(),
             Input::RootSearchResults { plugin, query, results } => {
                 self.answer_arrived(&plugin, query, results);
                 vec![]
             }
+            Input::HotkeyUnavailable(hotkey) => vec![hotkey_unavailable(&hotkey)],
             Input::TimerFired(Timer::RootSearchDeadline(query)) => {
                 self.deadline_passed(query);
                 vec![]
@@ -393,10 +415,19 @@ impl Launcher {
         }
     }
 
+    /// Show the launcher where the person left it, or afresh if it's been hidden long
+    /// enough that they've moved on ([`KEEP_PLACE_FOR`]).
     fn show(&mut self) -> Vec<Effect> {
+        let hidden_for = self.hidden_at.filter(|_| !self.visible).map(|at| self.now.since(at));
+        let moved_on = hidden_for.is_some_and(|hidden_for| hidden_for >= KEEP_PLACE_FOR);
         self.visible = true;
         let mut effects = vec![Effect::Show];
-        effects.extend(self.search()); // Apps may have been installed or removed since it was last open
+        if moved_on {
+            effects.extend(self.set_query(String::new()));
+        } else {
+            self.reselect = self.results.get(self.selected).map(|r| r.row.id.clone());
+            effects.extend(self.search()); // Apps may have been installed or removed since it was last open
+        }
         effects
     }
 
@@ -404,6 +435,7 @@ impl Launcher {
     /// something else should have it (an App just launched).
     fn hide(&mut self, give_focus_back: bool) -> Vec<Effect> {
         self.visible = false;
+        self.hidden_at = Some(self.now);
         self.action_panel = None;
         self.cancel_pending(); // nobody is looking: Plugins can stop working on it
         vec![Effect::Hide { give_focus_back }]
@@ -435,12 +467,29 @@ impl Launcher {
         self.last_seen.retain(|id, _| self.frecency.remembers(id));
     }
 
+    /// Select the first Result, whatever was selected before.
+    fn select_top(&mut self) {
+        self.selected = 0;
+        self.reselect = None;
+    }
+
     /// The launcher itself changes the query (as opposed to echoing typing).
     fn set_query(&mut self, query: String) -> Vec<Effect> {
         self.query = query;
         self.query_revision = self.query_revision.wrapping_add(1);
-        self.selected = 0;
+        self.select_top();
         self.search()
+    }
+}
+
+/// Without its hotkey the launcher can't be opened the usual way: say which hotkey,
+/// how to open it meanwhile, and how to get the hotkey back.
+fn hotkey_unavailable(hotkey: &str) -> Effect {
+    Effect::Notify {
+        title: format!("Spotlight can't use {hotkey}"),
+        message: format!(
+            "Another app is using {hotkey}. Click Spotlight's tray icon to open it for now,              or close that app and start Spotlight again."
+        ),
     }
 }
 
