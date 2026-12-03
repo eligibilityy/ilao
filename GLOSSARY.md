@@ -33,8 +33,12 @@ Something the user can do to a **Result**, such as Open, Copy or Reveal in Explo
 _Avoid_: Command (that is a different thing), operation
 
 **Root Search**:
-The **View** the hotkey opens: one search box that matches **Commands** by name, shows **Results** that some **Plugins** add to it, and ends with **Fallback Commands**. With nothing typed, it shows the **Results** and **Commands** used most recently.
+The **View** the hotkey opens: one search box that matches **Commands** by name, shows **Results** that some **Plugins** add to it, and ends with **Fallback Commands**. With nothing typed, it shows the **Results** and **Commands** with the highest **Frecency**.
 _Avoid_: Main search, home, global search
+
+**Frecency**:
+How often and how recently the user picked a **Result** or **Command**, as one number that grows with each pick and fades with time. It lifts favorites in **Root Search**.
+_Avoid_: Popularity, usage count, history
 
 **Fallback Command**:
 A **Command** offered at the bottom of **Root Search** that acts on whatever was typed, such as "Search Google for …".

@@ -2,19 +2,21 @@
 //!
 //! Input events go in ([`Launcher::handle`]), and the core answers with [`Effect`]s for
 //! the Shell to carry out. [`Launcher::screen`] is the screen model the UI draws.
-//! The core never reads the clock itself; anything time-based arrives as an input.
+//! The core never reads the clock itself: every Input comes with the time it happened.
 //!
 //! The screen model and `Input` are also TypeScript types for the web UI:
 //! `cargo test -p spotlight-core` regenerates them in `app/src/bindings/` (ts-rs).
 
+mod frecency;
 pub mod protocol;
 mod ranking;
 mod search;
 #[cfg(feature = "testing")]
 pub mod testing;
 
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
+pub use frecency::Frecency;
 use protocol::{Plugin, QueryId, Ranking, Request, ResultSpec};
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +25,23 @@ use serde::{Deserialize, Serialize};
 /// has 16 ms to reach the screen; this leaves the rest for ranking, the trip to the
 /// page and drawing.
 pub const ROOT_SEARCH_DEADLINE: Duration = Duration::from_millis(8);
+
+/// A moment in time, as milliseconds since 1970 began (UTC), like JavaScript's
+/// `Date.now()`. The Shell reads the clock; the core is only ever told the time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Timestamp(pub u64);
+
+impl Timestamp {
+    /// How long after `earlier` this is (zero if it isn't after it).
+    pub fn since(self, earlier: Timestamp) -> Duration {
+        Duration::from_millis(self.0.saturating_sub(earlier.0))
+    }
+
+    /// The moment `by` after this one.
+    pub fn plus(self, by: Duration) -> Timestamp {
+        Timestamp(self.0 + by.as_millis() as u64)
+    }
+}
 
 /// Something the person did, as the Shell reports it.
 ///
@@ -92,6 +111,8 @@ pub enum Effect {
     Quit,
     /// Report [`Input::TimerFired`] with `timer` once `after` has passed.
     StartTimer { timer: Timer, after: Duration },
+    /// Keep this in app data, and give it back to [`Launcher::new`] next time.
+    SaveFrecency(Frecency),
 }
 
 /// The Screen Model: what the UI should draw right now.
@@ -163,20 +184,26 @@ pub struct Launcher {
     results: Vec<RootResult>,
     /// Index into `results` of the selected Result (meaningless when there are none).
     selected: usize,
-    /// What was run from Root Search, most recent first, as last seen; shown when
-    /// the query is empty.
-    recent: Vec<RootResult>,
+    /// Each Result picked from Root Search, as it looked then. An empty Root Search
+    /// doesn't wait for Plugins that answer later, so their Results show like this.
+    last_seen: HashMap<String, RootResult>,
     /// The id the next Root Search query gets.
     next_query: u32,
     /// The current query, while some Plugin still owes it an answer.
     pending: Option<search::Pending>,
+    /// How often and how recently each Result was picked.
+    frecency: Frecency,
+    /// When the Input being handled happened.
+    now: Timestamp,
 }
 
 /// How many recently used Results an empty Root Search shows.
 const RECENT_LIMIT: usize = 8;
 
 impl Launcher {
-    pub fn new(plugins: Vec<Box<dyn Plugin>>) -> Self {
+    /// A launcher with these Plugins, remembering what was saved last time it ran
+    /// ([`Effect::SaveFrecency`]).
+    pub fn new(plugins: Vec<Box<dyn Plugin>>, frecency: Frecency) -> Self {
         Self {
             plugins,
             visible: false,
@@ -184,13 +211,17 @@ impl Launcher {
             query_revision: 0,
             results: vec![],
             selected: 0,
-            recent: vec![],
+            last_seen: HashMap::new(),
             next_query: 0,
             pending: None,
+            frecency,
+            now: Timestamp(0),
         }
     }
 
-    pub fn handle(&mut self, input: Input) -> Vec<Effect> {
+    /// React to `input`, which happened at `now`.
+    pub fn handle(&mut self, input: Input, now: Timestamp) -> Vec<Effect> {
+        self.now = now;
         if let Input::Key(_) = input {
             // A key acts on what the query will show, not on what was left on screen
             // while Plugins were still answering.
@@ -250,12 +281,17 @@ impl Launcher {
 
     fn run_selected(&mut self) -> Vec<Effect> {
         let Some(selected) = self.results.get(self.selected).cloned() else { return vec![] };
-        self.remember(&selected);
-        let mut effects = self.set_query(String::new());
         let requests = match &selected.source {
             Source::Command { plugin, command_id } => self.plugins[*plugin].run_command(command_id),
             Source::PluginResult { plugin, result_id } => self.plugins[*plugin].run_result(result_id),
         };
+        // Quitting is never remembered: it would be the last pick before every
+        // restart, so Alt+Space then Enter would quit again.
+        let remembered = !requests.contains(&Request::QuitLauncher);
+        if remembered {
+            self.remember(&selected);
+        }
+        let mut effects = self.set_query(String::new());
         for request in requests {
             match request {
                 Request::QuitLauncher => effects.push(Effect::Quit),
@@ -269,6 +305,9 @@ impl Launcher {
                 }
             }
         }
+        if remembered {
+            effects.push(Effect::SaveFrecency(self.frecency.clone())); // last: what the person asked for comes first
+        }
         effects
     }
 
@@ -278,11 +317,10 @@ impl Launcher {
         RootSearch { query: self.query.clone(), query_revision: self.query_revision, results, selected }
     }
 
-    /// Put `result` at the top of the recently used list.
+    /// Count `result` as picked, for frecency and the empty Root Search.
     fn remember(&mut self, result: &RootResult) {
-        self.recent.retain(|r| r.row.id != result.row.id);
-        self.recent.insert(0, result.clone());
-        self.recent.truncate(RECENT_LIMIT);
+        self.frecency.pick(&result.row.id, self.now);
+        self.last_seen.insert(result.row.id.clone(), result.clone());
     }
 
     /// The launcher itself changes the query (as opposed to echoing typing).

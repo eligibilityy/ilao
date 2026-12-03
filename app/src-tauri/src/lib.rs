@@ -8,6 +8,8 @@
 //! a hidden WebView2 stops rendering and is slow to wake (ADR-0005). Because a parked
 //! window keeps keyboard focus, the Shell hands focus back explicitly.
 
+mod frecency_file;
+
 use std::{
     sync::{
         Mutex,
@@ -16,7 +18,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use spotlight_core::{Effect, Input, Launcher, ScreenModel};
+use spotlight_core::{Effect, Input, Launcher, ScreenModel, Timestamp};
 use spotlight_windows::{
     apps::{self, IconLoader, WindowsAppCatalog},
     clipboard, focus,
@@ -39,6 +41,8 @@ const ICON_PIXELS: i32 = 48;
 
 struct Shell {
     launcher: Mutex<Launcher>,
+    /// Keeps Frecency in app data ([`Effect::SaveFrecency`]).
+    frecency_file: frecency_file::Saver,
     /// Where the window sits when it's on screen.
     home: Mutex<PhysicalPosition<i32>>,
     /// The app that had focus before the launcher appeared, to give it back.
@@ -57,12 +61,14 @@ fn hwnd_of(w: &WebviewWindow) -> isize {
 
 /// Feed one input to the Launcher Core, publish the new screen, carry out the Effects.
 fn dispatch(app: &AppHandle, input: Input) {
-    let shell = app.state::<Shell>();
+    // Before setup has created the launcher (an early window event), there's nothing
+    // to tell.
+    let Some(shell) = app.try_state::<Shell>() else { return };
     let (effects, screen) = {
         // Rust lesson: the lock is released at the end of this block, before we call
         // out to Tauri, so nothing we call can deadlock by locking it again.
         let mut launcher = shell.launcher.lock().unwrap();
-        let effects = launcher.handle(input);
+        let effects = launcher.handle(input, now());
         (effects, launcher.screen())
     };
     let _ = app.emit("screen", &screen);
@@ -90,6 +96,7 @@ fn apply(app: &AppHandle, effect: Effect) {
             }
         }
         Effect::LaunchApp { id } => apps::launch(id),
+        Effect::SaveFrecency(frecency) => shell.frecency_file.save(frecency),
         Effect::CopyToClipboard { text } => {
             if let Err(e) = clipboard::copy_text(ours, &text) {
                 eprintln!("could not copy to the clipboard: {e}"); // ticket 08: logging
@@ -175,12 +182,6 @@ pub fn run() {
                 }),
             );
         })
-        .manage(Shell {
-            launcher: Mutex::new(Launcher::new(spotlight_plugin_host::builtin_plugins(Box::new(catalog)))),
-            home: Mutex::new(PhysicalPosition::new(0, 0)),
-            previous_app: Mutex::new(None),
-            painted: AtomicBool::new(false),
-        })
         .invoke_handler(tauri::generate_handler![screen, input, painted])
         .on_window_event(|window, event| {
             if let WindowEvent::Focused(false) = event {
@@ -188,6 +189,16 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            // Created here rather than up front: app data's path needs the running app.
+            let frecency_path = app.path().app_data_dir()?.join(frecency_file::FILE_NAME);
+            let plugins = spotlight_plugin_host::builtin_plugins(Box::new(catalog));
+            app.manage(Shell {
+                launcher: Mutex::new(Launcher::new(plugins, frecency_file::load(&frecency_path))),
+                frecency_file: frecency_file::Saver::new(frecency_path),
+                home: Mutex::new(PhysicalPosition::new(0, 0)),
+                previous_app: Mutex::new(None),
+                painted: AtomicBool::new(false),
+            });
             let w = main_window(app.handle());
             place_home(app.handle(), &w)?;
             disable_alt_menu(hwnd_of(&w));
@@ -281,4 +292,10 @@ fn add_tray(app: &tauri::App) -> tauri::Result<()> {
     }
     tray.build(app)?;
     Ok(())
+}
+
+/// The time right now, for the Launcher Core (which never reads the clock itself).
+fn now() -> Timestamp {
+    let since_1970 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    Timestamp(since_1970.as_millis() as u64)
 }

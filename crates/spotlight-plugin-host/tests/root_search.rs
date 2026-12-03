@@ -242,9 +242,10 @@ fn enter_launches_the_selected_app_and_lets_it_keep_focus() {
 
     launcher.press(Key::Enter);
 
+    let effects: Vec<&Effect> = launcher.effects().iter().filter(|e| !matches!(e, Effect::SaveFrecency(_))).collect();
     assert_eq!(
-        launcher.effects(),
-        [Effect::Show, Effect::LaunchApp { id: "discord.app".into() }, Effect::Hide { give_focus_back: false },]
+        effects,
+        [&Effect::Show, &Effect::LaunchApp { id: "discord.app".into() }, &Effect::Hide { give_focus_back: false }]
     );
     assert!(!launcher.screen().visible);
 }
@@ -289,12 +290,13 @@ fn an_empty_root_search_shows_recently_used_results_most_recent_first() {
 }
 
 #[test]
-fn recently_used_keeps_the_last_eight() {
+fn recently_used_shows_eight_at_most() {
     let names: Vec<String> = (1..=9).map(|n| format!("App {n}")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let mut launcher = launcher_with(FakeCatalog::with(&names));
     for name in &names {
         run(&mut launcher, name);
+        launcher.advance(std::time::Duration::from_secs(60)); // each picked once: the latest counts most
     }
 
     launcher.hotkey();

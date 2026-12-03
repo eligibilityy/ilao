@@ -4,14 +4,17 @@
 use std::time::Duration;
 
 use crate::{
-    Effect, Input, Key, Launcher, ScreenModel, Timer,
+    Effect, Frecency, Input, Key, Launcher, ScreenModel, Timer, Timestamp,
     protocol::{Plugin, QueryId, ResultSpec},
 };
+
+/// When pretend time starts: 1 January 2026.
+const START: Timestamp = Timestamp(1_767_225_600_000);
 
 pub struct Harness {
     launcher: Launcher,
     effects: Vec<Effect>,
-    /// Pretend time since the harness started.
+    /// Pretend time since the harness started (at [`START`]).
     now: Duration,
     /// Timers the launcher asked for that haven't run out, with when they do.
     timers: Vec<(Duration, Timer)>,
@@ -19,7 +22,21 @@ pub struct Harness {
 
 impl Harness {
     pub fn new(plugins: Vec<Box<dyn Plugin>>) -> Self {
-        Self { launcher: Launcher::new(plugins), effects: vec![], now: Duration::ZERO, timers: vec![] }
+        Self::started_with(plugins, Frecency::default(), Duration::ZERO)
+    }
+
+    fn started_with(plugins: Vec<Box<dyn Plugin>>, frecency: Frecency, now: Duration) -> Self {
+        Self { launcher: Launcher::new(plugins, frecency), effects: vec![], now, timers: vec![] }
+    }
+
+    /// Quit and start again with these Plugins, given back whatever the launcher last
+    /// asked the Shell to save. Pretend time carries on.
+    pub fn restart(self, plugins: Vec<Box<dyn Plugin>>) -> Self {
+        let saved = self.effects.iter().rev().find_map(|e| match e {
+            Effect::SaveFrecency(frecency) => Some(frecency.clone()),
+            _ => None,
+        });
+        Self::started_with(plugins, saved.unwrap_or_default(), self.now)
     }
 
     /// Let pretend time pass, firing every timer that runs out meanwhile, in order.
@@ -52,6 +69,11 @@ impl Harness {
     pub fn type_text(&mut self, text: &str) {
         let query = format!("{}{text}", self.screen().root_search().query);
         self.send(Input::QueryChanged(query));
+    }
+
+    /// Select everything in the search box and type `text` over it.
+    pub fn type_over(&mut self, text: &str) {
+        self.send(Input::QueryChanged(text.into()));
     }
 
     pub fn press(&mut self, key: Key) {
@@ -87,7 +109,7 @@ impl Harness {
     }
 
     fn send(&mut self, input: Input) {
-        let effects = self.launcher.handle(input);
+        let effects = self.launcher.handle(input, START.plus(self.now));
         for effect in &effects {
             if let Effect::StartTimer { timer, after } = effect {
                 self.timers.push((self.now + *after, *timer));

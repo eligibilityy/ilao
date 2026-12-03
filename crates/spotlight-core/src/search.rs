@@ -7,7 +7,7 @@
 //! it. A newer query cancels the older one, and answers to it are ignored.
 
 use crate::{
-    Effect, Launcher, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Source, Timer,
+    Effect, Launcher, RECENT_LIMIT, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Source, Timer,
     protocol::{QueryId, Ranking, ResultSpec, RootSearchAnswer, RootSearchQuery},
     ranking,
 };
@@ -37,8 +37,7 @@ impl Launcher {
             for &plugin in &waiting {
                 self.plugins[plugin].cancel_root_search(id); // no late answers for recents
             }
-            self.refresh_recent(&candidates, &waiting);
-            self.results = self.recent.clone();
+            self.results = self.recently_used(&candidates, &waiting);
             self.clamp_selection();
             return vec![];
         }
@@ -94,12 +93,12 @@ impl Launcher {
     fn insert_below_selection(&mut self, late: Vec<RootResult>) {
         let keep = if self.results.is_empty() { 0 } else { self.selected + 1 };
         let below: Vec<RootResult> = self.results.drain(keep..).chain(late).collect();
-        let below = ranking::rank(&self.query, below);
+        let below = ranking::rank(&self.query, below, &self.frecency, self.now);
         self.results.extend(below);
     }
 
     fn show_ranked(&mut self, candidates: Vec<RootResult>) {
-        self.results = ranking::rank(&self.query, candidates);
+        self.results = ranking::rank(&self.query, candidates, &self.frecency, self.now);
         self.clamp_selection();
     }
 
@@ -107,24 +106,21 @@ impl Launcher {
         self.selected = self.selected.min(self.results.len().saturating_sub(1));
     }
 
-    /// Bring the recently used Results up to date with what the Plugins just said.
-    /// One whose Plugin answered at once is refreshed, or dropped if it's gone (an
-    /// App uninstalled since); one whose Plugin answers later is kept as last seen.
-    fn refresh_recent(&mut self, candidates: &[RootResult], answering_later: &[usize]) {
-        self.recent.retain_mut(|recent| {
-            if let Source::PluginResult { plugin, .. } = recent.source
-                && answering_later.contains(&plugin)
-            {
-                return true;
-            }
-            match candidates.iter().find(|c| c.row.id == recent.row.id) {
-                Some(current) => {
-                    *recent = current.clone();
-                    true
-                }
-                None => false,
-            }
-        });
+    /// The Results an empty Root Search shows: those picked before, most frecent
+    /// first. One whose Plugin answered at once shows as it is now, or not at all if
+    /// it's gone (an App uninstalled since); one whose Plugin answers later shows as
+    /// it was last seen.
+    fn recently_used(&self, candidates: &[RootResult], answering_later: &[usize]) -> Vec<RootResult> {
+        let answers_later = |r: &&RootResult| matches!(r.source, Source::PluginResult { plugin, .. } if answering_later.contains(&plugin));
+        self.frecency
+            .most_frecent(self.now)
+            .into_iter()
+            .filter_map(|id| {
+                let current = candidates.iter().find(|c| c.row.id == id);
+                current.or_else(|| self.last_seen.get(&id).filter(answers_later)).cloned()
+            })
+            .take(RECENT_LIMIT)
+            .collect()
     }
 
     /// Tell Plugins still working on the current query to stop.
