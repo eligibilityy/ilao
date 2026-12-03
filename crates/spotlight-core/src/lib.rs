@@ -9,6 +9,7 @@
 
 mod actions;
 mod frecency;
+mod mouse;
 pub mod protocol;
 mod ranking;
 mod search;
@@ -60,6 +61,10 @@ pub enum Input {
     Shortcut(Shortcut),
     /// The Action Panel's search box's text is now this.
     ActionFilterChanged(String),
+    /// The mouse moved onto something (not merely scrolled under a still pointer).
+    PointedAt(Target),
+    Clicked(Target),
+    RightClicked(Target),
     /// The launcher window lost focus (the person clicked or switched elsewhere).
     FocusLost,
     /// The person chose Quit in the tray icon's menu.
@@ -79,6 +84,23 @@ pub enum Input {
     /// Shell, never the page.
     #[serde(skip)]
     TimerFired(Timer),
+}
+
+/// Something on screen the mouse can point at or click.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(tag = "type", content = "index", rename_all = "camelCase")]
+pub enum Target {
+    /// A Result, by its place in Root Search's list.
+    Result(usize),
+    /// An Action, by its place in the Action Panel's list.
+    Action(usize),
+    /// The footer's name for what Enter does.
+    PrimaryAction,
+    /// The footer's Actions hint.
+    ActionsButton,
+    /// Anywhere else in the launcher.
+    Elsewhere,
 }
 
 /// What a timer is for, so the core knows what to do when it runs out.
@@ -335,6 +357,12 @@ impl Launcher {
                 self.search()
             }
             Input::Key(key) if self.action_panel.is_some() => self.action_panel_key(key),
+            Input::PointedAt(target) => {
+                self.pointed_at(target);
+                vec![]
+            }
+            Input::Clicked(target) => self.clicked(target),
+            Input::RightClicked(target) => self.right_clicked(target),
             Input::ActionFilterChanged(text) => {
                 self.filter_actions(text);
                 vec![]

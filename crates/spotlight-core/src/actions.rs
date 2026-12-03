@@ -72,12 +72,28 @@ impl Launcher {
             Key::Down => panel.selected = (panel.selected + 1).min(shown.len().saturating_sub(1)),
             Key::Escape => self.action_panel = None, // back to Root Search, still open
             Key::Enter => {
-                let Some(&index) = shown.get(panel.selected) else { return vec![] };
-                let result = panel.result.clone();
-                return self.run_action(result, index);
+                let selected = panel.selected;
+                return self.run_shown_action(selected);
             }
         }
         vec![]
+    }
+
+    /// Run the Action at `place` in the Action Panel's (filtered) list.
+    pub(crate) fn run_shown_action(&mut self, place: usize) -> Vec<Effect> {
+        let Some(panel) = self.action_panel.as_ref() else { return vec![] };
+        let Some(&index) = panel.shown().get(place) else { return vec![] };
+        let result = panel.result.clone();
+        self.run_action(result, index)
+    }
+
+    /// Select the Action at `place` in the Action Panel's (filtered) list.
+    pub(crate) fn select_shown_action(&mut self, place: usize) {
+        if let Some(panel) = self.action_panel.as_mut()
+            && place < panel.shown().len()
+        {
+            panel.selected = place;
+        }
     }
 
     /// Typing in the Action Panel narrows it to the Actions that match.
@@ -89,7 +105,7 @@ impl Launcher {
     }
 
     /// Ctrl+K: open the Action Panel for the selected Result, or close it.
-    fn toggle_action_panel(&mut self) -> Vec<Effect> {
+    pub(crate) fn toggle_action_panel(&mut self) -> Vec<Effect> {
         if self.action_panel.take().is_some() {
             return vec![];
         }

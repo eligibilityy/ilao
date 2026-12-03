@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use crate::{
-    Effect, Frecency, Input, Key, Launcher, ScreenModel, Shortcut, Timer, Timestamp,
+    Effect, Frecency, Input, Key, Launcher, ScreenModel, Shortcut, Target, Timer, Timestamp,
     protocol::{Plugin, QueryId, ResultSpec},
 };
 
@@ -94,6 +94,19 @@ impl Harness {
     /// Press a key with Ctrl or Alt, such as Ctrl+Enter.
     pub fn press_shortcut(&mut self, shortcut: Shortcut) {
         self.send(Input::Shortcut(shortcut));
+    }
+
+    /// Move the mouse onto `target`.
+    pub fn point_at(&mut self, target: Target) {
+        self.send(Input::PointedAt(target));
+    }
+
+    pub fn click(&mut self, target: Target) {
+        self.send(Input::Clicked(target));
+    }
+
+    pub fn right_click(&mut self, target: Target) {
+        self.send(Input::RightClicked(target));
     }
 
     /// Click or switch to another app.

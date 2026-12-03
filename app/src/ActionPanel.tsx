@@ -5,6 +5,7 @@ import type { Input } from "./bindings/Input";
 import type { Shortcut } from "./bindings/Shortcut";
 import { IconView } from "./IconView";
 import { keyInput, shortcutKeys } from "./keys";
+import { mouseTarget } from "./mouse";
 
 /**
  * The Action Panel (Ctrl+K): the selected Result's Actions, with their shortcuts, and
@@ -21,11 +22,16 @@ export function ActionPanel({ panel, title, send }: { panel: Panel; title: strin
   }, [panel.selected, panel.actions]);
 
   return (
-    <div className="action-panel">
+    // A click inside the panel isn't a click elsewhere.
+    <div className="action-panel" onClick={(e) => e.stopPropagation()}>
       <h3 className="action-panel-title">{title}</h3>
       <ul ref={list} className="actions">
         {panel.actions.map((a, i) => (
-          <li key={a.id} className={i === panel.selected ? "action selected" : "action"}>
+          <li
+            key={a.id}
+            className={i === panel.selected ? "action selected" : "action"}
+            {...mouseTarget({ type: "action", index: i }, send, i === panel.selected)}
+          >
             <IconView icon={a.icon} />
             <span className="title">{a.title}</span>
             {a.shortcut && <Keys shortcut={a.shortcut} />}

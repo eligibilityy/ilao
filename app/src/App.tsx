@@ -8,6 +8,7 @@ import { ActionPanel, Keys } from "./ActionPanel";
 import { IconView } from "./IconView";
 import { ResultList } from "./ResultList";
 import { keyInput } from "./keys";
+import { mouseTarget } from "./mouse";
 import "./theme.css";
 
 function send(input: Input) {
@@ -71,7 +72,14 @@ export default function App() {
   const enter = { ctrl: false, shift: false, alt: false, key: "Enter" };
 
   return (
-    <main className="launcher">
+    <main
+      className="launcher"
+      onClick={() => send({ type: "clicked", value: { type: "elsewhere" } })}
+      // The WebView's own menu (Reload, Inspect...) has no place here; text boxes keep theirs.
+      onContextMenu={(e) => {
+        if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
+      }}
+    >
       <header className="search-bar">
         <span className="search-glyph">{""}</span>
         <input
@@ -93,7 +101,7 @@ export default function App() {
           }}
         />
       </header>
-      <ResultList ref={list} root={root} />
+      <ResultList ref={list} root={root} send={send} />
       <footer className="footer">
         <span className="footer-result">
           {current && !current.answer && (
@@ -104,12 +112,15 @@ export default function App() {
           )}
         </span>
         {root.primaryAction && (
-          <span className="footer-primary">
+          <span className="footer-primary" {...mouseTarget({ type: "primaryAction" }, send)}>
             {root.primaryAction} <Keys shortcut={enter} />
           </span>
         )}
         <span className="footer-divider" />
-        <span className={screen.actionPanel ? "footer-actions open" : "footer-actions"}>
+        <span
+          className={screen.actionPanel ? "footer-actions open" : "footer-actions"}
+          {...mouseTarget({ type: "actionsButton" }, send)}
+        >
           Actions <Keys shortcut={screen.actionPanelShortcut} />
         </span>
       </footer>

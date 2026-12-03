@@ -221,6 +221,15 @@ input::placeholder {
   border-radius: 6px;
   white-space: nowrap;
 }
+.footer-primary,
+.footer-actions {
+  padding: 3px 4px 3px 8px;
+  border-radius: 6px;
+}
+.footer-primary:hover,
+.footer-actions:hover {
+  background: var(--sl-selection);
+}
 .footer-actions.open {
   background: var(--sl-selection);
   color: var(--sl-text);
