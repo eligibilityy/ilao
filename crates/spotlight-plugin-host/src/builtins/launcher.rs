@@ -1,5 +1,3 @@
-//! The "Spotlight" Built-in Plugin: Commands about the launcher itself.
-
 use spotlight_core::protocol::{CommandSpec, Manifest, Plugin, Request};
 
 pub struct LauncherPlugin;

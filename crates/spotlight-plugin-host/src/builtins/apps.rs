@@ -1,5 +1,3 @@
-//! The "Apps" Built-in Plugin: every App in the Start menu's All apps, in Root Search.
-
 use spotlight_core::{
     Icon, Shortcut, Symbol,
     protocol::{ActionSpec, Manifest, Plugin, Ranking, Request, ResultSpec, RootSearchAnswer, RootSearchQuery},
@@ -16,8 +14,6 @@ impl Plugin for AppsPlugin {
         Manifest { id: "apps".into(), name: "Apps".into(), commands: vec![], root_search: true }
     }
 
-    /// Every App; the launcher does the matching. Asked each time, so Apps installed
-    /// while the launcher runs show up.
     fn root_search(&mut self, _query: &RootSearchQuery) -> RootSearchAnswer {
         let apps = self
             .catalog
@@ -48,15 +44,11 @@ impl Plugin for AppsPlugin {
     }
 }
 
-// The Apps' Actions, by id.
 const OPEN: &str = "open";
 const RUN_AS_ADMINISTRATOR: &str = "run-as-administrator";
 const OPEN_FILE_LOCATION: &str = "open-file-location";
 const COPY_PATH: &str = "copy-path";
 
-/// What the person can do with an App. Windows only says where desktop Apps live, and
-/// only those can run as administrator, so a Store app can only be opened (as in the
-/// Start menu).
 fn actions(app: &App) -> Vec<ActionSpec> {
     let open = ActionSpec::new(OPEN, "Open").with_icon(Icon::symbol(Symbol::Window));
     if app.path.is_none() {

@@ -1,5 +1,3 @@
-//! Root Search ranking: which Results match a query, and in what order.
-
 use nucleo_matcher::{
     Config, Matcher, Utf32Str,
     pattern::{CaseMatching, Normalization, Pattern},
@@ -7,17 +5,7 @@ use nucleo_matcher::{
 
 use crate::{RootResult, Timestamp, frecency::Frecency, protocol::Ranking};
 
-/// Fuzzy-match `query` against each Result's title and keep the matches, best first.
-/// Results a Plugin worked out from the query itself ([`Ranking::FromQuery`]) skip
-/// matching and go first, in the order they came.
-///
-/// Typing a title's initials beats any other match (`vsc` puts Visual Studio Code
-/// above VSCodium), as long as the query is at least two letters. Then the fuzzy
-/// score, boosted by frecency (by up to a quarter for a favorite), decides; ties go to the
-/// shorter title, then alphabetical order, so the order is stable.
 pub(crate) fn rank(query: &str, results: Vec<RootResult>, frecency: &Frecency, now: Timestamp) -> Vec<RootResult> {
-    // Rust lesson: `partition` splits one iterator into two collections by a test,
-    // like two `filter`s in one pass.
     let (mut from_query, results): (Vec<_>, Vec<_>) =
         results.into_iter().partition(|r| r.ranking == Ranking::FromQuery);
     let pattern = Pattern::parse(query, CaseMatching::Ignore, Normalization::Smart);
@@ -33,8 +21,6 @@ pub(crate) fn rank(query: &str, results: Vec<RootResult>, frecency: &Frecency, n
             Some((by_initials, boosted, r))
         })
         .collect();
-    // Rust lesson: bools compare `true > false`, so `ib.cmp(ia)` sorts initials first.
-    // Floats only have a partial order (NaN), so they compare with `total_cmp`.
     scored.sort_by(|(ia, a, ra), (ib, b, rb)| {
         ib.cmp(ia)
             .then(b.total_cmp(a))
@@ -45,8 +31,6 @@ pub(crate) fn rank(query: &str, results: Vec<RootResult>, frecency: &Frecency, n
     from_query
 }
 
-/// The indices of the `titles` that fuzzy-match `query`, in their own order. An empty
-/// query matches them all.
 pub(crate) fn matching<'a>(query: &str, titles: impl IntoIterator<Item = &'a str>) -> Vec<usize> {
     let pattern = Pattern::parse(query, CaseMatching::Ignore, Normalization::Smart);
     let mut matcher = Matcher::new(Config::DEFAULT);
@@ -59,7 +43,6 @@ pub(crate) fn matching<'a>(query: &str, titles: impl IntoIterator<Item = &'a str
         .collect()
 }
 
-/// The first letter of each word, lowercased: "Visual Studio Code - Insiders" → "vsci".
 fn initials(title: &str) -> String {
     title
         .split(|c: char| !c.is_alphanumeric())

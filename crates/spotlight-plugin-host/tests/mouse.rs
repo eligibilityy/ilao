@@ -1,14 +1,8 @@
-//! The mouse works too (story 30): pointing at a row selects it, clicking runs its
-//! primary Action, right-clicking opens its Action Panel, and the footer's primary
-//! Action and Actions hint can be clicked.
-
 mod common;
 
 use common::launcher;
 use spotlight_core::{Effect, Target, testing::Harness};
 
-/// The launcher open with "vis" typed: Visual Studio Code, then Visual Studio Code -
-/// Insiders.
 fn open_with_two_results() -> Harness {
     let mut launcher = launcher();
     launcher.hotkey();

@@ -1,12 +1,8 @@
-//! The Calculator Built-in Plugin: typing an expression in Root Search shows the
-//! answer, and Enter copies it.
-
 mod common;
 
 use common::{FakeCatalog, launcher, launcher_with};
 use spotlight_core::{Effect, Key, testing::Harness};
 
-/// Open the launcher and type `query`.
 fn type_in(query: &str) -> Harness {
     let mut launcher = launcher();
     launcher.hotkey();
@@ -14,7 +10,6 @@ fn type_in(query: &str) -> Harness {
     launcher
 }
 
-/// The Calculator's Result on screen, if any: (title, row number).
 fn calculator_answer(launcher: &Harness) -> Option<(String, usize)> {
     let screen = launcher.screen();
     let rows = &screen.root_search().results;
@@ -30,8 +25,6 @@ fn arithmetic_shows_the_answer_first() {
 
 #[test]
 fn text_that_is_not_an_expression_gets_no_answer() {
-    // Some of these mean something to a calculator ("v" is a volt, "3d" three days,
-    // "2024" is a number), but nobody typing them wants a calculation.
     for query in ["visual studio", "v", "3d", "2024", "Windows 11", "7-zip"] {
         assert_eq!(calculator_answer(&type_in(query)), None, "{query}");
     }
@@ -44,7 +37,6 @@ fn percentages() {
 
 #[test]
 fn unit_conversion() {
-    // 10 kg is 22.046226... lb
     let (answer, _) = calculator_answer(&type_in("10 kg to lb")).expect("an answer");
     assert!(answer.contains("22.046") && answer.contains("lb"), "{answer}");
 }
@@ -91,9 +83,6 @@ fn an_approximate_answer_is_copied_as_just_the_number() {
 
 #[test]
 fn an_expression_too_big_to_work_out_quickly_gets_no_answer_and_does_not_hang() {
-    // 9^9^9 has hundreds of millions of digits: worked out in full, it never finishes.
-    // Rust lesson: the test runs it on another thread and waits at most two seconds
-    // for the answer through a channel, so a hang fails the test instead of freezing it.
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let _ = sender.send(calculator_answer(&type_in("9^9^9")));
@@ -110,7 +99,6 @@ fn functions_work_without_brackets() {
 
 #[test]
 fn data_sizes_typed_in_lowercase_mean_bytes() {
-    // People type "gb" for gigabytes; a calculator would read gigabits (and "mb" millibits).
     let (answer, _) = calculator_answer(&type_in("2 gb in mb")).expect("an answer");
     assert_eq!(answer, "2000 MB");
 }

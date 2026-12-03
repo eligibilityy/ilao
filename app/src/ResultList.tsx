@@ -1,16 +1,10 @@
 import type { Ref } from "react";
-// Generated from the Rust types by `cargo test -p spotlight-core` (ts-rs); don't edit.
 import type { ResultRow } from "./bindings/ResultRow";
 import type { Input } from "./bindings/Input";
 import type { RootSearch } from "./bindings/RootSearch";
 import { IconView } from "./IconView";
 import { mouseTarget } from "./mouse";
 
-/**
- * Root Search's Results under a label: "Recent" for an empty query, "Results" once
- * something is typed. An answer worked out from the query (a calculation) is drawn
- * as a large card rather than a row.
- */
 export function ResultList({
   root,
   ref,

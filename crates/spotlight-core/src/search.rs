@@ -1,32 +1,17 @@
-//! Asking Plugins for Root Search Results without ever waiting on a slow one.
-//!
-//! Each query goes to every Plugin that opted in. Answers that come back at once,
-//! or before [`ROOT_SEARCH_DEADLINE`], are ranked together with the Commands; until
-//! then the screen keeps what it had, so the list never jumps around mid-query.
-//! Answers after the deadline are late: they go below the selection and never move
-//! it. A newer query cancels the older one, and answers to it are ignored.
-
 use crate::{
     EMPTY_ROOT_SEARCH_LIMIT, Effect, Launcher, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Source, Timer,
     protocol::{ActionSpec, QueryId, Ranking, ResultSpec, RootSearchAnswer, RootSearchQuery},
     ranking,
 };
 
-/// A query some Plugins still owe an answer.
 pub(crate) struct Pending {
     id: QueryId,
-    /// Plugins (by index) that said they'd answer later and haven't yet.
     waiting: Vec<usize>,
-    /// What has come in so far, while the screen still waits for it.
     gathered: Vec<RootResult>,
-    /// What came in has been shown (the deadline passed, or a key was pressed):
-    /// answers from now on are late and go below the selection.
     shown: bool,
 }
 
 impl Launcher {
-    /// Start a new Root Search for the current query, replacing any older one. With
-    /// an empty query it shows the recently used Results instead.
     pub(crate) fn search(&mut self) -> Vec<Effect> {
         self.cancel_pending();
         let id = QueryId(self.next_query);
@@ -35,7 +20,7 @@ impl Launcher {
 
         if self.query.is_empty() {
             for &plugin in &waiting {
-                self.plugins[plugin].cancel_root_search(id); // no late answers for recents
+                self.plugins[plugin].cancel_root_search(id);
             }
             self.results = self.remembered_results(&candidates, &waiting);
             self.settle_selection();
@@ -49,15 +34,12 @@ impl Launcher {
         vec![Effect::StartTimer { timer: Timer::RootSearchDeadline(id), after: ROOT_SEARCH_DEADLINE }]
     }
 
-    /// The deadline for `query` has passed: show what came in time.
     pub(crate) fn deadline_passed(&mut self, query: QueryId) {
         if self.pending.as_ref().is_some_and(|p| p.id == query) {
             self.stop_waiting();
         }
     }
 
-    /// Show what has come in so far without waiting for the deadline; answers still
-    /// to come are late.
     pub(crate) fn stop_waiting(&mut self) {
         let Some(pending) = self.pending.as_mut().filter(|p| !p.shown) else { return };
         pending.shown = true;
@@ -65,8 +47,6 @@ impl Launcher {
         self.show_ranked(gathered);
     }
 
-    /// A Plugin answered a query it said it would answer later. Answers to a query
-    /// that has been replaced, or from a Plugin that owes nothing, are ignored.
     pub(crate) fn answer_arrived(&mut self, plugin_id: &str, query: QueryId, results: Vec<ResultSpec>) {
         let Some(plugin) = self.plugins.iter().position(|p| p.manifest().id == plugin_id) else { return };
         let Some(pending) = self.pending.as_mut().filter(|p| p.id == query) else { return };
@@ -80,7 +60,7 @@ impl Launcher {
         } else if let Some(pending) = self.pending.as_mut() {
             pending.gathered.extend(arrived);
             if all_in {
-                self.stop_waiting(); // everyone answered in time: no need to wait out the deadline
+                self.stop_waiting();
             }
         }
         if all_in {
@@ -88,8 +68,6 @@ impl Launcher {
         }
     }
 
-    /// Late Results never move what's at or above the selection, so Enter still runs
-    /// what the person is looking at. They're ranked in with everything below it.
     fn insert_below_selection(&mut self, late: Vec<RootResult>) {
         let keep = if self.results.is_empty() { 0 } else { self.selected + 1 };
         let below: Vec<RootResult> = self.results.drain(keep..).chain(late).collect();
@@ -103,9 +81,6 @@ impl Launcher {
         self.settle_selection();
     }
 
-    /// Fresh Results are in: select the Result to reselect if it's among them. If it
-    /// isn't (yet: its Plugin may answer late), select the top rather than leave the
-    /// old row number pointing at some other Result.
     fn settle_selection(&mut self) {
         if self.reselect.is_some() && !self.find_reselected() {
             self.selected = 0;
@@ -113,7 +88,6 @@ impl Launcher {
         self.selected = self.selected.min(self.results.len().saturating_sub(1));
     }
 
-    /// Select the Result to reselect if it's on screen now, and stop looking for it.
     fn find_reselected(&mut self) -> bool {
         let Some(id) = &self.reselect else { return false };
         let Some(at) = self.results.iter().position(|r| &r.row.id == id) else { return false };
@@ -122,10 +96,6 @@ impl Launcher {
         true
     }
 
-    /// The Results an empty Root Search shows: those picked before, most frecent
-    /// first. One whose Plugin answered at once shows as it is now, or not at all if
-    /// it's gone (an App uninstalled since); one whose Plugin answers later shows as
-    /// it was last seen.
     fn remembered_results(&self, candidates: &[RootResult], answering_later: &[usize]) -> Vec<RootResult> {
         let from_a_plugin_answering_later = |r: &&RootResult| matches!(r.source, Source::PluginResult { plugin, .. } if answering_later.contains(&plugin));
         self.frecency
@@ -139,7 +109,6 @@ impl Launcher {
             .collect()
     }
 
-    /// Tell Plugins still working on the current query to stop.
     pub(crate) fn cancel_pending(&mut self) {
         if let Some(pending) = self.pending.take() {
             for plugin in pending.waiting {
@@ -148,8 +117,6 @@ impl Launcher {
         }
     }
 
-    /// Every Command, plus whatever the Plugins that opt in to Root Search answer at
-    /// once; and which of those Plugins will answer later.
     fn ask_plugins(&mut self, id: QueryId) -> (Vec<RootResult>, Vec<usize>) {
         let query = RootSearchQuery { id, text: self.query.clone(), deadline: ROOT_SEARCH_DEADLINE };
         let mut candidates = vec![];
@@ -180,7 +147,6 @@ impl Launcher {
         (candidates, waiting)
     }
 
-    /// A Plugin's Results as Root Search Results.
     fn plugin_results(&self, plugin: usize, results: Vec<ResultSpec>) -> Vec<RootResult> {
         let plugin_id = self.plugins[plugin].manifest().id;
         results
@@ -201,8 +167,6 @@ impl Launcher {
     }
 }
 
-/// A Root Search Result's id: unique across Plugins, stable across queries, and the
-/// key for recently used.
 fn result_id(plugin_id: &str, id_in_plugin: &str) -> String {
     format!("{plugin_id}/{id_in_plugin}")
 }

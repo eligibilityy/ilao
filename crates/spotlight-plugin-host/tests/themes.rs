@@ -1,6 +1,3 @@
-//! Themes: the launcher's look follows Windows' light or dark app mode by default, a
-//! saved Theme file applies at once, and a broken one never leaves it unusable.
-
 mod common;
 
 use common::launcher;
@@ -22,7 +19,6 @@ fn the_launcher_follows_windows_light_or_dark_mode() {
     assert_eq!(theme.backdrop, Backdrop::Acrylic);
 }
 
-/// The window-look Effects the launcher has asked for, oldest first.
 fn window_looks(launcher: &Harness) -> Vec<(Backdrop, Appearance)> {
     let effects = launcher.effects().iter();
     effects
@@ -91,7 +87,6 @@ fn a_light_theme_file_fills_in_from_the_built_in_light_theme() {
     assert_eq!(theme.colors.text, "#1b1b1f");
 }
 
-/// The messages the launcher has asked the Shell to show, oldest first.
 fn messages(launcher: &Harness) -> Vec<String> {
     let effects = launcher.effects().iter();
     effects

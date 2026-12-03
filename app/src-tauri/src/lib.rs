@@ -1,12 +1,6 @@
-//! The Shell: turns the outside world into Launcher Core inputs, and the core's Effects
-//! back into the outside world. It holds no launcher behavior of its own.
-//!
-//!   hotkey / tray / focus loss / React input  ->  Launcher::handle  ->  Effects
-//!   Launcher::screen  ->  "screen" event  ->  React draws it
-//!
-//! The window is created once and **parked off-screen** between uses, never hidden:
-//! a hidden WebView2 stops rendering and is slow to wake (ADR-0005). Because a parked
-//! window keeps keyboard focus, the Shell hands focus back explicitly.
+// The window is parked off-screen between uses, never hidden. A hidden WebView2 stops
+// rendering and is slow to wake (ADR-0005). A parked window keeps focus, so the Shell
+// hands focus back itself.
 
 mod frecency_file;
 mod themes_folder;
@@ -36,28 +30,19 @@ use tauri::{
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
-/// Far outside every monitor.
 const PARKED: PhysicalPosition<i32> = PhysicalPosition { x: -32000, y: -32000 };
 
-/// The hotkey that opens the launcher (ticket 20 makes it a setting).
 const HOTKEY: &str = "Alt+Space";
 
-/// In app data once Spotlight has set itself to start at login, the first time it ran.
-/// From then on it's the person's choice, made in the tray menu or Windows' Startup page.
 const START_AT_LOGIN_SET_UP: &str = "start-at-login-set-up";
 
-/// App icons are drawn at 24 CSS pixels; 48 stays sharp up to 200% display scaling.
 const ICON_PIXELS: i32 = 48;
 
 struct Shell {
     launcher: Mutex<Launcher>,
-    /// Keeps Frecency in app data ([`Effect::SaveFrecency`]).
     frecency_saver: frecency_file::Saver,
-    /// Where the window sits when it's on screen.
     home: Mutex<PhysicalPosition<i32>>,
-    /// The app that had focus before the launcher appeared, to give it back.
     previous_app: Mutex<Option<isize>>,
-    /// The page has drawn its first screen (see [`prewarm`]).
     painted: AtomicBool,
 }
 
@@ -69,14 +54,10 @@ fn hwnd_of(w: &WebviewWindow) -> isize {
     w.hwnd().map(|h| h.0 as isize).unwrap_or(0)
 }
 
-/// Feed one input to the Launcher Core, publish the new screen, carry out the Effects.
 fn dispatch(app: &AppHandle, input: Input) {
-    // Before setup has created the launcher (an early window event), there's nothing
-    // to tell.
     let Some(shell) = app.try_state::<Shell>() else { return };
+    // The lock is released before calling Tauri, which may dispatch again and lock it.
     let (effects, screen) = {
-        // Rust lesson: the lock is released at the end of this block, before we call
-        // out to Tauri, so nothing we call can deadlock by locking it again.
         let mut launcher = shell.launcher.lock().unwrap();
         let effects = launcher.handle(input, now());
         (effects, launcher.screen())
@@ -111,7 +92,7 @@ fn apply(app: &AppHandle, effect: Effect) {
         Effect::SaveFrecency(frecency) => shell.frecency_saver.save(frecency),
         Effect::CopyToClipboard { text } => {
             if let Err(e) = clipboard::copy_text(ours, &text) {
-                eprintln!("could not copy to the clipboard: {e}"); // ticket 08: logging
+                eprintln!("could not copy to the clipboard: {e}");
             }
         }
         Effect::StartTimer { timer, after } => {
@@ -130,48 +111,39 @@ fn apply(app: &AppHandle, effect: Effect) {
     }
 }
 
-/// Give the window its backdrop, with Windows drawing it (and the window's own parts,
-/// such as scrollbars) light or dark. Effects stay applied across showing and parking
-/// (ticket 01).
 fn set_window_look(w: &WebviewWindow, backdrop: Backdrop, appearance: Appearance) {
     let dark = appearance == Appearance::Dark;
     let _ = w.set_theme(Some(if dark { tauri::Theme::Dark } else { tauri::Theme::Light }));
     let effect = match backdrop {
-        // Plain Mica follows Windows' mode rather than the window's, so say which.
+        // Plain Mica follows Windows' mode, not the window's, so name the mode.
         Backdrop::Mica if dark => Some(WindowEffect::MicaDark),
         Backdrop::Mica => Some(WindowEffect::MicaLight),
         Backdrop::Acrylic => Some(WindowEffect::Acrylic),
-        Backdrop::Solid => None, // the page paints the Theme's backdrop color
+        Backdrop::Solid => None,
     };
     let _ = w.set_effects(effect.map(|effect| EffectsBuilder::new().effect(effect).build()));
 }
 
-/// Keeps the themes folder watched for as long as Spotlight runs.
 struct ThemesWatcher(
     #[allow(dead_code)] Option<notify_debouncer_mini::Debouncer<notify_debouncer_mini::notify::RecommendedWatcher>>,
 );
 
-/// Hand focus back to the app the person was using, but only if we still have it: if
-/// they clicked another app, that app keeps focus.
 fn give_focus_back(shell: &Shell, ours: isize) {
     if focus::foreground() == ours {
         focus::give_focus_away(ours, *shell.previous_app.lock().unwrap());
     }
 }
 
-/// The React page asks for the current screen when it mounts.
 #[tauri::command]
 fn screen(shell: tauri::State<Shell>) -> ScreenModel {
     shell.launcher.lock().unwrap().screen()
 }
 
-/// The page has drawn its first screen and a frame has gone out.
 #[tauri::command]
 fn painted(shell: tauri::State<Shell>) {
     shell.painted.store(true, Ordering::Release);
 }
 
-/// Typing and keys from the React page.
 #[tauri::command]
 fn input(app: AppHandle, input: Input) {
     dispatch(&app, input);
@@ -185,8 +157,7 @@ pub fn run() {
         move |apps| icons.warm(apps.iter().map(|a| a.id.clone()))
     });
     tauri::Builder::default()
-        // Must be the first plugin (Tauri docs). Starting Spotlight while it already
-        // runs brings up the running launcher instead of a second copy.
+        // Tauri requires this to be the first plugin.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             dispatch(app, Input::LaunchedAgain);
         }))
@@ -199,7 +170,6 @@ pub fn run() {
                 })
                 .build(),
         )
-        // App icons, for <img src="http://icon.localhost/<App id>">.
         .register_asynchronous_uri_scheme_protocol("icon", move |_ctx, request, responder| {
             let id = request.uri().path().trim_start_matches('/');
             let id = percent_encoding::percent_decode_str(id).decode_utf8_lossy().into_owned();
@@ -224,7 +194,6 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            // Created here rather than up front: app data's path needs the running app.
             let frecency_path = app.path().app_data_dir()?.join(frecency_file::FILE_NAME);
             let plugins = spotlight_plugin_host::builtin_plugins(Box::new(catalog));
             app.manage(Shell {
@@ -238,7 +207,7 @@ pub fn run() {
             place_home(app.handle(), &w)?;
             disable_alt_menu(hwnd_of(&w));
             follow_themes(app.handle(), app.path().app_data_dir()?.join(themes_folder::FOLDER_NAME));
-            prewarm(&w); // after the Theme is known, so the first frame has it
+            prewarm(&w);
             set_up_start_at_login(&app.path().app_data_dir()?.join(START_AT_LOGIN_SET_UP));
             add_tray(app)?;
             let alt_space = Shortcut::new(Some(Modifiers::ALT), Code::Space);
@@ -252,28 +221,23 @@ pub fn run() {
         .expect("error while running Spotlight");
 }
 
-/// Tell the Launcher Core Windows' light or dark mode and what the themes folder
-/// holds, now and whenever either changes.
 fn follow_themes(app: &AppHandle, folder: std::path::PathBuf) {
     let appearance_of = |dark| if dark { Appearance::Dark } else { Appearance::Light };
-    // Now, for the first frame; the watcher reports it again (harmlessly) as it starts,
-    // so a change made in between isn't missed.
     dispatch(app, Input::WindowsAppearance(appearance_of(appearance::apps_use_dark_mode())));
     let handle = app.clone();
     appearance::watch(move |dark| dispatch(&handle, Input::WindowsAppearance(appearance_of(dark))));
 
     if let Err(e) = themes_folder::set_up(&folder) {
-        eprintln!("could not set up {}: {e}", folder.display()); // ticket 08: logging
+        eprintln!("could not set up {}: {e}", folder.display());
     }
     dispatch(app, Input::ThemesFolder(themes_folder::read(&folder)));
     let handle = app.clone();
     let watcher = themes_folder::watch(folder, move |files| dispatch(&handle, Input::ThemesFolder(files)))
-        .inspect_err(|e| eprintln!("can't apply saved Themes: {e}")) // ticket 08: logging
+        .inspect_err(|e| eprintln!("can't apply saved Themes: {e}"))
         .ok();
     app.manage(ThemesWatcher(watcher));
 }
 
-/// Centred horizontally on the primary monitor, a fifth of the way down.
 fn place_home(app: &AppHandle, w: &WebviewWindow) -> tauri::Result<()> {
     if let Some(m) = app.primary_monitor()? {
         let size = w.outer_size()?;
@@ -284,18 +248,10 @@ fn place_home(app: &AppHandle, w: &WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Get the window created, its page painted and composed at its real position before
-/// the first hotkey, without the person seeing it; then park it.
-///
-/// Windows only keeps a frame for the parts of a window it has composed on a monitor.
-/// A window that has only ever been parked off-screen shows ~30 ms of flat grey
-/// (#808082) on its first show, whatever the backdrop (ticket 01, finding 5; measured
-/// again in ticket 02). So the window is shown once at its real position while
-/// *cloaked*, which Windows composes but does not display, until the page reports it
-/// has painted.
-///
-/// Tauri also takes focus at startup even for a window nobody can see, so focus is
-/// given back afterwards.
+// A window that has only been composed off-screen shows about 30 ms of flat grey on
+// its first show. So the window is shown once at its real position while cloaked,
+// until the page reports it has painted, then parked. Tauri also takes focus at
+// startup, so focus is given back afterwards.
 fn prewarm(w: &WebviewWindow) {
     let ours = hwnd_of(w);
     let before = focus::foreground_other_than(ours);
@@ -306,22 +262,18 @@ fn prewarm(w: &WebviewWindow) {
     let w = w.clone();
     std::thread::spawn(move || {
         let started = Instant::now();
-        // show() is queued and the page loads after it, so wait for the page itself.
         while !w.state::<Shell>().painted.load(Ordering::Acquire) && started.elapsed() < Duration::from_secs(5) {
             std::thread::sleep(Duration::from_millis(10));
         }
-        std::thread::sleep(Duration::from_millis(50)); // a few DWM frames
+        std::thread::sleep(Duration::from_millis(50));
 
-        // Finish on the main thread, where window moves happen at once rather than
-        // being queued, so the window is parked before it is uncloaked.
         let main = w.clone();
+        // On the main thread, moves happen at once instead of being queued, so the window
+        // is parked before it is uncloaked.
         let _ = w.run_on_main_thread(move || {
             let shell = main.state::<Shell>();
-            // Rust lesson: holding the lock across the move means a hotkey can't slip in
-            // between the check and the park; its dispatch waits for the lock.
+            // Held across the move, so a hotkey can't land between the check and the park.
             let launcher = shell.launcher.lock().unwrap();
-            // If the hotkey was pressed during warm-up, the window is already where it
-            // should be: just let it be seen.
             let showing = launcher.screen().visible;
             if !showing {
                 let _ = main.set_position(PARKED);
@@ -335,22 +287,18 @@ fn prewarm(w: &WebviewWindow) {
     });
 }
 
-/// Spotlight's entry among the apps Windows starts at login.
 fn start_at_login() -> StartAtLogin {
     StartAtLogin::new("Spotlight")
 }
 
-/// Development builds leave the start-at-login entry alone, so a debug build never ends
-/// up starting at login, nor takes the place of the real one there.
+// Debug builds never touch the start-at-login entry.
 const MANAGES_START_AT_LOGIN: bool = !cfg!(debug_assertions);
 
-/// How Windows should start this program at login.
 fn login_command() -> Option<String> {
     let exe = std::env::current_exe().ok()?;
     Some(format!("\"{}\"", exe.display()))
 }
 
-/// Set Spotlight to start at login. True if it worked.
 fn turn_on_start_at_login() -> bool {
     let Some(command) = login_command() else { return false };
     match start_at_login().turn_on(&command) {
@@ -362,9 +310,6 @@ fn turn_on_start_at_login() -> bool {
     }
 }
 
-/// The first time Spotlight runs, set it to start at login (and again next time if
-/// that failed); after that, only keep the entry pointing at this program (it may
-/// have moved), on or off as the person left it.
 fn set_up_start_at_login(done: &std::path::Path) {
     if !MANAGES_START_AT_LOGIN {
         return;
@@ -375,8 +320,6 @@ fn set_up_start_at_login(done: &std::path::Path) {
             let _ = std::fs::write(done, "");
         }
     } else if let Some(command) = login_command()
-        // Rust lesson: a "let chain": each `let` must match, in order, for the branch to
-        // run, and names bound by one are usable in the next.
         && let Err(e) = start_at_login().repoint(&command)
     {
         eprintln!("could not point the start-at-login entry at Spotlight: {e}");
@@ -397,7 +340,7 @@ fn add_tray(app: &tauri::App) -> tauri::Result<()> {
     let mut tray = TrayIconBuilder::new()
         .tooltip("Spotlight")
         .menu(&menu)
-        .show_menu_on_left_click(false) // left-click opens the launcher; the menu is on the right
+        .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
                 dispatch(tray.app_handle(), Input::TrayClicked);
@@ -412,7 +355,7 @@ fn add_tray(app: &tauri::App) -> tauri::Result<()> {
                 } else {
                     turn_on_start_at_login();
                 }
-                // The menu ticks itself on click; show what Windows actually does now.
+                // The menu ticks itself on click, so show what Windows actually does.
                 let _ = login.set_checked(entry.is_on());
             }
             _ => {}
@@ -424,7 +367,6 @@ fn add_tray(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
-/// The time right now, for the Launcher Core (which never reads the clock itself).
 fn now() -> Timestamp {
     let since_1970 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     Timestamp(since_1970.as_millis() as u64)

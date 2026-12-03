@@ -4,19 +4,4 @@ import type { Shortcut } from "./Shortcut";
 import type { Theme } from "./Theme";
 import type { View } from "./View";
 
-/**
- * The Screen Model: what the UI should draw right now.
- */
-export type ScreenModel = { visible: boolean, view: View, 
-/**
- * The Action Panel, when it's open (over the View).
- */
-actionPanel: ActionPanel | null, 
-/**
- * The keys that open and close the Action Panel, for the hint in the footer.
- */
-actionPanelShortcut: Shortcut, 
-/**
- * The active Theme, which the page applies as CSS custom properties.
- */
-theme: Theme, };
+export type ScreenModel = { visible: boolean, view: View, actionPanel: ActionPanel | null, actionPanelShortcut: Shortcut, theme: Theme, };

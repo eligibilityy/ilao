@@ -1,5 +1,3 @@
-//! Window composition and keyboard quirks of the launcher's own window.
-
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
     Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute},
@@ -9,8 +7,6 @@ use windows::Win32::{
     },
 };
 
-/// Cloak or uncloak a window. Windows still composes a cloaked window (it lays out,
-/// paints and keeps its frame) but never shows it.
 pub fn set_cloaked(ours: isize, cloaked: bool) {
     let value: i32 = cloaked.into();
     // SAFETY: plain Win32 call with a 4-byte value; a stale handle just makes it fail.
@@ -19,18 +15,10 @@ pub fn set_cloaked(ours: isize, cloaked: bool) {
     }
 }
 
-/// Stop Alt from ever opening the window's (invisible) system menu.
-///
-/// Windows opens it when Alt is pressed and released with no other key between. With
-/// Alt+Space as the hotkey that happens by accident: hiding with Alt+Space leaves the
-/// launcher having seen Alt go down but not up, and if Alt is then let go before
-/// Space on the next open, the launcher sees the release and enters menu mode. The
-/// next key beeps and is swallowed. The launcher has no menu, so the keyboard-menu
-/// command is simply dropped.
-///
-/// Call on the thread that owns the window.
+// With Alt+Space as the hotkey, the launcher can see Alt released without Alt pressed,
+// which opens the invisible system menu and swallows the next key.
 pub fn disable_alt_menu(ours: isize) {
-    // SAFETY: subclassing our own window on its own thread; the procedure below only
+    // SAFETY: subclasses our own window on its own thread. The procedure below only
     // drops one message and passes everything else on unchanged.
     unsafe {
         let _ = SetWindowSubclass(HWND(ours as *mut _), Some(drop_keyboard_menu), 1, 0);
@@ -45,7 +33,7 @@ unsafe extern "system" fn drop_keyboard_menu(
     _id: usize,
     _data: usize,
 ) -> LRESULT {
-    // The low four bits of a system command are used by Windows itself.
+    // Windows uses the low four bits of a system command itself.
     if msg == WM_SYSCOMMAND && (wparam.0 as u32 & 0xFFF0) == SC_KEYMENU {
         return LRESULT(0);
     }

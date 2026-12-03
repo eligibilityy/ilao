@@ -1,6 +1,3 @@
-//! Frecency on disk: a JSON file in app data, read once at start and written off the
-//! UI thread after each pick.
-
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -10,34 +7,26 @@ use std::{
 
 use spotlight_core::Frecency;
 
-/// The file's name inside the app data folder.
 pub const FILE_NAME: &str = "frecency.json";
 
-/// What was saved last time. A missing file means a first start; an unreadable one
-/// is reported and the launcher starts fresh rather than not at all.
 pub fn load(path: &Path) -> Frecency {
     match fs::read_to_string(path) {
         Ok(json) => serde_json::from_str(&json).unwrap_or_else(|e| {
-            eprintln!("ignoring unreadable {}: {e}", path.display()); // ticket 08: logging
+            eprintln!("ignoring unreadable {}: {e}", path.display());
             Frecency::default()
         }),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Frecency::default(),
         Err(e) => {
-            eprintln!("could not read {}: {e}", path.display()); // ticket 08: logging
+            eprintln!("could not read {}: {e}", path.display());
             Frecency::default()
         }
     }
 }
 
-/// Writes Frecency to a file on a thread of its own, so pressing Enter never waits on
-/// the disk. If saves pile up, only the newest is written.
 pub struct Saver(mpsc::Sender<Frecency>);
 
 impl Saver {
     pub fn new(path: PathBuf) -> Self {
-        // Rust lesson: a channel is a queue between threads. The Sender stays here;
-        // the Receiver moves into the writer thread, which sleeps in `recv` until a
-        // save arrives and ends when the Sender is dropped.
         let (sender, receiver) = mpsc::channel::<Frecency>();
         thread::spawn(move || {
             while let Ok(mut newest) = receiver.recv() {
@@ -45,7 +34,7 @@ impl Saver {
                     newest = newer;
                 }
                 if let Err(e) = write(&path, &newest) {
-                    eprintln!("could not save {}: {e}", path.display()); // ticket 08: logging
+                    eprintln!("could not save {}: {e}", path.display());
                 }
             }
         });
@@ -57,8 +46,7 @@ impl Saver {
     }
 }
 
-/// Write through a temporary file and a rename, so a crash mid-write leaves the old
-/// file, never half of a new one.
+// A temporary file and a rename, so a crash mid-write leaves the old file intact.
 fn write(path: &Path, frecency: &Frecency) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
@@ -74,14 +62,12 @@ mod tests {
 
     use super::*;
 
-    /// A fresh, empty folder for one test.
     fn folder(test: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("spotlight-test-{test}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);
         folder
     }
 
-    /// Frecency as the launcher saves it, with one picked Result.
     fn some_frecency() -> Frecency {
         serde_json::from_str(r#"{"scores":{"apps/paint.app":{"score":2.5,"at":1767225600000}}}"#).unwrap()
     }

@@ -1,10 +1,3 @@
-//! The app catalog: every App in the Start menu's All apps (`shell:AppsFolder`), the
-//! same list Windows shows, desktop programs and Store apps alike.
-//!
-//! An App's id is its parsing name inside `shell:AppsFolder` (an AppUserModelID for
-//! Store and most desktop apps, otherwise a path). `shell:AppsFolder\<id>` is enough
-//! to launch it and to find its icon.
-
 use std::{
     collections::HashMap,
     sync::{
@@ -37,13 +30,8 @@ use windows::{
     core::{HSTRING, Interface, PCWSTR, PWSTR, w},
 };
 
-/// How old the list may get before it is read again in the background.
 const STALE_AFTER: Duration = Duration::from_secs(15);
 
-/// The real [`AppCatalog`]. Reading All apps takes a few hundred milliseconds, so the
-/// list is read on a background thread and [`AppCatalog::apps`] answers at once with
-/// the latest copy. Asking for a stale copy starts a new read, so newly installed
-/// Apps appear without restarting the launcher.
 #[derive(Clone)]
 pub struct WindowsAppCatalog {
     state: Arc<CatalogState>,
@@ -56,12 +44,9 @@ struct CatalogState {
     on_read: OnRead,
 }
 
-/// Told the App list each time it has been read.
 type OnRead = Box<dyn Fn(&[App]) + Send + Sync>;
 
 impl WindowsAppCatalog {
-    /// Starts reading All apps right away. `on_read` gets the list each time it has
-    /// been read (on the reading thread), to warm up icons, say.
     pub fn new(on_read: impl Fn(&[App]) + Send + Sync + 'static) -> Self {
         let catalog = Self {
             state: Arc::new(CatalogState {
@@ -77,7 +62,7 @@ impl WindowsAppCatalog {
 
     fn read_in_background(&self) {
         if self.state.reading.swap(true, Ordering::AcqRel) {
-            return; // already reading
+            return;
         }
         let state = self.state.clone();
         std::thread::spawn(move || {
@@ -86,7 +71,7 @@ impl WindowsAppCatalog {
                     (state.on_read)(&apps);
                     *state.apps.lock().unwrap() = apps;
                 }
-                Err(e) => eprintln!("could not read All apps: {e}"), // ticket 08: logging
+                Err(e) => eprintln!("could not read All apps: {e}"),
             }
             *state.read_at.lock().unwrap() = Some(Instant::now());
             state.reading.store(false, Ordering::Release);
@@ -104,8 +89,6 @@ impl AppCatalog for WindowsAppCatalog {
     }
 }
 
-/// Start an App by its id. Returns at once: the launch happens on its own thread,
-/// since some Apps take a moment to accept it.
 pub fn launch(id: String) {
     std::thread::spawn(move || {
         let target = shell_path(&id);
@@ -114,22 +97,19 @@ pub fn launch(id: String) {
             let result =
                 unsafe { ShellExecuteW(None, w!("open"), &target, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
             if result.0 as usize <= 32 {
-                eprintln!("could not launch {id}: ShellExecute returned {}", result.0 as usize); // ticket 08: logging
+                eprintln!("could not launch {id}: ShellExecute returned {}", result.0 as usize);
             }
             Ok(())
         });
     });
 }
 
-/// Start an App with administrator rights, the way the Start menu's "Run as
-/// administrator" does. Windows asks the person first; saying no is not an error.
 pub fn launch_as_administrator(id: String) {
     std::thread::spawn(move || {
         let target = shell_path(&id);
         let _ = with_com(|| {
             let mut info = SHELLEXECUTEINFOW {
                 cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-                // Run the App's own "runas" verb, as its right-click menu would.
                 fMask: SEE_MASK_INVOKEIDLIST,
                 lpVerb: w!("runas"),
                 lpFile: PCWSTR(target.as_ptr()),
@@ -138,14 +118,13 @@ pub fn launch_as_administrator(id: String) {
             };
             // SAFETY: `info` and the strings it points to outlive the call.
             if let Err(e) = unsafe { ShellExecuteExW(&mut info) } {
-                eprintln!("could not run {id} as administrator: {e}"); // ticket 08: logging
+                eprintln!("could not run {id} as administrator: {e}");
             }
             Ok(())
         });
     });
 }
 
-/// Open a File Explorer window on the folder `path` is in, with `path` selected.
 pub fn show_in_explorer(path: String) {
     std::thread::spawn(move || {
         let shown = with_com(|| {
@@ -159,43 +138,33 @@ pub fn show_in_explorer(path: String) {
             }
         });
         if let Err(e) = shown {
-            eprintln!("could not show {path} in Explorer: {e}"); // ticket 08: logging
+            eprintln!("could not show {path} in Explorer: {e}");
         }
     });
 }
 
-/// Loads App icons as PNG, one at a time on its own COM thread, and keeps them.
-/// The most recently asked-for icon comes first (it's the one on screen); when none
-/// is waiting, icons handed to [`IconLoader::warm`] are loaded ahead of time. Cheap
-/// to clone; every clone shares the same thread and cache.
 #[derive(Clone)]
 pub struct IconLoader {
     shared: Arc<IconShared>,
 }
 
-/// An icon's PNG bytes, or `None` if the App has none. Shared, not copied.
 pub type IconPng = Option<Arc<Vec<u8>>>;
 
-/// Called with the icon once it is loaded.
 pub type IconReply = Box<dyn FnOnce(IconPng) + Send>;
 
 struct IconShared {
     queue: Mutex<IconQueue>,
-    /// Wakes the loader thread when the queue gets work.
     work: Condvar,
     cache: Mutex<HashMap<String, IconPng>>,
 }
 
 #[derive(Default)]
 struct IconQueue {
-    /// Asked for by the page, served newest first.
     wanted: Vec<(String, IconReply)>,
-    /// To load ahead of time when nothing is wanted.
     warm: Vec<String>,
 }
 
 impl IconLoader {
-    /// Icons are drawn at `size` pixels square.
     pub fn new(size: i32) -> Self {
         let shared = Arc::new(IconShared {
             queue: Mutex::new(IconQueue::default()),
@@ -222,7 +191,6 @@ impl IconLoader {
         Self { shared }
     }
 
-    /// Answers at once from the cache, otherwise once the icon is loaded.
     pub fn load(&self, id: String, reply: IconReply) {
         if let Some(png) = self.shared.cache.lock().unwrap().get(&id).cloned() {
             return reply(png);
@@ -231,7 +199,6 @@ impl IconLoader {
         self.shared.work.notify_one();
     }
 
-    /// Load these icons ahead of time, whenever nothing else is waiting.
     pub fn warm(&self, ids: impl IntoIterator<Item = String>) {
         let cache = self.shared.cache.lock().unwrap();
         let fresh: Vec<String> = ids.into_iter().filter(|id| !cache.contains_key(id)).collect();
@@ -242,7 +209,6 @@ impl IconLoader {
 }
 
 impl IconShared {
-    /// Waits for the next icon to load: the newest wanted one, else one to warm.
     fn next_job(&self) -> (String, Option<IconReply>) {
         let mut queue = self.queue.lock().unwrap();
         loop {
@@ -252,20 +218,15 @@ impl IconShared {
             if let Some(id) = queue.warm.pop() {
                 return (id, None);
             }
-            // Rust lesson: `wait` gives up the lock while asleep and takes it back on
-            // waking, so `load` and `warm` can add work meanwhile.
             queue = self.work.wait(queue).unwrap();
         }
     }
 }
 
-/// Where an App lives in the shell namespace: enough to launch it or find its icon.
 fn shell_path(id: &str) -> HSTRING {
     HSTRING::from(format!("shell:AppsFolder\\{id}"))
 }
 
-/// Run `f` with COM initialised on this thread (single-threaded apartment, which
-/// shell extensions expect).
 fn with_com<T>(f: impl FnOnce() -> windows::core::Result<T>) -> windows::core::Result<T> {
     // SAFETY: balanced with CoUninitialize below, on the same thread.
     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()? };
@@ -274,7 +235,6 @@ fn with_com<T>(f: impl FnOnce() -> windows::core::Result<T>) -> windows::core::R
     result
 }
 
-/// Every App in All apps, minus uninstallers and help or web shortcuts.
 fn read_all_apps() -> windows::core::Result<Vec<App>> {
     // SAFETY: COM calls on a thread with COM initialised; every returned string is
     // freed by `take_string`.
@@ -300,8 +260,6 @@ fn read_all_apps() -> windows::core::Result<Vec<App>> {
     }
 }
 
-/// The program a desktop App's Start menu shortcut starts. Store apps have none, and
-/// shortcuts to things that aren't files (a Control Panel page) don't count.
 unsafe fn program_path(item: &IShellItem) -> Option<String> {
     unsafe {
         let item: IShellItem2 = item.cast().ok()?;
@@ -309,7 +267,6 @@ unsafe fn program_path(item: &IShellItem) -> Option<String> {
     }
 }
 
-/// `C:\...` or `\\server\share\...`.
 fn is_file_path(path: &str) -> bool {
     let b = path.as_bytes();
     let on_a_drive = b.len() > 3 && b[0].is_ascii_alphabetic() && &b[1..3] == b":\\";
@@ -323,7 +280,6 @@ unsafe fn display_name(item: &IShellItem, kind: SIGDN) -> windows::core::Result<
     }
 }
 
-/// A string Windows allocated for us, as a Rust string. Frees Windows' copy.
 unsafe fn take_string(raw: PWSTR) -> Option<String> {
     unsafe {
         let text = raw.to_string().ok();
@@ -332,8 +288,6 @@ unsafe fn take_string(raw: PWSTR) -> Option<String> {
     }
 }
 
-/// All apps also lists uninstallers, help files and web links that installers drop
-/// in the Start menu. Those aren't Apps a person wants to launch.
 fn is_real_app(name: &str, id: &str) -> bool {
     const NOT_APPS: [&str; 10] = [".chm", ".hlp", ".url", ".htm", ".html", ".txt", ".pdf", ".rtf", ".md", ".log"];
     let id = id.to_lowercase();
@@ -344,7 +298,6 @@ fn is_real_app(name: &str, id: &str) -> bool {
     !(uninstaller || document || web_link)
 }
 
-/// The App's icon as a `size`×`size` PNG with transparency.
 fn icon_png(id: &str, size: i32) -> Option<Vec<u8>> {
     // SAFETY: COM and GDI calls on a COM thread; the bitmap and DC are released.
     unsafe {
@@ -357,7 +310,6 @@ fn icon_png(id: &str, size: i32) -> Option<Vec<u8>> {
     }
 }
 
-/// Top-down rows of premultiplied BGRA, as the image factory hands them out.
 unsafe fn bgra_pixels(bitmap: HBITMAP, size: i32) -> Option<Vec<u8>> {
     unsafe {
         let dc = CreateCompatibleDC(None);
@@ -365,7 +317,7 @@ unsafe fn bgra_pixels(bitmap: HBITMAP, size: i32) -> Option<Vec<u8>> {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
                 biWidth: size,
-                biHeight: -size, // negative: top-down rows
+                biHeight: -size, // negative means top-down rows
                 biPlanes: 1,
                 biBitCount: 32,
                 biCompression: BI_RGB.0,
@@ -380,7 +332,6 @@ unsafe fn bgra_pixels(bitmap: HBITMAP, size: i32) -> Option<Vec<u8>> {
     }
 }
 
-/// Premultiplied BGRA to a PNG (straight RGBA).
 fn encode_png(bgra: &[u8], size: u32) -> Option<Vec<u8>> {
     let rgba: Vec<u8> = bgra
         .as_chunks::<4>()
@@ -388,7 +339,7 @@ fn encode_png(bgra: &[u8], size: u32) -> Option<Vec<u8>> {
         .iter()
         .flat_map(|&[b, g, r, a]| {
             let (b, g, r, a) = (b as u32, g as u32, r as u32, a as u32);
-            // Undo premultiplication; fully transparent pixels stay black.
+            // Undo premultiplication.
             let un = |c: u32| (c * 255 + a / 2).checked_div(a).map_or(0, |v| v.min(255) as u8);
             [un(r), un(g), un(b), a as u8]
         })
@@ -405,8 +356,6 @@ fn encode_png(bgra: &[u8], size: u32) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
 
-    /// Settings' AppUserModelID is the same on every Windows 10/11 install and in
-    /// every language, unlike its display name.
     const SETTINGS: &str = "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
 
     #[test]

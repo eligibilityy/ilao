@@ -1,6 +1,3 @@
-//! Actions: every Result carries several. Enter runs the primary one, Ctrl+Enter the
-//! secondary one, a shortcut its own, and Ctrl+K opens the Action Panel listing all.
-
 mod common;
 
 use std::sync::{Arc, Mutex};
@@ -12,7 +9,6 @@ use spotlight_core::{
     testing::Harness,
 };
 
-/// A Plugin with one note, "Groceries", that records which of its Actions ran.
 #[derive(Clone, Default)]
 struct Notes(Arc<Mutex<Vec<String>>>);
 
@@ -49,7 +45,6 @@ impl Plugin for Notes {
     }
 }
 
-/// The launcher with the Notes Plugin, open, "groceries" typed.
 fn notes_open() -> (Harness, Notes) {
     let notes = Notes::default();
     let mut launcher = launcher_plus(vec![Box::new(notes.clone())]);
@@ -67,12 +62,10 @@ fn ctrl_enter_runs_the_secondary_action() {
     assert_eq!(notes.ran(), ["groceries: pin"]);
 }
 
-/// The titles of the Actions the open Action Panel lists.
 fn action_titles(launcher: &Harness) -> Vec<String> {
     panel(launcher).actions.into_iter().map(|a| a.title).collect()
 }
 
-/// The open Action Panel. Panics if it's closed.
 fn panel(launcher: &Harness) -> ActionPanel {
     launcher.screen().action_panel.expect("the Action Panel is open")
 }
@@ -167,10 +160,6 @@ fn the_action_panel_is_closed_when_the_launcher_opens_again() {
     assert_eq!(launcher.screen().action_panel, None);
 }
 
-// Apps
-
-/// The launcher with Discord installed (a desktop App) and Spotify (a Store app),
-/// open, `query` typed.
 fn apps_open(query: &str) -> Harness {
     let catalog = FakeCatalog::with(&["Discord"]);
     catalog.install_store_app("Spotify");
@@ -180,7 +169,6 @@ fn apps_open(query: &str) -> Harness {
     launcher
 }
 
-/// The Effects asked for while doing `what`, leaving out saving Frecency.
 fn effects_of(launcher: &mut Harness, what: impl FnOnce(&mut Harness)) -> Vec<Effect> {
     let before = launcher.effects().len();
     what(launcher);

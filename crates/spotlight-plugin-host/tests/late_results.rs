@@ -1,7 +1,3 @@
-//! A slow Plugin can never make Root Search feel slow or cause a wrong Enter
-//! (ticket 04): Plugins get each query with a deadline, Results that miss it go
-//! below the selection, and a newer keystroke cancels the older query.
-
 mod common;
 
 use std::sync::{Arc, Mutex};
@@ -13,7 +9,6 @@ use spotlight_core::{
     testing::Harness,
 };
 
-/// A Plugin that always answers Root Search later, when the test says so.
 #[derive(Clone, Default)]
 struct SlowPlugin(Arc<Mutex<Asked>>);
 
@@ -24,7 +19,6 @@ struct Asked {
 }
 
 impl SlowPlugin {
-    /// The query it was asked most recently.
     fn last_query(&self) -> QueryId {
         *self.0.lock().unwrap().queries.last().expect("was asked")
     }
@@ -33,7 +27,6 @@ impl SlowPlugin {
         !self.0.lock().unwrap().queries.is_empty()
     }
 
-    /// The queries it was told to stop working on.
     fn cancelled(&self) -> Vec<QueryId> {
         self.0.lock().unwrap().cancelled.clone()
     }
@@ -54,7 +47,6 @@ impl Plugin for SlowPlugin {
     }
 }
 
-/// The real Built-in Plugins over the fake Start menu, plus a slow Plugin.
 fn launcher_with_slow(slow: &SlowPlugin) -> Harness {
     launcher_plus(vec![Box::new(slow.clone())])
 }
@@ -80,7 +72,7 @@ fn a_slow_plugin_does_not_hold_back_other_results_past_the_deadline() {
     launcher.advance(ROOT_SEARCH_DEADLINE);
 
     assert_eq!(launcher.titles(), ["Discord"]);
-    assert!(slow.was_asked()); // and still hasn't answered
+    assert!(slow.was_asked());
 }
 
 #[test]
@@ -93,7 +85,6 @@ fn late_results_go_below_the_selection_without_moving_it() {
     let before = launcher.titles();
     launcher.press(Key::Down);
 
-    // "V" matches better than anything on screen, but arrives too late to go first.
     launcher.deliver("slow", slow.last_query(), vec![result("V")]);
 
     let screen = launcher.screen();
@@ -140,7 +131,7 @@ fn enter_while_plugins_are_still_answering_runs_the_new_querys_top_result() {
     launcher.advance(ROOT_SEARCH_DEADLINE);
     assert_ne!(launcher.titles()[0], "VLC media player");
 
-    launcher.type_text("l"); // the slow Plugin hasn't answered "vl" yet
+    launcher.type_text("l");
     launcher.press(Key::Enter);
 
     let launched: Vec<&Effect> = launcher.effects().iter().filter(|e| matches!(e, Effect::LaunchApp { .. })).collect();
@@ -154,7 +145,7 @@ fn a_slow_plugins_result_stays_in_recently_used() {
     launcher.hotkey();
     launcher.type_text("v");
     launcher.deliver("slow", slow.last_query(), vec![result("V")]);
-    launcher.press(Key::Enter); // runs "V"
+    launcher.press(Key::Enter);
     launcher.press(Key::Escape);
 
     launcher.hotkey();

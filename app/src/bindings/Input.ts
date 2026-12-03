@@ -3,9 +3,4 @@ import type { Key } from "./Key";
 import type { Shortcut } from "./Shortcut";
 import type { Target } from "./Target";
 
-/**
- * Something the person did, as the Shell reports it.
- *
- * Arrives from the web UI as JSON, e.g. `{ "type": "queryChanged", "value": "qu" }`.
- */
 export type Input = { "type": "hotkey" } | { "type": "queryChanged", "value": string } | { "type": "key", "value": Key } | { "type": "shortcut", "value": Shortcut } | { "type": "actionFilterChanged", "value": string } | { "type": "pointedAt", "value": Target } | { "type": "clicked", "value": Target } | { "type": "rightClicked", "value": Target } | { "type": "focusLost" } | { "type": "trayQuit" } | { "type": "launchedAgain" };

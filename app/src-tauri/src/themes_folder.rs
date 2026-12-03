@@ -1,7 +1,3 @@
-//! The themes folder in app data: where Theme files live, with the published schema
-//! beside them. The Shell reads it at startup and again whenever something in it is
-//! saved, and hands what it found to the Launcher Core (`Input::ThemesFolder`).
-
 use std::{
     collections::BTreeMap,
     fs, io,
@@ -16,17 +12,11 @@ use notify_debouncer_mini::{
 };
 use spotlight_core::theme;
 
-/// The folder's name inside the app data folder.
 pub const FOLDER_NAME: &str = "themes";
 
-/// How long the folder must be quiet after a change before it's read. Editors save in
-/// bursts (write a temporary file, rename it); this reads the result once, well within
-/// the second a saved Theme has to show up in.
+// Editors save in bursts, writing a temporary file and then renaming it.
 const QUIET_FOR: Duration = Duration::from_millis(100);
 
-/// Make the folder ready for Theme authors: the current schema, and the shipped Light
-/// and Dark Themes to start from. A shipped Theme someone has edited (or deleted and
-/// saved again) is theirs and is never overwritten.
 pub fn set_up(folder: &Path) -> io::Result<()> {
     fs::create_dir_all(folder)?;
     let schema = folder.join(theme::SCHEMA_FILE_NAME);
@@ -42,7 +32,6 @@ pub fn set_up(folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Every Theme file in the folder, by lower-case file name, as it is now.
 pub fn read(folder: &Path) -> BTreeMap<String, String> {
     let mut themes = BTreeMap::new();
     let Ok(entries) = fs::read_dir(folder) else { return themes };
@@ -58,9 +47,7 @@ pub fn read(folder: &Path) -> BTreeMap<String, String> {
     themes
 }
 
-/// A file's text. An editor may still hold the file for a moment after saving, so a
-/// file that can't be opened yet is tried again briefly. A file that turns out to have
-/// been removed meanwhile counts as not there.
+// An editor may hold the file for a moment after saving, so this retries briefly.
 fn read_file(path: &Path) -> Option<String> {
     for _ in 0..10 {
         match fs::read(path) {
@@ -69,12 +56,10 @@ fn read_file(path: &Path) -> Option<String> {
             Err(_) => thread::sleep(Duration::from_millis(20)),
         }
     }
-    eprintln!("could not read {}", path.display()); // ticket 08: logging
+    eprintln!("could not read {}", path.display());
     None
 }
 
-/// Call `changed` with the folder's Theme files each time something in it changes, for
-/// as long as the returned watcher is kept.
 pub fn watch(
     folder: PathBuf,
     changed: impl Fn(BTreeMap<String, String>) + Send + 'static,
@@ -82,7 +67,7 @@ pub fn watch(
     let watched = folder.clone();
     let mut debouncer = new_debouncer(QUIET_FOR, move |events: DebounceEventResult| match events {
         Ok(_) => changed(read(&folder)),
-        Err(e) => eprintln!("watching the themes folder: {e}"), // ticket 08: logging
+        Err(e) => eprintln!("watching the themes folder: {e}"),
     })?;
     debouncer.watcher().watch(&watched, RecursiveMode::NonRecursive)?;
     Ok(debouncer)
@@ -94,7 +79,6 @@ mod tests {
 
     use super::*;
 
-    /// A fresh, empty folder for one test.
     fn folder(test: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("spotlight-test-themes-{test}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);

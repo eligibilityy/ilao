@@ -3,7 +3,4 @@ import type { Appearance } from "./Appearance";
 import type { Backdrop } from "./Backdrop";
 import type { Colors } from "./Colors";
 
-/**
- * The active Theme, every color filled in, as the page applies it.
- */
 export type Theme = { appearance: Appearance, backdrop: Backdrop, colors: Colors, };

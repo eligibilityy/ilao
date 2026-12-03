@@ -1,12 +1,3 @@
-//! Telling the person something while the launcher is closed: a Windows notification
-//! from the notification area (a "balloon", which Windows 10 and 11 show like any
-//! other app's notification).
-//!
-//! A balloon belongs to a notify icon. Tauri doesn't hand out its tray icon's handle,
-//! and a modern Windows notification needs an AppUserModelID that only an installed
-//! app has, so the balloon brings a short-lived notify icon of its own and takes it
-//! away afterwards.
-
 use std::time::Duration;
 
 use windows::{
@@ -23,19 +14,14 @@ use windows::{
     core::PCWSTR,
 };
 
-/// Our notify icon's id among the window's notify icons (Tauri's tray icon has its own
-/// window, so any number works).
 const BALLOON_ICON_ID: u32 = 0x5350;
 
-/// How long the notification and its icon stay. Windows shows a balloon for at most
-/// about this long anyway.
 const SHOWN_FOR: Duration = Duration::from_secs(15);
 
-/// The id Tauri's build gives the app's icon among the program's resources.
 const APP_ICON_RESOURCE: usize = 32512;
 
-/// Show a warning `title` and `message` from the notification area, on behalf of the
-/// window `owner`. Returns at once.
+// Tauri doesn't expose its tray icon's handle, and modern notifications need an
+// installed app's AppUserModelID. So each balloon adds its own notify icon briefly.
 pub fn warn(owner: isize, title: &str, message: &str) {
     let mut data = NOTIFYICONDATAW {
         uFlags: NIF_ICON | NIF_TIP | NIF_INFO,
@@ -61,7 +47,6 @@ pub fn warn(owner: isize, title: &str, message: &str) {
     });
 }
 
-/// Which notify icon is the balloon's: only the window and id say that.
 fn balloon_icon(owner: isize) -> NOTIFYICONDATAW {
     NOTIFYICONDATAW {
         cbSize: size_of::<NOTIFYICONDATAW>() as u32,
@@ -71,18 +56,15 @@ fn balloon_icon(owner: isize) -> NOTIFYICONDATAW {
     }
 }
 
-/// The program's own icon, or none (Windows then shows a blank one).
 fn app_icon() -> HICON {
-    // SAFETY: the module handle of our own program, and an icon looked up by resource id;
-    // icons loaded this way are shared and never need freeing.
+    // SAFETY: the module handle of our own program, and an icon looked up by resource
+    // id. Icons loaded this way are shared and never need freeing.
     unsafe {
         let program = GetModuleHandleW(None).ok();
         LoadIconW(program.map(Into::into), PCWSTR(APP_ICON_RESOURCE as *const u16)).unwrap_or_default()
     }
 }
 
-/// Copy `text` into a fixed-size UTF-16 field, cut short if it doesn't fit, always
-/// ending with NUL.
 fn copy_into<const N: usize>(field: &mut [u16; N], text: &str) {
     for (slot, unit) in field.iter_mut().zip(text.encode_utf16().take(N - 1).chain([0])) {
         *slot = unit;

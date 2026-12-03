@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-// Generated from the Rust types by `cargo test -p spotlight-core` (ts-rs); don't edit.
 import type { ActionPanel as Panel } from "./bindings/ActionPanel";
 import type { Input } from "./bindings/Input";
 import type { Shortcut } from "./bindings/Shortcut";
@@ -7,13 +6,7 @@ import { IconView } from "./IconView";
 import { keyInput, shortcutKeys } from "./keys";
 import { mouseTarget } from "./mouse";
 
-/**
- * The Action Panel (Ctrl+K): the selected Result's Actions, with their shortcuts, and
- * a box to search them. A popover above the footer's Actions hint, titled with the
- * Result it acts on. Mounted fresh each time it opens, so the box starts empty.
- */
 export function ActionPanel({ panel, title, send }: { panel: Panel; title: string; send: (input: Input) => void }) {
-  // Like the main search box, it keeps its own text so typing never waits on the core.
   const [text, setText] = useState("");
   const list = useRef<HTMLUListElement>(null);
 
@@ -22,7 +15,6 @@ export function ActionPanel({ panel, title, send }: { panel: Panel; title: strin
   }, [panel.selected, panel.actions]);
 
   return (
-    // A click inside the panel isn't a click elsewhere.
     <div className="action-panel" onClick={(e) => e.stopPropagation()}>
       <h3 className="action-panel-title">{title}</h3>
       <ul ref={list} className="actions">
@@ -60,7 +52,6 @@ export function ActionPanel({ panel, title, send }: { panel: Panel; title: strin
   );
 }
 
-/** A Shortcut as key caps: [Ctrl] [Shift] [C]. */
 export function Keys({ shortcut }: { shortcut: Shortcut }) {
   return (
     <span className="keys">

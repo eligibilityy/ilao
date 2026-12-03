@@ -1,6 +1,3 @@
-//! Frecency: what the person picks often and recently rises to the top of Root
-//! Search, across all Plugins, and is remembered across restarts.
-
 mod common;
 
 use std::time::Duration;
@@ -13,13 +10,10 @@ use spotlight_core::{
 };
 use spotlight_plugin_host::builtin_plugins;
 
-/// Open the launcher, type `query` and read the Results' titles, then clear the
-/// query and close it again.
 fn search(launcher: &mut Harness, query: &str) -> Vec<String> {
     search_rows(launcher, query).into_iter().map(|row| row.title).collect()
 }
 
-/// Like [`search`], for whole Result rows.
 fn search_rows(launcher: &mut Harness, query: &str) -> Vec<ResultRow> {
     launcher.hotkey();
     launcher.type_over(query);
@@ -32,20 +26,17 @@ fn search_rows(launcher: &mut Harness, query: &str) -> Vec<ResultRow> {
 #[test]
 fn of_two_equally_good_matches_the_one_picked_ranks_first() {
     let mut launcher = launcher_with(FakeCatalog::with(&["Paint", "Paint 3D"]));
-    assert_eq!(search(&mut launcher, "pa"), ["Paint", "Paint 3D"]); // shorter title first
+    assert_eq!(search(&mut launcher, "pa"), ["Paint", "Paint 3D"]);
 
     run(&mut launcher, "paint 3d");
 
     assert_eq!(search(&mut launcher, "pa"), ["Paint 3D", "Paint"]);
 }
 
-/// Open the launcher, type `query`, move down to the Result titled `title` and run it.
 fn pick(launcher: &mut Harness, query: &str, title: &str) {
     pick_where(launcher, query, |row| row.title == title);
 }
 
-/// Open the launcher, type `query`, move down to the first Result that `is_it` and
-/// run it. Closes the launcher if running it didn't.
 fn pick_where(launcher: &mut Harness, query: &str, is_it: impl Fn(&ResultRow) -> bool) {
     launcher.hotkey();
     launcher.type_over(query);
@@ -55,7 +46,7 @@ fn pick_where(launcher: &mut Harness, query: &str, is_it: impl Fn(&ResultRow) ->
     }
     launcher.press(Key::Enter);
     if launcher.screen().visible {
-        launcher.hotkey(); // a Command with nothing to show leaves the launcher open
+        launcher.hotkey();
     }
 }
 
@@ -80,7 +71,7 @@ fn an_empty_root_search_shows_the_most_frecent_first() {
     for _ in 0..3 {
         pick(&mut launcher, "paint", "Paint");
     }
-    pick(&mut launcher, "paint", "Paint 3D"); // the most recent, but picked less often
+    pick(&mut launcher, "paint", "Paint 3D");
 
     launcher.hotkey();
 
@@ -89,7 +80,6 @@ fn an_empty_root_search_shows_the_most_frecent_first() {
 
 #[test]
 fn quitting_is_never_remembered() {
-    // Otherwise, after a restart, Alt+Space then Enter would quit again.
     let mut launcher = launcher_with(FakeCatalog::with(&["Paint"]));
     run(&mut launcher, "paint");
     run(&mut launcher, "quit");
@@ -125,7 +115,6 @@ fn a_result_not_picked_for_months_is_forgotten() {
     assert_eq!(launcher.titles(), ["Paint 3D"]);
 }
 
-/// A Plugin with one Command, titled like an App in the Start menu.
 struct Brushes;
 
 impl Plugin for Brushes {
@@ -141,7 +130,6 @@ impl Plugin for Brushes {
 
 #[test]
 fn commands_and_apps_rank_by_frecency_alike() {
-    // The usual Start menu has an App called "Voice Recorder" too: the two match equally.
     let mut launcher = launcher_plus(vec![Box::new(Brushes)]);
     let top_subtitle = |launcher: &mut Harness| search_rows(launcher, "voice")[0].subtitle.clone();
     assert_eq!(top_subtitle(&mut launcher), "App");

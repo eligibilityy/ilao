@@ -1,6 +1,3 @@
-//! Windows' app mode: whether the person chose light or dark apps in Settings >
-//! Personalization > Colors. The launcher's default Theme follows it.
-
 use std::thread;
 
 use windows::{
@@ -19,7 +16,6 @@ use windows::{
 
 const PERSONALIZE: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 
-/// Whether apps should be dark. Windows' own default, light, if the setting is missing.
 pub fn apps_use_dark_mode() -> bool {
     let mut light: u32 = 1;
     let mut size = size_of::<u32>() as u32;
@@ -39,9 +35,6 @@ pub fn apps_use_dark_mode() -> bool {
     read == ERROR_SUCCESS && light == 0
 }
 
-/// Call `changed` with [`apps_use_dark_mode`]'s answer once at the start, then each
-/// time the person switches between light and dark apps, from a thread of its own, for
-/// as long as the program runs.
 pub fn watch(changed: impl Fn(bool) + Send + 'static) {
     thread::spawn(move || {
         let mut key = HKEY::default();
@@ -49,23 +42,22 @@ pub fn watch(changed: impl Fn(bool) + Send + 'static) {
         let opened =
             unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, &HSTRING::from(PERSONALIZE), None, KEY_NOTIFY, &mut key) };
         if opened != ERROR_SUCCESS {
-            eprintln!("can't follow Windows' light and dark mode: {opened:?}"); // ticket 08: logging
+            eprintln!("can't follow Windows' light and dark mode: {opened:?}");
             return;
         }
         // SAFETY: an unnamed auto-reset event, owned by this thread until it ends.
         let Ok(signal) = (unsafe { CreateEventW(None, false, false, None) }) else {
-            eprintln!("can't follow Windows' light and dark mode: no event"); // ticket 08: logging
+            eprintln!("can't follow Windows' light and dark mode: no event");
             return;
         };
         let mut dark = None;
         loop {
-            // Ask to be signalled *before* reading, so a change between the read and
-            // the wait is never missed. Any value under the key counts (the accent
-            // color, say), hence the comparison below.
+            // Armed before reading, so a change between the read and the wait is never missed.
+            // Any value under the key signals, so the mode itself is compared below.
             // SAFETY: `key` is open and `signal` is a valid event.
             let armed = unsafe { RegNotifyChangeKeyValue(key, false, REG_NOTIFY_CHANGE_LAST_SET, Some(signal), true) };
             if armed != ERROR_SUCCESS {
-                eprintln!("stopped following Windows' light and dark mode: {armed:?}"); // ticket 08: logging
+                eprintln!("stopped following Windows' light and dark mode: {armed:?}");
                 break;
             }
             let now = apps_use_dark_mode();
@@ -88,7 +80,6 @@ pub fn watch(changed: impl Fn(bool) + Send + 'static) {
 mod tests {
     use super::*;
 
-    /// Against the real registry: the answer matches what Settings stores.
     #[test]
     fn reads_the_real_app_mode() {
         let stored = std::process::Command::new("reg")

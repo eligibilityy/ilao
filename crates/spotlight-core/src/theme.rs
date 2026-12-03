@@ -1,21 +1,13 @@
-//! Themes: JSON files that set the launcher's colors, light or dark appearance and
-//! window backdrop. The published schema is `themes/theme.schema.json`; Light and
-//! Dark ship built in.
-
 use serde::{Deserialize, Serialize};
 
-/// The published Theme schema, for the themes folder (editors use it to autocomplete).
 pub const SCHEMA: &str = include_str!("../themes/theme.schema.json");
-/// The schema's file name in the themes folder; the shipped Themes point at it.
 pub const SCHEMA_FILE_NAME: &str = "theme.schema.json";
 
 const LIGHT: &str = include_str!("../themes/light.json");
 const DARK: &str = include_str!("../themes/dark.json");
 
-/// The Themes that ship, as file name and contents, for the themes folder.
 pub const SHIPPED: [(&str, &str); 2] = [("light.json", LIGHT), ("dark.json", DARK)];
 
-/// Whether a Theme is light or dark.
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -24,20 +16,15 @@ pub enum Appearance {
     Dark,
 }
 
-/// What shows through behind the launcher.
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Backdrop {
-    /// Windows' Mica: the desktop wallpaper, heavily blurred and tinted.
     Mica,
-    /// Windows' Acrylic: whatever is behind the window, blurred.
     Acrylic,
-    /// No see-through: the Theme's `backdrop` color.
     Solid,
 }
 
-/// The active Theme, every color filled in, as the page applies it.
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -47,8 +34,6 @@ pub struct Theme {
     pub colors: Colors,
 }
 
-/// A Theme's palette, as CSS colors. The page sets each as a custom property named
-/// after it: `textSecondary` becomes `--sl-text-secondary`.
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,7 +51,6 @@ pub struct Colors {
     pub shadow: String,
 }
 
-/// The built-in Theme for `appearance`.
 pub fn shipped(appearance: Appearance) -> Theme {
     let text = match appearance {
         Appearance::Light => LIGHT,
@@ -74,8 +58,6 @@ pub fn shipped(appearance: Appearance) -> Theme {
     };
     let file = parse(text).expect("the shipped Themes are valid");
     let colors = file.colors;
-    // Rust lesson: `expect` on each color is safe here because a test checks that the
-    // shipped Themes set every one.
     let color = |c: Option<Color>| c.expect("the shipped Themes set every color").0;
     Theme {
         appearance: file.appearance,
@@ -96,14 +78,10 @@ pub fn shipped(appearance: Appearance) -> Theme {
     }
 }
 
-/// The Theme in a Theme file's `text`, with anything it leaves out taken from the
-/// built-in Theme of its appearance; or what's wrong with it.
 pub fn from_file(text: &str) -> Result<Theme, String> {
     let file = parse(text)?;
     let base = shipped(file.appearance);
     let colors = file.colors;
-    // Rust lesson: a closure that takes ownership of each optional color and falls
-    // back to the base's, so each line below reads like the schema.
     let or_base = |c: Option<Color>, base: String| c.map(|c| c.0).unwrap_or(base);
     let base_colors = base.colors;
     Ok(Theme {
@@ -125,8 +103,6 @@ pub fn from_file(text: &str) -> Result<Theme, String> {
     })
 }
 
-/// The Theme file that is active while Windows' app mode is `appearance` (until
-/// Settings lets the person pick one).
 pub fn active_file_name(appearance: Appearance) -> &'static str {
     match appearance {
         Appearance::Light => "light.json",
@@ -134,7 +110,6 @@ pub fn active_file_name(appearance: Appearance) -> &'static str {
     }
 }
 
-/// A Theme file as written: anything left out comes from the built-in Theme.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct ThemeFile {
@@ -147,7 +122,7 @@ struct ThemeFile {
     backdrop: Option<Backdrop>,
     #[serde(default)]
     colors: FileColors,
-    // Reserved in the schema for later versions: checked, not yet applied.
+    // Reserved in the schema. Checked, but not applied yet.
     #[serde(rename = "fonts", default, deserialize_with = "not_null")]
     _fonts: Option<Fonts>,
     #[serde(rename = "cornerRadius", default, deserialize_with = "not_null")]
@@ -201,13 +176,11 @@ enum Layout {
     Comfortable,
 }
 
-/// For a key that may be left out but, as in the schema, never set to null (serde
-/// would otherwise read null as left out).
+// Without this, serde reads an explicit null as a missing key.
 fn not_null<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
     T::deserialize(d).map(Some)
 }
 
-/// A Theme's name: not empty.
 #[derive(Debug)]
 struct Name;
 
@@ -218,7 +191,6 @@ impl<'de> Deserialize<'de> for Name {
     }
 }
 
-/// A number of at least zero.
 #[derive(Debug)]
 struct NonNegative;
 
@@ -229,7 +201,6 @@ impl<'de> Deserialize<'de> for NonNegative {
     }
 }
 
-/// A number above zero.
 #[derive(Debug)]
 struct Positive;
 
@@ -240,7 +211,6 @@ impl<'de> Deserialize<'de> for Positive {
     }
 }
 
-/// A CSS color, in one of the forms the schema allows.
 #[derive(Debug, Clone)]
 struct Color(String);
 
@@ -257,7 +227,6 @@ impl<'de> Deserialize<'de> for Color {
     }
 }
 
-/// The same rule as the schema's `color` pattern.
 fn is_color(text: &str) -> bool {
     if let Some(hex) = text.strip_prefix('#') {
         return matches!(hex.len(), 3 | 4 | 6 | 8) && hex.chars().all(|c| c.is_ascii_hexdigit());
@@ -284,7 +253,6 @@ mod tests {
         jsonschema::validator_for(&schema).expect("the schema is a valid JSON Schema")
     }
 
-    /// The schema's verdict on `text`: valid, or the first thing wrong.
     fn schema_says(text: &str) -> Result<(), String> {
         let value: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
         schema().validate(&value).map_err(|e| e.to_string())
@@ -295,7 +263,6 @@ mod tests {
         for (name, text) in SHIPPED {
             assert_eq!(schema_says(text), Ok(()), "{name}");
         }
-        // Panics if a shipped Theme leaves anything out.
         assert_eq!(shipped(Appearance::Light).appearance, Appearance::Light);
         assert_eq!(shipped(Appearance::Dark).appearance, Appearance::Dark);
     }
@@ -308,7 +275,6 @@ mod tests {
             r##"{ "name": "Functions", "appearance": "dark", "colors": { "text": "rgb(10 20 30 / 50%)", "accent": "hsl(210deg, 80%, 60%)", "shadow": "transparent" } }"##,
             r##"{ "name": "Reserved", "appearance": "dark", "fonts": { "text": "Inter", "size": 14 }, "cornerRadius": 6, "layout": "compact" }"##,
             r##"{ "name": "Solid", "appearance": "light", "backdrop": "solid" }"##,
-            // Mistakes:
             r##"{ "appearance": "dark" }"##,
             r##"{ "name": "", "appearance": "dark" }"##,
             r##"{ "name": "Dusk", "appearance": "dusk" }"##,
@@ -324,7 +290,6 @@ mod tests {
             r##"{ "name": "Size", "appearance": "dark", "fonts": { "size": 0 } }"##,
             r##"{ "name": "Layout", "appearance": "dark", "layout": "roomy" }"##,
             r##"[]"##,
-            // Leaving something out is fine; null is not.
             r##"{ "name": "Null", "appearance": "dark", "backdrop": null }"##,
             r##"{ "name": "Null", "appearance": "dark", "colors": { "text": null } }"##,
             r##"{ "name": "Null", "appearance": "dark", "colors": null }"##,

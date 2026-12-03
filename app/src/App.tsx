@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-// Generated from the Rust types by `cargo test -p spotlight-core` (ts-rs); don't edit.
 import type { Input } from "./bindings/Input";
 import type { ScreenModel } from "./bindings/ScreenModel";
 import { ActionPanel, Keys } from "./ActionPanel";
@@ -16,15 +15,10 @@ function send(input: Input) {
   invoke("input", { input });
 }
 
-/**
- * Draws whatever screen the Launcher Core sends. No launcher behavior lives here:
- * typing and keys go to the core, and the next screen comes back as an event.
- */
 export default function App() {
   const [screen, setScreen] = useState<ScreenModel | null>(null);
-  // The text box keeps its own text, so fast typing never waits on a round trip
-  // to the core. It takes the core's query only when the core itself changed it
-  // (a new queryRevision), such as clearing it after a Result runs.
+  // The text box keeps its own text, so typing never waits on the core. It takes the
+  // core's query only when queryRevision changes.
   const [text, setText] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -41,15 +35,14 @@ export default function App() {
     return () => unlisten.forEach((u) => u.then((f) => f()));
   }, []);
 
-  // Tell the Shell once the first screen is on a frame, so it can park the window
-  // (see prewarm in the Shell). Two animation frames: React commit, then paint.
+  // Two frames, one for React's commit and one for the paint, before the Shell parks the
+  // window. See prewarm in the Shell.
   const ready = screen !== null;
   useEffect(() => {
     if (ready) requestAnimationFrame(() => requestAnimationFrame(() => invoke("painted")));
   }, [ready]);
 
-  // Before the browser paints, so a new Theme never shows a frame of the old one. Keyed
-  // on its contents: every screen carries the Theme, but it rarely changes.
+  // A layout effect, so a new Theme never shows a frame of the old one.
   const theme = screen ? JSON.stringify(screen.theme) : null;
   useLayoutEffect(() => {
     if (screen) applyTheme(screen.theme);
@@ -59,7 +52,6 @@ export default function App() {
   const revision = screen?.view.queryRevision;
   useEffect(() => {
     if (screen) setText(screen.view.query);
-    // Only when the revision changes, never on an echo of typing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revision]);
 
@@ -68,7 +60,6 @@ export default function App() {
     list.current?.querySelector(".selected")?.scrollIntoView({ block: "nearest" });
   }, [selected, screen]);
 
-  // The Action Panel's search box has focus while it's open; give it back after.
   const panelOpen = screen?.actionPanel != null;
   useEffect(() => {
     if (!panelOpen) search.current?.focus();
@@ -84,7 +75,6 @@ export default function App() {
     <main
       className="launcher"
       onClick={() => send({ type: "clicked", value: { type: "elsewhere" } })}
-      // The WebView's own menu (Reload, Inspect...) has no place here; text boxes keep theirs.
       onContextMenu={(e) => {
         if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
       }}

@@ -28,36 +28,76 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "backdrop": { "$ref": "#/$defs/color", "description": "The window's own color when `backdrop` is solid. Unused with Mica and Acrylic." },
-        "background": { "$ref": "#/$defs/color", "description": "Laid over the whole launcher, on top of the backdrop. Usually translucent." },
-        "surface": { "$ref": "#/$defs/color", "description": "Panels floating over the list, such as the Action Panel." },
-        "bar": { "$ref": "#/$defs/color", "description": "The footer, a shade apart from the list." },
-        "text": { "$ref": "#/$defs/color", "description": "Main text." },
-        "textSecondary": { "$ref": "#/$defs/color", "description": "Subtitles, section headings, hints and the search box's placeholder." },
-        "accent": { "$ref": "#/$defs/color", "description": "Highlights, such as the border of a selected answer." },
-        "selection": { "$ref": "#/$defs/color", "description": "Behind the selected row." },
-        "border": { "$ref": "#/$defs/color", "description": "Dividing lines and borders." },
-        "keyCap": { "$ref": "#/$defs/color", "description": "Behind keyboard keys shown in hints, such as Ctrl K." },
-        "shadow": { "$ref": "#/$defs/color", "description": "The shadow under floating panels." }
+        "backdrop": {
+          "$ref": "#/$defs/color",
+          "description": "The window's own color when `backdrop` is solid. Unused with Mica and Acrylic."
+        },
+        "background": {
+          "$ref": "#/$defs/color",
+          "description": "Laid over the whole launcher, on top of the backdrop. Usually translucent."
+        },
+        "surface": {
+          "$ref": "#/$defs/color",
+          "description": "Panels floating over the list, such as the Action Panel."
+        },
+        "bar": {
+          "$ref": "#/$defs/color",
+          "description": "The footer, a shade apart from the list."
+        },
+        "text": { "$ref": "#/$defs/color", "description": "The main text." },
+        "textSecondary": {
+          "$ref": "#/$defs/color",
+          "description": "Subtitles, section headings, hints and the search box's placeholder."
+        },
+        "accent": {
+          "$ref": "#/$defs/color",
+          "description": "Highlights, such as the border of a selected answer."
+        },
+        "selection": {
+          "$ref": "#/$defs/color",
+          "description": "Behind the selected row."
+        },
+        "border": {
+          "$ref": "#/$defs/color",
+          "description": "Dividing lines and borders."
+        },
+        "keyCap": {
+          "$ref": "#/$defs/color",
+          "description": "Behind keyboard keys shown in hints, such as Ctrl K."
+        },
+        "shadow": {
+          "$ref": "#/$defs/color",
+          "description": "The shadow under floating panels."
+        }
       }
     },
     "fonts": {
-      "description": "Reserved for a later version: not applied yet.",
+      "description": "Reserved for a later version, and not applied yet.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "text": { "type": "string", "description": "The font family for text." },
-        "icons": { "type": "string", "description": "The font family for icons." },
-        "size": { "type": "number", "exclusiveMinimum": 0, "description": "Text size in pixels." }
+        "text": {
+          "type": "string",
+          "description": "The font family for text."
+        },
+        "icons": {
+          "type": "string",
+          "description": "The font family for icons."
+        },
+        "size": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Text size in pixels."
+        }
       }
     },
     "cornerRadius": {
-      "description": "Reserved for a later version: not applied yet. Corner radius of rows, in pixels.",
+      "description": "Reserved for a later version, and not applied yet. The corner radius of rows, in pixels.",
       "type": "number",
       "minimum": 0
     },
     "layout": {
-      "description": "Reserved for a later version: not applied yet. A named layout variant.",
+      "description": "Reserved for a later version, and not applied yet. A named layout variant.",
       "enum": ["compact", "comfortable"]
     }
   },

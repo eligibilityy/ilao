@@ -1,8 +1,3 @@
-//! Windows Adapters: the parts of the launcher that talk to Win32 directly.
-//!
-//! Window handles cross this boundary as plain `isize` values so callers don't need
-//! the `windows` crate (Tauri uses its own copy of it).
-
 #[cfg(windows)]
 pub mod appearance;
 #[cfg(windows)]

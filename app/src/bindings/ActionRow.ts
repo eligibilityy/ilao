@@ -2,16 +2,4 @@
 import type { Icon } from "./Icon";
 import type { Shortcut } from "./Shortcut";
 
-/**
- * One Action in the Action Panel.
- */
-export type ActionRow = { 
-/**
- * Unique within the panel.
- */
-id: string, title: string, icon: Icon | null, 
-/**
- * The keys that run it without the panel: Enter for the primary Action,
- * Ctrl+Enter for the secondary one.
- */
-shortcut: Shortcut | null, };
+export type ActionRow = { id: string, title: string, icon: Icon | null, shortcut: Shortcut | null, };

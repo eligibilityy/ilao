@@ -1,10 +1,3 @@
-//! The mouse: pointing at a row selects it, clicking runs it, right-clicking opens its
-//! Action Panel. While the panel is open, the list behind it is out of reach: a click
-//! there only closes the panel, as a click outside any popover would.
-//!
-//! Unlike keys, clicks act on exactly what's on screen, so they never stop waiting for
-//! slow Plugins first (that could change what's under the pointer).
-
 use crate::{Effect, Launcher, PRIMARY, Target};
 
 impl Launcher {
@@ -41,7 +34,6 @@ impl Launcher {
         }
     }
 
-    /// Right-clicking a Result opens its Action Panel (closing any other first).
     pub(crate) fn right_clicked(&mut self, target: Target) -> Vec<Effect> {
         self.action_panel = None;
         match target {

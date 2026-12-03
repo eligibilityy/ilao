@@ -1,9 +1,3 @@
-//! Handing keyboard focus back to the app the person was using.
-//!
-//! The launcher window is parked off-screen instead of hidden (ADR-0005), and a parked
-//! window keeps focus unless it gives it away. These functions do what Windows itself
-//! does when a window is hidden: activate the previous app, or the next real one.
-
 use windows::Win32::{
     Foundation::HWND,
     Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
@@ -13,20 +7,15 @@ use windows::Win32::{
     },
 };
 
-/// The window that has keyboard focus right now (0 if none).
 pub fn foreground() -> isize {
     unsafe { GetForegroundWindow() }.0 as isize
 }
 
-/// The foreground window, unless it is `ours` or there is none.
 pub fn foreground_other_than(ours: isize) -> Option<isize> {
     let fg = foreground();
     (fg != ours && fg != 0).then_some(fg)
 }
 
-/// Give focus away from `ours`: to `preferred` if it is still a real app window (it may
-/// have closed, or hidden itself to the tray), otherwise to the window Windows would
-/// pick next (see [`next_app_window`]).
 pub fn give_focus_away(ours: isize, preferred: Option<isize>) {
     let target = preferred
         .filter(|&p| p != ours && is_window(p) && unsafe { is_app_window(hwnd(p)) })
@@ -39,16 +28,13 @@ pub fn give_focus_away(ours: isize, preferred: Option<isize>) {
     }
 }
 
-/// Make `ours` the foreground window.
 pub fn take_focus(ours: isize) {
     unsafe {
         let _ = SetForegroundWindow(hwnd(ours));
     }
 }
 
-/// The first top-level window in Z-order that a person would think of as an app
-/// window: visible, not minimised, not a tool window, titled, and not "cloaked"
-/// (Store apps keep invisible cloaked windows around). Never `ours`.
+// Cloaked windows are skipped because Store apps keep invisible ones around.
 pub fn next_app_window(ours: isize) -> Option<isize> {
     unsafe {
         let mut h = GetTopWindow(None).ok()?;
@@ -86,8 +72,6 @@ fn hwnd(raw: isize) -> HWND {
 mod tests {
     use super::*;
 
-    // Needs a real desktop session with at least one app window open, so it's opt-in:
-    // `cargo test -p spotlight-windows -- --ignored`
     #[test]
     #[ignore = "needs an interactive Windows desktop"]
     fn finds_a_real_app_window_that_is_not_ours() {

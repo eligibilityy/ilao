@@ -1,6 +1,3 @@
-//! Drives the launcher the way a person would, with the real Built-in Plugins loaded,
-//! and checks what they would see.
-
 mod common;
 
 use std::sync::{Arc, Mutex};
@@ -168,7 +165,6 @@ fn typing_an_apps_name_shows_the_app() {
     assert_eq!(launcher.titles(), ["Discord"]);
 }
 
-/// A Plugin that has Results to offer but did not opt in to Root Search.
 struct ShyPlugin {
     asked: Arc<Mutex<u32>>,
 }
@@ -258,10 +254,10 @@ fn an_app_installed_while_the_launcher_runs_shows_up_when_reopened() {
     launcher.hotkey();
     launcher.type_text("obs");
     assert!(launcher.titles().is_empty());
-    launcher.hotkey(); // hide
+    launcher.hotkey();
 
     catalog.install("OBS Studio");
-    launcher.hotkey(); // show again, query kept
+    launcher.hotkey();
 
     assert_eq!(launcher.titles(), ["OBS Studio"]);
 }
@@ -297,7 +293,7 @@ fn an_empty_root_search_shows_eight_at_most() {
     let mut launcher = launcher_with(FakeCatalog::with(&names));
     for name in &names {
         run(&mut launcher, name);
-        launcher.advance(std::time::Duration::from_secs(60)); // each picked once: the latest counts most
+        launcher.advance(std::time::Duration::from_secs(60));
     }
 
     launcher.hotkey();

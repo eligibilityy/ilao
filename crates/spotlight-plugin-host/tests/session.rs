@@ -1,6 +1,3 @@
-//! Across a day of use: reopening soon after closing keeps the person's place, but
-//! after a while hidden the launcher starts afresh.
-
 mod common;
 
 use std::time::Duration;
@@ -19,7 +16,7 @@ fn reopening_soon_keeps_the_selected_result_even_when_the_list_changes() {
     assert_eq!(launcher.titles()[2], "VSCodium");
     launcher.press(Key::Escape);
 
-    catalog.install("VSC"); // ranks just above VSCodium
+    catalog.install("VSC");
     launcher.hotkey();
 
     let root = launcher.screen().root_search().clone();
