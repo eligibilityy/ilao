@@ -4,6 +4,8 @@
 //! the `windows` crate (Tauri uses its own copy of it).
 
 #[cfg(windows)]
+pub mod appearance;
+#[cfg(windows)]
 pub mod apps;
 #[cfg(windows)]
 pub mod clipboard;

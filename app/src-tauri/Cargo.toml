@@ -24,3 +24,4 @@ percent-encoding = "2"
 spotlight-core.workspace = true
 spotlight-plugin-host.workspace = true
 spotlight-windows.workspace = true
+notify-debouncer-mini = "0.8.0"

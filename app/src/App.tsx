@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 // Generated from the Rust types by `cargo test -p spotlight-core` (ts-rs); don't edit.
@@ -9,6 +9,7 @@ import { IconView } from "./IconView";
 import { ResultList } from "./ResultList";
 import { keyInput } from "./keys";
 import { mouseTarget } from "./mouse";
+import { applyTheme } from "./theme";
 import "./theme.css";
 
 function send(input: Input) {
@@ -46,6 +47,14 @@ export default function App() {
   useEffect(() => {
     if (ready) requestAnimationFrame(() => requestAnimationFrame(() => invoke("painted")));
   }, [ready]);
+
+  // Before the browser paints, so a new Theme never shows a frame of the old one. Keyed
+  // on its contents: every screen carries the Theme, but it rarely changes.
+  const theme = screen ? JSON.stringify(screen.theme) : null;
+  useLayoutEffect(() => {
+    if (screen) applyTheme(screen.theme);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [theme]);
 
   const revision = screen?.view.queryRevision;
   useEffect(() => {

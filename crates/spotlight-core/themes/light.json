@@ -1,0 +1,19 @@
+{
+  "$schema": "./theme.schema.json",
+  "name": "Light",
+  "appearance": "light",
+  "backdrop": "acrylic",
+  "colors": {
+    "backdrop": "#f3f3f3",
+    "background": "rgba(249, 249, 251, 0.6)",
+    "surface": "rgba(252, 252, 253, 0.98)",
+    "bar": "rgba(0, 0, 0, 0.03)",
+    "text": "#1b1b1f",
+    "textSecondary": "#6b6b70",
+    "accent": "#2f6fde",
+    "selection": "rgba(0, 0, 0, 0.06)",
+    "border": "rgba(0, 0, 0, 0.08)",
+    "keyCap": "rgba(0, 0, 0, 0.06)",
+    "shadow": "rgba(0, 0, 0, 0.18)"
+  }
+}

@@ -15,12 +15,17 @@ mod ranking;
 mod search;
 #[cfg(feature = "testing")]
 pub mod testing;
+pub mod theme;
 
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{BTreeMap, HashMap},
+    time::Duration,
+};
 
 pub use frecency::Frecency;
 use protocol::{ActionSpec, Plugin, QueryId, Ranking, ResultSpec};
 use serde::{Deserialize, Serialize};
+pub use theme::{Appearance, Backdrop, Colors, Theme};
 
 /// How long Plugins have to answer a Root Search query before the Results that are
 /// in are shown. Answers after it are late and go below the selection. A keystroke
@@ -96,6 +101,14 @@ pub enum Input {
     /// Shell, never the page.
     #[serde(skip)]
     TimerFired(Timer),
+    /// Windows' app mode is light or dark: reported at startup and whenever the person
+    /// changes it. From the Shell, never the page.
+    #[serde(skip)]
+    WindowsAppearance(Appearance),
+    /// The Theme files in the themes folder, by file name, as they are now: reported
+    /// at startup and whenever one is saved or removed. From the Shell, never the page.
+    #[serde(skip)]
+    ThemesFolder(BTreeMap<String, String>),
 }
 
 /// Something on screen the mouse can point at or click.
@@ -187,6 +200,8 @@ pub enum Effect {
     StartTimer { timer: Timer, after: Duration },
     /// Keep this in app data, and give it back to [`Launcher::new`] next time.
     SaveFrecency(Frecency),
+    /// Give the launcher window this backdrop, drawn light or dark.
+    SetWindowLook { backdrop: Backdrop, appearance: Appearance },
 }
 
 /// The Screen Model: what the UI should draw right now.
@@ -200,6 +215,8 @@ pub struct ScreenModel {
     pub action_panel: Option<ActionPanel>,
     /// The keys that open and close the Action Panel, for the hint in the footer.
     pub action_panel_shortcut: Shortcut,
+    /// The active Theme, which the page applies as CSS custom properties.
+    pub theme: Theme,
 }
 
 /// The selected Result's Actions, to pick one by name (Ctrl+K).
@@ -334,6 +351,17 @@ pub struct Launcher {
     reselect: Option<String>,
     /// When the launcher was last hidden (never, if it hasn't been shown yet).
     hidden_at: Option<Timestamp>,
+    /// Windows' app mode, which picks the default Theme.
+    windows_appearance: Appearance,
+    /// What's in the themes folder: file name to contents.
+    theme_files: BTreeMap<String, String>,
+    /// The active Theme, resolved.
+    theme: Theme,
+    /// What's wrong with the active Theme file, as last told to the person (so saving
+    /// the same mistake again doesn't repeat it).
+    theme_problem: Option<String>,
+    /// The backdrop and appearance the Shell last gave the window (none yet, at first).
+    window_look: Option<(Backdrop, Appearance)>,
 }
 
 /// How many remembered Results an empty Root Search shows.
@@ -358,6 +386,11 @@ impl Launcher {
             action_panel: None,
             reselect: None,
             hidden_at: None,
+            windows_appearance: Appearance::Dark,
+            theme_files: BTreeMap::new(),
+            theme: theme::shipped(Appearance::Dark),
+            theme_problem: None,
+            window_look: None,
         }
     }
 
@@ -418,6 +451,14 @@ impl Launcher {
                 self.deadline_passed(query);
                 vec![]
             }
+            Input::WindowsAppearance(appearance) => {
+                self.windows_appearance = appearance;
+                self.retheme()
+            }
+            Input::ThemesFolder(files) => {
+                self.theme_files = files;
+                self.retheme()
+            }
         }
     }
 
@@ -447,12 +488,38 @@ impl Launcher {
         vec![Effect::Hide { give_focus_back }]
     }
 
+    /// Work out the active Theme again, and have the Shell change the window to match
+    /// if its backdrop or appearance changed.
+    fn retheme(&mut self) -> Vec<Effect> {
+        let mut effects = vec![];
+        let active = theme::active_file_name(self.windows_appearance);
+        let default = || theme::shipped(self.windows_appearance);
+        let (theme, problem) = match self.theme_files.get(active).map(|text| theme::from_file(text)) {
+            Some(Ok(theme)) => (theme, None),
+            Some(Err(mistake)) => (default(), Some(format!("{active}: {mistake}"))),
+            None => (default(), None),
+        };
+        if problem.is_some() && problem != self.theme_problem {
+            effects.push(broken_theme(problem.as_deref().unwrap_or_default(), &theme));
+        }
+        self.theme_problem = problem;
+        self.theme = theme;
+
+        let look = (self.theme.backdrop, self.theme.appearance);
+        if self.window_look != Some(look) {
+            self.window_look = Some(look);
+            effects.push(Effect::SetWindowLook { backdrop: look.0, appearance: look.1 });
+        }
+        effects
+    }
+
     pub fn screen(&self) -> ScreenModel {
         ScreenModel {
             visible: self.visible,
             view: View::RootSearch(self.root_search()),
             action_panel: self.action_panel_screen(),
             action_panel_shortcut: actions::action_panel_shortcut(),
+            theme: self.theme.clone(),
         }
     }
 
@@ -496,6 +563,19 @@ fn hotkey_unavailable(hotkey: &str) -> Effect {
         message: format!(
             "Another app is using {hotkey}. Click Spotlight's tray icon to open it for now, or close that app and start Spotlight again."
         ),
+    }
+}
+
+/// The active Theme file has a mistake, so `instead` (a built-in Theme) is showing:
+/// say what's wrong, and that the launcher still works meanwhile.
+fn broken_theme(problem: &str, instead: &Theme) -> Effect {
+    let instead = match instead.appearance {
+        Appearance::Light => "Light",
+        Appearance::Dark => "Dark",
+    };
+    Effect::Notify {
+        title: "Spotlight's Theme has a mistake".into(),
+        message: format!("{problem}. Using the built-in {instead} Theme until it's fixed."),
     }
 }
 

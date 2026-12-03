@@ -1,21 +1,24 @@
-/* Theme tokens. Ticket 09 loads these from the active Theme file; until then these
-   are the defaults. Every colour goes through a token; layout sizes (row and bar
-   heights) become tokens when ticket 09 defines the Theme schema. */
+/* Theme tokens. Colors come from the active Theme (theme.ts sets them from the Screen
+   Model, named after the Theme file's colors: --sl-text-secondary is textSecondary),
+   so every color here goes through one of them. Fonts, sizes and the corner radius
+   are reserved in the Theme schema for later; until then they are set here. */
 :root {
-  --sl-text: #f2f2f2;
-  --sl-text-muted: #9a9a9a;
-  --sl-accent: #5b8def;
-  --sl-selection: rgba(255, 255, 255, 0.1);
-  --sl-divider: rgba(255, 255, 255, 0.08);
-  --sl-tint: rgba(24, 24, 28, 0.55); /* laid over the Acrylic backdrop */
-  --sl-surface: rgba(38, 38, 44, 0.97); /* panels floating over the list */
-  --sl-bar: rgba(0, 0, 0, 0.12); /* the footer, a shade under the list */
-  --sl-key: rgba(255, 255, 255, 0.1);
-  --sl-shadow: rgba(0, 0, 0, 0.5);
   --sl-radius: 8px;
   --sl-font: "ABC Areal", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --sl-icon-font: "Segoe Fluent Icons", "Segoe MDL2 Assets";
   --sl-font-size: 14px;
+}
+
+/* Windows' "Animation effects" switch turns this on: no motion, only end states. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 html,
@@ -31,6 +34,11 @@ body,
   user-select: none;
 }
 
+/* A solid backdrop has nothing behind it to show through: the page paints it. */
+html[data-backdrop="solid"] {
+  background: var(--sl-backdrop);
+}
+
 input {
   border: none;
   outline: none;
@@ -39,7 +47,7 @@ input {
   font: inherit;
 }
 input::placeholder {
-  color: var(--sl-text-muted);
+  color: var(--sl-text-secondary);
 }
 
 .launcher {
@@ -47,7 +55,7 @@ input::placeholder {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--sl-tint);
+  background: var(--sl-background);
 }
 
 /* Search */
@@ -58,12 +66,12 @@ input::placeholder {
   gap: 12px;
   height: 60px;
   padding: 0 18px;
-  border-bottom: 1px solid var(--sl-divider);
+  border-bottom: 1px solid var(--sl-border);
 }
 .search-glyph {
   font-family: var(--sl-icon-font);
   font-size: 16px;
-  color: var(--sl-text-muted);
+  color: var(--sl-text-secondary);
 }
 .search {
   flex: 1;
@@ -80,14 +88,14 @@ input::placeholder {
   width: 8px;
 }
 .results::-webkit-scrollbar-thumb {
-  background: var(--sl-divider);
+  background: var(--sl-border);
   border-radius: 4px;
 }
 .section {
   margin: 8px 10px 4px;
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--sl-text-muted);
+  color: var(--sl-text-secondary);
 }
 .result {
   display: flex;
@@ -114,12 +122,12 @@ input::placeholder {
 .subtitle {
   margin-left: auto;
   font-size: 12.5px;
-  color: var(--sl-text-muted);
+  color: var(--sl-text-secondary);
 }
 .empty {
   margin: 60px 0;
   text-align: center;
-  color: var(--sl-text-muted);
+  color: var(--sl-text-secondary);
 }
 
 /* An answer worked out from the query: a card, not a row. */
@@ -129,7 +137,7 @@ input::placeholder {
   height: 76px;
   margin-bottom: 4px;
   padding: 0 20px;
-  border: 1px solid var(--sl-divider);
+  border: 1px solid var(--sl-border);
   border-radius: 12px;
 }
 .answer.selected {
@@ -137,7 +145,7 @@ input::placeholder {
 }
 .answer-equals {
   font-size: 22px;
-  color: var(--sl-text-muted);
+  color: var(--sl-text-secondary);
 }
 .answer-value {
   margin-left: 10px;
@@ -151,7 +159,7 @@ input::placeholder {
   margin-left: auto;
   padding-left: 16px;
   font-size: 12.5px;
-  color: var(--sl-text-muted);
+  color: var(--sl-text-secondary);
 }
 
 /* Icons */
@@ -179,10 +187,10 @@ input::placeholder {
   gap: 10px;
   height: 40px;
   padding: 0 10px 0 14px;
-  border-top: 1px solid var(--sl-divider);
+  border-top: 1px solid var(--sl-border);
   background: var(--sl-bar);
   font-size: 12.5px;
-  color: var(--sl-text-muted);
+  color: var(--sl-text-secondary);
 }
 .footer-result {
   display: flex;
@@ -212,7 +220,7 @@ input::placeholder {
 .footer-divider {
   width: 1px;
   height: 16px;
-  background: var(--sl-divider);
+  background: var(--sl-border);
 }
 .footer-actions {
   display: flex;
@@ -245,8 +253,8 @@ kbd {
   min-width: 12px;
   padding: 0 5px;
   border-radius: 4px;
-  background: var(--sl-key);
-  color: var(--sl-text-muted);
+  background: var(--sl-key-cap);
+  color: var(--sl-text-secondary);
   font: inherit;
   font-size: 11px;
   line-height: 18px;
@@ -261,7 +269,7 @@ kbd {
   width: 330px;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--sl-divider);
+  border: 1px solid var(--sl-border);
   border-radius: 12px;
   background: var(--sl-surface);
   box-shadow: 0 12px 32px var(--sl-shadow);
@@ -270,7 +278,7 @@ kbd {
   margin: 10px 14px 2px;
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--sl-text-muted);
+  color: var(--sl-text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -297,10 +305,10 @@ kbd {
   line-height: 18px;
 }
 .action.none {
-  color: var(--sl-text-muted);
+  color: var(--sl-text-secondary);
 }
 .action-filter {
   height: 38px;
   padding: 0 14px;
-  border-top: 1px solid var(--sl-divider);
+  border-top: 1px solid var(--sl-border);
 }

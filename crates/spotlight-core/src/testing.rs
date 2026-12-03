@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use crate::{
-    Effect, Frecency, Input, Key, Launcher, ScreenModel, Shortcut, Target, Timer, Timestamp,
+    Appearance, Effect, Frecency, Input, Key, Launcher, ScreenModel, Shortcut, Target, Timer, Timestamp,
     protocol::{Plugin, QueryId, ResultSpec},
 };
 
@@ -127,6 +127,17 @@ impl Harness {
     /// Left-click Spotlight's icon in the notification area.
     pub fn click_tray_icon(&mut self) {
         self.send(Input::TrayClicked);
+    }
+
+    /// Windows' app mode is now light or dark (as the Shell reports at startup, too).
+    pub fn windows_appearance(&mut self, appearance: Appearance) {
+        self.send(Input::WindowsAppearance(appearance));
+    }
+
+    /// The themes folder now holds these files (name and contents), and only these.
+    pub fn themes_folder(&mut self, files: &[(&str, &str)]) {
+        let files = files.iter().map(|(name, text)| (name.to_string(), text.to_string())).collect();
+        self.send(Input::ThemesFolder(files));
     }
 
     pub fn quit_from_tray(&mut self) {

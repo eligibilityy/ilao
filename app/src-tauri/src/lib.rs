@@ -9,6 +9,7 @@
 //! window keeps keyboard focus, the Shell hands focus back explicitly.
 
 mod frecency_file;
+mod themes_folder;
 
 use std::{
     sync::{
@@ -18,8 +19,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use spotlight_core::{Effect, Input, Launcher, ScreenModel, Timestamp};
+use spotlight_core::{Appearance, Backdrop, Effect, Input, Launcher, ScreenModel, Timestamp};
 use spotlight_windows::{
+    appearance,
     apps::{self, IconLoader, WindowsAppCatalog},
     clipboard, focus, notify,
     startup::StartAtLogin,
@@ -120,12 +122,34 @@ fn apply(app: &AppHandle, effect: Effect) {
             });
         }
         Effect::Notify { title, message } => notify::warn(ours, &title, &message),
+        Effect::SetWindowLook { backdrop, appearance } => set_window_look(&w, backdrop, appearance),
         Effect::Quit => {
             give_focus_back(&shell, ours);
             app.exit(0);
         }
     }
 }
+
+/// Give the window its backdrop, with Windows drawing it (and the window's own parts,
+/// such as scrollbars) light or dark. Effects stay applied across showing and parking
+/// (ticket 01).
+fn set_window_look(w: &WebviewWindow, backdrop: Backdrop, appearance: Appearance) {
+    let dark = appearance == Appearance::Dark;
+    let _ = w.set_theme(Some(if dark { tauri::Theme::Dark } else { tauri::Theme::Light }));
+    let effect = match backdrop {
+        // Plain Mica follows Windows' mode rather than the window's, so say which.
+        Backdrop::Mica if dark => Some(WindowEffect::MicaDark),
+        Backdrop::Mica => Some(WindowEffect::MicaLight),
+        Backdrop::Acrylic => Some(WindowEffect::Acrylic),
+        Backdrop::Solid => None, // the page paints the Theme's backdrop color
+    };
+    let _ = w.set_effects(effect.map(|effect| EffectsBuilder::new().effect(effect).build()));
+}
+
+/// Keeps the themes folder watched for as long as Spotlight runs.
+struct ThemesWatcher(
+    #[allow(dead_code)] Option<notify_debouncer_mini::Debouncer<notify_debouncer_mini::notify::RecommendedWatcher>>,
+);
 
 /// Hand focus back to the app the person was using, but only if we still have it: if
 /// they clicked another app, that app keeps focus.
@@ -213,9 +237,8 @@ pub fn run() {
             let w = main_window(app.handle());
             place_home(app.handle(), &w)?;
             disable_alt_menu(hwnd_of(&w));
-            // Ticket 09 makes the backdrop a Theme setting.
-            let _ = w.set_effects(EffectsBuilder::new().effect(WindowEffect::Acrylic).build());
-            prewarm(&w);
+            follow_themes(app.handle(), app.path().app_data_dir()?.join(themes_folder::FOLDER_NAME));
+            prewarm(&w); // after the Theme is known, so the first frame has it
             set_up_start_at_login(&app.path().app_data_dir()?.join(START_AT_LOGIN_SET_UP));
             add_tray(app)?;
             let alt_space = Shortcut::new(Some(Modifiers::ALT), Code::Space);
@@ -227,6 +250,25 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running Spotlight");
+}
+
+/// Tell the Launcher Core Windows' light or dark mode and what the themes folder
+/// holds, now and whenever either changes.
+fn follow_themes(app: &AppHandle, folder: std::path::PathBuf) {
+    let appearance_of = |dark| if dark { Appearance::Dark } else { Appearance::Light };
+    dispatch(app, Input::WindowsAppearance(appearance_of(appearance::apps_use_dark_mode())));
+    let handle = app.clone();
+    appearance::watch(move |dark| dispatch(&handle, Input::WindowsAppearance(appearance_of(dark))));
+
+    if let Err(e) = themes_folder::set_up(&folder) {
+        eprintln!("could not set up {}: {e}", folder.display()); // ticket 08: logging
+    }
+    dispatch(app, Input::ThemesFolder(themes_folder::read(&folder)));
+    let handle = app.clone();
+    let watcher = themes_folder::watch(folder, move |files| dispatch(&handle, Input::ThemesFolder(files)))
+        .inspect_err(|e| eprintln!("can't apply saved Themes: {e}")) // ticket 08: logging
+        .ok();
+    app.manage(ThemesWatcher(watcher));
 }
 
 /// Centred horizontally on the primary monitor, a fifth of the way down.
