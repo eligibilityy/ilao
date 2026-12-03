@@ -1,6 +1,6 @@
 use std::{
     cell::RefCell,
-    collections::{HashSet, VecDeque},
+    collections::VecDeque,
     rc::Rc,
     sync::{
         Arc,
@@ -13,7 +13,7 @@ use spotlight_core::{
     Input,
     protocol::{
         ActionRun, Answer, CommandRun, Manifest, Permission, Plugin, QueryId, Request, ResultSpec, RootSearchAnswer,
-        RootSearchQuery, RunId,
+        RootSearchQuery,
     },
 };
 
@@ -28,8 +28,8 @@ pub struct TypeScriptPlugin {
 enum Job {
     RootSearch { query: QueryId, text: String },
     Cancel(QueryId),
-    Command { run: RunId, command_id: String, query: String },
-    Action { run: RunId, result_id: String, action_id: String },
+    Command(CommandRun),
+    Action(ActionRun),
 }
 
 impl TypeScriptPlugin {
@@ -37,12 +37,12 @@ impl TypeScriptPlugin {
         let answers_root_search = manifest.root_search || manifest.bangs;
         let mut plugin = Self { manifest, worker: None, not_started: Some((source, deliver)) };
         if answers_root_search {
-            plugin.jobs();
+            plugin.worker();
         }
         plugin
     }
 
-    fn jobs(&mut self) -> &Sender<Job> {
+    fn worker(&mut self) -> &Sender<Job> {
         let manifest = &self.manifest;
         let not_started = &mut self.not_started;
         self.worker.get_or_insert_with(|| {
@@ -58,7 +58,7 @@ impl TypeScriptPlugin {
     }
 
     fn send(&mut self, job: Job) {
-        let _ = self.jobs().send(job);
+        let _ = self.worker().send(job);
     }
 }
 
@@ -77,14 +77,12 @@ impl Plugin for TypeScriptPlugin {
     }
 
     fn run_command(&mut self, run: &CommandRun) -> Answer {
-        let job = Job::Command { run: run.id, command_id: run.command_id.clone(), query: run.query.clone() };
-        self.send(job);
+        self.send(Job::Command(run.clone()));
         Answer::Later
     }
 
     fn run_action(&mut self, run: &ActionRun) -> Answer {
-        let job = Job::Action { run: run.id, result_id: run.result_id.clone(), action_id: run.action_id.clone() };
-        self.send(job);
+        self.send(Job::Action(run.clone()));
         Answer::Later
     }
 }
@@ -96,7 +94,6 @@ struct Worker {
     definition: Option<Persistent<Object<'static>>>,
     requests: Rc<RefCell<Vec<Request>>>,
     backlog: VecDeque<Job>,
-    cancelled: HashSet<u32>,
     _runtime: Runtime,
 }
 
@@ -113,16 +110,7 @@ impl Worker {
                 .ok()
                 .map(|definition| Persistent::save(&ctx, definition))
         });
-        Self {
-            id: manifest.id,
-            deliver,
-            context,
-            definition,
-            requests,
-            backlog: VecDeque::new(),
-            cancelled: HashSet::new(),
-            _runtime: runtime,
-        }
+        Self { id: manifest.id, deliver, context, definition, requests, backlog: VecDeque::new(), _runtime: runtime }
     }
 
     fn serve(mut self, inbox: Receiver<Job>) {
@@ -137,31 +125,33 @@ impl Worker {
             };
             self.backlog.extend(inbox.try_iter());
             match job {
-                Job::Cancel(query) => {
-                    self.cancelled.insert(query.0);
-                }
+                Job::Cancel(_) => {}
                 Job::RootSearch { query, text } => {
-                    let replaced = self.backlog.iter().any(|j| matches!(j, Job::RootSearch { .. }));
-                    if replaced || self.cancelled.remove(&query.0) {
+                    let replaced_or_cancelled = self.backlog.iter().any(|j| match j {
+                        Job::RootSearch { .. } => true,
+                        Job::Cancel(cancelled) => *cancelled == query,
+                        _ => false,
+                    });
+                    if replaced_or_cancelled {
                         continue;
                     }
                     let results = self.root_search(&text);
                     (self.deliver)(Input::RootSearchResults { plugin: self.id.clone(), query, results });
                 }
-                Job::Command { run, command_id, query } => {
+                Job::Command(run) => {
                     let requests = self.call(|definition| {
                         let commands: Object = definition.get("commands")?;
-                        let command: Function = commands.get(command_id.as_str())?;
-                        command.call((query,))
+                        let command: Function = commands.get(run.command_id.as_str())?;
+                        command.call((run.query,))
                     });
-                    (self.deliver)(Input::Answered { plugin: self.id.clone(), run, requests });
+                    (self.deliver)(Input::Answered { plugin: self.id.clone(), run: run.id, requests });
                 }
-                Job::Action { run, result_id, action_id } => {
+                Job::Action(run) => {
                     let requests = self.call(|definition| {
                         let run_action: Function = definition.get("runAction")?;
-                        run_action.call((result_id, action_id))
+                        run_action.call((run.result_id, run.action_id))
                     });
-                    (self.deliver)(Input::Answered { plugin: self.id.clone(), run, requests });
+                    (self.deliver)(Input::Answered { plugin: self.id.clone(), run: run.id, requests });
                 }
             }
         }

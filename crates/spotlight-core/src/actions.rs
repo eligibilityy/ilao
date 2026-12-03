@@ -154,7 +154,8 @@ impl Launcher {
     }
 
     pub(crate) fn answered(&mut self, plugin_id: &str, run: RunId, requests: Vec<Request>) -> Vec<Effect> {
-        let matches = |r: &Running| r.id == run && self.plugins[r.plugin].manifest().id == plugin_id;
+        let plugin = self.plugin_index(plugin_id);
+        let matches = |r: &Running| r.id == run && Some(r.plugin) == plugin;
         match self.running.take_if(|r| matches(r)) {
             Some(running) => {
                 self.busy = false;

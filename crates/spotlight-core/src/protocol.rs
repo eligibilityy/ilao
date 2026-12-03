@@ -138,27 +138,35 @@ pub enum Request {
     SetQuery { text: String },
 }
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Manifest {
     #[serde(rename = "$schema", default)]
+    #[cfg_attr(test, ts(optional))]
     pub schema: Option<String>,
     pub id: String,
     pub name: String,
     pub api_version: u32,
     #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<Vec<CommandSpec>>", optional))]
     pub commands: Vec<CommandSpec>,
     #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub root_search: bool,
     #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub bangs: bool,
     #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<Vec<FallbackSpec>>", optional))]
     pub fallbacks: Vec<FallbackSpec>,
     #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<Vec<Permission>>", optional))]
     pub permissions: Vec<Permission>,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -167,6 +175,7 @@ pub struct CommandSpec {
     pub title: String,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -175,6 +184,7 @@ pub struct FallbackSpec {
     pub title: String,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]

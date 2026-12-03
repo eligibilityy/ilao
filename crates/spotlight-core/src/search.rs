@@ -9,11 +9,13 @@ pub(crate) struct Pending {
     waiting: Vec<usize>,
     gathered: Vec<RootResult>,
     shown: bool,
-    bang: Option<HeldEnter>,
+    bang: Option<BangWait>,
 }
 
 #[derive(Default)]
-pub(crate) struct HeldEnter(bool);
+pub(crate) struct BangWait {
+    enter_held: bool,
+}
 
 impl Launcher {
     pub(crate) fn search(&mut self) -> Vec<Effect> {
@@ -48,7 +50,9 @@ impl Launcher {
         match self.plugins[plugin].root_search(&query) {
             RootSearchAnswer::Now(results) => self.show_bang_answer(plugin, results),
             RootSearchAnswer::Later => {
-                let bang = Some(HeldEnter::default());
+                self.results.clear();
+                self.selected = 0;
+                let bang = Some(BangWait::default());
                 self.pending = Some(Pending { id, waiting: vec![plugin], gathered: vec![], shown: false, bang });
                 vec![]
             }
@@ -63,8 +67,8 @@ impl Launcher {
 
     pub(crate) fn hold_enter_for_bang(&mut self) -> bool {
         match self.pending.as_mut().and_then(|p| p.bang.as_mut()) {
-            Some(held) => {
-                held.0 = true;
+            Some(wait) => {
+                wait.enter_held = true;
                 true
             }
             None => false,
@@ -85,13 +89,13 @@ impl Launcher {
     }
 
     pub(crate) fn answer_arrived(&mut self, plugin_id: &str, query: QueryId, results: Vec<ResultSpec>) -> Vec<Effect> {
-        let Some(plugin) = self.plugins.iter().position(|p| p.manifest().id == plugin_id) else { return vec![] };
+        let Some(plugin) = self.plugin_index(plugin_id) else { return vec![] };
         let Some(pending) = self.pending.as_mut().filter(|p| p.id == query) else { return vec![] };
         let Some(at) = pending.waiting.iter().position(|&p| p == plugin) else { return vec![] };
-        if let Some(HeldEnter(held)) = pending.bang {
+        if let Some(BangWait { enter_held }) = pending.bang {
             self.pending = None;
             let mut effects = self.show_bang_answer(plugin, results);
-            if held {
+            if enter_held {
                 effects.extend(self.run_acted_on(PRIMARY));
             }
             return effects;
@@ -159,8 +163,12 @@ impl Launcher {
 
     fn as_last_seen(&self, id: &str, answering_later: &[usize]) -> Option<RootResult> {
         let seen = self.frecency.seen(id)?;
-        let plugin = answering_later.iter().copied().find(|&p| self.plugins[p].manifest().id == seen.plugin)?;
+        let plugin = self.plugin_index(&seen.plugin).filter(|p| answering_later.contains(p))?;
         self.plugin_results(plugin, vec![seen.result.clone()]).pop()
+    }
+
+    pub(crate) fn plugin_index(&self, id: &str) -> Option<usize> {
+        self.plugins.iter().position(|p| p.manifest().id == id)
     }
 
     pub(crate) fn cancel_pending(&mut self) {

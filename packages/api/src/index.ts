@@ -2,6 +2,10 @@ import type { ResultSpec } from "./bindings/ResultSpec";
 
 export type { ActionSpec } from "./bindings/ActionSpec";
 export type { Ranking } from "./bindings/Ranking";
+export type { Manifest } from "./bindings/Manifest";
+export type { CommandSpec } from "./bindings/CommandSpec";
+export type { FallbackSpec } from "./bindings/FallbackSpec";
+export type { Permission } from "./bindings/Permission";
 export type { ResultSpec };
 
 declare const __spotlight: {

@@ -55,8 +55,10 @@ function suggestions(typed: string): ResultSpec[] {
   }));
 }
 
+const GOOGLE = BANGS.find((b) => b.bang === "g")!;
+
 function search(typed: string, query: string): ResultSpec[] {
-  const bang = BANGS.find((b) => b.bang === typed);
+  const bang = BANGS.find((b) => b.bang === typed.toLowerCase());
   if (!bang) return [{ id: "unknown", title: `No Bang !${typed}`, ranking: "fromQuery" }];
   const target = url(bang, query);
   return [
@@ -77,8 +79,7 @@ function search(typed: string, query: string): ResultSpec[] {
 export default definePlugin({
   rootSearch(text) {
     const [, typed = "", space, query = ""] = /^!(\S*)(\s?)(.*)$/s.exec(text) ?? [];
-    const name = typed.toLowerCase();
-    return space ? search(name, query.trim()) : suggestions(name);
+    return space ? search(typed, query.trim()) : suggestions(typed.toLowerCase());
   },
 
   runAction(resultId, actionId) {
@@ -88,6 +89,6 @@ export default definePlugin({
   },
 
   commands: {
-    "search-google": (query) => open(url(BANGS[0], query)),
+    "search-google": (query) => open(url(GOOGLE, query)),
   },
 });

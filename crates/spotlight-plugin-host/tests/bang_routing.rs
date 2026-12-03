@@ -166,3 +166,15 @@ fn an_action_can_change_the_query_and_keep_the_launcher_open() {
     assert_eq!(launcher.screen().root_search().query, "!yt ");
     assert!(launcher.screen().visible);
 }
+
+#[test]
+fn while_the_bang_answer_is_on_its_way_nothing_else_is_shown() {
+    let bangs = Bangs::default();
+    let mut launcher = launcher_with(&bangs);
+    launcher.type_text("disc");
+    assert_eq!(launcher.titles(), ["Discord", "Search Google for disc"]);
+
+    launcher.type_over("!disc");
+
+    assert_eq!(launcher.titles(), Vec::<String>::new());
+}
