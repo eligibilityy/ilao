@@ -80,20 +80,40 @@ fn looks_like_a_date(query: &str) -> bool {
 
 /// `query` with the shorthand people type rewritten the way `fend` reads it: "gb" and
 /// "mb" mean gigabytes and megabytes (to `fend`, lowercase is gigabits and millibits),
-/// and a lone "f" or "c" means degrees Fahrenheit or Celsius.
+/// and a lone "f" or "c" means degrees Fahrenheit or Celsius. A unit stuck to its number
+/// ("2gb", "100f") counts too.
 fn as_people_mean_it(query: &str) -> String {
     // Rust lesson: `split_whitespace` + `map` + `collect::<Vec<_>>().join(" ")` is
     // TypeScript's `query.trim().split(/\s+/).map(...).join(" ")`.
     let words: Vec<String> = query
         .split_whitespace()
-        .map(|word| match word {
-            "kb" | "mb" | "gb" | "tb" | "pb" => word.to_uppercase(),
-            "f" | "F" => "°F".into(),
-            "c" | "C" => "°C".into(),
-            _ => word.into(),
+        .map(|word| {
+            // "2gb" → number "2", unit "gb". `find` gives the byte index of the first
+            // character that isn't part of the number (or None if it's all number).
+            let unit_at = word.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(word.len());
+            let (number, unit) = word.split_at(unit_at);
+            match (number, as_people_mean_unit(unit)) {
+                ("", Some(unit)) => unit.to_string(),
+                (number, Some(unit)) => format!("{number} {unit}"),
+                (_, None) => word.to_string(),
+            }
         })
         .collect();
     words.join(" ")
+}
+
+/// The unit `fend` should read for one people type, if it differs.
+fn as_people_mean_unit(unit: &str) -> Option<&'static str> {
+    Some(match unit {
+        "kb" => "KB",
+        "mb" => "MB",
+        "gb" => "GB",
+        "tb" => "TB",
+        "pb" => "PB",
+        "f" | "F" => "°F",
+        "c" | "C" => "°C",
+        _ => return None,
+    })
 }
 
 /// Tells `fend` to stop once the time is up.

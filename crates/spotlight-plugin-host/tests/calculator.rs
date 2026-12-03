@@ -125,3 +125,13 @@ fn temperatures_can_be_typed_as_f_and_c() {
 fn a_date_is_not_a_subtraction() {
     assert_eq!(calculator_answer(&type_in("2024-01-15")), None);
 }
+
+#[test]
+fn shorthand_works_with_or_without_a_space_after_the_number() {
+    for (spaced, joined) in [("2 gb in mb", "2gb in mb"), ("100 f to c", "100f to c"), ("1.5 tb to gb", "1.5tb to gb")]
+    {
+        let answer = |query| calculator_answer(&type_in(query)).map(|(a, _)| a);
+        assert_eq!(answer(joined), answer(spaced), "{joined}");
+        assert!(answer(spaced).is_some(), "{spaced}");
+    }
+}
