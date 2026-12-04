@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use crate::{
-    ActionPanel, ActionRow, Effect, Key, Launcher, PRIMARY, RootResult, SECONDARY, Shortcut, Source, Timer,
-    protocol::{ActionRun, Answer, CommandRun, Ranking, Request, RunId},
+    ActionPanel, ActionRow, Effect, Key, Launcher, PRIMARY, RootResult, SECONDARY, Shortcut, Source, Timer, Toast,
+    protocol::{ActionRun, Answer, CommandRun, PluginFailure, Ranking, Request, RunId},
     ranking,
 };
 
@@ -165,6 +165,14 @@ impl Launcher {
         }
     }
 
+    pub(crate) fn run_failed(&mut self, plugin_id: &str, run: RunId, failure: &PluginFailure) {
+        let plugin = self.plugin_index(plugin_id);
+        if self.running.take_if(|r| r.id == run && Some(r.plugin) == plugin).is_some() {
+            self.busy = false;
+            self.toast = plugin.map(|p| failure_toast(&self.plugins[p].manifest().name, failure));
+        }
+    }
+
     pub(crate) fn busy_timer_fired(&mut self, run: RunId) {
         if self.running.as_ref().is_some_and(|r| r.id == run) {
             self.busy = true;
@@ -216,4 +224,20 @@ impl Launcher {
         }
         effects
     }
+}
+
+pub(crate) fn failure_toast(plugin_name: &str, failure: &PluginFailure) -> Toast {
+    let (verb, message) = match failure {
+        PluginFailure::Threw(error) => ("failed", error.clone()),
+        PluginFailure::TookTooLong(limit) => ("stopped", format!("It took longer than {}.", seconds(*limit))),
+        PluginFailure::TooMuchMemory(cap) => {
+            ("stopped", format!("It used more than {} MB of memory.", cap / (1024 * 1024)))
+        }
+    };
+    Toast { title: format!("{plugin_name} {verb}"), message }
+}
+
+fn seconds(duration: Duration) -> String {
+    let ms = duration.as_millis();
+    if ms.is_multiple_of(1000) { format!("{} s", ms / 1000) } else { format!("{ms} ms") }
 }

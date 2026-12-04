@@ -1,6 +1,7 @@
 use crate::{
     EMPTY_ROOT_SEARCH_LIMIT, Effect, Launcher, PRIMARY, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Source, Timer,
-    protocol::{ActionSpec, QueryId, Ranking, ResultSpec, RootSearchAnswer, RootSearchQuery},
+    actions,
+    protocol::{ActionSpec, PluginFailure, QueryId, Ranking, ResultSpec, RootSearchAnswer, RootSearchQuery},
     ranking,
 };
 
@@ -12,7 +13,7 @@ pub(crate) struct Pending {
     bang: Option<BangWait>,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone, Copy)]
 pub(crate) struct BangWait {
     enter_held: bool,
 }
@@ -86,6 +87,28 @@ impl Launcher {
         pending.shown = true;
         let gathered = std::mem::take(&mut pending.gathered);
         self.show_ranked(gathered);
+    }
+
+    /// A failed answer counts as no Results, quietly, unless Enter was held for it.
+    pub(crate) fn root_search_failed(
+        &mut self,
+        plugin_id: &str,
+        query: QueryId,
+        failure: &PluginFailure,
+    ) -> Vec<Effect> {
+        let plugin = self.plugin_index(plugin_id);
+        let enter_held = self.pending.as_ref().is_some_and(|p| {
+            p.id == query
+                && plugin.is_some_and(|plugin| p.waiting.contains(&plugin))
+                && p.bang.is_some_and(|b| b.enter_held)
+        });
+        if enter_held {
+            self.pending = None;
+            let name = self.plugins[plugin.expect("a waited-on Plugin")].manifest().name;
+            self.toast = Some(actions::failure_toast(&name, failure));
+            return vec![];
+        }
+        self.answer_arrived(plugin_id, query, vec![])
     }
 
     pub(crate) fn answer_arrived(&mut self, plugin_id: &str, query: QueryId, results: Vec<ResultSpec>) -> Vec<Effect> {

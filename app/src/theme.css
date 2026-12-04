@@ -195,6 +195,25 @@ input::placeholder {
   line-height: 16px;
   font-size: 12px;
 }
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.toast-icon {
+  font-family: var(--sl-icon-font);
+  font-size: 14px;
+  color: var(--sl-accent);
+}
+.toast-title {
+  font-weight: 600;
+}
+.toast-message {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--sl-text-secondary);
+}
 .busy {
   width: 12px;
   height: 12px;

@@ -2,6 +2,7 @@
 import type { ActionPanel } from "./ActionPanel";
 import type { Shortcut } from "./Shortcut";
 import type { Theme } from "./Theme";
+import type { Toast } from "./Toast";
 import type { View } from "./View";
 
-export type ScreenModel = { visible: boolean, busy: boolean, view: View, actionPanel: ActionPanel | null, actionPanelShortcut: Shortcut, theme: Theme, };
+export type ScreenModel = { visible: boolean, busy: boolean, view: View, actionPanel: ActionPanel | null, actionPanelShortcut: Shortcut, toast: Toast | null, theme: Theme, };

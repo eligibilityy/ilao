@@ -103,8 +103,17 @@ export default function App() {
       <ResultList ref={list} root={root} send={send} />
       <footer className="footer">
         <span className="footer-result">
-          {screen.busy && <span className="busy" aria-label="Working" />}
-          {!screen.busy && current && !current.answer && (
+          {screen.toast && (
+            <span className="toast" role="alert">
+              <span className="toast-icon" aria-hidden="true">
+                {""}
+              </span>
+              <span className="toast-title">{screen.toast.title}</span>
+              <span className="toast-message">{screen.toast.message}</span>
+            </span>
+          )}
+          {!screen.toast && screen.busy && <span className="busy" aria-label="Working" />}
+          {!screen.toast && !screen.busy && current && !current.answer && (
             <>
               <IconView icon={current.icon} />
               {current.title}

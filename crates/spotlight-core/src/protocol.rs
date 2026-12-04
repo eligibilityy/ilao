@@ -127,6 +127,17 @@ pub enum Ranking {
     FromQuery,
 }
 
+/// Why a Plugin couldn't answer. The launcher puts the Plugin's name in front of it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PluginFailure {
+    /// An uncaught error, written as JavaScript shows it, such as `TypeError: x is undefined`.
+    Threw(String),
+    /// It ran longer than its time limit and was stopped.
+    TookTooLong(Duration),
+    /// It went over its memory cap, in bytes, and was stopped.
+    TooMuchMemory(usize),
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Request {
     QuitLauncher,

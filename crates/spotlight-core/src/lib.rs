@@ -11,7 +11,7 @@ pub mod theme;
 use std::{collections::BTreeMap, time::Duration};
 
 pub use frecency::Frecency;
-use protocol::{ActionSpec, Plugin, QueryId, Ranking, Request, ResultSpec, RunId};
+use protocol::{ActionSpec, Plugin, PluginFailure, QueryId, Ranking, Request, ResultSpec, RunId};
 use serde::{Deserialize, Serialize};
 pub use theme::{Appearance, Backdrop, Colors, Theme};
 
@@ -57,10 +57,22 @@ pub enum Input {
         results: Vec<ResultSpec>,
     },
     #[serde(skip)]
+    RootSearchFailed {
+        plugin: String,
+        query: QueryId,
+        failure: PluginFailure,
+    },
+    #[serde(skip)]
     Answered {
         plugin: String,
         run: RunId,
         requests: Vec<Request>,
+    },
+    #[serde(skip)]
+    RunFailed {
+        plugin: String,
+        run: RunId,
+        failure: PluginFailure,
     },
     #[serde(skip)]
     HotkeyUnavailable(String),
@@ -149,7 +161,18 @@ pub struct ScreenModel {
     pub view: View,
     pub action_panel: Option<ActionPanel>,
     pub action_panel_shortcut: Shortcut,
+    pub toast: Option<Toast>,
     pub theme: Theme,
+}
+
+/// A short message in the footer, such as a Plugin's failure. It goes away at the next key,
+/// click or query change, or when the launcher hides.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Toast {
+    pub title: String,
+    pub message: String,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -253,6 +276,7 @@ pub struct Launcher {
     theme: Theme,
     theme_problem: Option<String>,
     window_look: Option<(Backdrop, Appearance)>,
+    toast: Option<Toast>,
 }
 
 const EMPTY_ROOT_SEARCH_LIMIT: usize = 8;
@@ -281,6 +305,7 @@ impl Launcher {
             theme: theme::shipped(Appearance::Dark),
             theme_problem: None,
             window_look: None,
+            toast: None,
         }
     }
 
@@ -294,6 +319,15 @@ impl Launcher {
             input
         {
             self.reselect = None;
+        }
+        if let Input::Key(_)
+        | Input::Shortcut(_)
+        | Input::QueryChanged(_)
+        | Input::ActionFilterChanged(_)
+        | Input::Clicked(_)
+        | Input::RightClicked(_) = input
+        {
+            self.toast = None;
         }
         match input {
             Input::Hotkey if self.visible => self.hide(true),
@@ -337,7 +371,12 @@ impl Launcher {
             Input::TrayQuit => vec![Effect::Quit],
             Input::LaunchedAgain | Input::TrayClicked => self.show(),
             Input::RootSearchResults { plugin, query, results } => self.answer_arrived(&plugin, query, results),
+            Input::RootSearchFailed { plugin, query, failure } => self.root_search_failed(&plugin, query, &failure),
             Input::Answered { plugin, run, requests } => self.answered(&plugin, run, requests),
+            Input::RunFailed { plugin, run, failure } => {
+                self.run_failed(&plugin, run, &failure);
+                vec![]
+            }
             Input::TimerFired(Timer::Busy(run)) => {
                 self.busy_timer_fired(run);
                 vec![]
@@ -376,6 +415,7 @@ impl Launcher {
         self.visible = false;
         self.hidden_at = Some(self.now);
         self.action_panel = None;
+        self.toast = None;
         self.abandon_run();
         self.cancel_pending();
         vec![Effect::Hide { give_focus_back }]
@@ -411,6 +451,7 @@ impl Launcher {
             view: View::RootSearch(self.root_search()),
             action_panel: self.action_panel_screen(),
             action_panel_shortcut: actions::action_panel_shortcut(),
+            toast: self.toast.clone(),
             theme: self.theme.clone(),
         }
     }
