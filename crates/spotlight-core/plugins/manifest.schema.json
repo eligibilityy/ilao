@@ -55,11 +55,28 @@
     "apiVersion"
   ],
   "$defs": {
+    "CommandMode": {
+      "type": "string",
+      "enum": [
+        "no-view",
+        "view"
+      ]
+    },
     "CommandSpec": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
+        },
+        "keyword": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "mode": {
+          "$ref": "#/$defs/CommandMode"
         },
         "title": {
           "type": "string"

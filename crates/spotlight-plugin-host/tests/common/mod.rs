@@ -3,7 +3,9 @@
 use std::sync::{Arc, Mutex, mpsc};
 
 use spotlight_core::{Key, protocol::Plugin, testing::Harness};
-use spotlight_plugin_host::{App, AppCatalog, builtin_plugins, rust_plugins, typescript::Deliver};
+use spotlight_plugin_host::{
+    App, AppCatalog, FileIndex, FoundFile, IndexUnavailable, builtin_plugins, rust_plugins, typescript::Deliver,
+};
 
 #[derive(Clone, Default)]
 pub struct FakeCatalog(Arc<Mutex<Vec<App>>>);
@@ -41,6 +43,14 @@ impl AppCatalog for FakeCatalog {
     }
 }
 
+pub struct NoFiles;
+
+impl FileIndex for NoFiles {
+    fn search(&self, _query: &str, _limit: usize) -> Result<Vec<FoundFile>, IndexUnavailable> {
+        Err(IndexUnavailable)
+    }
+}
+
 pub const START_MENU: &[&str] = &[
     "Calculator",
     "Discord",
@@ -71,7 +81,8 @@ pub fn launcher_with_builtins() -> Harness {
     let deliver: Deliver = Arc::new(move |input| {
         let _ = inbox.lock().unwrap().send(input);
     });
-    Harness::new(builtin_plugins(Box::new(FakeCatalog::with(START_MENU)), deliver)).receiving_from(received)
+    Harness::new(builtin_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), deliver))
+        .receiving_from(received)
 }
 
 pub fn run(launcher: &mut Harness, query: &str) {

@@ -132,6 +132,14 @@ impl Launcher {
     fn run_action(&mut self, result: RootResult, index: usize) -> Vec<Effect> {
         let Some(action) = result.actions.get(index) else { return vec![] };
         self.action_panel = None;
+        if let Source::Command { plugin, command_id } = &result.source
+            && let Some(command) = self.view_command(*plugin, command_id)
+        {
+            self.remember(&result);
+            let mut effects = self.open_view(*plugin, command, String::new(), self.query.clone());
+            effects.push(Effect::SaveFrecency(self.frecency.clone()));
+            return effects;
+        }
         let id = RunId(self.next_run);
         self.next_run = self.next_run.wrapping_add(1);
         let (plugin, answer) = match &result.source {
@@ -139,7 +147,7 @@ impl Launcher {
                 let run = CommandRun { id, command_id: command_id.clone(), query: self.query.clone() };
                 (*plugin, self.plugins[*plugin].run_command(&run))
             }
-            Source::PluginResult { plugin, result_id } => {
+            Source::PluginResult { plugin, result_id } | Source::ViewResult { plugin, result_id } => {
                 let run = ActionRun { id, result_id: result_id.clone(), action_id: action.id.clone() };
                 (*plugin, self.plugins[*plugin].run_action(&run))
             }
@@ -188,9 +196,13 @@ impl Launcher {
         // Remembering Quit would make Alt+Space then Enter quit again after every restart.
         let from_query = result.ranking == Ranking::FromQuery || matches!(result.source, Source::Fallback { .. });
         let sets_query = requests.iter().any(|r| matches!(r, Request::SetQuery { .. }));
-        let remembered = !from_query && !sets_query && !requests.contains(&Request::QuitLauncher);
+        let in_view = matches!(result.source, Source::ViewResult { .. });
+        let remembered = !from_query && !sets_query && !in_view && !requests.contains(&Request::QuitLauncher);
         if remembered {
             self.remember(&result);
+        }
+        if requests.iter().any(hides_launcher) {
+            self.leave_command_views();
         }
         let mut effects = self.set_query(String::new());
         for request in requests {
@@ -216,6 +228,10 @@ impl Launcher {
                     effects.push(Effect::Open { target });
                     effects.extend(self.hide(false));
                 }
+                Request::OpenWith { path } => {
+                    effects.push(Effect::OpenWith { path });
+                    effects.extend(self.hide(false));
+                }
                 Request::SetQuery { text } => effects.extend(self.set_query(text)),
             }
         }
@@ -224,4 +240,8 @@ impl Launcher {
         }
         effects
     }
+}
+
+fn hides_launcher(request: &Request) -> bool {
+    !matches!(request, Request::SetQuery { .. } | Request::QuitLauncher)
 }

@@ -191,10 +191,11 @@ impl IconLoader {
             let _ = with_com(|| -> windows::core::Result<()> {
                 loop {
                     let (id, reply) = worker.next_job();
-                    let cached = worker.cache.lock().unwrap().get(&id).cloned();
+                    let key = cache_key(&id);
+                    let cached = worker.cache.lock().unwrap().get(&key).cloned();
                     let png = cached.unwrap_or_else(|| {
                         let png = icon_png(&id, size).map(Arc::new);
-                        worker.cache.lock().unwrap().insert(id, png.clone());
+                        worker.cache.lock().unwrap().insert(key, png.clone());
                         png
                     });
                     if let Some(reply) = reply {
@@ -207,7 +208,7 @@ impl IconLoader {
     }
 
     pub fn load(&self, id: String, reply: IconReply) {
-        if let Some(png) = self.shared.cache.lock().unwrap().get(&id).cloned() {
+        if let Some(png) = self.shared.cache.lock().unwrap().get(&cache_key(&id)).cloned() {
             return reply(png);
         }
         self.shared.queue.lock().unwrap().wanted.push((id, reply));
@@ -238,9 +239,28 @@ impl IconShared {
     }
 }
 
+// An icon id is an App's id, or `file:` and a path for a file found by File Search.
+const FILE: &str = "file:";
+
 fn shell_path(id: &str) -> HSTRING {
-    HSTRING::from(format!("shell:AppsFolder\\{id}"))
+    match id.strip_prefix(FILE) {
+        Some(path) => HSTRING::from(path),
+        None => HSTRING::from(format!("shell:AppsFolder\\{id}")),
+    }
 }
+
+// Files with an ordinary extension share their extension's icon. Programs, shortcuts, icons
+// and folders each have their own.
+fn cache_key(id: &str) -> String {
+    let Some(path) = id.strip_prefix(FILE) else { return id.to_string() };
+    let name = path.rsplit('\\').next().unwrap_or(path);
+    match name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase()) {
+        Some(extension) if !OWN_ICON.contains(&extension.as_str()) => format!("{FILE}*.{extension}"),
+        _ => id.to_string(),
+    }
+}
+
+const OWN_ICON: &[&str] = &["exe", "lnk", "ico", "url", "appref-ms", "cpl", "msc", "scr"];
 
 fn with_com<T>(f: impl FnOnce() -> windows::core::Result<T>) -> windows::core::Result<T> {
     // SAFETY: balanced with CoUninitialize below, on the same thread.
@@ -421,6 +441,22 @@ mod tests {
         let decoder = png::Decoder::new(std::io::Cursor::new(&png));
         let info = decoder.read_info().unwrap().info().clone();
         assert_eq!((info.width, info.height), (64, 64));
+    }
+
+    #[test]
+    fn loads_a_files_icon_as_png() {
+        let id = format!("file:{}\\Cargo.toml", env!("CARGO_MANIFEST_DIR"));
+
+        let png = with_com(|| Ok(icon_png(&id, 32))).unwrap().expect("a file has an icon");
+
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn files_share_their_extensions_icon_but_programs_have_their_own() {
+        assert_eq!(cache_key(r"file:C:\a\report.DOCX"), cache_key(r"file:D:\b\notes.docx"));
+        assert_ne!(cache_key(r"file:C:\a\setup.exe"), cache_key(r"file:C:\b\setup.exe"));
+        assert_ne!(cache_key(r"file:C:\Users\Eli"), cache_key(r"file:C:\Users\Ana"));
     }
 
     #[test]

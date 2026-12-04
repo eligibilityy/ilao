@@ -7,7 +7,7 @@ impl Plugin for LauncherPlugin {
         Manifest {
             id: "spotlight".into(),
             name: "Spotlight".into(),
-            commands: vec![CommandSpec { id: "quit".into(), title: "Quit Spotlight".into() }],
+            commands: vec![CommandSpec::new("quit", "Quit Spotlight")],
             ..Manifest::default()
         }
     }

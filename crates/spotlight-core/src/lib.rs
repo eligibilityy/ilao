@@ -7,6 +7,7 @@ mod search;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod theme;
+mod views;
 
 use std::{collections::BTreeMap, time::Duration};
 
@@ -61,6 +62,12 @@ pub enum Input {
         plugin: String,
         query: QueryId,
         failure: PluginFailure,
+    },
+    #[serde(skip)]
+    ViewResults {
+        plugin: String,
+        query: QueryId,
+        results: Vec<ResultSpec>,
     },
     #[serde(skip)]
     Answered {
@@ -145,6 +152,7 @@ pub enum Effect {
     ShowInExplorer { path: String },
     CopyToClipboard { text: String },
     Open { target: String },
+    OpenWith { path: String },
     Quit,
     Notify { title: String, message: String },
     StartTimer { timer: Timer, after: Duration },
@@ -212,13 +220,23 @@ pub struct ActionRow {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum View {
-    RootSearch(RootSearch),
+    RootSearch(ListView),
+    Command(CommandView),
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RootSearch {
+pub struct CommandView {
+    pub title: String,
+    #[serde(flatten)]
+    pub list: ListView,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListView {
     pub query: String,
     pub query_revision: u32,
     pub results: Vec<ResultRow>,
@@ -241,6 +259,7 @@ pub struct ResultRow {
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Icon {
     App { id: String },
+    File { path: String },
     Symbol { symbol: Symbol },
 }
 
@@ -262,9 +281,17 @@ pub enum Symbol {
 }
 
 impl ScreenModel {
-    pub fn root_search(&self) -> &RootSearch {
+    pub fn root_search(&self) -> &ListView {
         match &self.view {
-            View::RootSearch(r) => r,
+            View::RootSearch(list) => list,
+            View::Command(view) => panic!("expected Root Search, but {} is open", view.title),
+        }
+    }
+
+    pub fn list(&self) -> &ListView {
+        match &self.view {
+            View::RootSearch(list) => list,
+            View::Command(view) => &view.list,
         }
     }
 }
@@ -292,6 +319,8 @@ pub struct Launcher {
     theme_problem: Option<String>,
     window_look: Option<(Backdrop, Appearance)>,
     toast: Option<Toast>,
+    views: Vec<views::OpenView>,
+    view_query: Option<QueryId>,
 }
 
 const EMPTY_ROOT_SEARCH_LIMIT: usize = 8;
@@ -321,6 +350,8 @@ impl Launcher {
             theme_problem: None,
             window_look: None,
             toast: None,
+            views: vec![],
+            view_query: None,
         }
     }
 
@@ -350,6 +381,9 @@ impl Launcher {
             Input::QueryChanged(text) => {
                 self.action_panel = None;
                 self.abandon_run();
+                if let Some(effects) = self.open_by_keyword(&text) {
+                    return effects;
+                }
                 self.query = text;
                 self.select_top();
                 self.search()
@@ -368,6 +402,7 @@ impl Launcher {
             Input::Key(Key::Enter) if self.hold_enter_for_bang() => vec![],
             Input::Key(Key::Enter) => self.run_acted_on(PRIMARY),
             Input::Shortcut(shortcut) => self.shortcut_pressed(&shortcut),
+            Input::Key(Key::Escape) if self.in_command_view() => self.go_back(),
             Input::Key(Key::Escape) => self.hide(true),
             Input::Key(Key::Tab) => match self.results.get(self.selected).and_then(|r| r.completion.clone()) {
                 Some(completion) => self.set_query(completion),
@@ -387,6 +422,10 @@ impl Launcher {
             Input::LaunchedAgain | Input::TrayClicked => self.show(),
             Input::RootSearchResults { plugin, query, results } => self.answer_arrived(&plugin, query, results),
             Input::RootSearchFailed { plugin, query, failure } => self.root_search_failed(&plugin, query, &failure),
+            Input::ViewResults { plugin, query, results } => {
+                self.view_results_arrived(&plugin, query, results);
+                vec![]
+            }
             Input::Answered { plugin, run, requests } => self.answered(&plugin, run, requests),
             Input::RunFailed { plugin, run, failure } => {
                 self.run_failed(&plugin, run, &failure);
@@ -418,6 +457,7 @@ impl Launcher {
         self.visible = true;
         let mut effects = vec![Effect::Show];
         if moved_on {
+            self.leave_command_views();
             effects.extend(self.set_query(String::new()));
         } else {
             self.reselect = self.results.get(self.selected).map(|r| r.row.id.clone());
@@ -463,7 +503,7 @@ impl Launcher {
         ScreenModel {
             visible: self.visible,
             busy: self.busy,
-            view: View::RootSearch(self.root_search()),
+            view: self.view_screen(),
             action_panel: self.action_panel_screen(),
             action_panel_shortcut: actions::action_panel_shortcut(),
             toast: self.toast.clone(),
@@ -471,12 +511,12 @@ impl Launcher {
         }
     }
 
-    fn root_search(&self) -> RootSearch {
+    fn list_screen(&self) -> ListView {
         let results: Vec<ResultRow> = self.results.iter().map(|r| r.row.clone()).collect();
         let selected = (!results.is_empty()).then_some(self.selected);
         let primary_action =
             self.results.get(self.selected).and_then(|r| r.actions.get(PRIMARY)).map(|a| a.title.clone());
-        RootSearch { query: self.query.clone(), query_revision: self.query_revision, results, selected, primary_action }
+        ListView { query: self.query.clone(), query_revision: self.query_revision, results, selected, primary_action }
     }
 
     fn remember(&mut self, result: &RootResult) {
@@ -547,5 +587,6 @@ const SECONDARY: usize = 1;
 enum Source {
     Command { plugin: usize, command_id: String },
     PluginResult { plugin: usize, result_id: String },
+    ViewResult { plugin: usize, result_id: String },
     Fallback { plugin: usize, command_id: String },
 }

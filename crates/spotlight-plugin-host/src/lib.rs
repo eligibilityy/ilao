@@ -1,4 +1,6 @@
 mod builtins;
+
+pub use builtins::files::FileSearchPlugin;
 pub mod typescript;
 
 use std::{fs, path::Path};
@@ -10,8 +12,12 @@ include!(concat!(env!("OUT_DIR"), "/builtin_typescript.rs"));
 
 pub const API_VERSION: u32 = 1;
 
-pub fn builtin_plugins(catalog: Box<dyn AppCatalog>, deliver: Deliver) -> Vec<Box<dyn Plugin>> {
-    load_plugins(catalog, None, deliver).plugins
+pub fn builtin_plugins(
+    catalog: Box<dyn AppCatalog>,
+    files: Box<dyn FileIndex>,
+    deliver: Deliver,
+) -> Vec<Box<dyn Plugin>> {
+    load_plugins(catalog, files, None, deliver).plugins
 }
 
 pub struct Loaded {
@@ -19,12 +25,18 @@ pub struct Loaded {
     pub problems: Vec<String>,
 }
 
-pub fn load_plugins(catalog: Box<dyn AppCatalog>, folder: Option<&Path>, deliver: Deliver) -> Loaded {
+pub fn load_plugins(
+    catalog: Box<dyn AppCatalog>,
+    files: Box<dyn FileIndex>,
+    folder: Option<&Path>,
+    deliver: Deliver,
+) -> Loaded {
     let mut problems = vec![];
     let from_folder = folder.map(|folder| read_folder(folder, &mut problems)).unwrap_or_default();
     let replaced = |id: &str| from_folder.iter().any(|(m, _)| m.id == id);
 
     let mut plugins = rust_plugins(catalog);
+    plugins.push(Box::new(FileSearchPlugin::new(files, deliver.clone())));
     plugins.retain(|p| !replaced(&p.manifest().id));
     let builtin = BUILTIN_TYPESCRIPT.iter().map(|(manifest, source)| {
         let manifest: Manifest = serde_json::from_str(manifest).expect("a Built-in Plugin's manifest is valid");
@@ -82,6 +94,18 @@ pub fn rust_plugins(catalog: Box<dyn AppCatalog>) -> Vec<Box<dyn Plugin>> {
         Box::new(builtins::apps::AppsPlugin { catalog }),
         Box::new(builtins::calculator::CalculatorPlugin),
     ]
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FoundFile {
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IndexUnavailable;
+
+pub trait FileIndex: Send {
+    fn search(&self, query: &str, limit: usize) -> Result<Vec<FoundFile>, IndexUnavailable>;
 }
 
 #[derive(Debug, Clone, PartialEq)]

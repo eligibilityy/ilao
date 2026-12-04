@@ -1,0 +1,203 @@
+mod common;
+
+use std::{
+    sync::{Arc, Mutex, mpsc},
+    time::Duration,
+};
+
+use common::{FakeCatalog, START_MENU};
+use spotlight_core::{Effect, Key, Shortcut, View, testing::Harness};
+use spotlight_plugin_host::{
+    FileIndex, FileSearchPlugin, FoundFile, IndexUnavailable, rust_plugins, typescript::Deliver,
+};
+
+#[derive(Clone, Default)]
+struct FakeFiles(Arc<Mutex<Option<Vec<FoundFile>>>>);
+
+impl FakeFiles {
+    fn with(paths: &[&str]) -> Self {
+        let files = paths.iter().map(|path| FoundFile { path: path.to_string() }).collect();
+        Self(Arc::new(Mutex::new(Some(files))))
+    }
+
+    fn unavailable() -> Self {
+        Self::default()
+    }
+}
+
+impl FileIndex for FakeFiles {
+    fn search(&self, query: &str, limit: usize) -> Result<Vec<FoundFile>, IndexUnavailable> {
+        let files = self.0.lock().unwrap().clone().ok_or(IndexUnavailable)?;
+        let query = query.to_lowercase();
+        let name = |f: &FoundFile| f.path.rsplit('\\').next().unwrap_or_default().to_lowercase();
+        Ok(files.into_iter().filter(|f| name(f).contains(&query)).take(limit).collect())
+    }
+}
+
+const DISK: &[&str] = &[
+    r"C:\Users\Eli\Documents\report-2026.docx",
+    r"C:\Users\Eli\Documents\Old\report-2019.docx",
+    r"C:\Users\Eli\Pictures\holiday.png",
+    r"C:\Users\Eli\Documents\Reports",
+];
+
+fn launcher_with(files: FakeFiles) -> Harness {
+    let (inbox, received) = mpsc::channel();
+    let inbox = Mutex::new(inbox);
+    let deliver: Deliver = Arc::new(move |input| {
+        let _ = inbox.lock().unwrap().send(input);
+    });
+    let mut plugins = rust_plugins(Box::new(FakeCatalog::with(START_MENU)));
+    plugins.push(Box::new(FileSearchPlugin::new(Box::new(files), deliver)));
+    let mut launcher = Harness::new(plugins).receiving_from(received);
+    launcher.hotkey();
+    launcher
+}
+
+fn title(launcher: &Harness) -> Option<String> {
+    match launcher.screen().view {
+        View::Command(view) => Some(view.title),
+        View::RootSearch(_) => None,
+    }
+}
+
+#[test]
+fn a_keyword_and_a_space_open_its_command_with_the_rest_as_the_query() {
+    let mut launcher = launcher_with(FakeFiles::with(DISK));
+
+    launcher.type_over("f report");
+    launcher.wait_for_answer();
+
+    assert_eq!(title(&launcher), Some("Search Files".into()));
+    assert_eq!(launcher.screen().list().query, "report");
+    assert_eq!(launcher.titles(), ["report-2026.docx", "report-2019.docx", "Reports"]);
+}
+
+fn in_file_search(launcher: &mut Harness, query: &str) {
+    launcher.type_over(&format!("f {query}"));
+    launcher.wait_for_answer();
+}
+
+#[test]
+fn esc_goes_back_to_root_search() {
+    let mut launcher = launcher_with(FakeFiles::with(DISK));
+    in_file_search(&mut launcher, "report");
+
+    launcher.press(Key::Escape);
+
+    assert!(launcher.screen().visible);
+    assert_eq!(title(&launcher), None);
+    assert_eq!(launcher.screen().root_search().query, "");
+}
+
+#[test]
+fn opening_the_command_from_root_search_keeps_that_query_for_going_back() {
+    let mut launcher = launcher_with(FakeFiles::with(DISK));
+    launcher.type_over("search fi");
+    assert_eq!(launcher.titles()[0], "Search Files");
+
+    launcher.press(Key::Enter);
+    assert_eq!(title(&launcher), Some("Search Files".into()));
+    assert_eq!(launcher.screen().list().query, "");
+
+    launcher.press(Key::Escape);
+    assert_eq!(launcher.screen().root_search().query, "search fi");
+    assert_eq!(launcher.titles()[0], "Search Files");
+}
+
+#[test]
+fn results_follow_the_query_inside_the_view() {
+    let mut launcher = launcher_with(FakeFiles::with(DISK));
+    in_file_search(&mut launcher, "report");
+
+    launcher.type_over("holi");
+    launcher.wait_for_answer();
+
+    assert_eq!(title(&launcher), Some("Search Files".into()));
+    assert_eq!(launcher.titles(), ["holiday.png"]);
+    assert_eq!(launcher.screen().list().results[0].subtitle, r"C:\Users\Eli\Pictures");
+}
+
+#[test]
+fn an_empty_query_shows_a_hint() {
+    let mut launcher = launcher_with(FakeFiles::with(DISK));
+
+    launcher.type_over("f ");
+
+    assert_eq!(launcher.titles(), ["Type to search files by name"]);
+}
+
+#[test]
+fn without_everything_only_the_install_result_shows() {
+    let mut launcher = launcher_with(FakeFiles::unavailable());
+    in_file_search(&mut launcher, "report");
+
+    assert_eq!(launcher.titles(), ["Install or start Everything"]);
+    launcher.press(Key::Enter);
+    assert!(launcher.effects().contains(&Effect::Open { target: "https://www.voidtools.com/".into() }));
+}
+
+const REPORT: &str = r"C:\Users\Eli\Documents\report-2026.docx";
+
+#[test]
+fn enter_opens_the_file_and_goes_back_to_root_search() {
+    let mut launcher = launcher_with(FakeFiles::with(DISK));
+    in_file_search(&mut launcher, "report-2026");
+
+    launcher.press(Key::Enter);
+
+    assert!(launcher.effects().contains(&Effect::Open { target: REPORT.into() }));
+    assert!(!launcher.screen().visible);
+    launcher.hotkey();
+    assert_eq!(title(&launcher), None);
+}
+
+#[test]
+fn ctrl_enter_reveals_the_file_in_explorer() {
+    let mut launcher = launcher_with(FakeFiles::with(DISK));
+    in_file_search(&mut launcher, "report-2026");
+
+    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+
+    assert!(launcher.effects().contains(&Effect::ShowInExplorer { path: REPORT.into() }));
+}
+
+#[test]
+fn the_action_panel_offers_copy_path_and_open_with() {
+    let mut launcher = launcher_with(FakeFiles::with(DISK));
+    in_file_search(&mut launcher, "report-2026");
+
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+    let actions: Vec<String> = launcher.screen().action_panel.unwrap().actions.into_iter().map(|a| a.title).collect();
+    assert_eq!(actions, ["Open", "Reveal in Explorer", "Copy Path", "Open With…"]);
+
+    launcher.press_shortcut(Shortcut::ctrl_shift("C"));
+    assert!(launcher.effects().contains(&Effect::CopyToClipboard { text: REPORT.into() }));
+}
+
+#[test]
+fn open_with_asks_windows_which_app_to_use() {
+    let mut launcher = launcher_with(FakeFiles::with(DISK));
+    in_file_search(&mut launcher, "report-2026");
+
+    launcher.press_shortcut(Shortcut::ctrl_shift("O"));
+
+    assert!(launcher.effects().contains(&Effect::OpenWith { path: REPORT.into() }));
+}
+
+#[test]
+fn reopening_soon_keeps_the_view_and_after_90_seconds_starts_over() {
+    let mut launcher = launcher_with(FakeFiles::with(DISK));
+    in_file_search(&mut launcher, "report");
+
+    launcher.hotkey();
+    launcher.hotkey();
+    launcher.wait_for_answer();
+    assert_eq!(title(&launcher), Some("Search Files".into()));
+    assert_eq!(launcher.screen().list().query, "report");
+
+    launcher.hotkey();
+    launcher.advance(Duration::from_secs(90));
+    launcher.hotkey();
+    assert_eq!(title(&launcher), None);
+}

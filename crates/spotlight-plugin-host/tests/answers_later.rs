@@ -26,7 +26,7 @@ impl Plugin for DeployPlugin {
         Manifest {
             id: "deploy".into(),
             name: "Deploy".into(),
-            commands: vec![CommandSpec { id: "deploy".into(), title: "Deploy Site".into() }],
+            commands: vec![CommandSpec::new("deploy", "Deploy Site")],
             ..Manifest::default()
         }
     }

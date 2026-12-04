@@ -1,0 +1,109 @@
+use std::sync::mpsc::{Receiver, Sender, channel};
+
+use spotlight_core::{
+    Icon, Input, Shortcut, Symbol,
+    protocol::{
+        ActionRun, ActionSpec, Answer, CommandSpec, Manifest, Plugin, QueryId, Request, ResultSpec, ViewAnswer,
+        ViewQuery,
+    },
+};
+
+use crate::{FileIndex, FoundFile, typescript::Deliver};
+
+const ID: &str = "files";
+const SEARCH_FILES: &str = "search-files";
+const LIMIT: usize = 50;
+const INSTALL_EVERYTHING: &str = "install-everything";
+const EVERYTHING_SITE: &str = "https://www.voidtools.com/";
+
+const OPEN: &str = "open";
+const REVEAL: &str = "reveal";
+const COPY_PATH: &str = "copy-path";
+const OPEN_WITH: &str = "open-with";
+
+pub struct FileSearchPlugin {
+    searches: Sender<(QueryId, String)>,
+}
+
+impl FileSearchPlugin {
+    pub fn new(index: Box<dyn FileIndex>, deliver: Deliver) -> Self {
+        let (searches, inbox) = channel();
+        std::thread::Builder::new()
+            .name("file search".into())
+            .spawn(move || serve(index.as_ref(), &inbox, &deliver))
+            .expect("the file search thread starts");
+        Self { searches }
+    }
+}
+
+fn serve(index: &dyn FileIndex, inbox: &Receiver<(QueryId, String)>, deliver: &Deliver) {
+    while let Ok(search) = inbox.recv() {
+        let (query, text) = inbox.try_iter().last().unwrap_or(search);
+        let results = match index.search(&text, LIMIT) {
+            Ok(files) => files.into_iter().map(file_result).collect(),
+            Err(_) => vec![install_everything()],
+        };
+        deliver(Input::ViewResults { plugin: ID.into(), query, results });
+    }
+}
+
+impl Plugin for FileSearchPlugin {
+    fn manifest(&self) -> Manifest {
+        Manifest {
+            id: ID.into(),
+            name: "File Search".into(),
+            commands: vec![CommandSpec::new(SEARCH_FILES, "Search Files").view("f")],
+            ..Manifest::default()
+        }
+    }
+
+    fn view_results(&mut self, query: &ViewQuery) -> ViewAnswer {
+        if query.text.trim().is_empty() {
+            return ViewAnswer::Now(vec![hint()]);
+        }
+        let _ = self.searches.send((query.id, query.text.clone()));
+        ViewAnswer::Later
+    }
+
+    fn run_action(&mut self, run: &ActionRun) -> Answer {
+        let path = run.result_id.clone();
+        Answer::Now(match (run.result_id.as_str(), run.action_id.as_str()) {
+            (INSTALL_EVERYTHING, _) => vec![Request::Open { target: EVERYTHING_SITE.into() }],
+            (_, OPEN) => vec![Request::Open { target: path }],
+            (_, REVEAL) => vec![Request::ShowInExplorer { path }],
+            (_, COPY_PATH) => vec![Request::CopyToClipboard { text: path }],
+            (_, OPEN_WITH) => vec![Request::OpenWith { path }],
+            _ => vec![],
+        })
+    }
+}
+
+fn file_result(file: FoundFile) -> ResultSpec {
+    let (folder, name) = file.path.rsplit_once('\\').unwrap_or(("", &file.path));
+    ResultSpec {
+        subtitle: folder.to_string(),
+        icon: Some(Icon::File { path: file.path.clone() }),
+        actions: vec![
+            ActionSpec::new(OPEN, "Open").with_icon(Icon::symbol(Symbol::Window)),
+            ActionSpec::new(REVEAL, "Reveal in Explorer").with_icon(Icon::symbol(Symbol::Folder)),
+            ActionSpec::new(COPY_PATH, "Copy Path")
+                .with_icon(Icon::symbol(Symbol::Copy))
+                .with_shortcut(Shortcut::ctrl_shift("C")),
+            ActionSpec::new(OPEN_WITH, "Open With…").with_shortcut(Shortcut::ctrl_shift("O")),
+        ],
+        ..ResultSpec::new(&file.path, name)
+    }
+}
+
+fn hint() -> ResultSpec {
+    ResultSpec::new("hint", "Type to search files by name")
+}
+
+fn install_everything() -> ResultSpec {
+    ResultSpec {
+        subtitle: "File Search finds files through Everything, which isn't running".into(),
+        icon: Some(Icon::symbol(Symbol::Globe)),
+        actions: vec![ActionSpec::new(OPEN, "Open voidtools.com").with_icon(Icon::symbol(Symbol::Globe))],
+        ..ResultSpec::new(INSTALL_EVERYTHING, "Install or start Everything")
+    }
+}

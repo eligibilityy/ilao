@@ -67,6 +67,7 @@ export default function App() {
 
   if (!screen) return null;
   const root = screen.view;
+  const title = root.type === "command" ? root.title : null;
 
   const current = root.selected != null ? root.results[root.selected] : undefined;
   const enter = { ctrl: false, shift: false, alt: false, key: "Enter" };
@@ -81,10 +82,11 @@ export default function App() {
     >
       <header className="search-bar">
         <span className="search-glyph">{""}</span>
+        {title && <span className="view-title">{title}</span>}
         <input
           ref={search}
           className="search"
-          placeholder="Search apps, commands and more..."
+          placeholder={title ? "Search..." : "Search apps, commands and more..."}
           spellCheck={false}
           autoFocus
           value={text}
@@ -100,7 +102,7 @@ export default function App() {
           }}
         />
       </header>
-      <ResultList ref={list} root={root} send={send} />
+      <ResultList ref={list} list={root} heading={title} send={send} />
       <footer className="footer">
         <span className="footer-result">
           {screen.toast && (

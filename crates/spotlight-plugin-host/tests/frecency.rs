@@ -122,7 +122,7 @@ impl Plugin for Brushes {
         Manifest {
             id: "brushes".into(),
             name: "Brushes".into(),
-            commands: vec![CommandSpec { id: "voice".into(), title: "Voice Recorder".into() }],
+            commands: vec![CommandSpec::new("voice", "Voice Recorder")],
             ..Manifest::default()
         }
     }

@@ -21,6 +21,9 @@ pub(crate) struct BangWait {
 impl Launcher {
     pub(crate) fn search(&mut self) -> Vec<Effect> {
         self.cancel_pending();
+        if self.in_command_view() {
+            return self.search_view();
+        }
         let id = QueryId(self.next_query);
         self.next_query = self.next_query.wrapping_add(1);
         if self.query.starts_with('!')
@@ -256,7 +259,7 @@ impl Launcher {
         fallbacks
     }
 
-    fn plugin_results(&self, plugin: usize, results: Vec<ResultSpec>) -> Vec<RootResult> {
+    pub(crate) fn plugin_results(&self, plugin: usize, results: Vec<ResultSpec>) -> Vec<RootResult> {
         let plugin_id = self.plugins[plugin].manifest().id;
         results
             .into_iter()
@@ -277,6 +280,6 @@ impl Launcher {
     }
 }
 
-fn result_id(plugin_id: &str, id_in_plugin: &str) -> String {
+pub(crate) fn result_id(plugin_id: &str, id_in_plugin: &str) -> String {
     format!("{plugin_id}/{id_in_plugin}")
 }

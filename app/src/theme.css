@@ -66,6 +66,15 @@ input::placeholder {
   font-size: 16px;
   color: var(--sl-text-secondary);
 }
+.view-title {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--sl-surface);
+  border: 1px solid var(--sl-border);
+  font-size: 13px;
+  white-space: nowrap;
+}
 .search {
   flex: 1;
   font-size: 19px;

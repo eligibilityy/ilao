@@ -1,33 +1,38 @@
 import type { Ref } from "react";
 import type { ResultRow } from "./bindings/ResultRow";
 import type { Input } from "./bindings/Input";
-import type { RootSearch } from "./bindings/RootSearch";
+import type { ListView } from "./bindings/ListView";
 import { IconView } from "./IconView";
 import { mouseTarget } from "./mouse";
 
 export function ResultList({
-  root,
+  list,
+  heading,
   ref,
   send,
 }: {
-  root: RootSearch;
+  list: ListView;
+  heading: string | null;
   ref: Ref<HTMLDivElement>;
   send: (input: Input) => void;
 }) {
-  const empty = root.results.length === 0;
+  const empty = list.results.length === 0;
+  const section = heading ?? (list.query ? "Results" : "Recent");
   return (
     <div ref={ref} className="results">
-      {!empty && <h2 className="section">{root.query ? "Results" : "Recent"}</h2>}
-      {root.results.map((r, i) => (
+      {!empty && <h2 className="section">{section}</h2>}
+      {list.results.map((r, i) => (
         <Row
           key={r.id}
           row={r}
-          selected={i === root.selected}
-          {...mouseTarget({ type: "result", index: i }, send, i === root.selected)}
+          selected={i === list.selected}
+          {...mouseTarget({ type: "result", index: i }, send, i === list.selected)}
         />
       ))}
       {empty && (
-        <p className="empty">{root.query ? `No results for "${root.query}"` : "Type to search apps and commands"}</p>
+        <p className="empty">
+          {list.query ? `No results for "${list.query}"` : heading ? "" : "Type to search apps and commands"}
+        </p>
       )}
     </div>
   );

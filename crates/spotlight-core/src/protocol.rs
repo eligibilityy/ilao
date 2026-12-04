@@ -23,6 +23,23 @@ pub trait Plugin: Send {
     fn run_action(&mut self, _run: &ActionRun) -> Answer {
         Answer::Now(vec![])
     }
+
+    fn view_results(&mut self, _query: &ViewQuery) -> ViewAnswer {
+        ViewAnswer::Now(vec![])
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ViewQuery {
+    pub id: QueryId,
+    pub command_id: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ViewAnswer {
+    Now(Vec<ResultSpec>),
+    Later,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,6 +102,20 @@ pub struct ResultSpec {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub completion: Option<String>,
+}
+
+impl ResultSpec {
+    pub fn new(id: &str, title: &str) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            subtitle: String::new(),
+            icon: None,
+            ranking: Ranking::ByTitle,
+            actions: vec![],
+            completion: None,
+        }
+    }
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
@@ -150,6 +181,7 @@ pub enum Request {
     ShowInExplorer { path: String },
     CopyToClipboard { text: String },
     Open { target: String },
+    OpenWith { path: String },
     SetQuery { text: String },
 }
 
@@ -188,6 +220,32 @@ pub struct Manifest {
 pub struct CommandSpec {
     pub id: String,
     pub title: String,
+    #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<CommandMode>", optional))]
+    pub mode: CommandMode,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub keyword: Option<String>,
+}
+
+impl CommandSpec {
+    pub fn new(id: &str, title: &str) -> Self {
+        Self { id: id.into(), title: title.into(), mode: CommandMode::NoView, keyword: None }
+    }
+
+    pub fn view(self, keyword: &str) -> Self {
+        Self { mode: CommandMode::View, keyword: Some(keyword.into()), ..self }
+    }
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CommandMode {
+    #[default]
+    NoView,
+    View,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]

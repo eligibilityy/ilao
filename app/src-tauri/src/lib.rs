@@ -18,7 +18,7 @@ use spotlight_plugin_host::{Loaded, load_plugins, typescript::Deliver};
 use spotlight_windows::{
     appearance,
     apps::{self, IconLoader, WindowsAppCatalog},
-    clipboard, focus, notify,
+    clipboard, files, focus, notify,
     startup::StartAtLogin,
     window::{disable_alt_menu, set_cloaked},
 };
@@ -101,6 +101,7 @@ fn apply(app: &AppHandle, effect: Effect) {
         Effect::LaunchAppAsAdministrator { id } => apps::launch_as_administrator(id),
         Effect::ShowInExplorer { path } => apps::show_in_explorer(path),
         Effect::Open { target } => apps::open(target),
+        Effect::OpenWith { path } => files::open_with(path),
         Effect::SaveFrecency(frecency) => shell.frecency_saver.save(frecency),
         Effect::CopyToClipboard { text } => {
             if let Err(e) = clipboard::copy_text(ours, &text) {
@@ -214,8 +215,12 @@ pub fn run() {
             {
                 eprintln!("could not set up {}: {e}", plugins_folder.display());
             }
-            let Loaded { plugins, problems } =
-                load_plugins(Box::new(catalog), Some(&plugins_folder), deliver_on_main_thread(app.handle()));
+            let Loaded { plugins, problems } = load_plugins(
+                Box::new(catalog),
+                Box::new(files::Everything),
+                Some(&plugins_folder),
+                deliver_on_main_thread(app.handle()),
+            );
             app.manage(Shell {
                 launcher: Mutex::new(Launcher::new(plugins, frecency_file::load(&frecency_path))),
                 frecency_saver: frecency_file::Saver::new(frecency_path),

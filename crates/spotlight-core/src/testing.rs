@@ -136,7 +136,7 @@ impl Harness {
     }
 
     pub fn titles(&self) -> Vec<String> {
-        self.screen().root_search().results.iter().map(|r| r.title.clone()).collect()
+        self.screen().list().results.iter().map(|r| r.title.clone()).collect()
     }
 
     pub fn screen(&self) -> ScreenModel {
