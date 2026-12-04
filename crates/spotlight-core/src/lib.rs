@@ -384,6 +384,10 @@ impl Launcher {
                 if let Some(effects) = self.open_by_keyword(&text) {
                     return effects;
                 }
+                let (text, keyword_dropped) = self.without_keyword(text);
+                if keyword_dropped {
+                    return self.set_query(text);
+                }
                 self.query = text;
                 self.select_top();
                 self.search()

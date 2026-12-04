@@ -136,7 +136,7 @@ impl Launcher {
             && let Some(command) = self.view_command(*plugin, command_id)
         {
             self.remember(&result);
-            let mut effects = self.open_view(*plugin, command, String::new(), self.query.clone());
+            let mut effects = self.open_view(*plugin, command, None, String::new(), self.query.clone());
             effects.push(Effect::SaveFrecency(self.frecency.clone()));
             return effects;
         }

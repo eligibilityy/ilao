@@ -5,29 +5,24 @@ use std::{
     time::Duration,
 };
 
-use common::{FakeCatalog, START_MENU};
+use common::{FakeCatalog, NoFiles, START_MENU};
 use spotlight_core::{Effect, Key, Shortcut, View, testing::Harness};
 use spotlight_plugin_host::{
     FileIndex, FileSearchPlugin, FoundFile, IndexUnavailable, rust_plugins, typescript::Deliver,
 };
 
-#[derive(Clone, Default)]
-struct FakeFiles(Arc<Mutex<Option<Vec<FoundFile>>>>);
+#[derive(Clone)]
+struct FakeFiles(Vec<FoundFile>);
 
 impl FakeFiles {
     fn with(paths: &[&str]) -> Self {
-        let files = paths.iter().map(|path| FoundFile { path: path.to_string() }).collect();
-        Self(Arc::new(Mutex::new(Some(files))))
-    }
-
-    fn unavailable() -> Self {
-        Self::default()
+        Self(paths.iter().map(|path| FoundFile { path: path.to_string() }).collect())
     }
 }
 
 impl FileIndex for FakeFiles {
     fn search(&self, query: &str, limit: usize) -> Result<Vec<FoundFile>, IndexUnavailable> {
-        let files = self.0.lock().unwrap().clone().ok_or(IndexUnavailable)?;
+        let files = self.0.clone();
         let query = query.to_lowercase();
         let name = |f: &FoundFile| f.path.rsplit('\\').next().unwrap_or_default().to_lowercase();
         Ok(files.into_iter().filter(|f| name(f).contains(&query)).take(limit).collect())
@@ -42,13 +37,17 @@ const DISK: &[&str] = &[
 ];
 
 fn launcher_with(files: FakeFiles) -> Harness {
+    launcher_with_index(Box::new(files))
+}
+
+fn launcher_with_index(files: Box<dyn FileIndex>) -> Harness {
     let (inbox, received) = mpsc::channel();
     let inbox = Mutex::new(inbox);
     let deliver: Deliver = Arc::new(move |input| {
         let _ = inbox.lock().unwrap().send(input);
     });
     let mut plugins = rust_plugins(Box::new(FakeCatalog::with(START_MENU)));
-    plugins.push(Box::new(FileSearchPlugin::new(Box::new(files), deliver)));
+    plugins.push(Box::new(FileSearchPlugin::new(files, deliver)));
     let mut launcher = Harness::new(plugins).receiving_from(received);
     launcher.hotkey();
     launcher
@@ -129,7 +128,7 @@ fn an_empty_query_shows_a_hint() {
 
 #[test]
 fn without_everything_only_the_install_result_shows() {
-    let mut launcher = launcher_with(FakeFiles::unavailable());
+    let mut launcher = launcher_with_index(Box::new(NoFiles));
     in_file_search(&mut launcher, "report");
 
     assert_eq!(launcher.titles(), ["Install or start Everything"]);
@@ -200,4 +199,30 @@ fn reopening_soon_keeps_the_view_and_after_90_seconds_starts_over() {
     launcher.advance(Duration::from_secs(90));
     launcher.hotkey();
     assert_eq!(title(&launcher), None);
+}
+
+#[test]
+fn a_late_answer_for_an_older_query_never_replaces_the_hint() {
+    let mut launcher = launcher_with(FakeFiles::with(DISK));
+    launcher.type_over("f ");
+
+    launcher.type_over("rep");
+    launcher.type_over("");
+    launcher.wait_for_answer();
+
+    assert_eq!(launcher.titles(), ["Type to search files by name"]);
+}
+
+#[test]
+fn typing_on_before_the_box_catches_up_keeps_the_letters_after_the_keyword() {
+    let mut launcher = launcher_with(FakeFiles::with(DISK));
+    launcher.type_over("f ");
+    let revision = launcher.screen().list().query_revision;
+
+    launcher.type_over("f holi");
+    launcher.wait_for_answer();
+
+    assert_eq!(launcher.screen().list().query, "holi");
+    assert_ne!(launcher.screen().list().query_revision, revision);
+    assert_eq!(launcher.titles(), ["holiday.png"]);
 }

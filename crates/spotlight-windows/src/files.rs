@@ -8,17 +8,14 @@ use spotlight_plugin_host::{FileIndex, FoundFile, IndexUnavailable};
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, WPARAM},
-        System::{
-            Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize},
-            DataExchange::COPYDATASTRUCT,
-            LibraryLoader::GetModuleHandleW,
-        },
+        System::{DataExchange::COPYDATASTRUCT, LibraryLoader::GetModuleHandleW},
         UI::{
             Shell::{OAIF_ALLOW_REGISTRATION, OAIF_EXEC, OPENASINFO, SHOpenWithDialog},
             WindowsAndMessaging::{
                 CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FindWindowW, HWND_MESSAGE, MSG,
-                MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, QS_ALLINPUT, RegisterClassW, SendMessageW,
-                TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COPYDATA, WNDCLASSW,
+                MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, QS_ALLINPUT, RegisterClassW, SMTO_ABORTIFHUNG,
+                SMTO_NORMAL, SendMessageTimeoutW, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COPYDATA,
+                WNDCLASSW,
             },
         },
     },
@@ -45,19 +42,32 @@ pub struct Everything;
 
 impl FileIndex for Everything {
     fn search(&self, query: &str, limit: usize) -> Result<Vec<FoundFile>, IndexUnavailable> {
-        let search = format!("{query} {}", SKIPPED.join(" "));
-        let reply = ask_everything(&search, limit).ok_or(IndexUnavailable)?;
-        Ok(read_paths(&reply).into_iter().map(|path| FoundFile { path }).collect())
+        let reply = ask_everything(&everything_search(query), limit)?;
+        Ok(reply
+            .map(|reply| read_paths(&reply))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|path| FoundFile { path })
+            .collect())
     }
 }
 
-fn ask_everything(search: &str, limit: usize) -> Option<Vec<u8>> {
+// The person's text is grouped, with any open quote closed, so that its `|` or `"` can't
+// swallow the exclusions.
+fn everything_search(query: &str) -> String {
+    let close = if query.matches('"').count() % 2 == 1 { "\"" } else { "" };
+    format!("<{query}{close}> {}", SKIPPED.join(" "))
+}
+
+// No window, or a hung one, means Everything isn't there. A reply that is merely slow comes back
+// as no Results.
+fn ask_everything(search: &str, limit: usize) -> Result<Option<Vec<u8>>, IndexUnavailable> {
     // SAFETY: the reply window lives on this thread for the whole exchange and is destroyed
     // before returning. Everything reads the query only during SendMessageW, while `query`
     // and `data` are alive.
     unsafe {
-        let everything = FindWindowW(EVERYTHING_WINDOW, PCWSTR::null()).ok()?;
-        let reply_window = reply_window()?;
+        let everything = FindWindowW(EVERYTHING_WINDOW, PCWSTR::null()).map_err(|_| IndexUnavailable)?;
+        let reply_window = reply_window().ok_or(IndexUnavailable)?;
         let mut query: Vec<u8> = vec![];
         for field in [
             reply_window.0 as usize as u32,
@@ -74,13 +84,17 @@ fn ask_everything(search: &str, limit: usize) -> Option<Vec<u8>> {
         let data =
             COPYDATASTRUCT { dwData: COPYDATA_QUERY2W, cbData: query.len() as u32, lpData: query.as_mut_ptr().cast() };
         REPLIED.with_borrow_mut(|replied| *replied = None);
-        let sent = SendMessageW(
+        let mut accepted = 0;
+        let sent = SendMessageTimeoutW(
             everything,
             WM_COPYDATA,
-            Some(WPARAM(reply_window.0 as usize)),
-            Some(LPARAM(&data as *const COPYDATASTRUCT as isize)),
+            WPARAM(reply_window.0 as usize),
+            LPARAM(&data as *const COPYDATASTRUCT as isize),
+            SMTO_NORMAL | SMTO_ABORTIFHUNG,
+            WAIT_FOR_REPLY.as_millis() as u32,
+            Some(&mut accepted),
         );
-        let reply = if sent.0 != 0 { wait_for_reply() } else { None };
+        let reply = if sent.0 != 0 && accepted != 0 { Ok(wait_for_reply()) } else { Err(IndexUnavailable) };
         let _ = DestroyWindow(reply_window);
         reply
     }
@@ -178,14 +192,9 @@ pub fn open_with(path: String) {
             pcszClass: PCWSTR::null(),
             oaifInFlags: OAIF_ALLOW_REGISTRATION | OAIF_EXEC,
         };
-        // SAFETY: COM is initialised for this thread around the call; `file` outlives it.
-        unsafe {
-            if CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok() {
-                if let Err(e) = SHOpenWithDialog(None, &info) {
-                    eprintln!("could not show Open With for {path}: {e}");
-                }
-                CoUninitialize();
-            }
+        // SAFETY: `file` outlives the call.
+        if let Err(e) = crate::apps::with_com(|| unsafe { SHOpenWithDialog(None, &info) }) {
+            eprintln!("could not show Open With for {path}: {e}");
         }
     });
 }
@@ -195,6 +204,12 @@ mod tests {
     use std::fs;
 
     use super::*;
+
+    #[test]
+    fn the_persons_text_cannot_swallow_the_exclusions() {
+        assert!(everything_search(r#""report"#).starts_with(r#"<"report"> !C:\Windows\"#));
+        assert!(everything_search("foo |").starts_with("<foo |> !"));
+    }
 
     #[test]
     fn everything_finds_a_new_file_and_skips_node_modules() {

@@ -249,10 +249,11 @@ fn shell_path(id: &str) -> HSTRING {
     }
 }
 
-// Files with an ordinary extension share their extension's icon. Programs, shortcuts, icons
-// and folders each have their own.
 fn cache_key(id: &str) -> String {
     let Some(path) = id.strip_prefix(FILE) else { return id.to_string() };
+    if std::path::Path::new(path).is_dir() {
+        return id.to_string();
+    }
     let name = path.rsplit('\\').next().unwrap_or(path);
     match name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase()) {
         Some(extension) if !OWN_ICON.contains(&extension.as_str()) => format!("{FILE}*.{extension}"),
@@ -262,7 +263,7 @@ fn cache_key(id: &str) -> String {
 
 const OWN_ICON: &[&str] = &["exe", "lnk", "ico", "url", "appref-ms", "cpl", "msc", "scr"];
 
-fn with_com<T>(f: impl FnOnce() -> windows::core::Result<T>) -> windows::core::Result<T> {
+pub(crate) fn with_com<T>(f: impl FnOnce() -> windows::core::Result<T>) -> windows::core::Result<T> {
     // SAFETY: balanced with CoUninitialize below, on the same thread.
     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()? };
     let result = f();
@@ -457,6 +458,12 @@ mod tests {
         assert_eq!(cache_key(r"file:C:\a\report.DOCX"), cache_key(r"file:D:\b\notes.docx"));
         assert_ne!(cache_key(r"file:C:\a\setup.exe"), cache_key(r"file:C:\b\setup.exe"));
         assert_ne!(cache_key(r"file:C:\Users\Eli"), cache_key(r"file:C:\Users\Ana"));
+        let folder = std::env::temp_dir().join(format!("spotlight-icon-{}.v2", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let id = format!("file:{}", folder.display());
+        let key = cache_key(&id);
+        let _ = std::fs::remove_dir(&folder);
+        assert_eq!(key, id);
     }
 
     #[test]

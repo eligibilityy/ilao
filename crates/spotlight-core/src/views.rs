@@ -7,6 +7,7 @@ pub(crate) struct OpenView {
     plugin: usize,
     command_id: String,
     title: String,
+    keyword: Option<String>,
     beneath: Beneath,
 }
 
@@ -36,20 +37,36 @@ impl Launcher {
             })?;
             Some((plugin, command))
         })?;
-        Some(self.open_view(plugin, command, rest.trim_start().to_string(), String::new()))
+        let keyword = Some(word.to_string());
+        Some(self.open_view(plugin, command, keyword, rest.trim_start().to_string(), String::new()))
+    }
+
+    // The search box may still send text typed before it took in the View's empty query,
+    // such as "f r" right after "f ". The Keyword is dropped from it again.
+    pub(crate) fn without_keyword(&self, text: String) -> (String, bool) {
+        let keyword = self.views.last().and_then(|v| v.keyword.as_deref());
+        let rest = keyword.and_then(|keyword| {
+            let (word, rest) = text.split_once(' ')?;
+            word.eq_ignore_ascii_case(keyword).then(|| rest.trim_start().to_string())
+        });
+        match rest {
+            Some(rest) => (rest, true),
+            None => (text, false),
+        }
     }
 
     pub(crate) fn open_view(
         &mut self,
         plugin: usize,
         command: CommandSpec,
+        keyword: Option<String>,
         query: String,
         beneath_query: String,
     ) -> Vec<Effect> {
         self.cancel_pending();
         let selected_id = self.results.get(self.selected).map(|r| r.row.id.clone());
         let beneath = Beneath { query: beneath_query, selected_id };
-        self.views.push(OpenView { plugin, command_id: command.id, title: command.title, beneath });
+        self.views.push(OpenView { plugin, command_id: command.id, title: command.title, keyword, beneath });
         self.results.clear();
         self.set_query(query)
     }
@@ -76,7 +93,10 @@ impl Launcher {
         self.next_query = self.next_query.wrapping_add(1);
         let query = ViewQuery { id, command_id, text: self.query.clone() };
         match self.plugins[plugin].view_results(&query) {
-            ViewAnswer::Now(results) => self.show_view_results(plugin, results),
+            ViewAnswer::Now(results) => {
+                self.view_query = None;
+                self.show_view_results(plugin, results);
+            }
             ViewAnswer::Later => self.view_query = Some(id),
         }
         vec![]
