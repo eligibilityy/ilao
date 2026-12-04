@@ -169,7 +169,7 @@ impl Launcher {
         let plugin = self.plugin_index(plugin_id);
         if self.running.take_if(|r| r.id == run && Some(r.plugin) == plugin).is_some() {
             self.busy = false;
-            self.toast = plugin.map(|p| failure_toast(&self.plugins[p].manifest().name, failure));
+            self.toast = plugin.map(|p| Toast::failure(&self.plugins[p].manifest().name, failure));
         }
     }
 
@@ -224,20 +224,4 @@ impl Launcher {
         }
         effects
     }
-}
-
-pub(crate) fn failure_toast(plugin_name: &str, failure: &PluginFailure) -> Toast {
-    let (verb, message) = match failure {
-        PluginFailure::Threw(error) => ("failed", error.clone()),
-        PluginFailure::TookTooLong(limit) => ("stopped", format!("It took longer than {}.", seconds(*limit))),
-        PluginFailure::TooMuchMemory(cap) => {
-            ("stopped", format!("It used more than {} MB of memory.", cap / (1024 * 1024)))
-        }
-    };
-    Toast { title: format!("{plugin_name} {verb}"), message }
-}
-
-fn seconds(duration: Duration) -> String {
-    let ms = duration.as_millis();
-    if ms.is_multiple_of(1000) { format!("{} s", ms / 1000) } else { format!("{ms} ms") }
 }

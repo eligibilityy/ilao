@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use spotlight_core::{
     Icon, Symbol,
     protocol::{
-        ActionRun, ActionSpec, Answer, Manifest, Plugin, Ranking, Request, ResultSpec, RootSearchAnswer,
+        ActionRun, ActionSpec, Answer, Manifest, Permission, Plugin, Ranking, Request, ResultSpec, RootSearchAnswer,
         RootSearchQuery,
     },
 };
@@ -20,6 +20,7 @@ impl Plugin for CalculatorPlugin {
             name: "Calculator".into(),
             commands: vec![],
             root_search: true,
+            permissions: vec![Permission::ClipboardWrite],
             ..Manifest::default()
         }
     }

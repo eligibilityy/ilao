@@ -4,6 +4,7 @@ use std::{
     rc::Rc,
     sync::{
         Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
         mpsc::{Receiver, Sender, channel},
     },
     time::{Duration, Instant},
@@ -14,13 +15,12 @@ use spotlight_core::{
     Input,
     protocol::{
         ActionRun, Answer, CommandRun, Manifest, Permission, Plugin, PluginFailure, QueryId, Request, ResultSpec,
-        RootSearchAnswer, RootSearchQuery,
+        RootSearchAnswer, RootSearchQuery, RunId,
     },
 };
 
 pub type Deliver = Arc<dyn Fn(Input) + Send + Sync>;
 
-/// How long a Plugin's JavaScript may run for one job, and how much memory its runtime may hold.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Limits {
     pub root_search: Duration,
@@ -112,46 +112,50 @@ struct Worker {
     deliver: Deliver,
     limits: Limits,
     deadline: Arc<Mutex<Option<Instant>>>,
-    engine: Option<Engine>,
+    interrupted: Arc<AtomicBool>,
+    runtime: Option<PluginRuntime>,
     backlog: VecDeque<Job>,
 }
 
-/// One QuickJS runtime with the Plugin loaded in it. It is thrown away when the Plugin is
-/// stopped, and the next job starts a fresh one.
-struct Engine {
+struct PluginRuntime {
     context: Context,
     definition: Result<Persistent<Object<'static>>, PluginFailure>,
     requests: Rc<RefCell<Vec<Request>>>,
-    _runtime: Runtime,
+    quickjs: Runtime,
 }
 
 impl Worker {
     fn new(manifest: Manifest, source: String, deliver: Deliver, limits: Limits) -> Self {
         let deadline = Arc::new(Mutex::new(None));
-        let mut worker = Self { manifest, source, deliver, limits, deadline, engine: None, backlog: VecDeque::new() };
-        worker.engine();
+        let interrupted = Arc::new(AtomicBool::new(false));
+        let mut worker =
+            Self { manifest, source, deliver, limits, deadline, interrupted, runtime: None, backlog: VecDeque::new() };
+        worker.runtime();
         worker
     }
 
-    fn engine(&mut self) -> &Engine {
-        if self.engine.is_none() {
-            let engine = self.start_engine();
-            self.engine = Some(engine);
+    fn runtime(&mut self) -> &PluginRuntime {
+        if self.runtime.is_none() {
+            let runtime = self.start_runtime();
+            self.runtime = Some(runtime);
         }
-        self.engine.as_ref().expect("an engine was just started")
+        self.runtime.as_ref().expect("a runtime was just started")
     }
 
-    fn start_engine(&self) -> Engine {
+    fn start_runtime(&self) -> PluginRuntime {
         let runtime = Runtime::new().expect("a QuickJS runtime");
         runtime.set_memory_limit(self.limits.memory);
-        let deadline = self.deadline.clone();
+        let (deadline, interrupted) = (self.deadline.clone(), self.interrupted.clone());
         runtime.set_interrupt_handler(Some(Box::new(move || {
-            deadline.lock().unwrap().is_some_and(|deadline| Instant::now() >= deadline)
+            let over = deadline.lock().unwrap().is_some_and(|deadline| Instant::now() >= deadline);
+            if over {
+                interrupted.store(true, Ordering::Relaxed);
+            }
+            over
         })));
         let context = Context::full(&runtime).expect("a QuickJS context");
         let requests = Rc::new(RefCell::new(vec![]));
-        let deadline = Instant::now() + self.limits.run;
-        *self.deadline.lock().unwrap() = Some(deadline);
+        self.start_clock(self.limits.run);
         let definition = context.with(|ctx| {
             install_api(&ctx, &self.manifest.permissions, &requests)
                 .and_then(|()| load(&ctx, &self.source))
@@ -160,8 +164,8 @@ impl Worker {
                 .map_err(failure_of)
         });
         *self.deadline.lock().unwrap() = None;
-        let definition = definition.map_err(|failure| self.stopped_for(failure, self.limits.run, Some(deadline)));
-        Engine { context, definition, requests, _runtime: runtime }
+        let definition = definition.map_err(|failure| self.classify(failure, self.limits.run, &runtime));
+        PluginRuntime { context, definition, requests, quickjs: runtime }
     }
 
     fn serve(mut self, inbox: Receiver<Job>) {
@@ -215,7 +219,7 @@ impl Worker {
         }
     }
 
-    fn answer(&self, run: spotlight_core::protocol::RunId, outcome: Result<Vec<Request>, PluginFailure>) {
+    fn answer(&self, run: RunId, outcome: Result<Vec<Request>, PluginFailure>) {
         let plugin = self.manifest.id.clone();
         (self.deliver)(match outcome {
             Ok(requests) => Input::Answered { plugin, run, requests },
@@ -228,8 +232,8 @@ impl Worker {
 
     fn root_search(&mut self, text: &str) -> Result<Vec<ResultSpec>, PluginFailure> {
         let id = self.manifest.id.clone();
-        let answer = self.within(self.limits.root_search, |engine, definition| {
-            engine.context.with(|ctx| {
+        let answer = self.within(self.limits.root_search, |runtime, definition| {
+            runtime.context.with(|ctx| {
                 (|| {
                     let definition = definition.restore(&ctx)?;
                     let root_search: Function = definition.get("rootSearch")?;
@@ -257,48 +261,57 @@ impl Worker {
     where
         F: for<'js> FnOnce(Object<'js>) -> rquickjs::Result<Value<'js>>,
     {
-        self.within(self.limits.run, |engine, definition| {
-            engine.requests.borrow_mut().clear();
-            engine.context.with(|ctx| {
+        self.within(self.limits.run, |runtime, definition| {
+            runtime.requests.borrow_mut().clear();
+            runtime.context.with(|ctx| {
                 definition.restore(&ctx).and_then(f).and_then(settle).catch(&ctx).map(drop).map_err(failure_of)
             })?;
-            Ok(std::mem::take(&mut *engine.requests.borrow_mut()))
+            Ok(std::mem::take(&mut *runtime.requests.borrow_mut()))
         })
     }
 
-    /// Runs one job with the clock running. A Plugin that goes over its time or memory limit
-    /// loses its runtime, and so does one that didn't load, so the next job starts afresh.
+    // A Plugin stopped for time or memory loses its runtime, and so does one that didn't load,
+    // so the next job starts afresh.
     fn within<T>(
         &mut self,
         limit: Duration,
-        job: impl FnOnce(&Engine, Persistent<Object<'static>>) -> Result<T, PluginFailure>,
+        job: impl FnOnce(&PluginRuntime, Persistent<Object<'static>>) -> Result<T, PluginFailure>,
     ) -> Result<T, PluginFailure> {
-        let definition = self.engine().definition.clone();
+        let definition = self.runtime().definition.clone();
         let outcome = match definition {
             Ok(definition) => {
-                let engine = self.engine.as_ref().expect("an engine was just started");
-                *self.deadline.lock().unwrap() = Some(Instant::now() + limit);
-                let outcome = job(engine, definition);
-                let deadline = self.deadline.lock().unwrap().take();
-                outcome.map_err(|failure| self.stopped_for(failure, limit, deadline))
+                self.start_clock(limit);
+                let runtime = self.runtime.as_ref().expect("a runtime was just started");
+                let outcome = job(runtime, definition);
+                *self.deadline.lock().unwrap() = None;
+                outcome.map_err(|failure| self.classify(failure, limit, &runtime.quickjs))
             }
             Err(failure) => {
-                self.engine = None;
+                self.runtime = None;
                 Err(failure)
             }
         };
-        if matches!(outcome, Err(PluginFailure::TookTooLong(_) | PluginFailure::TooMuchMemory(_))) {
-            self.engine = None;
+        if outcome.as_ref().is_err_and(PluginFailure::stopped) {
+            self.runtime = None;
         }
         outcome
     }
 
-    fn stopped_for(&self, failure: PluginFailure, limit: Duration, deadline: Option<Instant>) -> PluginFailure {
-        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+    fn start_clock(&self, limit: Duration) {
+        self.interrupted.store(false, Ordering::Relaxed);
+        *self.deadline.lock().unwrap() = Some(Instant::now() + limit);
+    }
+
+    // A Plugin can catch running out of memory and throw something else, so the heap itself
+    // is checked too.
+    fn classify(&self, failure: PluginFailure, limit: Duration, runtime: &Runtime) -> PluginFailure {
+        if self.interrupted.load(Ordering::Relaxed) {
             return PluginFailure::TookTooLong(limit);
         }
+        runtime.run_gc();
+        let near_cap = runtime.memory_usage().malloc_size as usize >= self.limits.memory / 10 * 9;
         match failure {
-            PluginFailure::Threw(error) if ran_out_of_memory(&error) => {
+            PluginFailure::Threw(error) if near_cap || error == QUICKJS_OUT_OF_MEMORY => {
                 PluginFailure::TooMuchMemory(self.limits.memory)
             }
             failure => failure,
@@ -306,9 +319,7 @@ impl Worker {
     }
 }
 
-fn ran_out_of_memory(error: &str) -> bool {
-    error.contains("out of memory") || error.contains("Allocation failed")
-}
+const QUICKJS_OUT_OF_MEMORY: &str = "InternalError: out of memory";
 
 fn failure_of(error: CaughtError<'_>) -> PluginFailure {
     PluginFailure::Threw(match error {

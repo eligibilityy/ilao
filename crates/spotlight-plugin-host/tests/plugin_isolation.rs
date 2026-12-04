@@ -237,3 +237,28 @@ fn endless_recursion_fails_without_taking_the_launcher_down() {
 
     assert_eq!(launcher.screen().toast, toast("Broken failed", "RangeError: Maximum call stack size exceeded"));
 }
+
+#[test]
+fn an_error_that_only_mentions_memory_is_an_ordinary_failure() {
+    let source = r#"export default { commands: { go: () => { throw new Error("out of memory"); } } };"#;
+    let mut launcher = launcher_running(BROKEN, source, Limits::default());
+
+    run_break_everything(&mut launcher);
+
+    assert_eq!(launcher.screen().toast, toast("Broken failed", "Error: out of memory"));
+}
+
+#[test]
+fn a_plugin_that_catches_running_out_of_memory_is_still_stopped() {
+    let source = r#"const hoard = [];
+        export default { commands: { go: () => {
+            try { for (;;) { hoard.push(new Array(10000).fill("spotlight")); } } catch (e) {}
+            throw new Error("gave up");
+        } } };"#;
+    let limits = Limits { memory: 16 * 1024 * 1024, run: Duration::from_secs(30), ..Limits::default() };
+    let mut launcher = launcher_running(BROKEN, source, limits);
+
+    run_break_everything(&mut launcher);
+
+    assert_eq!(launcher.screen().toast, toast("Broken stopped", "It used more than 16 MB of memory."));
+}

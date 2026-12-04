@@ -1,6 +1,6 @@
 use crate::{
     EMPTY_ROOT_SEARCH_LIMIT, Effect, Launcher, PRIMARY, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Source, Timer,
-    actions,
+    Toast,
     protocol::{ActionSpec, PluginFailure, QueryId, Ranking, ResultSpec, RootSearchAnswer, RootSearchQuery},
     ranking,
 };
@@ -89,7 +89,6 @@ impl Launcher {
         self.show_ranked(gathered);
     }
 
-    /// A failed answer counts as no Results, quietly, unless Enter was held for it.
     pub(crate) fn root_search_failed(
         &mut self,
         plugin_id: &str,
@@ -105,7 +104,7 @@ impl Launcher {
         if enter_held {
             self.pending = None;
             let name = self.plugins[plugin.expect("a waited-on Plugin")].manifest().name;
-            self.toast = Some(actions::failure_toast(&name, failure));
+            self.toast = Some(Toast::failure(&name, failure));
             return vec![];
         }
         self.answer_arrived(plugin_id, query, vec![])

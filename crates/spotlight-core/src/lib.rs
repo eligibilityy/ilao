@@ -165,14 +165,29 @@ pub struct ScreenModel {
     pub theme: Theme,
 }
 
-/// A short message in the footer, such as a Plugin's failure. It goes away at the next key,
-/// click or query change, or when the launcher hides.
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Toast {
     pub title: String,
     pub message: String,
+}
+
+impl Toast {
+    fn failure(plugin_name: &str, failure: &PluginFailure) -> Self {
+        let message = match failure {
+            PluginFailure::Threw(error) => error.clone(),
+            PluginFailure::TookTooLong(limit) => format!("It took longer than {}.", seconds(*limit)),
+            PluginFailure::TooMuchMemory(cap) => format!("It used more than {} MB of memory.", cap / (1024 * 1024)),
+        };
+        let verb = if failure.stopped() { "stopped" } else { "failed" };
+        Toast { title: format!("{plugin_name} {verb}"), message }
+    }
+}
+
+fn seconds(duration: Duration) -> String {
+    let ms = duration.as_millis();
+    if ms.is_multiple_of(1000) { format!("{} s", ms / 1000) } else { format!("{ms} ms") }
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
