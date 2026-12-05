@@ -1,4 +1,5 @@
 mod actions;
+mod form;
 mod frecency;
 mod mouse;
 pub mod protocol;
@@ -12,8 +13,9 @@ mod views;
 
 use std::{collections::BTreeMap, time::Duration};
 
+pub use form::{Field, Form};
 pub use frecency::Frecency;
-use protocol::{ActionSpec, Plugin, PluginFailure, QueryId, Ranking, Request, ResultSpec, RunId, ViewSpec};
+use protocol::{ActionSpec, FieldValue, Plugin, PluginFailure, QueryId, Ranking, Request, ResultSpec, RunId, ViewSpec};
 pub use protocol::{ClipboardContent, Confirmation, Copied, SystemAction};
 pub use reload::Reload;
 use serde::{Deserialize, Serialize};
@@ -46,6 +48,10 @@ pub enum Input {
     Key(Key),
     Shortcut(Shortcut),
     ActionFilterChanged(String),
+    FieldChanged {
+        field: String,
+        value: FieldValue,
+    },
     PointedAt(Target),
     Clicked(Target),
     RightClicked(Target),
@@ -104,6 +110,12 @@ pub enum Input {
     WindowsAppearance(Appearance),
     #[serde(skip)]
     ThemesFolder(BTreeMap<String, String>),
+    /// What the file dialog for a FilePicker field answered. No paths means it was cancelled.
+    #[serde(skip)]
+    FilesChosen {
+        field: String,
+        paths: Vec<String>,
+    },
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -117,6 +129,7 @@ pub enum Target {
     Elsewhere,
     Confirm,
     Cancel,
+    Field(usize),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -158,6 +171,10 @@ impl Shortcut {
         Self { ctrl: true, ..Self::plain(key) }
     }
 
+    pub fn shift(key: &str) -> Self {
+        Self { shift: true, ..Self::plain(key) }
+    }
+
     pub fn ctrl_shift(key: &str) -> Self {
         Self { shift: true, ..Self::ctrl(key) }
     }
@@ -166,25 +183,61 @@ impl Shortcut {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     Show,
-    Hide { give_focus_back: bool },
-    LaunchApp { id: String },
-    LaunchAppAsAdministrator { id: String },
-    ShowInExplorer { path: String },
-    CopyToClipboard { text: String },
-    Open { target: String },
-    OpenWith { path: String },
-    Paste { text: String },
-    System { action: SystemAction },
-    PasteContent { content: ClipboardContent },
-    CopyContent { content: ClipboardContent },
+    Hide {
+        give_focus_back: bool,
+    },
+    LaunchApp {
+        id: String,
+    },
+    LaunchAppAsAdministrator {
+        id: String,
+    },
+    ShowInExplorer {
+        path: String,
+    },
+    CopyToClipboard {
+        text: String,
+    },
+    Open {
+        target: String,
+    },
+    OpenWith {
+        path: String,
+    },
+    Paste {
+        text: String,
+    },
+    System {
+        action: SystemAction,
+    },
+    PasteContent {
+        content: ClipboardContent,
+    },
+    CopyContent {
+        content: ClipboardContent,
+    },
     // The empty Root Search is already on the Screen Model, so the page draws it before the
     // Shell suspends it.
     Suspend,
     Quit,
-    Notify { title: String, message: String },
-    StartTimer { timer: Timer, after: Duration },
+    Notify {
+        title: String,
+        message: String,
+    },
+    /// Opens the file dialog for a FilePicker field. The launcher stays open meanwhile.
+    ChooseFiles {
+        field: String,
+        multiple: bool,
+    },
+    StartTimer {
+        timer: Timer,
+        after: Duration,
+    },
     SaveFrecency(Frecency),
-    SetWindowLook { backdrop: Backdrop, appearance: Appearance },
+    SetWindowLook {
+        backdrop: Backdrop,
+        appearance: Appearance,
+    },
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -263,6 +316,7 @@ pub struct ListView {
     pub primary_action: Option<String>,
     pub layout: Layout,
     pub detail: Option<Detail>,
+    pub form: Option<Form>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -277,6 +331,7 @@ pub enum Layout {
         columns: u8,
     },
     Detail,
+    Form,
 }
 
 impl Default for Layout {
@@ -380,6 +435,7 @@ pub struct Launcher {
     theme_problem: Option<String>,
     window_look: Option<(Backdrop, Appearance)>,
     toast: Option<Toast>,
+    choosing_files: bool,
     views: Vec<views::OpenView>,
     view_query: Option<QueryId>,
 }
@@ -412,6 +468,7 @@ impl Launcher {
             theme_problem: None,
             window_look: None,
             toast: None,
+            choosing_files: false,
             views: vec![],
             view_query: None,
         }
@@ -468,6 +525,22 @@ impl Launcher {
                 self.filter_actions(text);
                 vec![]
             }
+            Input::FieldChanged { field, value } => {
+                self.change_field(&field, value);
+                vec![]
+            }
+            Input::FilesChosen { field, paths } => {
+                self.choosing_files = false;
+                if !paths.is_empty() {
+                    self.change_field(&field, FieldValue::Files(paths));
+                }
+                vec![]
+            }
+            Input::Key(Key::Enter) if self.in_form() => vec![],
+            Input::Key(Key::Tab) if self.in_form() => {
+                self.focus_next_field();
+                vec![]
+            }
             Input::Key(Key::Enter) if self.hold_enter_for_bang() => vec![],
             Input::Key(Key::Enter) => self.run_acted_on(PRIMARY),
             Input::Shortcut(shortcut) => self.shortcut_pressed(&shortcut),
@@ -481,6 +554,8 @@ impl Launcher {
                 self.move_selection(key);
                 vec![]
             }
+            // The file dialog takes focus from the launcher while the user picks.
+            Input::FocusLost if self.choosing_files => vec![],
             Input::FocusLost if self.visible => self.hide(true),
             Input::FocusLost => vec![],
             Input::TrayQuit => vec![Effect::Quit],
@@ -554,6 +629,7 @@ impl Launcher {
     fn hide(&mut self, give_focus_back: bool) -> Vec<Effect> {
         self.visible = false;
         self.hidden_at = Some(self.now);
+        self.choosing_files = false;
         self.action_panel = None;
         self.confirming = None;
         self.toast = None;
@@ -617,6 +693,7 @@ impl Launcher {
             primary_action,
             layout,
             detail,
+            form: self.form_screen(),
         }
     }
 
@@ -692,4 +769,15 @@ enum Source {
     PluginResult { plugin: usize, result_id: String },
     ViewResult { plugin: usize, result_id: String },
     Fallback { plugin: usize, command_id: String },
+}
+
+impl Source {
+    fn plugin(&self) -> usize {
+        match self {
+            Source::Command { plugin, .. }
+            | Source::PluginResult { plugin, .. }
+            | Source::ViewResult { plugin, .. }
+            | Source::Fallback { plugin, .. } => *plugin,
+        }
+    }
 }

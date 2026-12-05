@@ -1,6 +1,11 @@
+use std::collections::BTreeMap;
+
 use crate::{
-    CommandView, Effect, Key, Launcher, Layout, RootResult, Source, Toast, View,
-    protocol::{CommandMode, CommandSpec, PluginFailure, QueryId, ViewAnswer, ViewQuery, ViewSpec},
+    CommandView, Effect, Form, Key, Launcher, Layout, RootResult, Source, Toast, View,
+    form::FormState,
+    protocol::{
+        CommandMode, CommandSpec, FieldKind, FieldValue, PluginFailure, QueryId, ViewAnswer, ViewQuery, ViewSpec,
+    },
     ranking,
 };
 
@@ -13,7 +18,10 @@ pub(crate) struct OpenView {
     list: Vec<RootResult>,
     filtering: bool,
     layout: Layout,
+    form: Option<FormState>,
     answered: Option<QueryId>,
+    // Gone back to from a View above, so its next answer keeps the selected Result.
+    returned_to: bool,
 }
 
 struct Beneath {
@@ -80,7 +88,9 @@ impl Launcher {
             list: vec![],
             filtering: false,
             layout: Layout::default(),
+            form: None,
             answered: None,
+            returned_to: false,
         });
         self.results.clear();
         self.set_query(query)
@@ -93,8 +103,30 @@ impl Launcher {
         self.query = view.beneath.query;
         self.query_revision = self.query_revision.wrapping_add(1);
         self.selected = 0;
-        self.reselect = view.beneath.selected_id;
+        // A View beneath shows what it last showed at once, until its Plugin answers again.
+        if let Some(beneath) = self.views.last_mut() {
+            beneath.returned_to = true;
+            self.show_view_list();
+            let id = view.beneath.selected_id.as_deref();
+            self.selected = self.results.iter().position(|r| Some(r.row.id.as_str()) == id).unwrap_or(0);
+        } else {
+            self.reselect = view.beneath.selected_id;
+        }
         self.search()
+    }
+
+    // A Plugin's own View above its open one, such as a Form, is part of the same Command.
+    pub(crate) fn push_view_of(&mut self, plugin: usize) -> Vec<Effect> {
+        let Some(top) = self.views.last().filter(|v| v.plugin == plugin) else { return vec![] };
+        let command = CommandSpec::new(&top.command_id, &top.title);
+        self.open_view(plugin, command, None, String::new(), self.query.clone())
+    }
+
+    pub(crate) fn pop_view_of(&mut self, plugin: usize) -> Vec<Effect> {
+        if self.views.last().is_none_or(|v| v.plugin != plugin) {
+            return vec![];
+        }
+        self.go_back()
     }
 
     pub(crate) fn leave_command_views(&mut self) {
@@ -106,7 +138,8 @@ impl Launcher {
 
     pub(crate) fn search_view(&mut self) -> Vec<Effect> {
         let Some(view) = self.views.last() else { return vec![] };
-        if view.filtering {
+        // A View gone back to may have changed beneath, such as by saving a Form above it.
+        if view.filtering && !view.returned_to {
             self.show_view_list();
             return vec![];
         }
@@ -163,13 +196,20 @@ impl Launcher {
             }
         }
         let view = self.views.last_mut().expect("an open View");
-        let again = view.answered == Some(query);
+        let again = view.answered == Some(query) || std::mem::take(&mut view.returned_to);
         let (selected_index, selected_id) = (self.selected, self.results.get(self.selected).map(|r| r.row.id.clone()));
         let selected_id = selected_id.filter(|_| again);
         view.answered = Some(query);
         view.filtering = list.filtering;
         view.layout = list.layout;
         view.list = results;
+        if let Some(title) = list.title {
+            view.title = title;
+        }
+        match list.form {
+            Some(fields) => view.form.get_or_insert_with(FormState::default).drawn(fields),
+            None => view.form = None,
+        }
         self.show_view_list();
         // If the selected Result is gone (deleted, say), the one that took its place is selected.
         if let Some(id) = selected_id {
@@ -187,6 +227,51 @@ impl Launcher {
             view.list.clone()
         };
         self.selected = 0;
+    }
+
+    fn open_form(&mut self) -> Option<&mut FormState> {
+        self.views.last_mut().and_then(|v| v.form.as_mut())
+    }
+
+    pub(crate) fn in_form(&self) -> bool {
+        self.views.last().is_some_and(|v| v.form.is_some())
+    }
+
+    pub(crate) fn form_screen(&self) -> Option<Form> {
+        self.views.last().and_then(|v| v.form.as_ref()).map(FormState::screen)
+    }
+
+    pub(crate) fn form_values(&self) -> Option<BTreeMap<String, FieldValue>> {
+        self.views.last().and_then(|v| v.form.as_ref()).map(FormState::values)
+    }
+
+    pub(crate) fn change_field(&mut self, id: &str, value: FieldValue) {
+        if let Some(form) = self.open_form() {
+            form.change(id, value);
+        }
+    }
+
+    pub(crate) fn focus_next_field(&mut self) {
+        if let Some(form) = self.open_form() {
+            form.focus_next();
+        }
+    }
+
+    pub(crate) fn focus_previous_field(&mut self) {
+        if let Some(form) = self.open_form() {
+            form.focus_previous();
+        }
+    }
+
+    // Clicking a FilePicker field opens the file dialog.
+    pub(crate) fn field_clicked(&mut self, index: usize) -> Vec<Effect> {
+        let Some(form) = self.open_form() else { return vec![] };
+        form.focus(index);
+        let Some(field) = form.field(index) else { return vec![] };
+        let FieldKind::FilePicker { multiple } = field.kind else { return vec![] };
+        let field = field.id.clone();
+        self.choosing_files = true;
+        vec![Effect::ChooseFiles { field, multiple }]
     }
 
     pub(crate) fn layout(&self) -> Layout {

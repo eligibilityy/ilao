@@ -3,7 +3,7 @@ use std::{sync::mpsc::Receiver, time::Duration};
 use crate::{
     Appearance, Copied, Effect, Frecency, Input, Key, Launcher, Reload, ScreenModel, Shortcut, Target, Timer,
     Timestamp,
-    protocol::{Plugin, QueryId, Request, ResultSpec, RunId},
+    protocol::{FieldValue, Plugin, QueryId, Request, ResultSpec, RunId},
 };
 
 const START: Timestamp = Timestamp(1_767_225_600_000);
@@ -93,6 +93,15 @@ impl Harness {
 
     pub fn type_over(&mut self, text: &str) {
         self.send(Input::QueryChanged(text.into()));
+    }
+
+    pub fn fill(&mut self, field: &str, value: FieldValue) {
+        self.send(Input::FieldChanged { field: field.into(), value });
+    }
+
+    pub fn choose_files(&mut self, field: &str, paths: &[&str]) {
+        let paths = paths.iter().map(|p| p.to_string()).collect();
+        self.send(Input::FilesChosen { field: field.into(), paths });
     }
 
     pub fn press(&mut self, key: Key) {

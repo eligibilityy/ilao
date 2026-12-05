@@ -1,7 +1,7 @@
 mod common;
 
-use common::launcher_with_builtins;
-use spotlight_core::{Effect, Key, Shortcut, testing::Harness};
+use common::{launcher_with_builtins, wait_until};
+use spotlight_core::{Effect, Key, Shortcut, protocol::FieldValue, testing::Harness};
 
 fn type_bang(query: &str) -> Harness {
     let mut launcher = launcher_with_builtins();
@@ -130,4 +130,77 @@ fn bang_searches_are_never_remembered() {
     launcher.hotkey();
 
     assert_eq!(launcher.titles(), Vec::<String>::new());
+}
+
+fn manage_bangs(launcher: &mut Harness) {
+    launcher.hotkey();
+    launcher.type_text("bangs ");
+    launcher.wait_for_answer();
+}
+
+fn in_form(launcher: &Harness) -> bool {
+    launcher.screen().list().form.is_some()
+}
+
+fn add_bang(launcher: &mut Harness, keyword: &str, name: &str, url: &str) {
+    launcher.press_shortcut(Shortcut::ctrl("N"));
+    wait_until(launcher, in_form);
+    launcher.fill("keyword", FieldValue::text(keyword));
+    launcher.fill("name", FieldValue::text(name));
+    launcher.fill("url", FieldValue::text(url));
+    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+}
+
+// From Manage Bangs, back to Root Search.
+fn search_with_bang(launcher: &mut Harness, query: &str) {
+    launcher.press(Key::Escape);
+    launcher.type_over(query);
+    launcher.wait_for_answer();
+}
+
+#[test]
+fn a_bang_added_through_a_form_works_at_once() {
+    let mut launcher = launcher_with_builtins();
+    manage_bangs(&mut launcher);
+
+    add_bang(&mut launcher, "mine", "My Wiki", "https://wiki.example/search?q={query}");
+    wait_until(&mut launcher, |l| !in_form(l) && l.titles().contains(&"My Wiki".to_string()));
+    search_with_bang(&mut launcher, "!mine lofi");
+    assert_eq!(launcher.titles(), ["Search My Wiki for lofi"]);
+    run_selected(&mut launcher);
+
+    assert_eq!(opened(&launcher), ["https://wiki.example/search?q=lofi"]);
+}
+
+#[test]
+fn a_bangs_url_needs_a_place_for_the_query() {
+    let mut launcher = launcher_with_builtins();
+    manage_bangs(&mut launcher);
+
+    add_bang(&mut launcher, "mine", "My Wiki", "https://wiki.example/");
+    wait_until(&mut launcher, |l| l.screen().list().form.as_ref().is_some_and(|f| f.fields[2].error.is_some()));
+
+    let form = launcher.screen().list().form.clone().unwrap();
+    assert_eq!(form.fields[2].error.as_deref(), Some("Put {query} where the search text goes"));
+}
+
+#[test]
+fn a_bang_of_your_own_can_be_edited_and_removed() {
+    let mut launcher = launcher_with_builtins();
+    manage_bangs(&mut launcher);
+    add_bang(&mut launcher, "mine", "My Wiki", "https://wiki.example/search?q={query}");
+    wait_until(&mut launcher, |l| !in_form(l) && l.titles()[0] == "My Wiki");
+    launcher.press(Key::Up);
+
+    launcher.press(Key::Enter);
+    wait_until(&mut launcher, in_form);
+    launcher.fill("name", FieldValue::text("Our Wiki"));
+    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+    wait_until(&mut launcher, |l| !in_form(l) && l.titles()[0] == "Our Wiki");
+    launcher.press_shortcut(Shortcut::ctrl_shift("X"));
+    launcher.press(Key::Enter);
+    wait_until(&mut launcher, |l| l.titles()[0] != "Our Wiki");
+
+    search_with_bang(&mut launcher, "!mine lofi");
+    assert_eq!(launcher.titles(), ["No Bang !mine"]);
 }

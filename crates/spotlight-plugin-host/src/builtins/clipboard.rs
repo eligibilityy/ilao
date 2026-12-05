@@ -167,7 +167,7 @@ impl ClipboardHistoryPlugin {
             .filter(|e| words.is_empty() || matches(&e.stored, &words))
             .map(|e| self.result(e))
             .collect();
-        ViewSpec { results, filtering: false, layout: Layout::List { detail_pane: true } }
+        ViewSpec { results, layout: Layout::List { detail_pane: true }, ..ViewSpec::default() }
     }
 
     // Sent again for the open View's query, so it shows the change without the user typing.

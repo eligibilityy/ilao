@@ -53,8 +53,13 @@ impl Launcher {
         if *shortcut == action_panel_shortcut() {
             return self.toggle_action_panel();
         }
+        // A Form's first Action submits it, and Enter belongs to its fields.
         if *shortcut == Shortcut::ctrl("Enter") {
-            return self.run_acted_on(SECONDARY);
+            return self.run_acted_on(if self.in_form() { PRIMARY } else { SECONDARY });
+        }
+        if *shortcut == Shortcut::shift("Tab") && self.in_form() {
+            self.focus_previous_field();
+            return vec![];
         }
         let Some(result) = self.acted_on() else { return vec![] };
         let own_shortcut = |(index, a): &(usize, &crate::protocol::ActionSpec)| {
@@ -116,6 +121,7 @@ impl Launcher {
 
     pub(crate) fn action_panel_screen(&self) -> Option<ActionPanel> {
         let panel = self.action_panel.as_ref()?;
+        let in_form = self.in_form();
         let actions: Vec<ActionRow> = panel
             .shown()
             .into_iter()
@@ -125,6 +131,8 @@ impl Launcher {
                 title: a.title.clone(),
                 icon: a.icon.clone(),
                 shortcut: match index {
+                    PRIMARY if in_form => Some(Shortcut::ctrl("Enter")),
+                    SECONDARY if in_form => None,
                     PRIMARY => Some(Shortcut::plain("Enter")),
                     SECONDARY => Some(Shortcut::ctrl("Enter")),
                     _ => a.shortcut.clone(),
@@ -192,7 +200,8 @@ impl Launcher {
             }
             Source::PluginResult { plugin, result_id } | Source::ViewResult { plugin, result_id } => {
                 let in_view = matches!(result.source, Source::ViewResult { .. });
-                let run = ActionRun { id, result_id: result_id.clone(), action_id: action.id.clone(), in_view };
+                let form = self.form_values().filter(|_| in_view);
+                let run = ActionRun { id, result_id: result_id.clone(), action_id: action.id.clone(), in_view, form };
                 (*plugin, self.plugins[*plugin].run_action(&run))
             }
         };
@@ -306,6 +315,8 @@ impl Launcher {
                     effects.extend(self.hide(true));
                     effects.push(Effect::System { action });
                 }
+                Request::PushView => effects.extend(self.push_view_of(result.source.plugin())),
+                Request::PopView => effects.extend(self.pop_view_of(result.source.plugin())),
             }
         }
         if remembered {
@@ -316,5 +327,5 @@ impl Launcher {
 }
 
 fn hides_launcher(request: &Request) -> bool {
-    !matches!(request, Request::SetQuery { .. } | Request::QuitLauncher)
+    !matches!(request, Request::SetQuery { .. } | Request::QuitLauncher | Request::PushView | Request::PopView)
 }

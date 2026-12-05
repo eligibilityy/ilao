@@ -17,7 +17,7 @@ impl Launcher {
                 Target::Action(place) => self.run_shown_action(place),
                 Target::ActionsButton => self.toggle_action_panel(),
                 Target::PrimaryAction => self.run_acted_on(PRIMARY),
-                Target::Result(_) | Target::Elsewhere | Target::Confirm | Target::Cancel => {
+                Target::Result(_) | Target::Elsewhere | Target::Confirm | Target::Cancel | Target::Field(_) => {
                     self.action_panel = None;
                     vec![]
                 }
@@ -30,6 +30,7 @@ impl Launcher {
             }
             Target::PrimaryAction => self.run_acted_on(PRIMARY),
             Target::ActionsButton => self.toggle_action_panel(),
+            Target::Field(index) => self.field_clicked(index),
             _ => vec![],
         }
     }

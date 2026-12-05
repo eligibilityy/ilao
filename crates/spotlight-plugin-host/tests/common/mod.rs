@@ -95,3 +95,11 @@ pub fn plugin_inbox() -> (Deliver, mpsc::Receiver<spotlight_core::Input>) {
     });
     (deliver, received)
 }
+
+// Takes the Plugins' answers until the screen shows what the test waits for. An Action
+// that pushes or pops a View answers more than once.
+pub fn wait_until(launcher: &mut Harness, shown: impl Fn(&Harness) -> bool) {
+    while !shown(launcher) {
+        launcher.wait_for_answer();
+    }
+}

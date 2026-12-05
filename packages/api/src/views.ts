@@ -1,6 +1,9 @@
 /// <reference path="./host.d.ts" />
 import type { ActionSpec } from "./bindings/ActionSpec";
 import type { Confirmation } from "./bindings/Confirmation";
+import type { FieldKind } from "./bindings/FieldKind";
+import type { FieldSpec } from "./bindings/FieldSpec";
+import type { FieldValue } from "./bindings/FieldValue";
 import type { ViewSpec } from "./bindings/ViewSpec";
 import type { ResultSpec } from "./bindings/ResultSpec";
 import type { Detail as DetailSpec } from "../../../app/src/bindings/Detail";
@@ -11,7 +14,18 @@ import { jsx, type Component, type Element, type Node } from "./jsx-runtime";
 
 // The launcher draws these. Rendering stops at them and reads their props.
 const DRAWN = Symbol("drawn");
-type Drawn = "list" | "list-item" | "item-detail" | "detail" | "grid" | "grid-item" | "action-panel" | "action";
+type Drawn =
+  | "list"
+  | "list-item"
+  | "item-detail"
+  | "detail"
+  | "grid"
+  | "grid-item"
+  | "form"
+  | "field"
+  | "dropdown-item"
+  | "action-panel"
+  | "action";
 
 function drawn<P>(name: Drawn): Component<P> {
   const component = (() => null) as Component<P>;
@@ -70,6 +84,71 @@ export const Grid: Component<GridProps> & { Item: Component<GridItemProps> } = O
   Item: drawn<GridItemProps>("grid-item"),
 });
 
+export interface FormProps {
+  children?: Node;
+  /** Shown above the Form in place of the Command's title. */
+  title?: string;
+  /** The first Action submits the Form: give it an `Action.SubmitForm`. */
+  actions?: Node;
+}
+
+interface FieldProps<T extends FieldValue> {
+  id: string;
+  title: string;
+  /** The value the field starts with. The launcher keeps what the user enters from then on. */
+  defaultValue?: T;
+  /** Shown next to the field. Set it from `onSubmit` to ask for a fix before saving. */
+  error?: string;
+}
+
+export interface TextFieldProps extends FieldProps<string> {
+  placeholder?: string;
+}
+
+export interface DropdownProps extends FieldProps<string> {
+  children?: Node;
+}
+
+export interface CheckboxProps extends FieldProps<boolean> {
+  /** Text beside the box. */
+  label?: string;
+}
+
+export interface FilePickerProps extends FieldProps<string[]> {
+  multiple?: boolean;
+}
+
+/** What `Action.SubmitForm` receives: each field's value by its id. */
+export type FormValues = Record<string, FieldValue>;
+
+const Field = drawn<Record<string, unknown>>("field");
+
+function field<P extends FieldProps<FieldValue>>(kind: (props: P) => FieldKind): Component<P> {
+  return (props: P) => jsx(Field as Component<never>, { ...(props as object), kind: kind(props) });
+}
+
+export const Form: Component<FormProps> & {
+  TextField: Component<TextFieldProps>;
+  TextArea: Component<TextFieldProps>;
+  Dropdown: Component<DropdownProps> & { Item: Component<{ value: string; title: string }> };
+  Checkbox: Component<CheckboxProps>;
+  /** A day, as `YYYY-MM-DD`. */
+  DatePicker: Component<FieldProps<string>>;
+  /** Paths of files chosen in the Windows file dialog. */
+  FilePicker: Component<FilePickerProps>;
+} = Object.assign(drawn<FormProps>("form"), {
+  TextField: field<TextFieldProps>(() => ({ type: "text" })),
+  TextArea: field<TextFieldProps>(() => ({ type: "textArea" })),
+  // Its options are read from its children once it renders.
+  Dropdown: Object.assign(
+    field<DropdownProps>(() => ({ type: "dropdown", options: [] })),
+    { Item: drawn<{ value: string; title: string }>("dropdown-item") },
+  ),
+  Checkbox: field<CheckboxProps>(({ label }) => ({ type: "checkbox", label })),
+  DatePicker: field<FieldProps<string>>(() => ({ type: "date" })),
+  FilePicker: field<FilePickerProps>(({ multiple }) => ({ type: "filePicker", multiple })),
+});
+
 export const ActionPanel: Component<{ children?: Node }> = drawn("action-panel");
 
 export interface ActionProps {
@@ -88,10 +167,31 @@ interface ContentActionProps {
   shortcut?: Shortcut;
 }
 
+interface SubmitFormProps {
+  title?: string;
+  icon?: Icon;
+  /** Runs with the Form's values. To keep the Form open, set an `error` on a field instead of saving. */
+  onSubmit: (values: FormValues) => void | Promise<void>;
+}
+
+interface PushProps {
+  title: string;
+  icon?: Icon;
+  shortcut?: Shortcut;
+  /** The View to show above this one, such as a Form. Esc goes back. */
+  target: Node;
+}
+
 export const Action: Component<ActionProps> & {
   Paste: Component<ContentActionProps>;
   CopyToClipboard: Component<ContentActionProps>;
+  SubmitForm: Component<SubmitFormProps>;
+  Push: Component<PushProps>;
 } = Object.assign(drawn<ActionProps>("action"), {
+  SubmitForm: ({ title = "Submit", onSubmit, ...rest }: SubmitFormProps) =>
+    jsx(Action as Component<never>, { title, ...rest, onAction: onSubmit }),
+  Push: ({ target, ...rest }: PushProps) =>
+    jsx(Action as Component<never>, { ...rest, onAction: () => push(target) }),
   /** Needs the `paste` Permission. Pastes into the app the user was in before opening the launcher. */
   Paste: ({ content, title = "Paste", ...rest }: ContentActionProps) =>
     jsx(Action as Component<never>, { title, ...rest, onAction: () => __spotlight.paste(content) }),
@@ -122,6 +222,13 @@ interface EffectSlot {
   cleanup: (() => void) | void;
 }
 
+// Each View the Plugin pushed keeps its own hook state, so the one beneath is as it was left.
+interface Level {
+  root: Node;
+  instances: Map<string, Instance>;
+}
+
+let levels: Level[] = [];
 let instances = new Map<string, Instance>();
 let visited = new Set<string>();
 let current: Instance | undefined;
@@ -136,12 +243,17 @@ function hook<T>(make: () => T): T {
   return current.hooks[index] as T;
 }
 
-export function useState<T>(initial: T | (() => T)): [T, (next: T | ((previous: T) => T)) => void] {
-  const slot = hook<StateSlot<T>>(() => ({
+type SetState<T> = (next: T | ((previous: T) => T)) => void;
+
+export function useState<T>(initial: T | (() => T)): [T, SetState<T>];
+/** State that starts undefined, such as a field's error before the Form is submitted. */
+export function useState<T = undefined>(): [T | undefined, SetState<T | undefined>];
+export function useState<T>(initial?: T | (() => T)): [T | undefined, SetState<T | undefined>] {
+  const slot = hook<StateSlot<T | undefined>>(() => ({
     value: typeof initial === "function" ? (initial as () => T)() : initial,
   }));
-  const set = (next: T | ((previous: T) => T)) => {
-    const value = typeof next === "function" ? (next as (previous: T) => T)(slot.value) : next;
+  const set = (next: T | undefined | ((previous: T | undefined) => T | undefined)) => {
+    const value = typeof next === "function" ? (next as (previous: T | undefined) => T | undefined)(slot.value) : next;
     if (!Object.is(value, slot.value)) {
       slot.value = value;
       dirty = true;
@@ -207,11 +319,23 @@ function keyOf(node: Node): string | undefined {
 
 const EMPTY: ViewSpec = { results: [], filtering: true };
 
-// One open View per Plugin: the launcher shows a single Command View at a time.
-let root: Component<never> | undefined;
+// One open Command per Plugin, with the Views it pushed above it.
 let searchHandler: ((text: string) => void) | undefined;
-let handlers = new Map<string, () => void | Promise<void>>();
+let handlers = new Map<string, (values?: FormValues) => void | Promise<void>>();
 let shown = "";
+
+/** Shows a View above the open one, such as a Form. Esc, or `pop()`, goes back to it. */
+export function push(view: Node): void {
+  if (levels.length === 0) throw new Error("push() can only be called while a View is open");
+  levels.push({ root: view, instances: new Map() });
+  dirty = true;
+  __spotlight.pushView();
+}
+
+/** Goes back from a View the Plugin pushed, such as after a Form is saved. */
+export function pop(): void {
+  __spotlight.popView();
+}
 
 function flush(): string {
   let list = EMPTY;
@@ -220,7 +344,9 @@ function flush(): string {
     dirty = false;
     visited = new Set();
     effects = [];
-    const tree = root ? render(jsx(root, null), "") : [];
+    const top = levels[levels.length - 1];
+    instances = top?.instances ?? new Map();
+    const tree = top ? render(top.root, "") : [];
     for (const [id, instance] of instances) {
       if (!visited.has(id)) {
         cleanUp(instance);
@@ -243,10 +369,12 @@ function cleanUp(instance: Instance) {
 }
 
 function read(tree: Rendered[]): ViewSpec {
-  const view = tree.find((node) => node.drawn === "list" || node.drawn === "grid" || node.drawn === "detail");
+  const views: Drawn[] = ["list", "grid", "detail", "form"];
+  const view = tree.find((node) => views.includes(node.drawn));
   handlers = new Map();
   searchHandler = view?.props.onSearchTextChange as ((text: string) => void) | undefined;
   if (!view) return EMPTY;
+  if (view.drawn === "form") return formOf(view);
   if (view.drawn === "detail") {
     const props = view.props as unknown as DetailProps & { title?: string };
     const detail = detailOf(props);
@@ -273,6 +401,24 @@ function read(tree: Rendered[]): ViewSpec {
   return { results, filtering: !searchHandler, layout };
 }
 
+function formOf(view: Rendered): ViewSpec {
+  const { title } = view.props as FormProps;
+  const fields = view.children
+    .filter((node) => node.drawn === "field")
+    .map((node): FieldSpec => {
+      const props = node.props as unknown as TextFieldProps & { kind: FieldKind; defaultValue?: FieldValue };
+      let kind = props.kind;
+      if (kind.type === "dropdown") {
+        const items = node.children.filter((child) => child.drawn === "dropdown-item");
+        kind = { type: "dropdown", options: items.map((item) => item.props as { value: string; title: string }) };
+      }
+      const { id, title, placeholder, defaultValue: value, error } = props;
+      return { id, title, kind, placeholder, value, error };
+    });
+  const result = { id: "form", title: title ?? "", actions: actionsOf("form", view) };
+  return { results: [result], filtering: false, layout: { type: "form" }, title, form: fields };
+}
+
 function actionsOf(id: string, node: Rendered): ActionSpec[] {
   const panel = node.actions.find((child) => child.drawn === "action-panel");
   return (panel?.children ?? [])
@@ -292,21 +438,31 @@ function iconOf(content: { source: string } | Icon): Icon {
   return "source" in content ? { type: "image", path: content.source } : content;
 }
 
-function close() {
-  for (const instance of instances.values()) cleanUp(instance);
+function closeAll() {
+  while (levels.length > 0) close();
+}
+
+// Closes the top View. Answers whether a View the Plugin pushed is still open beneath.
+function close(): boolean {
+  const top = levels.pop();
+  for (const instance of top?.instances.values() ?? []) cleanUp(instance);
+  if (levels.length > 0) {
+    flush();
+    return true;
+  }
   instances = new Map();
-  root = undefined;
   searchHandler = undefined;
   handlers = new Map();
   shown = "";
+  return false;
 }
 
 // What the Plugin Drawn calls. Every call answers with the View as JSON, or null when an
 // Action left it as it was.
 export const viewHost = {
   open(component: Component<never>, text: string): string {
-    close();
-    root = component;
+    closeAll();
+    levels = [{ root: jsx(component, null), instances: new Map() }];
     flush();
     if (text && searchHandler) searchHandler(text);
     return flush();
@@ -315,16 +471,16 @@ export const viewHost = {
     if (searchHandler) searchHandler(text);
     return flush();
   },
-  async act(resultId: string, actionId: string): Promise<string | null> {
+  async act(resultId: string, actionId: string, values?: string): Promise<string | null> {
     const before = shown;
     const handler = handlers.get(`${resultId}\n${actionId}`);
-    if (handler) await handler();
+    if (handler) await handler(values === undefined ? undefined : (JSON.parse(values) as FormValues));
     const after = flush();
     return after === before ? null : after;
   },
   // Called once the Plugin's pending promises have run, for state they set since.
   rendered(): string | null {
-    return dirty && root ? flush() : null;
+    return dirty && levels.length > 0 ? flush() : null;
   },
   close,
 };

@@ -1,4 +1,4 @@
-import { Action, ActionPanel, List, definePlugin, storage, useEffect, useState } from "@spotlight/api";
+import { Action, ActionPanel, Form, List, definePlugin, pop, storage, useEffect, useState } from "@spotlight/api";
 
 interface Snippet {
   id: string;
@@ -31,12 +31,56 @@ function asCode(text: string): string {
   return `${fence}\n${text}\n${fence}`;
 }
 
+function newId(): string {
+  return `snippet-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+// Creates a Snippet, or edits the one given, then goes back to the list.
+function SnippetForm({ snippet, onSave }: { snippet?: Snippet; onSave: (snippet: Snippet) => void }) {
+  const [nameError, setNameError] = useState<string>();
+  const [textError, setTextError] = useState<string>();
+  return (
+    <Form
+      title={snippet ? "Edit Snippet" : "Create Snippet"}
+      actions={
+        <ActionPanel>
+          <Action.SubmitForm
+            title={snippet ? "Save Snippet" : "Create Snippet"}
+            onSubmit={(values) => {
+              const name = String(values.name).trim();
+              const text = String(values.text);
+              setNameError(name ? undefined : "Enter a name");
+              setTextError(text ? undefined : "Enter the text to paste");
+              if (!name || !text) return;
+              onSave({ id: snippet?.id ?? newId(), name, text });
+              pop();
+            }}
+          />
+        </ActionPanel>
+      }
+    >
+      <Form.TextField id="name" title="Name" placeholder="Thank you" defaultValue={snippet?.name} error={nameError} />
+      <Form.TextArea id="text" title="Text" defaultValue={snippet?.text} error={textError} />
+    </Form>
+  );
+}
+
 function SearchSnippets() {
-  const [snippets] = useState(() => storage.get<Snippet[]>(KEY) ?? STARTERS);
+  const [snippets, setSnippets] = useState(() => storage.get<Snippet[]>(KEY) ?? STARTERS);
   const [search, setSearch] = useState("");
   useEffect(() => {
     if (storage.get(KEY) === undefined) storage.set(KEY, STARTERS);
   }, []);
+  const save = (next: Snippet[]) => {
+    storage.set(KEY, next);
+    setSnippets(next);
+  };
+  const saveOne = (snippet: Snippet) =>
+    save(
+      snippets.some((s) => s.id === snippet.id)
+        ? snippets.map((s) => (s.id === snippet.id ? snippet : s))
+        : [...snippets, snippet],
+    );
 
   return (
     <List onSearchTextChange={setSearch} isShowingDetail>
@@ -52,6 +96,22 @@ function SearchSnippets() {
               <ActionPanel>
                 <Action.Paste content={snippet.text} />
                 <Action.CopyToClipboard content={snippet.text} />
+                <Action.Push
+                  title="Create Snippet"
+                  shortcut={{ ctrl: true, shift: false, alt: false, key: "N" }}
+                  target={<SnippetForm onSave={saveOne} />}
+                />
+                <Action.Push
+                  title="Edit Snippet"
+                  shortcut={{ ctrl: true, shift: false, alt: false, key: "E" }}
+                  target={<SnippetForm snippet={snippet} onSave={saveOne} />}
+                />
+                <Action
+                  title="Delete Snippet"
+                  shortcut={{ ctrl: true, shift: true, alt: false, key: "X" }}
+                  confirm={{ title: `Delete "${snippet.name}"?`, confirmTitle: "Delete" }}
+                  onAction={() => save(snippets.filter((s) => s.id !== snippet.id))}
+                />
               </ActionPanel>
             }
           />

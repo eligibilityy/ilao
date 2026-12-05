@@ -5,6 +5,8 @@ declare const __spotlight: {
   setQuery(text: string): void;
   paste(text: string): void;
   system(action: string): void;
+  pushView(): void;
+  popView(): void;
   storageGet(key: string): string | undefined;
   storageSet(key: string, json: string): void;
   storageRemove(key: string): void;

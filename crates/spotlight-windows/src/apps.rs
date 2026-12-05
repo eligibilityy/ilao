@@ -320,7 +320,7 @@ unsafe fn display_name(item: &IShellItem, kind: SIGDN) -> windows::core::Result<
     }
 }
 
-unsafe fn take_string(raw: PWSTR) -> Option<String> {
+pub(crate) unsafe fn take_string(raw: PWSTR) -> Option<String> {
     unsafe {
         let text = raw.to_string().ok();
         CoTaskMemFree(Some(raw.0 as *const _));

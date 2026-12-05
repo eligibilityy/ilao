@@ -4,6 +4,7 @@
   "name": "Bangs",
   "apiVersion": 1,
   "bangs": true,
+  "commands": [{ "id": "manage-bangs", "title": "Manage Bangs", "mode": "view", "keyword": "bangs" }],
   "fallbacks": [{ "id": "search-google", "title": "Search Google for {query}" }],
   "permissions": ["open", "clipboard-write"]
 }

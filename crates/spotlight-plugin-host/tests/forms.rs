@@ -1,0 +1,118 @@
+mod common;
+
+use common::{FakeCatalog, START_MENU, plugin_inbox};
+use spotlight_core::{
+    Effect, Key, Layout, Shortcut, Target,
+    protocol::{FieldValue, Manifest},
+    testing::Harness,
+};
+use spotlight_plugin_host::{rust_plugins, typescript::TypeScriptPlugin};
+
+const MANIFEST: &str = include_str!("plugins/forms/manifest.json");
+const SOURCE: &str = include_str!(concat!(env!("OUT_DIR"), "/test-plugins/forms.js"));
+
+fn opened(keyword: &str) -> Harness {
+    let (deliver, received) = plugin_inbox();
+    let manifest: Manifest = serde_json::from_str(MANIFEST).unwrap();
+    let mut plugins = rust_plugins(Box::new(FakeCatalog::with(START_MENU)));
+    plugins.push(Box::new(TypeScriptPlugin::new(manifest, SOURCE.into(), deliver)));
+    let mut launcher = Harness::new(plugins).receiving_from(received);
+    launcher.hotkey();
+    launcher.type_text(&format!("{keyword} "));
+    launcher.wait_for_answer();
+    launcher
+}
+
+fn field_titles(launcher: &Harness) -> Vec<String> {
+    let form = launcher.screen().list().form.clone().expect("a Form");
+    form.fields.iter().map(|f| f.title.clone()).collect()
+}
+
+fn submit(launcher: &mut Harness) {
+    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+    launcher.wait_for_answer();
+}
+
+#[test]
+fn a_form_shows_its_fields_and_submits_what_was_entered() {
+    let mut launcher = opened("survey");
+    assert_eq!(launcher.screen().list().layout, Layout::Form);
+    assert_eq!(field_titles(&launcher), ["Name", "Notes", "Color", "Newsletter", "When", "Files"]);
+
+    launcher.fill("name", FieldValue::text("Ada"));
+    launcher.fill("subscribe", FieldValue::Checked(true));
+    submit(&mut launcher);
+
+    let sent = r#"{"color":"blue","files":[],"name":"Ada","notes":"none","subscribe":true,"when":""}"#;
+    assert!(launcher.effects().contains(&Effect::CopyToClipboard { text: sent.into() }), "{:?}", launcher.effects());
+}
+
+fn focused(launcher: &Harness) -> String {
+    let form = launcher.screen().list().form.clone().expect("a Form");
+    form.fields[form.focused].title.clone()
+}
+
+#[test]
+fn tab_and_shift_tab_move_between_fields() {
+    let mut launcher = opened("survey");
+    assert_eq!(focused(&launcher), "Name");
+
+    launcher.press(Key::Tab);
+    launcher.press(Key::Tab);
+    assert_eq!(focused(&launcher), "Color");
+
+    launcher.press_shortcut(Shortcut::shift("Tab"));
+    assert_eq!(focused(&launcher), "Notes");
+}
+
+#[test]
+fn a_field_error_shows_next_to_it_and_keeps_the_form_open() {
+    let mut launcher = opened("signup");
+    launcher.fill("email", FieldValue::text("not an email"));
+
+    submit(&mut launcher);
+    launcher.wait_for_answer();
+
+    let form = launcher.screen().list().form.clone().expect("still the Form");
+    assert_eq!(form.fields[0].error.as_deref(), Some("Enter an email address"));
+    assert_eq!(form.fields[0].value, FieldValue::text("not an email"), "what was typed stays");
+    assert!(!launcher.effects().iter().any(|e| matches!(e, Effect::CopyToClipboard { .. })));
+
+    launcher.fill("email", FieldValue::text("ada@example.com"));
+    submit(&mut launcher);
+    assert!(launcher.effects().contains(&Effect::CopyToClipboard { text: "ada@example.com".into() }));
+}
+
+#[test]
+fn a_file_picker_opens_the_file_dialog_and_keeps_the_launcher_open_meanwhile() {
+    let mut launcher = opened("survey");
+
+    launcher.click(Target::Field(5));
+    assert!(launcher.effects().contains(&Effect::ChooseFiles { field: "files".into(), multiple: false }));
+    launcher.lose_focus();
+    launcher.choose_files("files", &[r"C:\notes.txt"]);
+
+    assert!(launcher.screen().visible);
+    let form = launcher.screen().list().form.clone().unwrap();
+    assert_eq!(form.fields[5].value, FieldValue::Files(vec![r"C:\notes.txt".into()]));
+}
+
+#[test]
+fn escape_leaves_a_form() {
+    let mut launcher = opened("survey");
+
+    launcher.press(Key::Escape);
+
+    assert!(launcher.screen().list().form.is_none());
+}
+
+#[test]
+fn a_forms_action_panel_shows_ctrl_enter_for_submitting() {
+    let mut launcher = opened("survey");
+
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+
+    let panel = launcher.screen().action_panel.expect("the Action Panel");
+    assert_eq!(panel.actions[0].title, "Send");
+    assert_eq!(panel.actions[0].shortcut, Some(Shortcut::ctrl("Enter")));
+}

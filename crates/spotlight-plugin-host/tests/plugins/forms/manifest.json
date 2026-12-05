@@ -1,0 +1,10 @@
+{
+  "id": "forms",
+  "name": "Forms",
+  "apiVersion": 1,
+  "commands": [
+    { "id": "survey", "title": "Fill Survey", "mode": "view", "keyword": "survey" },
+    { "id": "signup", "title": "Sign Up", "mode": "view", "keyword": "signup" }
+  ],
+  "permissions": ["clipboard-write"]
+}

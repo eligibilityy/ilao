@@ -45,3 +45,17 @@ export function shortcutKeys(s: Shortcut): string[] {
   keys.push(s.key === "Enter" ? "↵" : s.key);
   return keys;
 }
+
+// In a Form, Enter and the arrows belong to the fields (a new line, a dropdown's options).
+// Tab and Shift+Tab move between fields through the core.
+export function formKeyInput(e: KeyboardEvent): Input | null {
+  if (e.isComposing || MODIFIERS.has(e.key)) return null;
+  if (e.key === "Tab" && !e.ctrlKey && !e.altKey) {
+    return e.shiftKey
+      ? { type: "shortcut", value: { ctrl: false, shift: true, alt: false, key: "Tab" } }
+      : { type: "key", value: "tab" };
+  }
+  if (e.key === "Escape") return { type: "key", value: "escape" };
+  const chord = (e.ctrlKey || e.altKey) && !e.getModifierState("AltGraph");
+  return chord ? keyInput(e, false) : null;
+}

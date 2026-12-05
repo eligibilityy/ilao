@@ -6,6 +6,7 @@ import type { ScreenModel } from "./bindings/ScreenModel";
 import { ActionPanel, Keys } from "./ActionPanel";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DetailView } from "./DetailView";
+import { FormView } from "./FormView";
 import { GridView } from "./GridView";
 import { IconView } from "./IconView";
 import { ResultList } from "./ResultList";
@@ -46,6 +47,8 @@ export default function App() {
   const [text, setText] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  // Counts the launcher showing, so a Form puts focus back in its field.
+  const [shown, setShown] = useState(0);
 
   useEffect(() => {
     invoke<ScreenModel>("screen").then(setScreen);
@@ -58,6 +61,7 @@ export default function App() {
       listen("focus-search", () => {
         search.current?.focus();
         search.current?.select();
+        setShown((n) => n + 1);
       }),
     ];
     return () => unlisten.forEach((u) => u.then((f) => f()));
@@ -104,7 +108,8 @@ export default function App() {
   const title = root.type === "command" ? root.title : null;
 
   const current = root.selected != null ? root.results[root.selected] : undefined;
-  const enter = { ctrl: false, shift: false, alt: false, key: "Enter" };
+  // A Form submits with Ctrl+Enter, since Enter belongs to its fields.
+  const enter = { ctrl: root.layout.type === "form", shift: false, alt: false, key: "Enter" };
 
   return (
     <main
@@ -117,31 +122,37 @@ export default function App() {
       <header className="search-bar">
         <span className="search-glyph">{""}</span>
         {title && <span className="view-title">{title}</span>}
-        <input
-          ref={search}
-          className="search"
-          placeholder={title ? "Search..." : "Search apps, commands and more..."}
-          spellCheck={false}
-          autoFocus
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            send({ type: "queryChanged", value: e.target.value });
-          }}
-          onKeyDown={(e) => {
-            const input = keyInput(e.nativeEvent, root.layout.type === "grid");
-            if (!input) return;
-            send(input);
-            e.preventDefault();
-          }}
-        />
+        {root.form ? (
+          <span className="search-spacer" />
+        ) : (
+          <input
+            ref={search}
+            className="search"
+            placeholder={title ? "Search..." : "Search apps, commands and more..."}
+            spellCheck={false}
+            autoFocus
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              send({ type: "queryChanged", value: e.target.value });
+            }}
+            onKeyDown={(e) => {
+              const input = keyInput(e.nativeEvent, root.layout.type === "grid");
+              if (!input) return;
+              send(input);
+              e.preventDefault();
+            }}
+          />
+        )}
         <div className={screen.busy ? "loading-bar busy" : "loading-bar"} role="progressbar" aria-label="Working" />
       </header>
-      {root.layout.type === "detail" ? (
+      {root.form ? (
+        <FormView key={`${shown}`} form={root.form} active={!screen.actionPanel && !screen.confirmation} send={send} />
+      ) : root.layout.type === "detail" ? (
         <DetailView detail={root.detail} wide />
       ) : root.layout.type === "grid" ? (
         <GridView ref={list} list={root} columns={root.layout.columns} send={send} />
-      ) : root.layout.detailPane ? (
+      ) : root.layout.type === "list" && root.layout.detailPane ? (
         <div className="split">
           <ResultList ref={list} list={root} heading={title} send={send} />
           <DetailView detail={root.detail} />
@@ -160,7 +171,7 @@ export default function App() {
               <span className="toast-message">{screen.toast.message}</span>
             </span>
           )}
-          {!screen.toast && current && !current.answer && (
+          {!screen.toast && current && !current.answer && !root.form && (
             <>
               <IconView icon={current.icon} />
               {current.title}

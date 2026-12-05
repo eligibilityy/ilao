@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{collections::BTreeMap, time::Duration};
 
 use serde::{Deserialize, Serialize};
 
@@ -75,11 +75,84 @@ pub struct ViewSpec {
     /// Plugin again.
     #[serde(default)]
     pub filtering: bool,
+    /// Replaces the Command's title above the View, such as "Create Snippet" for a Form.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub title: Option<String>,
+    /// The fields of a Form View. Its Actions are on its single Result.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub form: Option<Vec<FieldSpec>>,
 }
 
 impl ViewSpec {
     pub fn searched(results: Vec<ResultSpec>) -> Self {
-        Self { results, filtering: false, layout: Layout::default() }
+        Self { results, ..Self::default() }
+    }
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FieldSpec {
+    pub id: String,
+    pub title: String,
+    pub kind: FieldKind,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub placeholder: Option<String>,
+    /// The value the field starts with, until the user changes it.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub value: Option<FieldValue>,
+    /// Shown next to the field, such as "Enter a name".
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub error: Option<String>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum FieldKind {
+    Text,
+    TextArea,
+    Dropdown {
+        options: Vec<DropdownOption>,
+    },
+    Checkbox {
+        #[serde(default)]
+        #[cfg_attr(test, ts(optional))]
+        label: Option<String>,
+    },
+    /// A day, as `YYYY-MM-DD`.
+    Date,
+    FilePicker {
+        #[serde(default)]
+        #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+        multiple: bool,
+    },
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DropdownOption {
+    pub value: String,
+    pub title: String,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum FieldValue {
+    Checked(bool),
+    Text(String),
+    Files(Vec<String>),
+}
+
+impl FieldValue {
+    pub fn text(text: &str) -> Self {
+        FieldValue::Text(text.into())
     }
 }
 
@@ -99,6 +172,8 @@ pub struct ActionRun {
     pub result_id: String,
     pub action_id: String,
     pub in_view: bool,
+    /// Every field's value, for an Action on a Form.
+    pub form: Option<BTreeMap<String, FieldValue>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -265,17 +340,43 @@ fn seconds(duration: Duration) -> String {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Request {
     QuitLauncher,
-    LaunchApp { id: String },
-    LaunchAppAsAdministrator { id: String },
-    ShowInExplorer { path: String },
-    CopyToClipboard { text: String },
-    Open { target: String },
-    OpenWith { path: String },
-    SetQuery { text: String },
-    Paste { text: String },
-    System { action: SystemAction },
-    PasteContent { content: ClipboardContent },
-    CopyContent { content: ClipboardContent },
+    LaunchApp {
+        id: String,
+    },
+    LaunchAppAsAdministrator {
+        id: String,
+    },
+    ShowInExplorer {
+        path: String,
+    },
+    CopyToClipboard {
+        text: String,
+    },
+    Open {
+        target: String,
+    },
+    OpenWith {
+        path: String,
+    },
+    SetQuery {
+        text: String,
+    },
+    Paste {
+        text: String,
+    },
+    System {
+        action: SystemAction,
+    },
+    PasteContent {
+        content: ClipboardContent,
+    },
+    CopyContent {
+        content: ClipboardContent,
+    },
+    /// The Plugin showed another View of its own above the open one, such as a Form.
+    PushView,
+    /// The Plugin closed its top View, going back to the one beneath.
+    PopView,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]

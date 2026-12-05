@@ -298,10 +298,12 @@ impl Worker {
                     self.answer(run.id, Err(PluginFailure::Threw("its View had closed".into())));
                 }
                 Job::Action(run) if run.in_view => {
+                    let values =
+                        run.form.as_ref().map(|form| serde_json::to_string(form).expect("form values as JSON"));
                     let outcome = self.call_for_text(
                         |definition| {
                             let host: Object = definition.get("__view")?;
-                            host.get::<_, Function>("act")?.call((run.result_id, run.action_id))
+                            host.get::<_, Function>("act")?.call((run.result_id, run.action_id, values))
                         },
                         true,
                     );
@@ -347,12 +349,21 @@ impl Worker {
                         outcome.and_then(|(_, json)| json.ok_or(PluginFailure::Threw("the View is missing".into())));
                     self.deliver_view(query, json);
                 }
+                // A View the Plugin pushed closes on its own, back to the one beneath.
                 Job::CloseView => {
-                    if self.view.take().is_some() {
-                        let _ = self.call(|definition| {
-                            let host: Object = definition.get("__view")?;
-                            host.get::<_, Function>("close")?.call(())
+                    if self.view.is_some() {
+                        let still_open = self.within(self.limits.run, |runtime, definition| {
+                            runtime.context.with(|ctx| {
+                                let closed = definition.restore(&ctx).and_then(|definition| {
+                                    let host: Object = definition.get("__view")?;
+                                    host.get::<_, Function>("close")?.call::<_, bool>(())
+                                });
+                                closed.catch(&ctx).map_err(failure_of)
+                            })
                         });
+                        if !still_open.unwrap_or(false) {
+                            self.view = None;
+                        }
                     }
                 }
             }
@@ -588,6 +599,10 @@ fn install_api(
             Ok(())
         })?,
     )?;
+    for (name, request) in [("pushView", Request::PushView), ("popView", Request::PopView)] {
+        let requests = requests.clone();
+        api.set(name, Function::new(ctx.clone(), move || requests.borrow_mut().push(request.clone()))?)?;
+    }
     for (prefix, store) in [("storage", &stores.storage), ("cache", &stores.cache)] {
         let (get, set, remove) = (store.clone(), store.clone(), store.clone());
         api.set(format!("{prefix}Get"), Function::new(ctx.clone(), move |key: String| get.borrow().get(&key))?)?;

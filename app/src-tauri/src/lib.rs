@@ -22,7 +22,7 @@ use spotlight_plugin_host::{Folders, Loaded, Reloader, load_plugins, typescript:
 use spotlight_windows::{
     appearance,
     apps::{self, IconLoader, WindowsAppCatalog},
-    clipboard, clipboard_watcher, files, focus, notify, paste, power,
+    clipboard, clipboard_watcher, dialog, files, focus, notify, paste, power,
     startup::StartAtLogin,
     system,
     window::{disable_alt_menu, set_cloaked},
@@ -145,6 +145,14 @@ fn apply(app: &AppHandle, effect: Effect) {
             });
         }
         Effect::Notify { title, message } => notify::warn(ours, &title, &message),
+        // The dialog runs its own message loop, so it's shown after this dispatch is done.
+        Effect::ChooseFiles { field, multiple } => {
+            let app = app.clone();
+            let _ = app.clone().run_on_main_thread(move || {
+                let paths = dialog::choose_files(ours, multiple);
+                dispatch(&app, Input::FilesChosen { field, paths });
+            });
+        }
         Effect::SetWindowLook { backdrop, appearance } => set_window_look(&w, backdrop, appearance),
         Effect::Quit => {
             give_focus_back(&shell, ours);

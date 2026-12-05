@@ -12,8 +12,22 @@ export type { FallbackSpec } from "./bindings/FallbackSpec";
 export type { Permission } from "./bindings/Permission";
 export type { ResultSpec };
 export type { Component, Element, Node } from "./jsx-runtime";
-export { Action, ActionPanel, Detail, Grid, List, useEffect, useState } from "./views";
-export type { ActionProps, DetailProps, GridItemProps, GridProps, ListItemProps, ListProps } from "./views";
+export { Action, ActionPanel, Detail, Form, Grid, List, pop, push, useEffect, useState } from "./views";
+export type {
+  ActionProps,
+  CheckboxProps,
+  DetailProps,
+  DropdownProps,
+  FilePickerProps,
+  FormProps,
+  FormValues,
+  GridItemProps,
+  GridProps,
+  ListItemProps,
+  ListProps,
+  TextFieldProps,
+} from "./views";
+export type { FieldValue } from "./bindings/FieldValue";
 
 export interface Signal {
   readonly aborted: boolean;
