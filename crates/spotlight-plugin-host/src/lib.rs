@@ -1,12 +1,16 @@
 mod builtins;
+mod storage;
 
 pub use builtins::files::FileSearchPlugin;
 pub mod typescript;
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use spotlight_core::protocol::{Manifest, Plugin};
-use typescript::{Deliver, TypeScriptPlugin};
+use typescript::{Deliver, Options, TypeScriptPlugin};
 
 include!(concat!(env!("OUT_DIR"), "/builtin_typescript.rs"));
 
@@ -17,7 +21,15 @@ pub fn builtin_plugins(
     files: Box<dyn FileIndex>,
     deliver: Deliver,
 ) -> Vec<Box<dyn Plugin>> {
-    load_plugins(catalog, files, None, deliver).plugins
+    load_plugins(catalog, files, &Folders::default(), deliver).plugins
+}
+
+// Each Plugin keeps its storage in `data/<id>` and its cache in `cache/<id>`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Folders {
+    pub plugins: Option<PathBuf>,
+    pub data: Option<PathBuf>,
+    pub cache: Option<PathBuf>,
 }
 
 pub struct Loaded {
@@ -28,11 +40,11 @@ pub struct Loaded {
 pub fn load_plugins(
     catalog: Box<dyn AppCatalog>,
     files: Box<dyn FileIndex>,
-    folder: Option<&Path>,
+    folders: &Folders,
     deliver: Deliver,
 ) -> Loaded {
     let mut problems = vec![];
-    let from_folder = folder.map(|folder| read_folder(folder, &mut problems)).unwrap_or_default();
+    let from_folder = folders.plugins.as_deref().map(|f| read_folder(f, &mut problems)).unwrap_or_default();
     let replaced = |id: &str| from_folder.iter().any(|(m, _)| m.id == id);
 
     let mut plugins = rust_plugins(catalog);
@@ -51,7 +63,12 @@ pub fn load_plugins(
             problems.push(format!("{} wasn't loaded, because {} already handles Bangs.", manifest.name, holder.name));
             continue;
         }
-        plugins.push(Box::new(TypeScriptPlugin::new(manifest, source, deliver.clone())));
+        let options = Options {
+            data_folder: folders.data.as_ref().map(|data| data.join(&manifest.id)),
+            cache_folder: folders.cache.as_ref().map(|cache| cache.join(&manifest.id)),
+            ..Options::default()
+        };
+        plugins.push(Box::new(TypeScriptPlugin::with_options(manifest, source, deliver.clone(), options)));
     }
     Loaded { plugins, problems }
 }
@@ -71,6 +88,13 @@ fn read_folder(folder: &Path, problems: &mut Vec<String>) -> Vec<(Manifest, Stri
                 Ok((manifest, source))
             };
             match read() {
+                Ok((manifest, _)) if !is_plain_name(&manifest.id) => {
+                    problems.push(format!(
+                        "{name}: its id \"{}\" can only use letters, digits, '.', '-' and '_', and can't start with '.'.",
+                        manifest.id
+                    ));
+                    None
+                }
                 Ok((manifest, _)) if manifest.api_version != API_VERSION => {
                     problems.push(format!(
                         "{} needs Spotlight's Plugin API version {}, and this Spotlight has version {API_VERSION}.",
@@ -86,6 +110,11 @@ fn read_folder(folder: &Path, problems: &mut Vec<String>) -> Vec<(Manifest, Stri
             }
         })
         .collect()
+}
+
+// A Plugin's id names its storage folders.
+fn is_plain_name(id: &str) -> bool {
+    !id.is_empty() && !id.starts_with('.') && id.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
 }
 
 pub fn rust_plugins(catalog: Box<dyn AppCatalog>) -> Vec<Box<dyn Plugin>> {

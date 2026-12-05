@@ -25,8 +25,10 @@ pub trait Plugin: Send {
     }
 
     fn view_results(&mut self, _query: &ViewQuery) -> ViewAnswer {
-        ViewAnswer::Now(vec![])
+        ViewAnswer::Now(ListSpec::default())
     }
+
+    fn close_view(&mut self) {}
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -38,8 +40,25 @@ pub struct ViewQuery {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ViewAnswer {
-    Now(Vec<ResultSpec>),
+    Now(ListSpec),
     Later,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListSpec {
+    pub results: Vec<ResultSpec>,
+    /// The launcher filters the Results by title as the query changes, without asking the
+    /// Plugin again.
+    #[serde(default)]
+    pub filtering: bool,
+}
+
+impl ListSpec {
+    pub fn searched(results: Vec<ResultSpec>) -> Self {
+        Self { results, filtering: false }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,6 +202,7 @@ pub enum Request {
     Open { target: String },
     OpenWith { path: String },
     SetQuery { text: String },
+    Paste { text: String },
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]

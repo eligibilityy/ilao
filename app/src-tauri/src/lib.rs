@@ -14,11 +14,11 @@ use std::{
 };
 
 use spotlight_core::{Appearance, Backdrop, Effect, Input, Launcher, ScreenModel, Timestamp, protocol};
-use spotlight_plugin_host::{Loaded, load_plugins, typescript::Deliver};
+use spotlight_plugin_host::{Folders, Loaded, load_plugins, typescript::Deliver};
 use spotlight_windows::{
     appearance,
     apps::{self, IconLoader, WindowsAppCatalog},
-    clipboard, files, focus, notify,
+    clipboard, files, focus, notify, paste,
     startup::StartAtLogin,
     window::{disable_alt_menu, set_cloaked},
 };
@@ -40,6 +40,8 @@ const START_AT_LOGIN_SET_UP: &str = "start-at-login-set-up";
 const ICON_PIXELS: i32 = 48;
 
 const PLUGINS_FOLDER: &str = "plugins";
+const PLUGIN_DATA_FOLDER: &str = "plugin-data";
+const PLUGIN_CACHE_FOLDER: &str = "plugin-cache";
 
 struct Shell {
     launcher: Mutex<Launcher>,
@@ -102,6 +104,7 @@ fn apply(app: &AppHandle, effect: Effect) {
         Effect::ShowInExplorer { path } => apps::show_in_explorer(path),
         Effect::Open { target } => apps::open(target),
         Effect::OpenWith { path } => files::open_with(path),
+        Effect::Paste { text } => paste::paste(ours, &text),
         Effect::SaveFrecency(frecency) => shell.frecency_saver.save(frecency),
         Effect::CopyToClipboard { text } => {
             if let Err(e) = clipboard::copy_text(ours, &text) {
@@ -215,10 +218,15 @@ pub fn run() {
             {
                 eprintln!("could not set up {}: {e}", plugins_folder.display());
             }
+            let folders = Folders {
+                plugins: Some(plugins_folder),
+                data: Some(app.path().app_data_dir()?.join(PLUGIN_DATA_FOLDER)),
+                cache: Some(app.path().app_cache_dir()?.join(PLUGIN_CACHE_FOLDER)),
+            };
             let Loaded { plugins, problems } = load_plugins(
                 Box::new(catalog),
                 Box::new(files::Everything),
-                Some(&plugins_folder),
+                &folders,
                 deliver_on_main_thread(app.handle()),
             );
             app.manage(Shell {

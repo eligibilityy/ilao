@@ -201,10 +201,12 @@ impl Launcher {
         if remembered {
             self.remember(&result);
         }
-        if requests.iter().any(hides_launcher) {
+        let hides = requests.iter().any(hides_launcher);
+        if hides {
             self.leave_command_views();
         }
-        let mut effects = self.set_query(String::new());
+        // An Action that only changes a View's state leaves the View as the user had it.
+        let mut effects = if in_view && !hides { vec![] } else { self.set_query(String::new()) };
         for request in requests {
             match request {
                 Request::QuitLauncher => effects.push(Effect::Quit),
@@ -233,6 +235,10 @@ impl Launcher {
                     effects.extend(self.hide(false));
                 }
                 Request::SetQuery { text } => effects.extend(self.set_query(text)),
+                Request::Paste { text } => {
+                    effects.extend(self.hide(true));
+                    effects.push(Effect::Paste { text });
+                }
             }
         }
         if remembered {

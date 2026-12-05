@@ -1,6 +1,7 @@
 use std::{
     cell::RefCell,
     collections::VecDeque,
+    path::PathBuf,
     rc::Rc,
     sync::{
         Arc, Mutex,
@@ -14,10 +15,12 @@ use rquickjs::{CatchResultExt, CaughtError, Context, Ctx, Function, Module, Obje
 use spotlight_core::{
     Input,
     protocol::{
-        ActionRun, Answer, CommandRun, Manifest, Permission, Plugin, PluginFailure, QueryId, Request, ResultSpec,
-        RootSearchAnswer, RootSearchQuery, RunId,
+        ActionRun, Answer, CommandRun, ListSpec, Manifest, Permission, Plugin, PluginFailure, QueryId, Request,
+        ResultSpec, RootSearchAnswer, RootSearchQuery, RunId, ViewAnswer, ViewQuery,
     },
 };
+
+use crate::storage::Store;
 
 pub type Deliver = Arc<dyn Fn(Input) + Send + Sync>;
 
@@ -34,10 +37,18 @@ impl Default for Limits {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Options {
+    pub limits: Limits,
+    /// Where this Plugin's storage is kept. Without one, it lasts until the launcher quits.
+    pub data_folder: Option<PathBuf>,
+    pub cache_folder: Option<PathBuf>,
+}
+
 pub struct TypeScriptPlugin {
     manifest: Manifest,
     worker: Option<Sender<Job>>,
-    not_started: Option<(String, Deliver, Limits)>,
+    not_started: Option<(String, Deliver, Options)>,
 }
 
 enum Job {
@@ -45,16 +56,22 @@ enum Job {
     Cancel(QueryId),
     Command(CommandRun),
     Action(ActionRun),
+    View { query: QueryId, command_id: String, text: String },
+    CloseView,
 }
 
 impl TypeScriptPlugin {
     pub fn new(manifest: Manifest, source: String, deliver: Deliver) -> Self {
-        Self::with_limits(manifest, source, deliver, Limits::default())
+        Self::with_options(manifest, source, deliver, Options::default())
     }
 
     pub fn with_limits(manifest: Manifest, source: String, deliver: Deliver, limits: Limits) -> Self {
+        Self::with_options(manifest, source, deliver, Options { limits, ..Options::default() })
+    }
+
+    pub fn with_options(manifest: Manifest, source: String, deliver: Deliver, options: Options) -> Self {
         let answers_root_search = manifest.root_search || manifest.bangs;
-        let mut plugin = Self { manifest, worker: None, not_started: Some((source, deliver, limits)) };
+        let mut plugin = Self { manifest, worker: None, not_started: Some((source, deliver, options)) };
         if answers_root_search {
             plugin.worker();
         }
@@ -65,12 +82,12 @@ impl TypeScriptPlugin {
         let manifest = &self.manifest;
         let not_started = &mut self.not_started;
         self.worker.get_or_insert_with(|| {
-            let (source, deliver, limits) = not_started.take().expect("a Plugin not started has its source");
+            let (source, deliver, options) = not_started.take().expect("a Plugin not started has its source");
             let (jobs, inbox) = channel();
             let worker_manifest = manifest.clone();
             std::thread::Builder::new()
                 .name(format!("plugin {}", manifest.id))
-                .spawn(move || Worker::new(worker_manifest, source, deliver, limits).serve(inbox))
+                .spawn(move || Worker::new(worker_manifest, source, deliver, options).serve(inbox))
                 .expect("a Plugin thread starts");
             jobs
         })
@@ -104,6 +121,16 @@ impl Plugin for TypeScriptPlugin {
         self.send(Job::Action(run.clone()));
         Answer::Later
     }
+
+    fn view_results(&mut self, query: &ViewQuery) -> ViewAnswer {
+        let (command_id, text) = (query.command_id.clone(), query.text.clone());
+        self.send(Job::View { query: query.id, command_id, text });
+        ViewAnswer::Later
+    }
+
+    fn close_view(&mut self) {
+        self.send(Job::CloseView);
+    }
 }
 
 struct Worker {
@@ -115,6 +142,19 @@ struct Worker {
     interrupted: Arc<AtomicBool>,
     runtime: Option<PluginRuntime>,
     backlog: VecDeque<Job>,
+    stores: Stores,
+    view: Option<OpenView>,
+}
+
+#[derive(Clone)]
+struct Stores {
+    storage: Rc<RefCell<Store>>,
+    cache: Rc<RefCell<Store>>,
+}
+
+struct OpenView {
+    command_id: String,
+    query: QueryId,
 }
 
 struct PluginRuntime {
@@ -125,11 +165,27 @@ struct PluginRuntime {
 }
 
 impl Worker {
-    fn new(manifest: Manifest, source: String, deliver: Deliver, limits: Limits) -> Self {
+    fn new(manifest: Manifest, source: String, deliver: Deliver, options: Options) -> Self {
         let deadline = Arc::new(Mutex::new(None));
         let interrupted = Arc::new(AtomicBool::new(false));
-        let mut worker =
-            Self { manifest, source, deliver, limits, deadline, interrupted, runtime: None, backlog: VecDeque::new() };
+        let open =
+            |folder: Option<PathBuf>, file: &str| Rc::new(RefCell::new(Store::open(folder.map(|f| f.join(file)))));
+        let stores = Stores {
+            storage: open(options.data_folder, "storage.json"),
+            cache: open(options.cache_folder, "cache.json"),
+        };
+        let mut worker = Self {
+            manifest,
+            source,
+            deliver,
+            limits: options.limits,
+            deadline,
+            interrupted,
+            runtime: None,
+            backlog: VecDeque::new(),
+            stores,
+            view: None,
+        };
         worker.runtime();
         worker
     }
@@ -157,7 +213,7 @@ impl Worker {
         let requests = Rc::new(RefCell::new(vec![]));
         self.start_clock(self.limits.run);
         let definition = context.with(|ctx| {
-            install_api(&ctx, &self.manifest.permissions, &requests)
+            install_api(&ctx, &self.manifest.permissions, &requests, &self.stores)
                 .and_then(|()| load(&ctx, &self.source))
                 .catch(&ctx)
                 .map(|definition| Persistent::save(&ctx, definition))
@@ -208,6 +264,21 @@ impl Worker {
                     });
                     self.answer(run.id, outcome);
                 }
+                Job::Action(run) if self.view.is_some() => {
+                    let outcome = self.call_returning(|definition| {
+                        let host: Object = definition.get("__view")?;
+                        host.get::<_, Function>("act")?.call((run.result_id, run.action_id))
+                    });
+                    let (outcome, view) = match outcome {
+                        Ok((requests, view)) => (Ok(requests), view),
+                        Err(failure) => (Err(failure), None),
+                    };
+                    self.answer(run.id, outcome);
+                    if let (Some(json), Some(open)) = (view, &self.view) {
+                        let query = open.query;
+                        self.deliver_view(query, Ok(json));
+                    }
+                }
                 Job::Action(run) => {
                     let outcome = self.call(|definition| {
                         let run_action: Function = definition.get("runAction")?;
@@ -215,8 +286,56 @@ impl Worker {
                     });
                     self.answer(run.id, outcome);
                 }
+                Job::View { query, command_id, text } => {
+                    let replaced = self.backlog.iter().any(|j| matches!(j, Job::View { .. } | Job::CloseView));
+                    if replaced {
+                        continue;
+                    }
+                    let opening = self.view.as_ref().is_none_or(|v| v.command_id != command_id);
+                    let id = command_id.clone();
+                    let outcome = self.call_returning(|definition| {
+                        let host: Object = definition.get("__view")?;
+                        if opening {
+                            let commands: Object = definition.get("commands")?;
+                            let component: Value = commands.get(id.as_str())?;
+                            host.get::<_, Function>("open")?.call((component, text))
+                        } else {
+                            host.get::<_, Function>("search")?.call((text,))
+                        }
+                    });
+                    self.view = outcome.is_ok().then_some(OpenView { command_id, query });
+                    let json =
+                        outcome.and_then(|(_, json)| json.ok_or(PluginFailure::Threw("the View is missing".into())));
+                    self.deliver_view(query, json);
+                }
+                Job::CloseView => {
+                    if self.view.take().is_some() {
+                        let _ = self.call(|definition| {
+                            let host: Object = definition.get("__view")?;
+                            host.get::<_, Function>("close")?.call(())
+                        });
+                    }
+                }
+            }
+            if self.runtime.is_none() {
+                self.view = None;
             }
         }
+    }
+
+    fn deliver_view(&self, query: QueryId, json: Result<String, PluginFailure>) {
+        let plugin = self.manifest.id.clone();
+        let list = json.and_then(|json| {
+            serde_json::from_str::<ListSpec>(&json)
+                .map_err(|e| PluginFailure::Threw(format!("its View doesn't fit: {e}")))
+        });
+        (self.deliver)(match list {
+            Ok(list) => Input::ViewResults { plugin, query, list },
+            Err(failure) => {
+                eprintln!("Plugin {plugin} failed to show its View: {failure:?}");
+                Input::ViewFailed { plugin, query, failure }
+            }
+        });
     }
 
     fn answer(&self, run: RunId, outcome: Result<Vec<Request>, PluginFailure>) {
@@ -261,12 +380,26 @@ impl Worker {
     where
         F: for<'js> FnOnce(Object<'js>) -> rquickjs::Result<Value<'js>>,
     {
+        self.call_returning(f).map(|(requests, _)| requests)
+    }
+
+    // Also gives back what the call returned, if that was a string.
+    fn call_returning<F>(&mut self, f: F) -> Result<(Vec<Request>, Option<String>), PluginFailure>
+    where
+        F: for<'js> FnOnce(Object<'js>) -> rquickjs::Result<Value<'js>>,
+    {
         self.within(self.limits.run, |runtime, definition| {
             runtime.requests.borrow_mut().clear();
-            runtime.context.with(|ctx| {
-                definition.restore(&ctx).and_then(f).and_then(settle).catch(&ctx).map(drop).map_err(failure_of)
+            let text = runtime.context.with(|ctx| {
+                definition
+                    .restore(&ctx)
+                    .and_then(f)
+                    .and_then(settle)
+                    .and_then(|value| value.as_string().map(|s| s.to_string()).transpose())
+                    .catch(&ctx)
+                    .map_err(failure_of)
             })?;
-            Ok(std::mem::take(&mut *runtime.requests.borrow_mut()))
+            Ok((std::mem::take(&mut *runtime.requests.borrow_mut()), text))
         })
     }
 
@@ -360,6 +493,7 @@ fn install_api(
     ctx: &Ctx<'_>,
     permissions: &[Permission],
     requests: &Rc<RefCell<Vec<Request>>>,
+    stores: &Stores,
 ) -> rquickjs::Result<()> {
     let api = Object::new(ctx.clone())?;
     let ask = |permission: Option<Permission>, make: fn(String) -> Request| {
@@ -383,5 +517,22 @@ fn install_api(
         Function::new(ctx.clone(), ask(Some(Permission::ClipboardWrite), |text| Request::CopyToClipboard { text }))?,
     )?;
     api.set("setQuery", Function::new(ctx.clone(), ask(None, |text| Request::SetQuery { text }))?)?;
+    api.set("paste", Function::new(ctx.clone(), ask(Some(Permission::Paste), |text| Request::Paste { text }))?)?;
+    for (prefix, store) in [("storage", &stores.storage), ("cache", &stores.cache)] {
+        let (get, set, remove) = (store.clone(), store.clone(), store.clone());
+        api.set(format!("{prefix}Get"), Function::new(ctx.clone(), move |key: String| get.borrow().get(&key))?)?;
+        api.set(
+            format!("{prefix}Set"),
+            Function::new(ctx.clone(), move |ctx: Ctx<'_>, key: String, json: String| {
+                set.borrow_mut()
+                    .set(key, &json)
+                    .map_err(|e| rquickjs::Exception::throw_message(&ctx, &format!("could not store {json}: {e}")))
+            })?,
+        )?;
+        api.set(
+            format!("{prefix}Remove"),
+            Function::new(ctx.clone(), move |key: String| remove.borrow_mut().remove(&key))?,
+        )?;
+    }
     ctx.globals().set("__spotlight", api)
 }

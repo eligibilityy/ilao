@@ -11,6 +11,8 @@ pub mod focus;
 #[cfg(windows)]
 pub mod notify;
 #[cfg(windows)]
+pub mod paste;
+#[cfg(windows)]
 pub mod startup;
 #[cfg(windows)]
 pub mod window;

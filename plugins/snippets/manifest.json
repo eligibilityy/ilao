@@ -1,0 +1,8 @@
+{
+  "$schema": "../../crates/spotlight-core/plugins/manifest.schema.json",
+  "id": "snippets",
+  "name": "Snippets",
+  "apiVersion": 1,
+  "commands": [{ "id": "search-snippets", "title": "Search Snippets", "mode": "view", "keyword": "snip" }],
+  "permissions": ["paste", "clipboard-write"]
+}

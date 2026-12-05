@@ -166,6 +166,17 @@ fn a_stopped_plugin_starts_afresh_on_its_next_use() {
     assert_eq!(launcher.screen().root_search().query, "counted 1");
 }
 
+#[test]
+fn pasting_without_the_paste_permission_is_refused() {
+    let source = r#"export default { commands: { go: () => __spotlight.paste("hello") } };"#;
+    let mut launcher = launcher_running(BROKEN, source, Limits::default());
+
+    run_break_everything(&mut launcher);
+
+    assert_eq!(launcher.screen().toast, toast("Broken failed", "Error: missing Permission: paste"));
+    assert!(!launcher.effects().iter().any(|e| matches!(e, Effect::Paste { .. })));
+}
+
 const SEARCHER: &str = r#"{ "id": "searcher", "name": "Searcher", "apiVersion": 1, "rootSearch": true }"#;
 
 #[test]

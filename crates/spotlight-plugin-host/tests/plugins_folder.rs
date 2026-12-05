@@ -8,7 +8,7 @@ use std::{
 
 use common::{FakeCatalog, NoFiles, START_MENU};
 use spotlight_core::{Effect, Key, testing::Harness};
-use spotlight_plugin_host::{Loaded, load_plugins, typescript::Deliver};
+use spotlight_plugin_host::{Folders, Loaded, load_plugins, typescript::Deliver};
 
 struct Folder(PathBuf);
 
@@ -33,8 +33,9 @@ impl Folder {
         let deliver: Deliver = Arc::new(move |input| {
             let _ = inbox.lock().unwrap().send(input);
         });
+        let folders = Folders { plugins: Some(self.0.clone()), ..Folders::default() };
         let Loaded { plugins, problems } =
-            load_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), Some(&self.0), deliver);
+            load_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), &folders, deliver);
         let mut launcher = Harness::new(plugins).receiving_from(received);
         launcher.hotkey();
         (launcher, problems)

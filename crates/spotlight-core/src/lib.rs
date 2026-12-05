@@ -12,7 +12,7 @@ mod views;
 use std::{collections::BTreeMap, time::Duration};
 
 pub use frecency::Frecency;
-use protocol::{ActionSpec, Plugin, PluginFailure, QueryId, Ranking, Request, ResultSpec, RunId};
+use protocol::{ActionSpec, ListSpec, Plugin, PluginFailure, QueryId, Ranking, Request, ResultSpec, RunId};
 use serde::{Deserialize, Serialize};
 pub use theme::{Appearance, Backdrop, Colors, Theme};
 
@@ -67,7 +67,13 @@ pub enum Input {
     ViewResults {
         plugin: String,
         query: QueryId,
-        results: Vec<ResultSpec>,
+        list: ListSpec,
+    },
+    #[serde(skip)]
+    ViewFailed {
+        plugin: String,
+        query: QueryId,
+        failure: PluginFailure,
     },
     #[serde(skip)]
     Answered {
@@ -153,6 +159,7 @@ pub enum Effect {
     CopyToClipboard { text: String },
     Open { target: String },
     OpenWith { path: String },
+    Paste { text: String },
     Quit,
     Notify { title: String, message: String },
     StartTimer { timer: Timer, after: Duration },
@@ -426,8 +433,12 @@ impl Launcher {
             Input::LaunchedAgain | Input::TrayClicked => self.show(),
             Input::RootSearchResults { plugin, query, results } => self.answer_arrived(&plugin, query, results),
             Input::RootSearchFailed { plugin, query, failure } => self.root_search_failed(&plugin, query, &failure),
-            Input::ViewResults { plugin, query, results } => {
-                self.view_results_arrived(&plugin, query, results);
+            Input::ViewResults { plugin, query, list } => {
+                self.view_results_arrived(&plugin, query, list);
+                vec![]
+            }
+            Input::ViewFailed { plugin, query, failure } => {
+                self.view_failed(&plugin, query, &failure);
                 vec![]
             }
             Input::Answered { plugin, run, requests } => self.answered(&plugin, run, requests),

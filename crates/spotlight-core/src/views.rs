@@ -1,6 +1,7 @@
 use crate::{
-    CommandView, Effect, Launcher, Source, View,
-    protocol::{CommandMode, CommandSpec, QueryId, ResultSpec, ViewAnswer, ViewQuery},
+    CommandView, Effect, Launcher, RootResult, Source, Toast, View,
+    protocol::{CommandMode, CommandSpec, ListSpec, PluginFailure, QueryId, ViewAnswer, ViewQuery},
+    ranking,
 };
 
 pub(crate) struct OpenView {
@@ -9,6 +10,9 @@ pub(crate) struct OpenView {
     title: String,
     keyword: Option<String>,
     beneath: Beneath,
+    list: Vec<RootResult>,
+    filtering: bool,
+    answered: Option<QueryId>,
 }
 
 struct Beneath {
@@ -66,13 +70,23 @@ impl Launcher {
         self.cancel_pending();
         let selected_id = self.results.get(self.selected).map(|r| r.row.id.clone());
         let beneath = Beneath { query: beneath_query, selected_id };
-        self.views.push(OpenView { plugin, command_id: command.id, title: command.title, keyword, beneath });
+        self.views.push(OpenView {
+            plugin,
+            command_id: command.id,
+            title: command.title,
+            keyword,
+            beneath,
+            list: vec![],
+            filtering: false,
+            answered: None,
+        });
         self.results.clear();
         self.set_query(query)
     }
 
     pub(crate) fn go_back(&mut self) -> Vec<Effect> {
         let Some(view) = self.views.pop() else { return vec![] };
+        self.plugins[view.plugin].close_view();
         self.view_query = None;
         self.query = view.beneath.query;
         self.query_revision = self.query_revision.wrapping_add(1);
@@ -82,42 +96,77 @@ impl Launcher {
     }
 
     pub(crate) fn leave_command_views(&mut self) {
-        self.views.clear();
+        for view in std::mem::take(&mut self.views) {
+            self.plugins[view.plugin].close_view();
+        }
         self.view_query = None;
     }
 
     pub(crate) fn search_view(&mut self) -> Vec<Effect> {
         let Some(view) = self.views.last() else { return vec![] };
+        if view.filtering {
+            self.show_view_list();
+            return vec![];
+        }
         let (plugin, command_id) = (view.plugin, view.command_id.clone());
         let id = QueryId(self.next_query);
         self.next_query = self.next_query.wrapping_add(1);
+        self.view_query = Some(id);
         let query = ViewQuery { id, command_id, text: self.query.clone() };
-        match self.plugins[plugin].view_results(&query) {
-            ViewAnswer::Now(results) => {
-                self.view_query = None;
-                self.show_view_results(plugin, results);
-            }
-            ViewAnswer::Later => self.view_query = Some(id),
+        if let ViewAnswer::Now(list) = self.plugins[plugin].view_results(&query) {
+            self.view_list_arrived(id, list);
         }
         vec![]
     }
 
-    pub(crate) fn view_results_arrived(&mut self, plugin_id: &str, query: QueryId, results: Vec<ResultSpec>) {
-        let plugin = self.plugin_index(plugin_id);
-        let current = self.views.last().is_some_and(|v| Some(v.plugin) == plugin);
-        if current && self.view_query == Some(query) {
-            self.view_query = None;
-            self.show_view_results(plugin.expect("the open View's Plugin"), results);
+    // A Plugin may send its View again for the same query, after its state changed. The
+    // selected Result then stays selected.
+    pub(crate) fn view_results_arrived(&mut self, plugin_id: &str, query: QueryId, list: ListSpec) {
+        if self.answers_open_view(plugin_id, query) {
+            self.view_list_arrived(query, list);
         }
     }
 
-    fn show_view_results(&mut self, plugin: usize, results: Vec<ResultSpec>) {
-        self.results = self.plugin_results(plugin, results);
-        for result in &mut self.results {
+    pub(crate) fn view_failed(&mut self, plugin_id: &str, query: QueryId, failure: &PluginFailure) {
+        if self.answers_open_view(plugin_id, query) {
+            let name = self.plugins[self.views.last().expect("an open View").plugin].manifest().name;
+            self.toast = Some(Toast::failure(&name, failure));
+        }
+    }
+
+    fn answers_open_view(&self, plugin_id: &str, query: QueryId) -> bool {
+        let plugin = self.plugin_index(plugin_id);
+        self.views.last().is_some_and(|v| Some(v.plugin) == plugin) && self.view_query == Some(query)
+    }
+
+    fn view_list_arrived(&mut self, query: QueryId, list: ListSpec) {
+        let plugin = self.views.last().expect("an open View").plugin;
+        let mut results = self.plugin_results(plugin, list.results);
+        for result in &mut results {
             if let Source::PluginResult { plugin, result_id } = &result.source {
                 result.source = Source::ViewResult { plugin: *plugin, result_id: result_id.clone() };
             }
         }
+        let view = self.views.last_mut().expect("an open View");
+        let again = view.answered == Some(query);
+        let selected_id = self.results.get(self.selected).map(|r| r.row.id.clone()).filter(|_| again);
+        view.answered = Some(query);
+        view.filtering = list.filtering;
+        view.list = results;
+        self.show_view_list();
+        if let Some(index) = selected_id.and_then(|id| self.results.iter().position(|r| r.row.id == id)) {
+            self.selected = index;
+        }
+    }
+
+    fn show_view_list(&mut self) {
+        let view = self.views.last().expect("an open View");
+        self.results = if view.filtering {
+            let titles = view.list.iter().map(|r| r.row.title.as_str());
+            ranking::matching(&self.query, titles).into_iter().map(|i| view.list[i].clone()).collect()
+        } else {
+            view.list.clone()
+        };
         self.selected = 0;
     }
 

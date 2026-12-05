@@ -1,4 +1,6 @@
 import type { ResultSpec } from "./bindings/ResultSpec";
+import type { Node } from "./jsx-runtime";
+import { viewHost } from "./views";
 
 export type { ActionSpec } from "./bindings/ActionSpec";
 export type { Ranking } from "./bindings/Ranking";
@@ -7,11 +9,21 @@ export type { CommandSpec } from "./bindings/CommandSpec";
 export type { FallbackSpec } from "./bindings/FallbackSpec";
 export type { Permission } from "./bindings/Permission";
 export type { ResultSpec };
+export type { Component, Element, Node } from "./jsx-runtime";
+export { Action, ActionPanel, List, useEffect, useState } from "./views";
+export type { ActionProps, ListItemProps, ListProps } from "./views";
 
 declare const __spotlight: {
   open(target: string): void;
   copy(text: string): void;
   setQuery(text: string): void;
+  paste(text: string): void;
+  storageGet(key: string): string | undefined;
+  storageSet(key: string, json: string): void;
+  storageRemove(key: string): void;
+  cacheGet(key: string): string | undefined;
+  cacheSet(key: string, json: string): void;
+  cacheRemove(key: string): void;
 };
 
 export interface Signal {
@@ -19,13 +31,14 @@ export interface Signal {
 }
 
 export interface PluginDefinition {
-  commands?: Record<string, (query: string) => void | Promise<void>>;
+  /** A Command whose Manifest mode is "view" is a component that renders its View. */
+  commands?: Record<string, (query: string) => void | Promise<void> | Node>;
   rootSearch?: (query: string, options: { signal: Signal }) => ResultSpec[] | Promise<ResultSpec[]>;
   runAction?: (resultId: string, actionId: string) => void | Promise<void>;
 }
 
 export function definePlugin(plugin: PluginDefinition): PluginDefinition {
-  return plugin;
+  return { ...plugin, __view: viewHost } as PluginDefinition;
 }
 
 /** Needs the `open` Permission. Opens a URL with any scheme Windows handles, or a file. */
@@ -41,3 +54,45 @@ export function copy(text: string): void {
 export function setQuery(text: string): void {
   __spotlight.setQuery(text);
 }
+
+/** Needs the `paste` Permission. Pastes into the app the user was in before opening the launcher. */
+export function paste(text: string): void {
+  __spotlight.paste(text);
+}
+
+export interface KeyValueStore {
+  get<T>(key: string): T | undefined;
+  set(key: string, value: unknown): void;
+  remove(key: string): void;
+}
+
+function store(
+  get: (key: string) => string | undefined,
+  set: (key: string, json: string) => void,
+  remove: (key: string) => void,
+): KeyValueStore {
+  return {
+    get<T>(key: string): T | undefined {
+      const json = get(key);
+      return json === undefined ? undefined : (JSON.parse(json) as T);
+    },
+    set(key: string, value: unknown) {
+      set(key, JSON.stringify(value));
+    },
+    remove,
+  };
+}
+
+/** This Plugin's own data, kept across restarts. Other Plugins can't read it. */
+export const storage: KeyValueStore = store(
+  (key) => __spotlight.storageGet(key),
+  (key, json) => __spotlight.storageSet(key, json),
+  (key) => __spotlight.storageRemove(key),
+);
+
+/** Like `storage`, but for data the Plugin can rebuild: it lives in a cache folder that may be cleared. */
+export const cache: KeyValueStore = store(
+  (key) => __spotlight.cacheGet(key),
+  (key, json) => __spotlight.cacheSet(key, json),
+  (key) => __spotlight.cacheRemove(key),
+);

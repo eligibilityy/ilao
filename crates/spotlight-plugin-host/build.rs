@@ -16,10 +16,12 @@ fn main() {
         println!("cargo:rerun-if-changed={}", folder.join("manifest.json").display());
         let name = folder.file_name().unwrap().to_string_lossy().into_owned();
         let bundle = out.join(format!("{name}.js"));
+        let entry = ["src/index.tsx", "src/index.ts"].map(|e| folder.join(e)).into_iter().find(|e| e.exists());
+        let entry = entry.unwrap_or_else(|| panic!("plugins/{name} has no src/index.tsx or src/index.ts"));
         let built = Command::new("bun")
             .args(["build", "--format", "esm", "--target", "browser", "--outfile"])
             .arg(&bundle)
-            .arg(folder.join("src/index.ts"))
+            .arg(entry)
             .output()
             .unwrap_or_else(|e| panic!("Building the TypeScript Built-in Plugins needs Bun on the PATH: {e}"));
         if !built.status.success() {
