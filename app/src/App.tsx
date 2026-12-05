@@ -28,11 +28,13 @@ function currentTitle(screen: ScreenModel): string {
 // opens afresh.
 function useLeaving<T>(value: T | null) {
   const [last, setLast] = useState<T | null>(value);
+  const [previous, setPrevious] = useState<T | null>(value);
   const [opened, setOpened] = useState(0);
-  if (value !== null && last !== value) {
-    if (last === null) setOpened(opened + 1);
-    setLast(value);
+  if (value !== previous) {
+    if (previous === null) setOpened(opened + 1);
+    setPrevious(value);
   }
+  if (value !== null && last !== value) setLast(value);
   const closing = value === null && last !== null;
   return { shown: value ?? last, closing, opened, closed: () => setLast(null) };
 }

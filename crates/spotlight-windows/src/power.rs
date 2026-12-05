@@ -6,8 +6,7 @@ use windows::Win32::{
 
 type OnWake = Box<dyn Fn() + Send + Sync>;
 
-/// Calls `on_wake` on a system thread each time the PC wakes from sleep or hibernation,
-/// for as long as the app runs.
+// `on_wake` runs on a system thread, not the UI thread.
 pub fn on_wake(on_wake: impl Fn() + Send + Sync + 'static) {
     // Both live as long as the app, which never unregisters.
     let on_wake: OnWake = Box::new(on_wake);

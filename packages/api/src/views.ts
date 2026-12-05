@@ -249,7 +249,7 @@ function read(tree: Rendered[]): ViewSpec {
   if (!view) return EMPTY;
   if (view.drawn === "detail") {
     const props = view.props as unknown as DetailProps & { title?: string };
-    const detail = { markdown: props.markdown, metadata: props.metadata };
+    const detail = detailOf(props);
     const result = { id: "detail", title: props.title ?? "", actions: actionsOf("detail", view), detail };
     return { results: [result], filtering: false, layout: { type: "detail" } };
   }
@@ -259,18 +259,16 @@ function read(tree: Rendered[]): ViewSpec {
   const results = items.map((item, i): ResultSpec => {
     const props = item.props as unknown as ListItemProps & Partial<GridItemProps>;
     const id = props.id ?? item.key ?? String(i);
-    if (seen.has(id)) throw new Error(`Two Items have the id "${id}". Give each one its own id or key.`);
+    if (seen.has(id))
+      throw new Error(`Two List.Items or Grid.Items have the id "${id}". Give each one its own id or key.`);
     seen.add(id);
     const icon = props.content ? iconOf(props.content) : props.icon;
     const detailProps = item.detail.find((node) => node.drawn === "item-detail")?.props as DetailProps | undefined;
-    const detail: DetailSpec | undefined = detailProps && {
-      markdown: detailProps.markdown,
-      metadata: detailProps.metadata,
-    };
+    const detail = detailProps && detailOf(detailProps);
     return { id, title: props.title, subtitle: props.subtitle, icon, actions: actionsOf(id, item), detail };
   });
   const layout: ViewSpec["layout"] = grid
-    ? { type: "grid", columns: (view.props as GridProps).columns ?? 5 }
+    ? { type: "grid", columns: Math.min(12, Math.max(1, Math.round((view.props as GridProps).columns ?? 5))) }
     : { type: "list", detailPane: Boolean((view.props as ListProps).isShowingDetail) };
   return { results, filtering: !searchHandler, layout };
 }
@@ -284,6 +282,10 @@ function actionsOf(id: string, node: Rendered): ActionSpec[] {
       handlers.set(`${id}\n${a}`, onAction);
       return { id: String(a), title, icon, shortcut, confirm };
     });
+}
+
+function detailOf({ markdown, metadata }: DetailProps): DetailSpec {
+  return { markdown, metadata };
 }
 
 function iconOf(content: { source: string } | Icon): Icon {

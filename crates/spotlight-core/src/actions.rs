@@ -135,8 +135,7 @@ impl Launcher {
         Some(ActionPanel { filter: panel.filter.clone(), actions, selected })
     }
 
-    // While a question is on screen, Enter and Escape answer it and other keys do nothing.
-    // Typing in the search box dismisses it, since the user has moved on.
+    // Typing in the search box dismisses a question, since the user has moved on.
     pub(crate) fn answer_confirmation(&mut self, input: &Input) -> Option<Vec<Effect>> {
         self.confirming.as_ref()?;
         match input {

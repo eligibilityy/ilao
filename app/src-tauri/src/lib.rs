@@ -93,13 +93,7 @@ fn apply(app: &AppHandle, effect: Effect) {
             *shell.previous_app.lock().unwrap() = focus::foreground_other_than(ours);
             if shell.suspended.swap(false, Ordering::AcqRel) {
                 // Resumed before it moves home, so it never shows a blank frame.
-                let app = app.clone();
-                let _ = w.with_webview(move |page| {
-                    if let Err(e) = webview::resume(&page.controller()) {
-                        eprintln!("could not resume the page: {e}");
-                    }
-                    move_home(&app);
-                });
+                resume_then(app, move_home);
             } else {
                 move_home(app);
             }
@@ -175,13 +169,22 @@ fn prewarm_after_wake(app: &AppHandle) {
     if !shell.suspended.swap(false, Ordering::AcqRel) {
         return;
     }
-    let app = app.clone();
-    let _ = main_window(&app).with_webview(move |page| {
+    resume_then(app, |app| {
+        let _ = app.emit("prepare-suspend", ());
+    });
+}
+
+fn resume_then(app: &AppHandle, then: impl FnOnce(&AppHandle) + Send + 'static) {
+    let resumed = app.clone();
+    let queued = main_window(app).with_webview(move |page| {
         if let Err(e) = webview::resume(&page.controller()) {
             eprintln!("could not resume the page: {e}");
         }
-        let _ = app.emit("prepare-suspend", ());
+        then(&resumed);
     });
+    if let Err(e) = queued {
+        eprintln!("could not reach the page to resume it: {e}");
+    }
 }
 
 fn give_focus_back(shell: &Shell, ours: isize) {
@@ -203,8 +206,13 @@ fn painted(shell: tauri::State<Shell>) {
 #[tauri::command]
 fn ready_to_suspend(app: AppHandle) {
     let shell = app.state::<Shell>();
-    if shell.launcher.lock().unwrap().screen().visible || shell.suspended.swap(true, Ordering::AcqRel) {
-        return;
+    // Checked and marked under the launcher's lock, so a Show can't slip in between and
+    // find the page not yet marked suspended.
+    {
+        let launcher = shell.launcher.lock().unwrap();
+        if launcher.screen().visible || shell.suspended.swap(true, Ordering::AcqRel) {
+            return;
+        }
     }
     let _ = main_window(&app).with_webview(|page| {
         if let Err(e) = webview::suspend(&page.controller()) {

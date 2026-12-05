@@ -16,7 +16,7 @@ export function GridView({
   send: (input: Input) => void;
 }) {
   return (
-    <div ref={ref} className="grid" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+    <div ref={ref} className="grid" style={{ gridTemplateColumns: `repeat(${Math.max(1, columns)}, minmax(0, 1fr))` }}>
       {list.results.map((r, i) => (
         <div
           key={r.id}
@@ -27,6 +27,7 @@ export function GridView({
             <IconView icon={r.icon} />
           </div>
           <span className="cell-title">{r.title}</span>
+          {r.subtitle && <span className="cell-subtitle">{r.subtitle}</span>}
         </div>
       ))}
       {list.results.length === 0 && <p className="empty">{list.query ? `No results for "${list.query}"` : ""}</p>}

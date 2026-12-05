@@ -115,7 +115,6 @@ pub enum Target {
 pub enum Timer {
     RootSearchDeadline(QueryId),
     Busy(RunId),
-    /// Started when the launcher hides, and named by the moment it hid.
     Idle(Timestamp),
 }
 
@@ -159,50 +158,23 @@ impl Shortcut {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     Show,
-    Hide {
-        give_focus_back: bool,
-    },
-    LaunchApp {
-        id: String,
-    },
-    LaunchAppAsAdministrator {
-        id: String,
-    },
-    ShowInExplorer {
-        path: String,
-    },
-    CopyToClipboard {
-        text: String,
-    },
-    Open {
-        target: String,
-    },
-    OpenWith {
-        path: String,
-    },
-    Paste {
-        text: String,
-    },
-    System {
-        action: SystemAction,
-    },
-    /// The launcher has been hidden long enough that the Shell may suspend its page. The
-    /// empty Root Search is already on the Screen Model, so the page can draw it first.
+    Hide { give_focus_back: bool },
+    LaunchApp { id: String },
+    LaunchAppAsAdministrator { id: String },
+    ShowInExplorer { path: String },
+    CopyToClipboard { text: String },
+    Open { target: String },
+    OpenWith { path: String },
+    Paste { text: String },
+    System { action: SystemAction },
+    // The empty Root Search is already on the Screen Model, so the page draws it before the
+    // Shell suspends it.
     Suspend,
     Quit,
-    Notify {
-        title: String,
-        message: String,
-    },
-    StartTimer {
-        timer: Timer,
-        after: Duration,
-    },
+    Notify { title: String, message: String },
+    StartTimer { timer: Timer, after: Duration },
     SaveFrecency(Frecency),
-    SetWindowLook {
-        backdrop: Backdrop,
-        appearance: Appearance,
-    },
+    SetWindowLook { backdrop: Backdrop, appearance: Appearance },
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]

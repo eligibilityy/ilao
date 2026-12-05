@@ -9,6 +9,14 @@ function escape(text: string): string {
 
 const LOCAL_PATH = /^(?:file:\/\/\/?)?([a-z]:[\\/].*)$/i;
 
+function decoded(href: string): string {
+  try {
+    return decodeURI(href);
+  } catch {
+    return href;
+  }
+}
+
 // A Plugin's markdown can't add markup of its own: raw HTML shows as text. Links show as
 // text too, since following one would navigate the launcher's own page away. Images may be
 // local files, drawn through the icon protocol; anything else shows its alt text.
@@ -20,7 +28,7 @@ const markdown = new Marked({
       return `<span class="link">${this.parser.parseInline(tokens)}</span>`;
     },
     image({ href, text }: Tokens.Image) {
-      const local = LOCAL_PATH.exec(decodeURI(href));
+      const local = LOCAL_PATH.exec(decoded(href));
       if (!local) return escape(text);
       return `<img src="${escape(convertFileSrc(`thumb:${local[1]}`, "icon"))}" alt="${escape(text)}">`;
     },
