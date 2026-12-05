@@ -1,12 +1,12 @@
 mod common;
 
-use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
 
-use common::{FakeCatalog, START_MENU};
+use common::{FakeCatalog, START_MENU, plugin_inbox};
 use spotlight_core::{Key, Toast, View, protocol::Manifest, testing::Harness};
 use spotlight_plugin_host::{
     rust_plugins,
-    typescript::{Deliver, TypeScriptPlugin},
+    typescript::{Limits, TypeScriptPlugin},
 };
 
 const GREEK: &str = r#"{ "id": "greek", "name": "Greek", "apiVersion": 1,
@@ -32,14 +32,14 @@ fn launcher_with_greek() -> Harness {
 }
 
 fn launcher_running(source: &str) -> Harness {
-    let (inbox, received) = mpsc::channel();
-    let inbox = Mutex::new(inbox);
-    let deliver: Deliver = Arc::new(move |input| {
-        let _ = inbox.lock().unwrap().send(input);
-    });
+    launcher_with_limits(source, Limits::default())
+}
+
+fn launcher_with_limits(source: &str, limits: Limits) -> Harness {
+    let (deliver, received) = plugin_inbox();
     let manifest: Manifest = serde_json::from_str(GREEK).unwrap();
     let mut plugins = rust_plugins(Box::new(FakeCatalog::with(START_MENU)));
-    plugins.push(Box::new(TypeScriptPlugin::new(manifest, source.into(), deliver)));
+    plugins.push(Box::new(TypeScriptPlugin::with_limits(manifest, source.into(), deliver, limits)));
     let mut launcher = Harness::new(plugins).receiving_from(received);
     launcher.hotkey();
     launcher.type_text("greek ");
@@ -89,4 +89,27 @@ fn a_view_that_throws_shows_a_toast() {
     let toast = Toast { title: "Greek failed".into(), message: "TypeError: snippets is undefined".into() };
     assert_eq!(launcher.screen().toast, Some(toast));
     assert!(matches!(launcher.screen().view, View::Command(_)));
+}
+
+#[test]
+fn a_view_whose_plugin_was_stopped_opens_again_and_keeps_working() {
+    let source = r#"export default { commands: { browse: null }, __view: {
+        open: () => JSON.stringify({ results: [{ id: "spin", title: "Spin", actions: [{ id: "0", title: "Spin Forever" }] }],
+            filtering: true }),
+        act: () => { for (;;) {} },
+        close: () => {},
+    } };"#;
+    let quick = Limits { run: Duration::from_millis(200), ..Limits::default() };
+    let mut launcher = launcher_with_limits(source, quick);
+    let stopped = Some(Toast { title: "Greek stopped".into(), message: "It took longer than 200 ms.".into() });
+
+    launcher.press(Key::Enter);
+    launcher.wait_for_answer();
+    launcher.wait_for_answer();
+    assert_eq!(launcher.screen().toast, stopped);
+    assert_eq!(launcher.titles(), ["Spin"]);
+
+    launcher.press(Key::Enter);
+    launcher.wait_for_answer();
+    assert_eq!(launcher.screen().toast, stopped);
 }

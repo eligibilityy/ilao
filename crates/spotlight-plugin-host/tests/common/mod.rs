@@ -76,11 +76,7 @@ pub fn launcher_plus(extra: Vec<Box<dyn Plugin>>) -> Harness {
 }
 
 pub fn launcher_with_builtins() -> Harness {
-    let (inbox, received) = mpsc::channel();
-    let inbox = Mutex::new(inbox);
-    let deliver: Deliver = Arc::new(move |input| {
-        let _ = inbox.lock().unwrap().send(input);
-    });
+    let (deliver, received) = plugin_inbox();
     Harness::new(builtin_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), deliver))
         .receiving_from(received)
 }
@@ -89,4 +85,13 @@ pub fn run(launcher: &mut Harness, query: &str) {
     launcher.hotkey();
     launcher.type_text(query);
     launcher.press(Key::Enter);
+}
+
+pub fn plugin_inbox() -> (Deliver, mpsc::Receiver<spotlight_core::Input>) {
+    let (inbox, received) = mpsc::channel();
+    let inbox = Mutex::new(inbox);
+    let deliver: Deliver = Arc::new(move |input| {
+        let _ = inbox.lock().unwrap().send(input);
+    });
+    (deliver, received)
 }

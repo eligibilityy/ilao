@@ -76,6 +76,7 @@ pub struct ActionRun {
     pub id: RunId,
     pub result_id: String,
     pub action_id: String,
+    pub in_view: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

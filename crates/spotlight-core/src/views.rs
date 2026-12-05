@@ -127,11 +127,22 @@ impl Launcher {
         }
     }
 
+    // The View shows nothing until the next query asks for it again.
     pub(crate) fn view_failed(&mut self, plugin_id: &str, query: QueryId, failure: &PluginFailure) {
         if self.answers_open_view(plugin_id, query) {
-            let name = self.plugins[self.views.last().expect("an open View").plugin].manifest().name;
+            let view = self.views.last_mut().expect("an open View");
+            (view.list, view.filtering, view.answered) = (vec![], false, None);
+            self.results.clear();
+            let name = self.plugins[view.plugin].manifest().name;
             self.toast = Some(Toast::failure(&name, failure));
         }
+    }
+
+    // A stopped Plugin loses its View, so it is asked to show it again from the start.
+    pub(crate) fn reopen_view_of(&mut self, plugin: usize) {
+        let Some(view) = self.views.last_mut().filter(|v| v.plugin == plugin) else { return };
+        (view.list, view.filtering, view.answered) = (vec![], false, None);
+        self.search_view();
     }
 
     fn answers_open_view(&self, plugin_id: &str, query: QueryId) -> bool {

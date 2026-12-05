@@ -148,7 +148,8 @@ impl Launcher {
                 (*plugin, self.plugins[*plugin].run_command(&run))
             }
             Source::PluginResult { plugin, result_id } | Source::ViewResult { plugin, result_id } => {
-                let run = ActionRun { id, result_id: result_id.clone(), action_id: action.id.clone() };
+                let in_view = matches!(result.source, Source::ViewResult { .. });
+                let run = ActionRun { id, result_id: result_id.clone(), action_id: action.id.clone(), in_view };
                 (*plugin, self.plugins[*plugin].run_action(&run))
             }
         };
@@ -178,6 +179,9 @@ impl Launcher {
         if self.running.take_if(|r| r.id == run && Some(r.plugin) == plugin).is_some() {
             self.busy = false;
             self.toast = plugin.map(|p| Toast::failure(&self.plugins[p].manifest().name, failure));
+            if let Some(plugin) = plugin.filter(|_| failure.stopped()) {
+                self.reopen_view_of(plugin);
+            }
         }
     }
 

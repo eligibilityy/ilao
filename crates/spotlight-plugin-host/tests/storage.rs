@@ -3,14 +3,12 @@ mod common;
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, mpsc},
 };
 
-use common::{FakeCatalog, NoFiles, START_MENU};
+use common::{FakeCatalog, NoFiles, START_MENU, plugin_inbox};
 use spotlight_core::{Key, View, testing::Harness};
-use spotlight_plugin_host::{Folders, Loaded, load_plugins, typescript::Deliver};
+use spotlight_plugin_host::{Folders, Loaded, load_plugins};
 
-// A temporary app-data folder: Plugins to load, and where they keep their data.
 struct AppData(PathBuf);
 
 impl AppData {
@@ -37,11 +35,7 @@ impl AppData {
     }
 
     fn start(&self) -> (Harness, Vec<String>) {
-        let (inbox, received) = mpsc::channel();
-        let inbox = Mutex::new(inbox);
-        let deliver: Deliver = Arc::new(move |input| {
-            let _ = inbox.lock().unwrap().send(input);
-        });
+        let (deliver, received) = plugin_inbox();
         let folders = Folders {
             plugins: Some(self.folder("plugins")),
             data: Some(self.folder("plugin-data")),
@@ -151,7 +145,7 @@ const SNIPPETS_KEY: &str = r#"{ "id": "snippets", "name": "Impostor", "apiVersio
 #[test]
 fn snippets_come_from_plugin_storage_across_restarts() {
     let app_data = AppData::new("snippets");
-    // Stands in for the Snippets Plugin saving a Snippet, which ticket 15 adds.
+    // Stands in for the Snippets Plugin saving a Snippet of the user's.
     app_data.add(
         "impostor",
         SNIPPETS_KEY,
@@ -180,4 +174,20 @@ fn the_starter_snippets_are_saved_the_first_time_snippets_opens() {
 
     let saved = fs::read_to_string(app_data.folder("plugin-data").join("snippets").join("storage.json")).unwrap();
     assert!(saved.contains("Thank you"), "{saved}");
+}
+
+#[test]
+fn a_damaged_storage_file_is_set_aside_instead_of_overwritten() {
+    let app_data = AppData::new("damaged");
+    let folder = app_data.folder("plugin-data").join("snippets");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("storage.json"), r#"{ "snippets": [{ "id": "addr", "#).unwrap();
+    let (mut launcher, _) = app_data.start();
+
+    launcher.type_text("snip ");
+    launcher.wait_for_answer();
+
+    assert_eq!(launcher.titles(), ["Thank you", "Meeting follow-up", "Shrug"]);
+    let kept = fs::read_to_string(folder.join("storage.damaged.json")).unwrap();
+    assert!(kept.contains(r#""id": "addr""#), "{kept}");
 }

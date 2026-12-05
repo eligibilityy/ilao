@@ -1,0 +1,7 @@
+{
+  "id": "later",
+  "name": "Later",
+  "apiVersion": 1,
+  "commands": [{ "id": "show", "title": "Show Later", "mode": "view", "keyword": "later" }],
+  "permissions": ["paste"]
+}

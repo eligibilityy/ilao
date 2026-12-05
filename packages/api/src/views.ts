@@ -1,3 +1,4 @@
+/// <reference path="./host.d.ts" />
 import type { ActionSpec } from "./bindings/ActionSpec";
 import type { ListSpec } from "./bindings/ListSpec";
 import type { ResultSpec } from "./bindings/ResultSpec";
@@ -5,18 +6,13 @@ import type { Icon } from "../../../app/src/bindings/Icon";
 import type { Shortcut } from "../../../app/src/bindings/Shortcut";
 import { jsx, type Component, type Element, type Node } from "./jsx-runtime";
 
-declare const __spotlight: {
-  paste(text: string): void;
-  copy(text: string): void;
-};
-
 // The launcher draws these. Rendering stops at them and reads their props.
-const HOST = Symbol("host");
-type Host = "list" | "list-item" | "action-panel" | "action";
+const DRAWN = Symbol("drawn");
+type Drawn = "list" | "list-item" | "action-panel" | "action";
 
-function host<P>(name: Host): Component<P> {
+function drawn<P>(name: Drawn): Component<P> {
   const component = (() => null) as Component<P>;
-  return Object.assign(component, { [HOST]: name });
+  return Object.assign(component, { [DRAWN]: name });
 }
 
 export interface ListProps {
@@ -33,17 +29,17 @@ export interface ListItemProps {
   actions?: Node;
 }
 
-export const List: Component<ListProps> & { Item: Component<ListItemProps> } = Object.assign(host<ListProps>("list"), {
-  Item: host<ListItemProps>("list-item"),
+export const List: Component<ListProps> & { Item: Component<ListItemProps> } = Object.assign(drawn<ListProps>("list"), {
+  Item: drawn<ListItemProps>("list-item"),
 });
 
-export const ActionPanel: Component<{ children?: Node }> = host("action-panel");
+export const ActionPanel: Component<{ children?: Node }> = drawn("action-panel");
 
 export interface ActionProps {
   title: string;
   icon?: Icon;
   shortcut?: Shortcut;
-  onAction: () => void;
+  onAction: () => void | Promise<void>;
 }
 
 interface ContentActionProps {
@@ -56,7 +52,7 @@ interface ContentActionProps {
 export const Action: Component<ActionProps> & {
   Paste: Component<ContentActionProps>;
   CopyToClipboard: Component<ContentActionProps>;
-} = Object.assign(host<ActionProps>("action"), {
+} = Object.assign(drawn<ActionProps>("action"), {
   /** Needs the `paste` Permission. Pastes into the app the user was in before opening the launcher. */
   Paste: ({ content, title = "Paste", ...rest }: ContentActionProps) =>
     jsx(Action as Component<never>, { title, ...rest, onAction: () => __spotlight.paste(content) }),
@@ -66,7 +62,8 @@ export const Action: Component<ActionProps> & {
 });
 
 interface Rendered {
-  host: Host;
+  drawn: Drawn;
+  key: string | undefined;
   props: Record<string, unknown>;
   children: Rendered[];
   actions: Rendered[];
@@ -133,11 +130,12 @@ function render(node: Node, path: string): Rendered[] {
   if (Array.isArray(node)) return node.flatMap((child, i) => render(child, `${path}[${keyOf(child) ?? i}]`));
   if (typeof node !== "object") return [];
   const element = node as Element;
-  const name = (element.type as unknown as { [HOST]?: Host })[HOST];
+  const name = (element.type as unknown as { [DRAWN]?: Drawn })[DRAWN];
   if (name) {
     return [
       {
-        host: name,
+        drawn: name,
+        key: element.key,
         props: element.props,
         children: render(element.props.children as Node, `${path}/${name}`),
         actions: render(element.props.actions as Node, `${path}/${name}.actions`),
@@ -171,7 +169,7 @@ const EMPTY: ListSpec = { results: [], filtering: true };
 // One open View per Plugin: the launcher shows a single Command View at a time.
 let root: Component<never> | undefined;
 let searchHandler: ((text: string) => void) | undefined;
-let handlers = new Map<string, () => void>();
+let handlers = new Map<string, () => void | Promise<void>>();
 let shown = "";
 
 function flush(): string {
@@ -204,17 +202,20 @@ function cleanUp(instance: Instance) {
 }
 
 function read(tree: Rendered[]): ListSpec {
-  const list = tree.find((node) => node.host === "list");
+  const list = tree.find((node) => node.drawn === "list");
   handlers = new Map();
   searchHandler = list?.props.onSearchTextChange as ((text: string) => void) | undefined;
   if (!list) return EMPTY;
-  const items = list.children.filter((node) => node.host === "list-item");
+  const items = list.children.filter((node) => node.drawn === "list-item");
+  const seen = new Set<string>();
   const results = items.map((item, i): ResultSpec => {
     const props = item.props as unknown as ListItemProps;
-    const id = props.id ?? String(i);
-    const panel = item.actions.find((node) => node.host === "action-panel");
+    const id = props.id ?? item.key ?? String(i);
+    if (seen.has(id)) throw new Error(`Two List.Items have the id "${id}". Give each one its own id or key.`);
+    seen.add(id);
+    const panel = item.actions.find((node) => node.drawn === "action-panel");
     const actions = (panel?.children ?? [])
-      .filter((node) => node.host === "action")
+      .filter((node) => node.drawn === "action")
       .map((action, a): ActionSpec => {
         const { title, icon, shortcut, onAction } = action.props as unknown as ActionProps;
         handlers.set(`${id}\n${a}`, onAction);
@@ -234,7 +235,7 @@ function close() {
   shown = "";
 }
 
-// What the Plugin Host calls. Every call answers with the View as JSON, or null when an
+// What the Plugin Drawn calls. Every call answers with the View as JSON, or null when an
 // Action left it as it was.
 export const viewHost = {
   open(component: Component<never>, text: string): string {
@@ -248,12 +249,16 @@ export const viewHost = {
     if (searchHandler) searchHandler(text);
     return flush();
   },
-  act(resultId: string, actionId: string): string | null {
+  async act(resultId: string, actionId: string): Promise<string | null> {
     const before = shown;
     const handler = handlers.get(`${resultId}\n${actionId}`);
-    if (handler) handler();
+    if (handler) await handler();
     const after = flush();
     return after === before ? null : after;
+  },
+  // Called once the Plugin's pending promises have run, for state they set since.
+  rendered(): string | null {
+    return dirty && root ? flush() : null;
   },
   close,
 };

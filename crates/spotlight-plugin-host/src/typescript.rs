@@ -40,7 +40,6 @@ impl Default for Limits {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Options {
     pub limits: Limits,
-    /// Where this Plugin's storage is kept. Without one, it lasts until the launcher quits.
     pub data_folder: Option<PathBuf>,
     pub cache_folder: Option<PathBuf>,
 }
@@ -264,11 +263,17 @@ impl Worker {
                     });
                     self.answer(run.id, outcome);
                 }
-                Job::Action(run) if self.view.is_some() => {
-                    let outcome = self.call_returning(|definition| {
-                        let host: Object = definition.get("__view")?;
-                        host.get::<_, Function>("act")?.call((run.result_id, run.action_id))
-                    });
+                Job::Action(run) if run.in_view && self.view.is_none() => {
+                    self.answer(run.id, Err(PluginFailure::Threw("its View had closed".into())));
+                }
+                Job::Action(run) if run.in_view => {
+                    let outcome = self.call_for_text(
+                        |definition| {
+                            let host: Object = definition.get("__view")?;
+                            host.get::<_, Function>("act")?.call((run.result_id, run.action_id))
+                        },
+                        true,
+                    );
                     let (outcome, view) = match outcome {
                         Ok((requests, view)) => (Ok(requests), view),
                         Err(failure) => (Err(failure), None),
@@ -293,16 +298,19 @@ impl Worker {
                     }
                     let opening = self.view.as_ref().is_none_or(|v| v.command_id != command_id);
                     let id = command_id.clone();
-                    let outcome = self.call_returning(|definition| {
-                        let host: Object = definition.get("__view")?;
-                        if opening {
-                            let commands: Object = definition.get("commands")?;
-                            let component: Value = commands.get(id.as_str())?;
-                            host.get::<_, Function>("open")?.call((component, text))
-                        } else {
-                            host.get::<_, Function>("search")?.call((text,))
-                        }
-                    });
+                    let outcome = self.call_for_text(
+                        |definition| {
+                            let host: Object = definition.get("__view")?;
+                            if opening {
+                                let commands: Object = definition.get("commands")?;
+                                let component: Value = commands.get(id.as_str())?;
+                                host.get::<_, Function>("open")?.call((component, text))
+                            } else {
+                                host.get::<_, Function>("search")?.call((text,))
+                            }
+                        },
+                        true,
+                    );
                     self.view = outcome.is_ok().then_some(OpenView { command_id, query });
                     let json =
                         outcome.and_then(|(_, json)| json.ok_or(PluginFailure::Threw("the View is missing".into())));
@@ -380,26 +388,40 @@ impl Worker {
     where
         F: for<'js> FnOnce(Object<'js>) -> rquickjs::Result<Value<'js>>,
     {
-        self.call_returning(f).map(|(requests, _)| requests)
+        self.call_for_text(f, false).map(|(requests, _)| requests)
     }
 
-    // Also gives back what the call returned, if that was a string.
-    fn call_returning<F>(&mut self, f: F) -> Result<(Vec<Request>, Option<String>), PluginFailure>
+    // After a View call, promises the View started without awaiting them (such as one in a
+    // useEffect) run before its View goes to the launcher, so the state they set shows with it.
+    fn call_for_text<F>(&mut self, f: F, view: bool) -> Result<(Vec<Request>, Option<String>), PluginFailure>
     where
         F: for<'js> FnOnce(Object<'js>) -> rquickjs::Result<Value<'js>>,
     {
         self.within(self.limits.run, |runtime, definition| {
             runtime.requests.borrow_mut().clear();
             let text = runtime.context.with(|ctx| {
-                definition
-                    .restore(&ctx)
-                    .and_then(f)
-                    .and_then(settle)
-                    .and_then(|value| value.as_string().map(|s| s.to_string()).transpose())
-                    .catch(&ctx)
-                    .map_err(failure_of)
+                let called = definition.clone().restore(&ctx).and_then(f);
+                called.and_then(settle).and_then(text_of).catch(&ctx).map_err(failure_of)
             })?;
-            Ok((std::mem::take(&mut *runtime.requests.borrow_mut()), text))
+            if !view {
+                return Ok((std::mem::take(&mut *runtime.requests.borrow_mut()), text));
+            }
+            let rendered = runtime.context.with(|ctx| {
+                // Finishing a promise nothing resolves runs every pending job, then gives up.
+                if let Ok((never, _, _)) = ctx.promise() {
+                    let _ = never.finish::<Value>();
+                    let _ = ctx.catch();
+                }
+                let rendered = definition.restore(&ctx).and_then(|definition| {
+                    let host: Object = definition.get("__view")?;
+                    match host.get::<_, Option<Function>>("rendered")? {
+                        Some(rendered) => rendered.call(()),
+                        None => Ok(Value::new_null(ctx.clone())),
+                    }
+                });
+                rendered.and_then(text_of).catch(&ctx).map_err(failure_of)
+            })?;
+            Ok((std::mem::take(&mut *runtime.requests.borrow_mut()), rendered.or(text)))
         })
     }
 
@@ -474,6 +496,10 @@ fn failure_of(error: CaughtError<'_>) -> PluginFailure {
             .unwrap_or_else(|| format!("{v:?}")),
         CaughtError::Error(e) => e.to_string(),
     })
+}
+
+fn text_of(value: Value<'_>) -> rquickjs::Result<Option<String>> {
+    value.as_string().map(|s| s.to_string()).transpose()
 }
 
 fn settle(value: Value<'_>) -> rquickjs::Result<Value<'_>> {
