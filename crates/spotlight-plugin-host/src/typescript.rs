@@ -55,8 +55,8 @@ enum Job {
     Cancel(QueryId),
     Command(CommandRun),
     Action(ActionRun),
-    View { query: QueryId, command_id: String, text: String },
-    CloseView,
+    View { query: QueryId, command_id: String, text: String, depth: usize },
+    CloseView { still_open: usize },
 }
 
 impl TypeScriptPlugin {
@@ -154,12 +154,12 @@ impl Plugin for TypeScriptPlugin {
 
     fn view_results(&mut self, query: &ViewQuery) -> ViewAnswer {
         let (command_id, text) = (query.command_id.clone(), query.text.clone());
-        self.send(Job::View { query: query.id, command_id, text });
+        self.send(Job::View { query: query.id, command_id, text, depth: query.depth });
         ViewAnswer::Later
     }
 
-    fn close_view(&mut self) {
-        self.send(Job::CloseView);
+    fn close_view(&mut self, still_open: usize) {
+        self.send(Job::CloseView { still_open });
     }
 }
 
@@ -324,8 +324,8 @@ impl Worker {
                     });
                     self.answer(run.id, outcome);
                 }
-                Job::View { query, command_id, text } => {
-                    let replaced = self.backlog.iter().any(|j| matches!(j, Job::View { .. } | Job::CloseView));
+                Job::View { query, command_id, text, depth } => {
+                    let replaced = self.backlog.iter().any(|j| matches!(j, Job::View { .. } | Job::CloseView { .. }));
                     if replaced {
                         continue;
                     }
@@ -339,7 +339,7 @@ impl Worker {
                                 let component: Value = commands.get(id.as_str())?;
                                 host.get::<_, Function>("open")?.call((component, text))
                             } else {
-                                host.get::<_, Function>("search")?.call((text,))
+                                host.get::<_, Function>("search")?.call((text, depth))
                             }
                         },
                         true,
@@ -350,13 +350,13 @@ impl Worker {
                     self.deliver_view(query, json);
                 }
                 // A View the Plugin pushed closes on its own, back to the one beneath.
-                Job::CloseView => {
+                Job::CloseView { still_open } => {
                     if self.view.is_some() {
                         let still_open = self.within(self.limits.run, |runtime, definition| {
                             runtime.context.with(|ctx| {
                                 let closed = definition.restore(&ctx).and_then(|definition| {
                                     let host: Object = definition.get("__view")?;
-                                    host.get::<_, Function>("close")?.call::<_, bool>(())
+                                    host.get::<_, Function>("close")?.call::<_, bool>((still_open,))
                                 });
                                 closed.catch(&ctx).map_err(failure_of)
                             })

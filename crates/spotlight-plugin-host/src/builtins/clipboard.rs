@@ -309,7 +309,7 @@ impl Plugin for ClipboardHistoryPlugin {
         ViewAnswer::Now(self.view(&query.text))
     }
 
-    fn close_view(&mut self) {
+    fn close_view(&mut self, _still_open: usize) {
         self.open_view = None;
     }
 

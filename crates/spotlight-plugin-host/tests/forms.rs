@@ -90,6 +90,7 @@ fn a_file_picker_opens_the_file_dialog_and_keeps_the_launcher_open_meanwhile() {
     launcher.click(Target::Field(5));
     assert!(launcher.effects().contains(&Effect::ChooseFiles { field: "files".into(), multiple: false }));
     launcher.lose_focus();
+    launcher.hotkey();
     launcher.choose_files("files", &[r"C:\notes.txt"]);
 
     assert!(launcher.screen().visible);
@@ -115,4 +116,5 @@ fn a_forms_action_panel_shows_ctrl_enter_for_submitting() {
     let panel = launcher.screen().action_panel.expect("the Action Panel");
     assert_eq!(panel.actions[0].title, "Send");
     assert_eq!(panel.actions[0].shortcut, Some(Shortcut::ctrl("Enter")));
+    assert_eq!(launcher.screen().list().primary_shortcut, Shortcut::ctrl("Enter"), "and so does the footer");
 }

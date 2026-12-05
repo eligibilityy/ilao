@@ -48,7 +48,7 @@ export default function App() {
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   // Counts the launcher showing, so a Form puts focus back in its field.
-  const [shown, setShown] = useState(0);
+  const [timesShown, setTimesShown] = useState(0);
 
   useEffect(() => {
     invoke<ScreenModel>("screen").then(setScreen);
@@ -61,7 +61,7 @@ export default function App() {
       listen("focus-search", () => {
         search.current?.focus();
         search.current?.select();
-        setShown((n) => n + 1);
+        setTimesShown((n) => n + 1);
       }),
     ];
     return () => unlisten.forEach((u) => u.then((f) => f()));
@@ -108,8 +108,6 @@ export default function App() {
   const title = root.type === "command" ? root.title : null;
 
   const current = root.selected != null ? root.results[root.selected] : undefined;
-  // A Form submits with Ctrl+Enter, since Enter belongs to its fields.
-  const enter = { ctrl: root.layout.type === "form", shift: false, alt: false, key: "Enter" };
 
   return (
     <main
@@ -147,7 +145,7 @@ export default function App() {
         <div className={screen.busy ? "loading-bar busy" : "loading-bar"} role="progressbar" aria-label="Working" />
       </header>
       {root.form ? (
-        <FormView key={`${shown}`} form={root.form} active={!screen.actionPanel && !screen.confirmation} send={send} />
+        <FormView key={timesShown} form={root.form} active={!screen.actionPanel && !screen.confirmation} send={send} />
       ) : root.layout.type === "detail" ? (
         <DetailView detail={root.detail} wide />
       ) : root.layout.type === "grid" ? (
@@ -180,7 +178,7 @@ export default function App() {
         </span>
         {root.primaryAction && (
           <span className="footer-primary" {...mouseTarget({ type: "primaryAction" }, send)}>
-            {root.primaryAction} <Keys shortcut={enter} />
+            {root.primaryAction} <Keys shortcut={root.primaryShortcut} />
           </span>
         )}
         <span className="footer-divider" />

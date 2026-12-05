@@ -36,7 +36,16 @@ function newId(): string {
 }
 
 // Creates a Snippet, or edits the one given, then goes back to the list.
-function SnippetForm({ snippet, onSave }: { snippet?: Snippet; onSave: (snippet: Snippet) => void }) {
+function SnippetForm({
+  snippet,
+  name,
+  onSave,
+}: {
+  snippet?: Snippet;
+  /** A name to start a new Snippet with. */
+  name?: string;
+  onSave: (snippet: Snippet) => void;
+}) {
   const [nameError, setNameError] = useState<string>();
   const [textError, setTextError] = useState<string>();
   return (
@@ -59,7 +68,13 @@ function SnippetForm({ snippet, onSave }: { snippet?: Snippet; onSave: (snippet:
         </ActionPanel>
       }
     >
-      <Form.TextField id="name" title="Name" placeholder="Thank you" defaultValue={snippet?.name} error={nameError} />
+      <Form.TextField
+        id="name"
+        title="Name"
+        placeholder="Thank you"
+        defaultValue={snippet?.name ?? name}
+        error={nameError}
+      />
       <Form.TextArea id="text" title="Text" defaultValue={snippet?.text} error={textError} />
     </Form>
   );
@@ -81,12 +96,23 @@ function SearchSnippets() {
         ? snippets.map((s) => (s.id === snippet.id ? snippet : s))
         : [...snippets, snippet],
     );
+  const shown = snippets.filter((snippet) => matches(snippet, search));
 
   return (
     <List onSearchTextChange={setSearch} isShowingDetail>
-      {snippets
-        .filter((snippet) => matches(snippet, search))
-        .map((snippet) => (
+      {shown.length === 0 && (
+        // With nothing to show, there's no Snippet to press Ctrl+N on, so the search starts one.
+        <List.Item
+          id="create"
+          title="Create Snippet"
+          actions={
+            <ActionPanel>
+              <Action.Push title="Create Snippet" target={<SnippetForm name={search.trim()} onSave={saveOne} />} />
+            </ActionPanel>
+          }
+        />
+      )}
+      {shown.map((snippet) => (
           <List.Item
             key={snippet.id}
             id={snippet.id}

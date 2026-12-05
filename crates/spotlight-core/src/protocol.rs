@@ -28,7 +28,9 @@ pub trait Plugin: Send {
         ViewAnswer::Now(ViewSpec::default())
     }
 
-    fn close_view(&mut self) {}
+    /// The launcher left one of the Plugin's Views. `still_open` counts the Command's Views
+    /// left open beneath it: its own and those the Plugin pushed. None means it's closed.
+    fn close_view(&mut self, _still_open: usize) {}
 
     // Called only for a Plugin whose Manifest declares `clipboard-read`.
     fn clipboard_changed(&mut self, _copied: &Copied, _at: Timestamp) {}
@@ -55,6 +57,9 @@ pub struct ViewQuery {
     pub command_id: String,
     pub text: String,
     pub at: Timestamp,
+    /// How many of the Command's Views are open: 1 for its own, plus each the Plugin pushed.
+    /// The Plugin answers for the top one, dropping any above it the launcher didn't take.
+    pub depth: usize,
 }
 
 #[derive(Debug, Clone, PartialEq)]

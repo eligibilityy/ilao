@@ -179,3 +179,33 @@ fn deleting_a_snippet_asks_first() {
 
     assert_eq!(launcher.titles(), ["Meeting follow-up", "Shrug"]);
 }
+
+#[test]
+fn hiding_before_a_form_opens_leaves_the_list_as_it_was() {
+    let mut launcher = launcher_with_builtins();
+    in_snippets(&mut launcher, "");
+
+    launcher.press_shortcut(Shortcut::ctrl("N"));
+    launcher.lose_focus();
+    launcher.hotkey();
+    // The Action's answer, its View for the old query, then the list asked for on showing.
+    for _ in 0..3 {
+        launcher.wait_for_answer();
+    }
+
+    assert!(!in_form(&launcher));
+    assert_eq!(launcher.titles(), ["Thank you", "Meeting follow-up", "Shrug"]);
+}
+
+#[test]
+fn when_nothing_matches_a_snippet_can_be_created_from_the_search() {
+    let mut launcher = launcher_with_builtins();
+    in_snippets(&mut launcher, "sign-off");
+    assert_eq!(launcher.titles(), ["Create Snippet"]);
+
+    launcher.press(Key::Enter);
+    wait_until(&mut launcher, in_form);
+
+    let form = launcher.screen().list().form.clone().unwrap();
+    assert_eq!(form.fields[0].value, FieldValue::text("sign-off"));
+}

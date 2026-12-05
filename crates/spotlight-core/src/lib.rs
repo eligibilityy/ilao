@@ -314,6 +314,7 @@ pub struct ListView {
     pub results: Vec<ResultRow>,
     pub selected: Option<usize>,
     pub primary_action: Option<String>,
+    pub primary_shortcut: Shortcut,
     pub layout: Layout,
     pub detail: Option<Detail>,
     pub form: Option<Form>,
@@ -498,6 +499,8 @@ impl Launcher {
             return effects;
         }
         match input {
+            // The file dialog is the launcher's to close: hiding would leave it over nothing.
+            Input::Hotkey if self.choosing_files => vec![],
             Input::Hotkey if self.visible => self.hide(true),
             Input::Hotkey => self.show(),
             Input::QueryChanged(text) => {
@@ -691,6 +694,7 @@ impl Launcher {
             results,
             selected,
             primary_action,
+            primary_shortcut: self.primary_shortcut(),
             layout,
             detail,
             form: self.form_screen(),

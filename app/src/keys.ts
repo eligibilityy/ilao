@@ -56,6 +56,8 @@ export function formKeyInput(e: KeyboardEvent): Input | null {
       : { type: "key", value: "tab" };
   }
   if (e.key === "Escape") return { type: "key", value: "escape" };
+  // Ctrl+Up and Ctrl+Down move by paragraph in a text area.
+  if (e.ctrlKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) return null;
   const chord = (e.ctrlKey || e.altKey) && !e.getModifierState("AltGraph");
   return chord ? keyInput(e, false) : null;
 }

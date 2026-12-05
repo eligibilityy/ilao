@@ -19,6 +19,8 @@ pub(crate) struct OpenView {
     filtering: bool,
     layout: Layout,
     form: Option<FormState>,
+    // Pushed by its Plugin above the Command's own View, such as a Form.
+    pushed: bool,
     answered: Option<QueryId>,
     // Gone back to from a View above, so its next answer keeps the selected Result.
     returned_to: bool,
@@ -51,7 +53,7 @@ impl Launcher {
             Some((plugin, command))
         })?;
         let keyword = Some(word.to_string());
-        Some(self.open_view(plugin, command, keyword, rest.trim_start().to_string(), String::new()))
+        Some(self.open_view(plugin, command, keyword, rest.trim_start().to_string(), String::new(), false))
     }
 
     // The search box may still send text typed before it took in the View's empty query,
@@ -75,6 +77,7 @@ impl Launcher {
         keyword: Option<String>,
         query: String,
         beneath_query: String,
+        pushed: bool,
     ) -> Vec<Effect> {
         self.cancel_pending();
         let selected_id = self.results.get(self.selected).map(|r| r.row.id.clone());
@@ -89,6 +92,7 @@ impl Launcher {
             filtering: false,
             layout: Layout::default(),
             form: None,
+            pushed,
             answered: None,
             returned_to: false,
         });
@@ -96,9 +100,12 @@ impl Launcher {
         self.set_query(query)
     }
 
+    // Going back abandons a run in progress, so a Form's late answer can't go back again.
     pub(crate) fn go_back(&mut self) -> Vec<Effect> {
         let Some(view) = self.views.pop() else { return vec![] };
-        self.plugins[view.plugin].close_view();
+        self.abandon_run();
+        let still_open = if view.pushed { self.depth() } else { 0 };
+        self.plugins[view.plugin].close_view(still_open);
         self.view_query = None;
         self.query = view.beneath.query;
         self.query_revision = self.query_revision.wrapping_add(1);
@@ -119,7 +126,12 @@ impl Launcher {
     pub(crate) fn push_view_of(&mut self, plugin: usize) -> Vec<Effect> {
         let Some(top) = self.views.last().filter(|v| v.plugin == plugin) else { return vec![] };
         let command = CommandSpec::new(&top.command_id, &top.title);
-        self.open_view(plugin, command, None, String::new(), self.query.clone())
+        self.open_view(plugin, command, None, String::new(), self.query.clone(), true)
+    }
+
+    // The top View's Command has its own View open, plus each pushed above it.
+    fn depth(&self) -> usize {
+        1 + self.views.iter().rev().take_while(|v| v.pushed).count()
     }
 
     pub(crate) fn pop_view_of(&mut self, plugin: usize) -> Vec<Effect> {
@@ -130,8 +142,11 @@ impl Launcher {
     }
 
     pub(crate) fn leave_command_views(&mut self) {
+        // Closing a Command closes the Views its Plugin pushed above it.
         for view in std::mem::take(&mut self.views) {
-            self.plugins[view.plugin].close_view();
+            if !view.pushed {
+                self.plugins[view.plugin].close_view(0);
+            }
         }
         self.view_query = None;
     }
@@ -147,7 +162,7 @@ impl Launcher {
         let id = QueryId(self.next_query);
         self.next_query = self.next_query.wrapping_add(1);
         self.view_query = Some(id);
-        let query = ViewQuery { id, command_id, text: self.query.clone(), at: self.now };
+        let query = ViewQuery { id, command_id, text: self.query.clone(), at: self.now, depth: self.depth() };
         if let ViewAnswer::Now(list) = self.plugins[plugin].view_results(&query) {
             self.view_list_arrived(id, list);
         }
@@ -175,7 +190,11 @@ impl Launcher {
 
     // A stopped Plugin loses its View, so it is asked to show it again from the start. Its
     // old Results go meanwhile, since their Actions would reach a View that's gone.
+    // Views it pushed went with its runtime, so its Command's own View is shown again.
     pub(crate) fn reopen_view_of(&mut self, plugin: usize) {
+        while self.views.last().is_some_and(|v| v.plugin == plugin && v.pushed) {
+            self.views.pop();
+        }
         let Some(view) = self.views.last_mut().filter(|v| v.plugin == plugin) else { return };
         (view.list, view.filtering, view.answered) = (vec![], false, None);
         self.results.clear();

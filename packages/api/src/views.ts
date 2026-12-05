@@ -438,14 +438,13 @@ function iconOf(content: { source: string } | Icon): Icon {
   return "source" in content ? { type: "image", path: content.source } : content;
 }
 
-function closeAll() {
-  while (levels.length > 0) close();
-}
-
-// Closes the top View. Answers whether a View the Plugin pushed is still open beneath.
-function close(): boolean {
-  const top = levels.pop();
-  for (const instance of top?.instances.values() ?? []) cleanUp(instance);
+// Closes Views from the top until `stillOpen` are left: the launcher counts them, so a
+// View it never took (it hid before a push arrived, say) goes too. Answers whether any are left.
+function close(stillOpen = 0): boolean {
+  while (levels.length > stillOpen) {
+    const top = levels.pop();
+    for (const instance of top?.instances.values() ?? []) cleanUp(instance);
+  }
   if (levels.length > 0) {
     flush();
     return true;
@@ -461,13 +460,14 @@ function close(): boolean {
 // Action left it as it was.
 export const viewHost = {
   open(component: Component<never>, text: string): string {
-    closeAll();
+    close();
     levels = [{ root: jsx(component, null), instances: new Map() }];
     flush();
     if (text && searchHandler) searchHandler(text);
     return flush();
   },
-  search(text: string): string {
+  search(text: string, depth: number): string {
+    if (levels.length > depth) close(depth);
     if (searchHandler) searchHandler(text);
     return flush();
   },

@@ -119,6 +119,11 @@ impl Launcher {
         vec![]
     }
 
+    // A Form's first Action submits it with Ctrl+Enter, since Enter belongs to its fields.
+    pub(crate) fn primary_shortcut(&self) -> Shortcut {
+        if self.in_form() { Shortcut::ctrl("Enter") } else { Shortcut::plain("Enter") }
+    }
+
     pub(crate) fn action_panel_screen(&self) -> Option<ActionPanel> {
         let panel = self.action_panel.as_ref()?;
         let in_form = self.in_form();
@@ -131,9 +136,8 @@ impl Launcher {
                 title: a.title.clone(),
                 icon: a.icon.clone(),
                 shortcut: match index {
-                    PRIMARY if in_form => Some(Shortcut::ctrl("Enter")),
+                    PRIMARY => Some(self.primary_shortcut()),
                     SECONDARY if in_form => None,
-                    PRIMARY => Some(Shortcut::plain("Enter")),
                     SECONDARY => Some(Shortcut::ctrl("Enter")),
                     _ => a.shortcut.clone(),
                 },
@@ -187,7 +191,7 @@ impl Launcher {
             && let Some(command) = self.view_command(*plugin, command_id)
         {
             self.remember(&result);
-            let mut effects = self.open_view(*plugin, command, None, String::new(), self.query.clone());
+            let mut effects = self.open_view(*plugin, command, None, String::new(), self.query.clone(), false);
             effects.push(Effect::SaveFrecency(self.frecency.clone()));
             return effects;
         }
