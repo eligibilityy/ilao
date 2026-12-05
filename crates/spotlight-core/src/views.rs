@@ -114,7 +114,7 @@ impl Launcher {
         let id = QueryId(self.next_query);
         self.next_query = self.next_query.wrapping_add(1);
         self.view_query = Some(id);
-        let query = ViewQuery { id, command_id, text: self.query.clone() };
+        let query = ViewQuery { id, command_id, text: self.query.clone(), at: self.now };
         if let ViewAnswer::Now(list) = self.plugins[plugin].view_results(&query) {
             self.view_list_arrived(id, list);
         }

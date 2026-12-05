@@ -45,6 +45,7 @@ const ICON_PIXELS: i32 = 48;
 
 const PLUGINS_FOLDER: &str = "plugins";
 const PLUGIN_DATA_FOLDER: &str = "plugin-data";
+const SETTINGS_FILE: &str = "settings.json";
 const PLUGIN_CACHE_FOLDER: &str = "plugin-cache";
 
 struct Shell {
@@ -293,6 +294,7 @@ pub fn run() {
                 plugins: Some(plugins_folder),
                 data: Some(app.path().app_data_dir()?.join(PLUGIN_DATA_FOLDER)),
                 cache: Some(app.path().app_cache_dir()?.join(PLUGIN_CACHE_FOLDER)),
+                settings: Some(app.path().app_data_dir()?.join(SETTINGS_FILE)),
             };
             let Loaded { plugins, problems } = load_plugins(
                 Box::new(catalog),

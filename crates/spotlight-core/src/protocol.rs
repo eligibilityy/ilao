@@ -54,6 +54,7 @@ pub struct ViewQuery {
     pub id: QueryId,
     pub command_id: String,
     pub text: String,
+    pub at: Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq)]

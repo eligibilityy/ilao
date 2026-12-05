@@ -2,24 +2,31 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::atomic::{AtomicU32, Ordering},
+    time::Duration,
 };
 
 use serde::{Deserialize, Serialize};
 use spotlight_core::{
-    ClipboardContent, Copied, Detail, Icon, Layout, MetadataEntry, Symbol, Timestamp,
+    ClipboardContent, Copied, Detail, Icon, Input, Layout, MetadataEntry, Shortcut, Symbol, Timestamp,
     protocol::{
-        ActionRun, ActionSpec, Answer, CommandSpec, Manifest, Permission, Plugin, Request, ResultSpec, ViewAnswer,
-        ViewQuery, ViewSpec,
+        ActionRun, ActionSpec, Answer, CommandRun, CommandSpec, Confirmation, Manifest, Permission, Plugin, Request,
+        ResultSpec, ViewAnswer, ViewQuery, ViewSpec,
     },
 };
 
-use crate::storage::Store;
+use crate::{storage::Store, typescript::Deliver};
 
 pub const ID: &str = "clipboard-history";
 const COMMAND: &str = "clipboard-history";
+const PAUSE_COMMAND: &str = "pause-clipboard-history";
 const KEY: &str = "entries";
+const PAUSED_KEY: &str = "paused";
 const PASTE: &str = "paste";
 const COPY: &str = "copy";
+const DELETE: &str = "delete";
+const CLEAR: &str = "clear";
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+const DEFAULT_RETENTION_DAYS: f64 = 30.0;
 const LONGEST_TITLE: usize = 200;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -34,7 +41,7 @@ enum Stored {
 #[serde(rename_all = "camelCase")]
 struct Entry {
     id: u64,
-    copied_at: u64,
+    copied_at: Timestamp,
     #[serde(flatten)]
     stored: Stored,
 }
@@ -44,6 +51,16 @@ pub struct ClipboardHistoryPlugin {
     next_id: u64,
     store: Store,
     folder: Folder,
+    retention: Duration,
+    paused: bool,
+    deliver: Deliver,
+    open_view: Option<ViewQuery>,
+}
+
+// The Plugin's object in the settings file's `plugins`, for example `{ "retentionDays": 7 }`.
+pub fn retention(settings: Option<&serde_json::Value>) -> Duration {
+    let days = settings.and_then(|s| s.get("retentionDays")).and_then(serde_json::Value::as_f64);
+    DAY.mul_f64(days.filter(|d| d.is_finite() && *d > 0.0).unwrap_or(DEFAULT_RETENTION_DAYS))
 }
 
 // Without a data folder (as in tests) images still need a file the Shell can paste and draw,
@@ -70,7 +87,7 @@ impl Drop for Folder {
 }
 
 impl ClipboardHistoryPlugin {
-    pub fn new(data_folder: Option<PathBuf>) -> Self {
+    pub fn new(data_folder: Option<PathBuf>, retention: Duration, deliver: Deliver) -> Self {
         let store = Store::open(data_folder.as_ref().map(|folder| folder.join("history.json")));
         let folder = match data_folder {
             Some(folder) => Folder::Data(folder),
@@ -82,7 +99,8 @@ impl ClipboardHistoryPlugin {
         };
         let entries: Vec<Entry> = store.get(KEY).and_then(|json| serde_json::from_str(&json).ok()).unwrap_or_default();
         let next_id = entries.iter().map(|e| e.id + 1).max().unwrap_or(0);
-        let mut plugin = Self { entries, next_id, store, folder };
+        let paused = store.get(PAUSED_KEY).is_some_and(|json| json == "true");
+        let mut plugin = Self { entries, next_id, store, folder, retention, paused, deliver, open_view: None };
         let images = plugin.image_path("");
         plugin.entries.retain(|e| match &e.stored {
             Stored::Image { file, .. } => images.join(file).exists(),
@@ -110,6 +128,43 @@ impl ClipboardHistoryPlugin {
         let json = serde_json::to_string(&self.entries).expect("entries serialize");
         if let Err(e) = self.store.set(KEY.into(), &json) {
             eprintln!("could not save Clipboard History: {e}");
+        }
+    }
+
+    fn remove(&mut self, keep: impl Fn(&Entry) -> bool) {
+        let (kept, removed): (Vec<Entry>, Vec<Entry>) = std::mem::take(&mut self.entries).into_iter().partition(keep);
+        self.entries = kept;
+        if removed.is_empty() {
+            return;
+        }
+        for entry in removed {
+            if let Stored::Image { file, .. } = entry.stored {
+                let _ = fs::remove_file(self.image_path(&file));
+            }
+        }
+        self.save();
+    }
+
+    fn forget_older_than_retention(&mut self, now: Timestamp) {
+        let retention = self.retention;
+        self.remove(|e| now.since(e.copied_at) <= retention);
+    }
+
+    fn view(&self, text: &str) -> ViewSpec {
+        let words: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
+        let results = self
+            .entries
+            .iter()
+            .filter(|e| words.is_empty() || matches(&e.stored, &words))
+            .map(|e| self.result(e))
+            .collect();
+        ViewSpec { results, filtering: false, layout: Layout::List { detail_pane: true } }
+    }
+
+    // Sent again for the open View's query, so it shows a change without the user typing.
+    fn refresh_open_view(&self) {
+        if let Some(query) = &self.open_view {
+            (self.deliver)(Input::ViewResults { plugin: ID.into(), query: query.id, list: self.view(&query.text) });
         }
     }
 
@@ -154,7 +209,19 @@ impl ClipboardHistoryPlugin {
         };
         ResultSpec {
             icon: Some(icon),
-            actions: vec![ActionSpec::new(PASTE, "Paste"), ActionSpec::new(COPY, "Copy to Clipboard")],
+            actions: vec![
+                ActionSpec::new(PASTE, "Paste"),
+                ActionSpec::new(COPY, "Copy to Clipboard"),
+                ActionSpec::new(DELETE, "Delete from History").with_shortcut(Shortcut::ctrl_shift("X")),
+                ActionSpec {
+                    confirm: Some(Confirmation {
+                        title: "Clear Clipboard History?".into(),
+                        message: Some("Everything you've copied is removed from the history.".into()),
+                        confirm_title: "Clear".into(),
+                    }),
+                    ..ActionSpec::new(CLEAR, "Clear History")
+                },
+            ],
             detail: Some(detail),
             ..ResultSpec::new(&entry.id.to_string(), &title)
         }
@@ -166,20 +233,41 @@ impl Plugin for ClipboardHistoryPlugin {
         Manifest {
             id: ID.into(),
             name: "Clipboard History".into(),
-            commands: vec![CommandSpec::new(COMMAND, "Clipboard History").view("clip")],
+            commands: vec![
+                CommandSpec::new(COMMAND, "Clipboard History").view("clip"),
+                CommandSpec::new(
+                    PAUSE_COMMAND,
+                    if self.paused { "Resume Clipboard History" } else { "Pause Clipboard History" },
+                ),
+            ],
             permissions: vec![Permission::ClipboardRead, Permission::ClipboardWrite, Permission::Paste],
             ..Manifest::default()
         }
     }
 
+    fn run_command(&mut self, run: &CommandRun) -> Answer {
+        if run.command_id == PAUSE_COMMAND {
+            self.paused = !self.paused;
+            if let Err(e) = self.store.set(PAUSED_KEY.into(), &self.paused.to_string()) {
+                eprintln!("could not save whether Clipboard History is paused: {e}");
+            }
+        }
+        Answer::Now(vec![])
+    }
+
     fn clipboard_changed(&mut self, copied: &Copied, at: Timestamp) {
+        if self.paused {
+            return;
+        }
+        self.forget_older_than_retention(at);
         if let Copied::Image { png, width, height } = copied
             && let Some(index) = self.kept_image(png, *width, *height)
         {
             let mut entry = self.entries.remove(index);
-            entry.copied_at = at.0;
+            entry.copied_at = at;
             self.entries.insert(0, entry);
             self.save();
+            self.refresh_open_view();
             return;
         }
         let id = self.next_id;
@@ -201,29 +289,38 @@ impl Plugin for ClipboardHistoryPlugin {
         self.next_id += 1;
         // Copying the same thing again moves it to the top rather than repeating it.
         self.entries.retain(|e| e.stored != stored);
-        self.entries.insert(0, Entry { id, copied_at: at.0, stored });
+        self.entries.insert(0, Entry { id, copied_at: at, stored });
         self.save();
+        self.refresh_open_view();
     }
 
     fn view_results(&mut self, query: &ViewQuery) -> ViewAnswer {
-        let words: Vec<String> = query.text.split_whitespace().map(str::to_lowercase).collect();
-        let results = self
-            .entries
-            .iter()
-            .filter(|e| words.is_empty() || matches(&e.stored, &words))
-            .map(|e| self.result(e))
-            .collect();
-        ViewAnswer::Now(ViewSpec { results, filtering: false, layout: Layout::List { detail_pane: true } })
+        self.forget_older_than_retention(query.at);
+        self.open_view = Some(query.clone());
+        ViewAnswer::Now(self.view(&query.text))
+    }
+
+    fn close_view(&mut self) {
+        self.open_view = None;
     }
 
     fn run_action(&mut self, run: &ActionRun) -> Answer {
         let Some(entry) = self.entries.iter().find(|e| e.id.to_string() == run.result_id) else {
             return Answer::Now(vec![]);
         };
-        let content = self.content(&entry.stored);
+        let (id, content) = (entry.id, self.content(&entry.stored));
         Answer::Now(match run.action_id.as_str() {
             PASTE => vec![Request::PasteContent { content }],
             COPY => vec![Request::CopyContent { content }],
+            DELETE | CLEAR => {
+                if run.action_id == DELETE {
+                    self.remove(|e| e.id != id);
+                } else {
+                    self.remove(|_| false);
+                }
+                self.refresh_open_view();
+                vec![]
+            }
             _ => vec![],
         })
     }
