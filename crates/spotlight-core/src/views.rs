@@ -140,10 +140,12 @@ impl Launcher {
         }
     }
 
-    // A stopped Plugin loses its View, so it is asked to show it again from the start.
+    // A stopped Plugin loses its View, so it is asked to show it again from the start. Its
+    // old Results go meanwhile, since their Actions would reach a View that's gone.
     pub(crate) fn reopen_view_of(&mut self, plugin: usize) {
         let Some(view) = self.views.last_mut().filter(|v| v.plugin == plugin) else { return };
         (view.list, view.filtering, view.answered) = (vec![], false, None);
+        self.results.clear();
         self.search_view();
     }
 

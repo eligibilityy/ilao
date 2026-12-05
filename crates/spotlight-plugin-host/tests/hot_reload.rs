@@ -100,6 +100,7 @@ fn an_open_view_of_the_reloaded_plugin_draws_again() {
 
     folder.save_bundle("lister", &lister_showing("After"));
     reload(&mut launcher, &mut reloader);
+    assert_eq!(launcher.titles(), Vec::<String>::new(), "the old Results can't be acted on");
     launcher.wait_for_answer();
 
     assert_eq!(launcher.titles(), ["After"]);

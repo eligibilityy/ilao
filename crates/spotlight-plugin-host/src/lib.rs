@@ -50,8 +50,9 @@ pub fn load_plugins(
     deliver: Deliver,
 ) -> Loaded {
     let mut problems = vec![];
-    let mut seen = BTreeMap::new();
-    let from_folder = folders.plugins.as_deref().map(|f| read_folder(f, &mut seen, &mut problems)).unwrap_or_default();
+    let mut last_read = BTreeMap::new();
+    let from_folder =
+        folders.plugins.as_deref().map(|f| read_folder(f, &mut last_read, &mut problems)).unwrap_or_default();
     let replaced = |id: &str| from_folder.iter().any(|(m, _)| m.id == id);
 
     let mut plugins = rust_plugins(catalog);
@@ -77,16 +78,16 @@ pub fn load_plugins(
         builtin.filter(|(m, _)| !replaced(&m.id)).chain(from_folder.iter().cloned()).collect();
 
     for (manifest, source) in typescript {
-        let holder = plugins.iter().map(|p| p.manifest()).find(|m| m.bangs);
-        if let Some(holder) = holder.filter(|_| manifest.bangs) {
-            problems.push(format!("{} wasn't loaded, because {} already handles Bangs.", manifest.name, holder.name));
+        let manifests: Vec<Manifest> = plugins.iter().map(|p| p.manifest()).collect();
+        if let Some(problem) = bangs_taken(&manifests, &manifest) {
+            problems.push(problem);
             continue;
         }
         let options = options_for(folders, &manifest.id);
         plugins.push(Box::new(TypeScriptPlugin::with_options(manifest, source, deliver.clone(), options)));
     }
     let manifests = plugins.iter().map(|p| p.manifest()).collect();
-    let reloader = Reloader { folders: folders.clone(), deliver, seen, manifests };
+    let reloader = Reloader { folders: folders.clone(), deliver, last_read, manifests };
     Loaded { plugins, problems, reloader }
 }
 
@@ -102,7 +103,7 @@ fn options_for(folders: &Folders, id: &str) -> Options {
 pub struct Reloader {
     folders: Folders,
     deliver: Deliver,
-    seen: BTreeMap<PathBuf, Files>,
+    last_read: BTreeMap<PathBuf, PluginFiles>,
     // Every Plugin's Manifest, so a reloaded one is held to the same rules as at startup.
     manifests: Vec<Manifest>,
 }
@@ -113,25 +114,23 @@ impl Reloader {
         let Some(root) = self.folders.plugins.clone() else { return vec![] };
         let mut reloads = vec![];
         for folder in plugin_folders(&root) {
-            let files = Files::read(&folder);
-            if self.seen.get(&folder) == Some(&files) {
+            let files = PluginFiles::read(&folder);
+            if self.last_read.get(&folder) == Some(&files) {
                 continue;
             }
-            self.seen.insert(folder.clone(), files.clone());
+            self.last_read.insert(folder.clone(), files.clone());
             reloads.push(self.reload(&folder, files));
         }
         reloads
     }
 
-    fn reload(&mut self, folder: &Path, files: Files) -> Reload {
+    fn reload(&mut self, folder: &Path, files: PluginFiles) -> Reload {
         let (manifest, source) = match files.plugin(&folder_name(folder)) {
             Ok(plugin) => plugin,
             Err((plugin, problem)) => return Reload::Failed { plugin, problem },
         };
         let id = Some(manifest.id.clone());
-        let holder = self.manifests.iter().find(|m| m.bangs && m.id != manifest.id);
-        if let Some(holder) = holder.filter(|_| manifest.bangs) {
-            let problem = format!("{} wasn't loaded, because {} already handles Bangs.", manifest.name, holder.name);
+        if let Some(problem) = bangs_taken(&self.manifests, &manifest) {
             return Reload::Failed { plugin: id, problem };
         }
         let options = options_for(&self.folders, &manifest.id);
@@ -150,12 +149,12 @@ impl Reloader {
 
 // A Plugin folder's files as they were last read, so an unchanged Plugin isn't reloaded.
 #[derive(Debug, Clone, PartialEq)]
-struct Files {
+struct PluginFiles {
     manifest: Result<String, String>,
     source: Result<String, String>,
 }
 
-impl Files {
+impl PluginFiles {
     fn read(folder: &Path) -> Self {
         let read = |file: &str| fs::read_to_string(folder.join(file)).map_err(|e| e.to_string());
         Self { manifest: read("manifest.json"), source: read("index.js") }
@@ -189,6 +188,12 @@ impl Files {
     }
 }
 
+// Only one Plugin may handle Bangs. One replacing itself still may.
+fn bangs_taken(loaded: &[Manifest], manifest: &Manifest) -> Option<String> {
+    let holder = loaded.iter().find(|m| m.bangs && m.id != manifest.id).filter(|_| manifest.bangs)?;
+    Some(format!("{} wasn't loaded, because {} already handles Bangs.", manifest.name, holder.name))
+}
+
 fn plugin_folders(root: &Path) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(root) else { return vec![] };
     let mut folders: Vec<_> = entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
@@ -202,14 +207,14 @@ fn folder_name(folder: &Path) -> String {
 
 fn read_folder(
     root: &Path,
-    seen: &mut BTreeMap<PathBuf, Files>,
+    last_read: &mut BTreeMap<PathBuf, PluginFiles>,
     problems: &mut Vec<String>,
 ) -> Vec<(Manifest, String)> {
     plugin_folders(root)
         .into_iter()
         .filter_map(|folder| {
-            let files = Files::read(&folder);
-            seen.insert(folder.clone(), files.clone());
+            let files = PluginFiles::read(&folder);
+            last_read.insert(folder.clone(), files.clone());
             files.plugin(&folder_name(&folder)).map_err(|(_, problem)| problems.push(problem)).ok()
         })
         .collect()

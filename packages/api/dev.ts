@@ -29,7 +29,17 @@ function writeWhole(path: string, text: string) {
   renameSync(`${path}.tmp`, path);
 }
 
+// A save can't stop the loop: an editor may have the manifest away for a moment, or the
+// launcher may be reading the bundle while it's replaced.
 async function bundle(): Promise<void> {
+  try {
+    await bundleOnce();
+  } catch (e) {
+    fail(String(e));
+  }
+}
+
+async function bundleOnce(): Promise<void> {
   const started = performance.now();
   let manifest: { id?: unknown };
   const manifestText = readFileSync(manifestPath, "utf8");
@@ -53,8 +63,9 @@ async function bundle(): Promise<void> {
 
   const out = join(pluginsFolder, manifest.id);
   mkdirSync(out, { recursive: true });
-  writeWhole(join(out, "index.js"), await built.outputs[0].text());
+  // The Manifest goes first, so a bundle using a new Command never loads with the old one.
   writeWhole(join(out, "manifest.json"), manifestText);
+  writeWhole(join(out, "index.js"), await built.outputs[0].text());
   const ms = Math.round(performance.now() - started);
   console.log(`${time()} Bundled ${manifest.id} in ${ms} ms into ${out}`);
 }
@@ -85,6 +96,9 @@ function saved() {
 }
 
 await bundle();
-watch(join(pluginFolder, "src"), { recursive: true }, saved);
-watch(manifestPath, saved);
+// The whole folder is watched, since editors that save by replacing a file end a watch on it.
+watch(pluginFolder, { recursive: true }, (_, file) => {
+  const path = String(file ?? "").replaceAll("\\", "/");
+  if (path === "manifest.json" || path.startsWith("src/")) saved();
+});
 console.log(`Watching ${pluginFolder} for saves. Press Ctrl+C to stop.`);
