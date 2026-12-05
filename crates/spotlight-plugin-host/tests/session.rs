@@ -99,3 +99,40 @@ fn bringing_up_a_launcher_that_is_already_open_keeps_the_query_however_long_it_w
 
     assert_eq!(launcher.screen().root_search().query, "vsc");
 }
+
+fn suspended(launcher: &spotlight_core::testing::Harness) -> usize {
+    launcher.effects().iter().filter(|e| **e == Effect::Suspend).count()
+}
+
+#[test]
+fn after_90_seconds_hidden_the_launcher_resets_while_parked_and_suspends() {
+    let mut launcher = launcher();
+    launcher.hotkey();
+    launcher.type_text("vsc");
+    launcher.press(Key::Escape);
+
+    launcher.advance(Duration::from_secs(89));
+    assert_eq!(suspended(&launcher), 0);
+    launcher.advance(Duration::from_secs(1));
+
+    assert_eq!(suspended(&launcher), 1);
+    assert!(!launcher.screen().visible);
+    assert_eq!(launcher.screen().root_search().query, "", "the empty Root Search is drawn before suspending");
+}
+
+#[test]
+fn a_launcher_shown_again_in_time_is_not_suspended() {
+    let mut launcher = launcher();
+    launcher.hotkey();
+    launcher.press(Key::Escape);
+
+    launcher.advance(Duration::from_secs(60));
+    launcher.hotkey();
+    launcher.advance(Duration::from_secs(60));
+    launcher.press(Key::Escape);
+    launcher.advance(Duration::from_secs(60));
+
+    assert_eq!(suspended(&launcher), 0);
+    launcher.advance(Duration::from_secs(30));
+    assert_eq!(suspended(&launcher), 1);
+}

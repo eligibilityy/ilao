@@ -13,6 +13,8 @@ pub mod notify;
 #[cfg(windows)]
 pub mod paste;
 #[cfg(windows)]
+pub mod power;
+#[cfg(windows)]
 pub mod startup;
 #[cfg(windows)]
 pub mod system;

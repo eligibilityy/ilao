@@ -101,3 +101,14 @@ fn an_action_in_a_view_can_ask_for_confirmation() {
 
     assert!(launcher.effects().contains(&Effect::CopyToClipboard { text: "forgotten".into() }));
 }
+
+#[test]
+fn every_layout_can_be_sent_to_the_shell() {
+    for keyword in ["letters", "readme", "tiles"] {
+        let launcher = opened(keyword);
+        serde_json::to_string(&launcher.screen()).unwrap_or_else(|e| panic!("{keyword}: {e}"));
+    }
+    let mut launcher = Harness::new(rust_plugins(Box::new(FakeCatalog::with(START_MENU))));
+    launcher.hotkey();
+    serde_json::to_string(&launcher.screen()).expect("Root Search");
+}

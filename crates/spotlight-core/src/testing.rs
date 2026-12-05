@@ -147,13 +147,14 @@ impl Harness {
         &self.effects
     }
 
+    // Timers are the Harness's to run, as they are the Shell's, so effects() lists only what
+    // the user would see happen.
     fn send(&mut self, input: Input) {
-        let effects = self.launcher.handle(input, START.plus(self.now));
-        for effect in &effects {
-            if let Effect::StartTimer { timer, after } = effect {
-                self.timers.push((self.now + *after, *timer));
+        for effect in self.launcher.handle(input, START.plus(self.now)) {
+            match effect {
+                Effect::StartTimer { timer, after } => self.timers.push((self.now + after, timer)),
+                effect => self.effects.push(effect),
             }
         }
-        self.effects.extend(effects);
     }
 }

@@ -6,7 +6,19 @@ import { IconView } from "./IconView";
 import { keyInput, shortcutKeys } from "./keys";
 import { mouseTarget } from "./mouse";
 
-export function ActionPanel({ panel, title, send }: { panel: Panel; title: string; send: (input: Input) => void }) {
+export function ActionPanel({
+  panel,
+  title,
+  closing,
+  onClosed,
+  send,
+}: {
+  panel: Panel;
+  title: string;
+  closing: boolean;
+  onClosed: () => void;
+  send: (input: Input) => void;
+}) {
   const [text, setText] = useState("");
   const list = useRef<HTMLUListElement>(null);
 
@@ -15,7 +27,12 @@ export function ActionPanel({ panel, title, send }: { panel: Panel; title: strin
   }, [panel.selected, panel.actions]);
 
   return (
-    <div className="action-panel" onClick={(e) => e.stopPropagation()}>
+    <div
+      className={closing ? "action-panel closing" : "action-panel"}
+      inert={closing}
+      onClick={(e) => e.stopPropagation()}
+      onAnimationEnd={() => closing && onClosed()}
+    >
       <h3 className="action-panel-title">{title}</h3>
       <ul ref={list} className="actions">
         {panel.actions.map((a, i) => (

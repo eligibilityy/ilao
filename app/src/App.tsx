@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Input } from "./bindings/Input";
@@ -18,6 +18,25 @@ function send(input: Input) {
   invoke("input", { input });
 }
 
+function currentTitle(screen: ScreenModel): string {
+  const view = screen.view;
+  return view.selected != null ? (view.results[view.selected]?.title ?? "") : "";
+}
+
+// Keeps the last value on screen after it goes, until its closing animation ends, so a
+// closing panel never delays the key that closed it. A value that comes back mid-close
+// opens afresh.
+function useLeaving<T>(value: T | null) {
+  const [last, setLast] = useState<T | null>(value);
+  const [opened, setOpened] = useState(0);
+  if (value !== null && last !== value) {
+    if (last === null) setOpened(opened + 1);
+    setLast(value);
+  }
+  const closing = value === null && last !== null;
+  return { shown: value ?? last, closing, opened, closed: () => setLast(null) };
+}
+
 export default function App() {
   const [screen, setScreen] = useState<ScreenModel | null>(null);
   // The text box keeps its own text, so typing never waits on the core. It takes the
@@ -30,6 +49,10 @@ export default function App() {
     invoke<ScreenModel>("screen").then(setScreen);
     const unlisten = [
       listen<ScreenModel>("screen", (e) => setScreen(e.payload)),
+      // Two frames, so the reset Screen Model is painted before the page is suspended.
+      listen("prepare-suspend", () =>
+        requestAnimationFrame(() => requestAnimationFrame(() => invoke("ready_to_suspend"))),
+      ),
       listen("focus-search", () => {
         search.current?.focus();
         search.current?.select();
@@ -68,6 +91,12 @@ export default function App() {
     if (!panelOpen) search.current?.focus();
   }, [panelOpen]);
 
+  const openPanel = useMemo(
+    () => (screen?.actionPanel ? { panel: screen.actionPanel, title: currentTitle(screen) } : null),
+    [screen],
+  );
+  const panel = useLeaving(openPanel);
+
   if (!screen) return null;
   const root = screen.view;
   const title = root.type === "command" ? root.title : null;
@@ -104,6 +133,7 @@ export default function App() {
             e.preventDefault();
           }}
         />
+        <div className={screen.busy ? "loading-bar busy" : "loading-bar"} role="progressbar" aria-label="Working" />
       </header>
       {root.layout.type === "detail" ? (
         <DetailView detail={root.detail} wide />
@@ -128,8 +158,7 @@ export default function App() {
               <span className="toast-message">{screen.toast.message}</span>
             </span>
           )}
-          {!screen.toast && screen.busy && <span className="busy" aria-label="Working" />}
-          {!screen.toast && !screen.busy && current && !current.answer && (
+          {!screen.toast && current && !current.answer && (
             <>
               <IconView icon={current.icon} />
               {current.title}
@@ -149,7 +178,16 @@ export default function App() {
           Actions <Keys shortcut={screen.actionPanelShortcut} />
         </span>
       </footer>
-      {screen.actionPanel && <ActionPanel panel={screen.actionPanel} title={current?.title ?? ""} send={send} />}
+      {panel.shown && (
+        <ActionPanel
+          key={panel.opened}
+          panel={panel.shown.panel}
+          title={panel.shown.title}
+          closing={panel.closing}
+          onClosed={panel.closed}
+          send={send}
+        />
+      )}
       {screen.confirmation && <ConfirmDialog confirmation={screen.confirmation} send={send} />}
     </main>
   );

@@ -115,6 +115,8 @@ pub enum Target {
 pub enum Timer {
     RootSearchDeadline(QueryId),
     Busy(RunId),
+    /// Started when the launcher hides, and named by the moment it hid.
+    Idle(Timestamp),
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -157,20 +159,50 @@ impl Shortcut {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     Show,
-    Hide { give_focus_back: bool },
-    LaunchApp { id: String },
-    LaunchAppAsAdministrator { id: String },
-    ShowInExplorer { path: String },
-    CopyToClipboard { text: String },
-    Open { target: String },
-    OpenWith { path: String },
-    Paste { text: String },
-    System { action: SystemAction },
+    Hide {
+        give_focus_back: bool,
+    },
+    LaunchApp {
+        id: String,
+    },
+    LaunchAppAsAdministrator {
+        id: String,
+    },
+    ShowInExplorer {
+        path: String,
+    },
+    CopyToClipboard {
+        text: String,
+    },
+    Open {
+        target: String,
+    },
+    OpenWith {
+        path: String,
+    },
+    Paste {
+        text: String,
+    },
+    System {
+        action: SystemAction,
+    },
+    /// The launcher has been hidden long enough that the Shell may suspend its page. The
+    /// empty Root Search is already on the Screen Model, so the page can draw it first.
+    Suspend,
     Quit,
-    Notify { title: String, message: String },
-    StartTimer { timer: Timer, after: Duration },
+    Notify {
+        title: String,
+        message: String,
+    },
+    StartTimer {
+        timer: Timer,
+        after: Duration,
+    },
     SaveFrecency(Frecency),
-    SetWindowLook { backdrop: Backdrop, appearance: Appearance },
+    SetWindowLook {
+        backdrop: Backdrop,
+        appearance: Appearance,
+    },
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -261,7 +293,7 @@ pub struct ListView {
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Layout {
     List {
@@ -272,9 +304,12 @@ pub enum Layout {
         columns: u8,
     },
     Detail,
-    #[default]
-    #[serde(skip)]
-    Plain,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Layout::List { detail_pane: false }
+    }
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -496,6 +531,13 @@ impl Launcher {
                 vec![]
             }
             Input::HotkeyUnavailable(hotkey) => vec![hotkey_unavailable(&hotkey)],
+            Input::TimerFired(Timer::Idle(hid_at)) if !self.visible && self.hidden_at == Some(hid_at) => {
+                self.leave_command_views();
+                let mut effects = self.set_query(String::new());
+                effects.push(Effect::Suspend);
+                effects
+            }
+            Input::TimerFired(Timer::Idle(_)) => vec![],
             Input::TimerFired(Timer::RootSearchDeadline(query)) => {
                 self.deadline_passed(query);
                 vec![]
@@ -534,7 +576,10 @@ impl Launcher {
         self.toast = None;
         self.abandon_run();
         self.cancel_pending();
-        vec![Effect::Hide { give_focus_back }]
+        vec![
+            Effect::Hide { give_focus_back },
+            Effect::StartTimer { timer: Timer::Idle(self.now), after: KEEP_PLACE_FOR },
+        ]
     }
 
     fn retheme(&mut self) -> Vec<Effect> {

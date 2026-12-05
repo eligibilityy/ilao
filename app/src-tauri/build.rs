@@ -1,7 +1,9 @@
 fn main() {
-    tauri_build::try_build(
-        tauri_build::Attributes::new()
-            .app_manifest(tauri_build::AppManifest::new().commands(&["screen", "input", "painted"])),
-    )
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
+        "screen",
+        "input",
+        "painted",
+        "ready_to_suspend",
+    ])))
     .expect("failed to run tauri-build");
 }

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The launcher page only draws the screen (ADR-0005): it may listen for events and call our three commands, nothing else.",
+  "description": "The launcher page only draws the screen (ADR-0005): it may listen for events and call our four commands, nothing else.",
   "windows": [
     "main"
   ],
@@ -10,6 +10,7 @@
     "core:event:allow-unlisten",
     "allow-screen",
     "allow-input",
-    "allow-painted"
+    "allow-painted",
+    "allow-ready-to-suspend"
   ]
 }

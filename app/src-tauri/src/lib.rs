@@ -4,6 +4,7 @@
 
 mod frecency_file;
 mod themes_folder;
+mod webview;
 
 use std::{
     sync::{
@@ -18,7 +19,7 @@ use spotlight_plugin_host::{Folders, Loaded, load_plugins, typescript::Deliver};
 use spotlight_windows::{
     appearance,
     apps::{self, IconLoader, WindowsAppCatalog},
-    clipboard, files, focus, notify, paste,
+    clipboard, files, focus, notify, paste, power,
     startup::StartAtLogin,
     system,
     window::{disable_alt_menu, set_cloaked},
@@ -50,6 +51,7 @@ struct Shell {
     home: Mutex<PhysicalPosition<i32>>,
     previous_app: Mutex<Option<isize>>,
     painted: AtomicBool,
+    suspended: AtomicBool,
 }
 
 fn main_window(app: &AppHandle) -> WebviewWindow {
@@ -89,10 +91,22 @@ fn apply(app: &AppHandle, effect: Effect) {
     match effect {
         Effect::Show => {
             *shell.previous_app.lock().unwrap() = focus::foreground_other_than(ours);
-            let _ = w.set_position(*shell.home.lock().unwrap());
-            let _ = w.set_focus();
-            focus::take_focus(ours);
-            let _ = app.emit("focus-search", ());
+            if shell.suspended.swap(false, Ordering::AcqRel) {
+                // Resumed before it moves home, so it never shows a blank frame.
+                let app = app.clone();
+                let _ = w.with_webview(move |page| {
+                    if let Err(e) = webview::resume(&page.controller()) {
+                        eprintln!("could not resume the page: {e}");
+                    }
+                    move_home(&app);
+                });
+            } else {
+                move_home(app);
+            }
+        }
+        // The page draws the reset Screen Model while parked, then asks to be suspended.
+        Effect::Suspend => {
+            let _ = app.emit("prepare-suspend", ());
         }
         Effect::Hide { give_focus_back: back } => {
             let _ = w.set_position(PARKED);
@@ -146,6 +160,30 @@ struct ThemesWatcher(
     #[allow(dead_code)] Option<notify_debouncer_mini::Debouncer<notify_debouncer_mini::notify::RecommendedWatcher>>,
 );
 
+fn move_home(app: &AppHandle) {
+    let w = main_window(app);
+    let _ = w.set_position(*app.state::<Shell>().home.lock().unwrap());
+    let _ = w.set_focus();
+    focus::take_focus(hwnd_of(&w));
+    let _ = app.emit("focus-search", ());
+}
+
+// After the PC sleeps, the page is woken in the background to draw again while parked, then
+// suspended again, so the first show after waking doesn't pay for it.
+fn prewarm_after_wake(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    if !shell.suspended.swap(false, Ordering::AcqRel) {
+        return;
+    }
+    let app = app.clone();
+    let _ = main_window(&app).with_webview(move |page| {
+        if let Err(e) = webview::resume(&page.controller()) {
+            eprintln!("could not resume the page: {e}");
+        }
+        let _ = app.emit("prepare-suspend", ());
+    });
+}
+
 fn give_focus_back(shell: &Shell, ours: isize) {
     if focus::foreground() == ours {
         focus::give_focus_away(ours, *shell.previous_app.lock().unwrap());
@@ -160,6 +198,19 @@ fn screen(shell: tauri::State<Shell>) -> ScreenModel {
 #[tauri::command]
 fn painted(shell: tauri::State<Shell>) {
     shell.painted.store(true, Ordering::Release);
+}
+
+#[tauri::command]
+fn ready_to_suspend(app: AppHandle) {
+    let shell = app.state::<Shell>();
+    if shell.launcher.lock().unwrap().screen().visible || shell.suspended.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let _ = main_window(&app).with_webview(|page| {
+        if let Err(e) = webview::suspend(&page.controller()) {
+            eprintln!("could not suspend the page: {e}");
+        }
+    });
 }
 
 #[tauri::command]
@@ -205,7 +256,7 @@ pub fn run() {
                 }),
             );
         })
-        .invoke_handler(tauri::generate_handler![screen, input, painted])
+        .invoke_handler(tauri::generate_handler![screen, input, painted, ready_to_suspend])
         .on_window_event(|window, event| {
             if let WindowEvent::Focused(false) = event {
                 dispatch(window.app_handle(), Input::FocusLost);
@@ -237,6 +288,12 @@ pub fn run() {
                 home: Mutex::new(PhysicalPosition::new(0, 0)),
                 previous_app: Mutex::new(None),
                 painted: AtomicBool::new(false),
+                suspended: AtomicBool::new(false),
+            });
+            let woken = app.handle().clone();
+            power::on_wake(move || {
+                let app = woken.clone();
+                let _ = woken.run_on_main_thread(move || prewarm_after_wake(&app));
             });
             let w = main_window(app.handle());
             for problem in problems {

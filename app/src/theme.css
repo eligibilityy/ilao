@@ -1,5 +1,17 @@
 :root {
   --sl-radius: 8px;
+  /* Motion. Anything that moves uses only these. They aren't part of a Theme. */
+  --sl-ease-out: cubic-bezier(0.16, 1, 0.3, 1); /* most motion */
+  --sl-ease-out-back: cubic-bezier(0.34, 1.56, 0.64, 1); /* slight overshoot, for rare small things */
+  --sl-ease-in-out: cubic-bezier(0.45, 0, 0.55, 1); /* back-and-forth, such as the loading bar */
+  --sl-duration-fast: 100ms;
+  --sl-duration-base: 150ms;
+  --sl-duration-slow: 200ms;
+  --sl-duration-slower: 300ms;
+  --sl-duration-loading-in: 700ms; /* so a search that ends just after it shows is only a glimmer */
+  --sl-duration-sweep: 1.5s;
+  --sl-hover-in: 100ms; /* hover arrives quickly... */
+  --sl-hover-out: 200ms; /* ...and leaves slowly, so passing over things doesn't flicker */
   --sl-font: "ABC Areal", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --sl-icon-font: "Segoe Fluent Icons", "Segoe MDL2 Assets";
   --sl-font-size: 14px;
@@ -53,6 +65,7 @@ input::placeholder {
 }
 
 .search-bar {
+  position: relative;
   flex: none;
   display: flex;
   align-items: center;
@@ -205,6 +218,7 @@ input::placeholder {
   font-size: 12px;
 }
 .toast {
+  animation: toast-in var(--sl-duration-base) var(--sl-ease-out);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -223,18 +237,46 @@ input::placeholder {
   text-overflow: ellipsis;
   color: var(--sl-text-secondary);
 }
-.busy {
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--sl-border);
-  border-top-color: var(--sl-accent);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
+.loading-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity var(--sl-duration-slower) var(--sl-ease-out);
+  pointer-events: none;
+}
+.loading-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--sl-accent), transparent);
+  animation: sweep var(--sl-duration-sweep) var(--sl-ease-in-out) infinite alternate;
+  animation-play-state: paused;
+}
+.loading-bar.busy {
+  opacity: 1;
+  transition-duration: var(--sl-duration-loading-in);
+}
+.loading-bar.busy::after {
+  animation-play-state: running;
 }
 
-@keyframes spin {
+@keyframes sweep {
+  from {
+    transform: translateX(-35%);
+  }
   to {
-    transform: rotate(360deg);
+    transform: translateX(35%);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
   }
 }
 
@@ -266,9 +308,19 @@ input::placeholder {
   padding: 3px 4px 3px 8px;
   border-radius: 6px;
 }
+.footer-primary,
+.footer-actions,
+.dialog-button {
+  transition: background-color var(--sl-hover-out) var(--sl-ease-out);
+}
 .footer-primary:hover,
 .footer-actions:hover {
   background: var(--sl-selection);
+}
+.footer-primary:hover,
+.footer-actions:hover,
+.dialog-button:hover {
+  transition-duration: var(--sl-hover-in);
 }
 .footer-actions.open {
   background: var(--sl-selection);
@@ -293,6 +345,8 @@ kbd {
 }
 
 .action-panel {
+  transform-origin: bottom right;
+  animation: panel-in var(--sl-duration-base) var(--sl-ease-out);
   position: absolute;
   right: 8px;
   bottom: 46px;
@@ -337,6 +391,25 @@ kbd {
 .action.none {
   color: var(--sl-text-secondary);
 }
+.action-panel.closing {
+  pointer-events: none;
+  animation: panel-out var(--sl-duration-fast) var(--sl-ease-out) forwards;
+}
+
+/* Opening starts at .6, not 0, so the panel reads as there at once. */
+@keyframes panel-in {
+  from {
+    opacity: 0.6;
+    transform: scale(0.97);
+  }
+}
+@keyframes panel-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
 .action-filter {
   height: 38px;
   padding: 0 14px;
