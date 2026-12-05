@@ -8,6 +8,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT, VK_V,
 };
 
+use spotlight_core::ClipboardContent;
+
 use crate::{clipboard, focus};
 
 const WAIT_FOR_FOCUS: Duration = Duration::from_millis(500);
@@ -16,9 +18,9 @@ const WAIT_FOR_KEYS: Duration = Duration::from_secs(1);
 // Hiding the launcher hands focus back to the app the user was in. Ctrl+V is pressed once
 // that app has it, so the paste never lands in the launcher, and once Shift, Alt and the
 // Windows key are up, so the app doesn't get Ctrl+Shift+V or another shortcut.
-pub fn paste(ours: isize, text: &str) {
-    if let Err(e) = clipboard::copy_text(ours, text) {
-        eprintln!("could not put the text to paste on the clipboard: {e}");
+pub fn paste(ours: isize, content: &ClipboardContent) {
+    if let Err(e) = clipboard::copy_content(ours, content) {
+        eprintln!("could not put what to paste on the clipboard: {e}");
         return;
     }
     thread::spawn(move || {

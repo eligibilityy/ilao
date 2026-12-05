@@ -3,7 +3,7 @@ use std::time::Duration;
 use crate::{
     ActionPanel, ActionRow, Effect, Input, Key, Launcher, PRIMARY, RootResult, SECONDARY, Shortcut, Source, Target,
     Timer, Toast,
-    protocol::{ActionRun, Answer, CommandRun, Confirmation, PluginFailure, Ranking, Request, RunId},
+    protocol::{ActionRun, Answer, ClipboardContent, CommandRun, Confirmation, PluginFailure, Ranking, Request, RunId},
     ranking,
 };
 
@@ -285,6 +285,22 @@ impl Launcher {
                 Request::Paste { text } => {
                     effects.extend(self.hide(true));
                     effects.push(Effect::Paste { text });
+                }
+                Request::PasteContent { content: ClipboardContent::Text { text } } => {
+                    effects.extend(self.hide(true));
+                    effects.push(Effect::Paste { text });
+                }
+                Request::PasteContent { content } => {
+                    effects.extend(self.hide(true));
+                    effects.push(Effect::PasteContent { content });
+                }
+                Request::CopyContent { content: ClipboardContent::Text { text } } => {
+                    effects.push(Effect::CopyToClipboard { text });
+                    effects.extend(self.hide(true));
+                }
+                Request::CopyContent { content } => {
+                    effects.push(Effect::CopyContent { content });
+                    effects.extend(self.hide(true));
                 }
                 Request::System { action } => {
                     effects.extend(self.hide(true));

@@ -14,12 +14,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-use spotlight_core::{Appearance, Backdrop, Effect, Input, Launcher, ScreenModel, Timestamp, protocol};
+use spotlight_core::{
+    Appearance, Backdrop, ClipboardContent, Effect, Input, Launcher, ScreenModel, Timestamp, protocol,
+};
 use spotlight_plugin_host::{Folders, Loaded, load_plugins, typescript::Deliver};
 use spotlight_windows::{
     appearance,
     apps::{self, IconLoader, WindowsAppCatalog},
-    clipboard, files, focus, notify, paste, power,
+    clipboard, clipboard_watcher, files, focus, notify, paste, power,
     startup::StartAtLogin,
     system,
     window::{disable_alt_menu, set_cloaked},
@@ -113,7 +115,13 @@ fn apply(app: &AppHandle, effect: Effect) {
         Effect::ShowInExplorer { path } => apps::show_in_explorer(path),
         Effect::Open { target } => apps::open(target),
         Effect::OpenWith { path } => files::open_with(path),
-        Effect::Paste { text } => paste::paste(ours, &text),
+        Effect::Paste { text } => paste::paste(ours, &ClipboardContent::Text { text }),
+        Effect::PasteContent { content } => paste::paste(ours, &content),
+        Effect::CopyContent { content } => {
+            if let Err(e) = clipboard::copy_content(ours, &content) {
+                eprintln!("could not copy to the clipboard: {e}");
+            }
+        }
         Effect::System { action } => system::run(action),
         Effect::SaveFrecency(frecency) => shell.frecency_saver.save(frecency),
         Effect::CopyToClipboard { text } => {
@@ -297,6 +305,12 @@ pub fn run() {
                 previous_app: Mutex::new(None),
                 painted: AtomicBool::new(false),
                 suspended: AtomicBool::new(false),
+            });
+            let copies = app.handle().clone();
+            clipboard_watcher::watch(move |copied| {
+                let app = copies.clone();
+                let _ = copies
+                    .run_on_main_thread(move || dispatch(&app, Input::ClipboardChanged { copied, excluded: false }));
             });
             let woken = app.handle().clone();
             power::on_wake(move || {

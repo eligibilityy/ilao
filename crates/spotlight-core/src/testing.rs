@@ -1,7 +1,7 @@
 use std::{sync::mpsc::Receiver, time::Duration};
 
 use crate::{
-    Appearance, Effect, Frecency, Input, Key, Launcher, ScreenModel, Shortcut, Target, Timer, Timestamp,
+    Appearance, Copied, Effect, Frecency, Input, Key, Launcher, ScreenModel, Shortcut, Target, Timer, Timestamp,
     protocol::{Plugin, QueryId, Request, ResultSpec, RunId},
 };
 
@@ -63,6 +63,14 @@ impl Harness {
 
     pub fn answer(&mut self, plugin: &str, run: RunId, requests: Vec<Request>) {
         self.send(Input::Answered { plugin: plugin.into(), run, requests });
+    }
+
+    pub fn copied(&mut self, copied: Copied) {
+        self.send(Input::ClipboardChanged { copied, excluded: false });
+    }
+
+    pub fn copied_excluded(&mut self, copied: Copied) {
+        self.send(Input::ClipboardChanged { copied, excluded: true });
     }
 
     pub fn hotkey(&mut self) {

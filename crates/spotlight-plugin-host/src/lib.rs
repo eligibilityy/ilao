@@ -49,6 +49,8 @@ pub fn load_plugins(
 
     let mut plugins = rust_plugins(catalog);
     plugins.push(Box::new(FileSearchPlugin::new(files, deliver.clone())));
+    let clipboard_folder = folders.data.as_ref().map(|data| data.join(builtins::clipboard::ID));
+    plugins.push(Box::new(builtins::clipboard::ClipboardHistoryPlugin::new(clipboard_folder)));
     plugins.retain(|p| !replaced(&p.manifest().id));
     let builtin = BUILTIN_TYPESCRIPT.iter().map(|(manifest, source)| {
         let manifest: Manifest = serde_json::from_str(manifest).expect("a Built-in Plugin's manifest is valid");

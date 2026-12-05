@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 pub const MANIFEST_SCHEMA: &str = include_str!("../plugins/manifest.schema.json");
 pub const MANIFEST_SCHEMA_FILE_NAME: &str = "manifest.schema.json";
 
-use crate::{Detail, Icon, Layout, Shortcut};
+use crate::{Detail, Icon, Layout, Shortcut, Timestamp};
 
 pub trait Plugin: Send {
     fn manifest(&self) -> Manifest;
@@ -29,6 +29,25 @@ pub trait Plugin: Send {
     }
 
     fn close_view(&mut self) {}
+
+    /// Called only for a Plugin whose Manifest declares `clipboard-read`.
+    fn clipboard_changed(&mut self, _copied: &Copied, _at: Timestamp) {}
+}
+
+/// What the clipboard watcher saw copied.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Copied {
+    Text { text: String },
+    Image { png: Vec<u8>, width: u32, height: u32 },
+    Files { paths: Vec<String> },
+}
+
+/// What to put back on the clipboard. An image is a PNG file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ClipboardContent {
+    Text { text: String },
+    Image { path: String },
+    Files { paths: Vec<String> },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -242,6 +261,8 @@ pub enum Request {
     SetQuery { text: String },
     Paste { text: String },
     System { action: SystemAction },
+    PasteContent { content: ClipboardContent },
+    CopyContent { content: ClipboardContent },
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]

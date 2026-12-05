@@ -13,7 +13,7 @@ use std::{collections::BTreeMap, time::Duration};
 
 pub use frecency::Frecency;
 use protocol::{ActionSpec, Plugin, PluginFailure, QueryId, Ranking, Request, ResultSpec, RunId, ViewSpec};
-pub use protocol::{Confirmation, SystemAction};
+pub use protocol::{ClipboardContent, Confirmation, Copied, SystemAction};
 use serde::{Deserialize, Serialize};
 pub use theme::{Appearance, Backdrop, Colors, Theme};
 
@@ -51,6 +51,12 @@ pub enum Input {
     TrayQuit,
     #[serde(skip)]
     TrayClicked,
+    // A copy marked excluded is dropped here too, in case a watcher reports one.
+    #[serde(skip)]
+    ClipboardChanged {
+        copied: Copied,
+        excluded: bool,
+    },
     LaunchedAgain,
     #[serde(skip)]
     RootSearchResults {
@@ -167,6 +173,8 @@ pub enum Effect {
     OpenWith { path: String },
     Paste { text: String },
     System { action: SystemAction },
+    PasteContent { content: ClipboardContent },
+    CopyContent { content: ClipboardContent },
     // The empty Root Search is already on the Screen Model, so the page draws it before the
     // Shell suspends it.
     Suspend,
@@ -336,6 +344,7 @@ pub enum Symbol {
     Folder,
     Copy,
     Globe,
+    Text,
 }
 
 impl ScreenModel {
@@ -482,6 +491,15 @@ impl Launcher {
             Input::FocusLost if self.visible => self.hide(true),
             Input::FocusLost => vec![],
             Input::TrayQuit => vec![Effect::Quit],
+            Input::ClipboardChanged { excluded: true, .. } => vec![],
+            Input::ClipboardChanged { copied, .. } => {
+                for plugin in &mut self.plugins {
+                    if plugin.manifest().permissions.contains(&protocol::Permission::ClipboardRead) {
+                        plugin.clipboard_changed(&copied, self.now);
+                    }
+                }
+                vec![]
+            }
             Input::LaunchedAgain | Input::TrayClicked => self.show(),
             Input::RootSearchResults { plugin, query, results } => self.answer_arrived(&plugin, query, results),
             Input::RootSearchFailed { plugin, query, failure } => self.root_search_failed(&plugin, query, &failure),

@@ -8,6 +8,7 @@ const GLYPHS: Record<Symbol, string> = {
   folder: "", // FolderOpen
   copy: "", // Copy
   globe: "", // Globe
+  text: "", // Document
 };
 
 export function IconView({ icon }: { icon: Icon | null }) {
