@@ -34,7 +34,7 @@ impl Folder {
             let _ = inbox.lock().unwrap().send(input);
         });
         let folders = Folders { plugins: Some(self.0.clone()), ..Folders::default() };
-        let Loaded { plugins, problems } =
+        let Loaded { plugins, problems, .. } =
             load_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), &folders, deliver);
         let mut launcher = Harness::new(plugins).receiving_from(received);
         launcher.hotkey();

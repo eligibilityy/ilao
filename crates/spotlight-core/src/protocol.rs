@@ -247,6 +247,19 @@ impl PluginFailure {
     pub fn stopped(&self) -> bool {
         matches!(self, PluginFailure::TookTooLong(_) | PluginFailure::TooMuchMemory(_))
     }
+
+    pub fn describe(&self) -> String {
+        match self {
+            PluginFailure::Threw(error) => error.clone(),
+            PluginFailure::TookTooLong(limit) => format!("It took longer than {}.", seconds(*limit)),
+            PluginFailure::TooMuchMemory(cap) => format!("It used more than {} MB of memory.", cap / (1024 * 1024)),
+        }
+    }
+}
+
+fn seconds(duration: Duration) -> String {
+    let ms = duration.as_millis();
+    if ms.is_multiple_of(1000) { format!("{} s", ms / 1000) } else { format!("{ms} ms") }
 }
 
 #[derive(Debug, Clone, PartialEq)]

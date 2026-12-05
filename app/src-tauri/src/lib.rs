@@ -3,6 +3,7 @@
 // hands focus back itself.
 
 mod frecency_file;
+mod plugins_folder;
 mod themes_folder;
 mod webview;
 
@@ -17,7 +18,7 @@ use std::{
 use spotlight_core::{
     Appearance, Backdrop, ClipboardContent, Effect, Input, Launcher, ScreenModel, Timestamp, protocol,
 };
-use spotlight_plugin_host::{Folders, Loaded, load_plugins, typescript::Deliver};
+use spotlight_plugin_host::{Folders, Loaded, Reloader, load_plugins, typescript::Deliver};
 use spotlight_windows::{
     appearance,
     apps::{self, IconLoader, WindowsAppCatalog},
@@ -66,11 +67,15 @@ fn hwnd_of(w: &WebviewWindow) -> isize {
 }
 
 fn dispatch(app: &AppHandle, input: Input) {
+    update(app, |launcher| launcher.handle(input, now()));
+}
+
+fn update(app: &AppHandle, change: impl FnOnce(&mut Launcher) -> Vec<Effect>) {
     let Some(shell) = app.try_state::<Shell>() else { return };
     // The lock is released before calling Tauri, which may dispatch again and lock it.
     let (effects, screen) = {
         let mut launcher = shell.launcher.lock().unwrap();
-        let effects = launcher.handle(input, now());
+        let effects = change(&mut launcher);
         (effects, launcher.screen())
     };
     let _ = app.emit("screen", &screen);
@@ -161,9 +166,11 @@ fn set_window_look(w: &WebviewWindow, backdrop: Backdrop, appearance: Appearance
     let _ = w.set_effects(effect.map(|effect| EffectsBuilder::new().effect(effect).build()));
 }
 
-struct ThemesWatcher(
-    #[allow(dead_code)] Option<notify_debouncer_mini::Debouncer<notify_debouncer_mini::notify::RecommendedWatcher>>,
-);
+type FolderWatcher = notify_debouncer_mini::Debouncer<notify_debouncer_mini::notify::RecommendedWatcher>;
+
+struct ThemesWatcher(#[allow(dead_code)] Option<FolderWatcher>);
+
+struct PluginsWatcher(#[allow(dead_code)] Option<FolderWatcher>);
 
 fn move_home(app: &AppHandle) {
     let w = main_window(app);
@@ -296,7 +303,7 @@ pub fn run() {
                 cache: Some(app.path().app_cache_dir()?.join(PLUGIN_CACHE_FOLDER)),
                 settings_file: Some(app.path().app_data_dir()?.join(SETTINGS_FILE)),
             };
-            let Loaded { plugins, problems } = load_plugins(
+            let Loaded { plugins, problems, reloader } = load_plugins(
                 Box::new(catalog),
                 Box::new(files::Everything),
                 &folders,
@@ -328,6 +335,7 @@ pub fn run() {
             place_home(app.handle(), &w)?;
             disable_alt_menu(hwnd_of(&w));
             follow_themes(app.handle(), app.path().app_data_dir()?.join(themes_folder::FOLDER_NAME));
+            follow_plugins(app.handle(), folders.plugins.clone().expect("the plugins folder"), reloader);
             prewarm(&w);
             set_up_start_at_login(&app.path().app_data_dir()?.join(START_AT_LOGIN_SET_UP));
             add_tray(app)?;
@@ -357,6 +365,21 @@ fn follow_themes(app: &AppHandle, folder: std::path::PathBuf) {
         .inspect_err(|e| eprintln!("can't apply saved Themes: {e}"))
         .ok();
     app.manage(ThemesWatcher(watcher));
+}
+
+// A Plugin is reloaded on the watcher's thread, since loading runs its bundle, then handed
+// to the Launcher Core on the main thread.
+fn follow_plugins(app: &AppHandle, folder: std::path::PathBuf, mut reloader: Reloader) {
+    let handle = app.clone();
+    let watcher = plugins_folder::watch(folder, move || {
+        for reload in reloader.changed() {
+            let app = handle.clone();
+            let _ = handle.run_on_main_thread(move || update(&app, |launcher| launcher.reload(reload, now())));
+        }
+    })
+    .inspect_err(|e| eprintln!("can't reload saved Plugins: {e}"))
+    .ok();
+    app.manage(PluginsWatcher(watcher));
 }
 
 fn place_home(app: &AppHandle, w: &WebviewWindow) -> tauri::Result<()> {

@@ -3,6 +3,7 @@ mod frecency;
 mod mouse;
 pub mod protocol;
 mod ranking;
+mod reload;
 mod search;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -14,6 +15,7 @@ use std::{collections::BTreeMap, time::Duration};
 pub use frecency::Frecency;
 use protocol::{ActionSpec, Plugin, PluginFailure, QueryId, Ranking, Request, ResultSpec, RunId, ViewSpec};
 pub use protocol::{ClipboardContent, Confirmation, Copied, SystemAction};
+pub use reload::Reload;
 use serde::{Deserialize, Serialize};
 pub use theme::{Appearance, Backdrop, Colors, Theme};
 
@@ -209,19 +211,10 @@ pub struct Toast {
 
 impl Toast {
     fn failure(plugin_name: &str, failure: &PluginFailure) -> Self {
-        let message = match failure {
-            PluginFailure::Threw(error) => error.clone(),
-            PluginFailure::TookTooLong(limit) => format!("It took longer than {}.", seconds(*limit)),
-            PluginFailure::TooMuchMemory(cap) => format!("It used more than {} MB of memory.", cap / (1024 * 1024)),
-        };
+        let message = failure.describe();
         let verb = if failure.stopped() { "stopped" } else { "failed" };
         Toast { title: format!("{plugin_name} {verb}"), message }
     }
-}
-
-fn seconds(duration: Duration) -> String {
-    let ms = duration.as_millis();
-    if ms.is_multiple_of(1000) { format!("{} s", ms / 1000) } else { format!("{ms} ms") }
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]

@@ -5,11 +5,15 @@ pub use builtins::files::FileSearchPlugin;
 pub mod typescript;
 
 use std::{
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
 };
 
-use spotlight_core::protocol::{Manifest, Plugin};
+use spotlight_core::{
+    Reload,
+    protocol::{Manifest, Plugin},
+};
 use typescript::{Deliver, Options, TypeScriptPlugin};
 
 include!(concat!(env!("OUT_DIR"), "/builtin_typescript.rs"));
@@ -36,6 +40,7 @@ pub struct Folders {
 pub struct Loaded {
     pub plugins: Vec<Box<dyn Plugin>>,
     pub problems: Vec<String>,
+    pub reloader: Reloader,
 }
 
 pub fn load_plugins(
@@ -45,7 +50,8 @@ pub fn load_plugins(
     deliver: Deliver,
 ) -> Loaded {
     let mut problems = vec![];
-    let from_folder = folders.plugins.as_deref().map(|f| read_folder(f, &mut problems)).unwrap_or_default();
+    let mut seen = BTreeMap::new();
+    let from_folder = folders.plugins.as_deref().map(|f| read_folder(f, &mut seen, &mut problems)).unwrap_or_default();
     let replaced = |id: &str| from_folder.iter().any(|(m, _)| m.id == id);
 
     let mut plugins = rust_plugins(catalog);
@@ -76,51 +82,135 @@ pub fn load_plugins(
             problems.push(format!("{} wasn't loaded, because {} already handles Bangs.", manifest.name, holder.name));
             continue;
         }
-        let options = Options {
-            data_folder: folders.data.as_ref().map(|data| data.join(&manifest.id)),
-            cache_folder: folders.cache.as_ref().map(|cache| cache.join(&manifest.id)),
-            ..Options::default()
-        };
+        let options = options_for(folders, &manifest.id);
         plugins.push(Box::new(TypeScriptPlugin::with_options(manifest, source, deliver.clone(), options)));
     }
-    Loaded { plugins, problems }
+    let manifests = plugins.iter().map(|p| p.manifest()).collect();
+    let reloader = Reloader { folders: folders.clone(), deliver, seen, manifests };
+    Loaded { plugins, problems, reloader }
 }
 
-fn read_folder(folder: &Path, problems: &mut Vec<String>) -> Vec<(Manifest, String)> {
-    let Ok(entries) = fs::read_dir(folder) else { return vec![] };
-    let mut plugins: Vec<_> = entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
-    plugins.sort();
-    plugins
-        .into_iter()
-        .filter_map(|plugin| {
-            let name = plugin.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            let read = || -> Result<(Manifest, String), String> {
-                let manifest = fs::read_to_string(plugin.join("manifest.json")).map_err(|e| e.to_string())?;
-                let manifest: Manifest = serde_json::from_str(&manifest).map_err(|e| e.to_string())?;
-                let source = fs::read_to_string(plugin.join("index.js")).map_err(|e| e.to_string())?;
-                Ok((manifest, source))
-            };
-            match read() {
-                Ok((manifest, _)) if !is_plain_name(&manifest.id) => {
-                    problems.push(format!(
-                        "{name}: its id \"{}\" can only use letters, digits, '.', '-' and '_', and can't start with '.'.",
-                        manifest.id
-                    ));
-                    None
-                }
-                Ok((manifest, _)) if manifest.api_version != API_VERSION => {
-                    problems.push(format!(
-                        "{} needs Spotlight's Plugin API version {}, and this Spotlight has version {API_VERSION}.",
-                        manifest.name, manifest.api_version
-                    ));
-                    None
-                }
-                Ok(plugin) => Some(plugin),
-                Err(e) => {
-                    problems.push(format!("{name}: {e}"));
-                    None
-                }
+fn options_for(folders: &Folders, id: &str) -> Options {
+    Options {
+        data_folder: folders.data.as_ref().map(|data| data.join(id)),
+        cache_folder: folders.cache.as_ref().map(|cache| cache.join(id)),
+        ..Options::default()
+    }
+}
+
+/// Reads Plugins again from the plugins folder when their files change.
+pub struct Reloader {
+    folders: Folders,
+    deliver: Deliver,
+    seen: BTreeMap<PathBuf, Files>,
+    // Every Plugin's Manifest, so a reloaded one is held to the same rules as at startup.
+    manifests: Vec<Manifest>,
+}
+
+impl Reloader {
+    /// Each Plugin whose manifest or bundle changed since it was last read, loaded again.
+    pub fn changed(&mut self) -> Vec<Reload> {
+        let Some(root) = self.folders.plugins.clone() else { return vec![] };
+        let mut reloads = vec![];
+        for folder in plugin_folders(&root) {
+            let files = Files::read(&folder);
+            if self.seen.get(&folder) == Some(&files) {
+                continue;
             }
+            self.seen.insert(folder.clone(), files.clone());
+            reloads.push(self.reload(&folder, files));
+        }
+        reloads
+    }
+
+    fn reload(&mut self, folder: &Path, files: Files) -> Reload {
+        let (manifest, source) = match files.plugin(&folder_name(folder)) {
+            Ok(plugin) => plugin,
+            Err((plugin, problem)) => return Reload::Failed { plugin, problem },
+        };
+        let id = Some(manifest.id.clone());
+        let holder = self.manifests.iter().find(|m| m.bangs && m.id != manifest.id);
+        if let Some(holder) = holder.filter(|_| manifest.bangs) {
+            let problem = format!("{} wasn't loaded, because {} already handles Bangs.", manifest.name, holder.name);
+            return Reload::Failed { plugin: id, problem };
+        }
+        let options = options_for(&self.folders, &manifest.id);
+        match TypeScriptPlugin::loaded(manifest.clone(), source, self.deliver.clone(), options) {
+            Ok(plugin) => {
+                self.manifests.retain(|m| m.id != manifest.id);
+                self.manifests.push(manifest);
+                Reload::Loaded(Box::new(plugin))
+            }
+            Err(failure) => {
+                Reload::Failed { plugin: id, problem: format!("{}: {}", manifest.name, failure.describe()) }
+            }
+        }
+    }
+}
+
+// A Plugin folder's files as they were last read, so an unchanged Plugin isn't reloaded.
+#[derive(Debug, Clone, PartialEq)]
+struct Files {
+    manifest: Result<String, String>,
+    source: Result<String, String>,
+}
+
+impl Files {
+    fn read(folder: &Path) -> Self {
+        let read = |file: &str| fs::read_to_string(folder.join(file)).map_err(|e| e.to_string());
+        Self { manifest: read("manifest.json"), source: read("index.js") }
+    }
+
+    // A problem names the Plugin's id when its Manifest could be read.
+    fn plugin(self, name: &str) -> Result<(Manifest, String), (Option<String>, String)> {
+        let manifest = self.manifest.map_err(|e| (None, format!("{name}: {e}")))?;
+        let manifest: Manifest = serde_json::from_str(&manifest).map_err(|e| (None, format!("{name}: {e}")))?;
+        let id = Some(manifest.id.clone());
+        if !is_plain_name(&manifest.id) {
+            return Err((
+                id,
+                format!(
+                    "{name}: its id \"{}\" can only use letters, digits, '.', '-' and '_', and can't start with '.'.",
+                    manifest.id
+                ),
+            ));
+        }
+        if manifest.api_version != API_VERSION {
+            return Err((
+                id,
+                format!(
+                    "{} needs Spotlight's Plugin API version {}, and this Spotlight has version {API_VERSION}.",
+                    manifest.name, manifest.api_version
+                ),
+            ));
+        }
+        let source = self.source.map_err(|e| (id, format!("{name}: {e}")))?;
+        Ok((manifest, source))
+    }
+}
+
+fn plugin_folders(root: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(root) else { return vec![] };
+    let mut folders: Vec<_> = entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    folders.sort();
+    folders
+}
+
+fn folder_name(folder: &Path) -> String {
+    folder.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+fn read_folder(
+    root: &Path,
+    seen: &mut BTreeMap<PathBuf, Files>,
+    problems: &mut Vec<String>,
+) -> Vec<(Manifest, String)> {
+    plugin_folders(root)
+        .into_iter()
+        .filter_map(|folder| {
+            let files = Files::read(&folder);
+            seen.insert(folder.clone(), files.clone());
+            files.plugin(&folder_name(&folder)).map_err(|(_, problem)| problems.push(problem)).ok()
         })
         .collect()
 }

@@ -27,6 +27,9 @@
     "packages/api": {
       "name": "@spotlight/api",
       "version": "0.1.0",
+      "bin": {
+        "spotlight-dev": "./dev.ts",
+      },
     },
     "plugins/bangs": {
       "name": "@spotlight/plugin-bangs",

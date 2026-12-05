@@ -42,7 +42,7 @@ impl AppData {
             cache: Some(self.folder("plugin-cache")),
             settings_file: None,
         };
-        let Loaded { plugins, problems } =
+        let Loaded { plugins, problems, .. } =
             load_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), &folders, deliver);
         let mut launcher = Harness::new(plugins).receiving_from(received);
         launcher.hotkey();

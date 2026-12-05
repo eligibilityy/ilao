@@ -77,24 +77,55 @@ impl TypeScriptPlugin {
         plugin
     }
 
+    /// Starts the Plugin now and waits until its bundle has run, so one that fails to load
+    /// is reported here instead of on its first use.
+    pub fn loaded(
+        manifest: Manifest,
+        source: String,
+        deliver: Deliver,
+        options: Options,
+    ) -> Result<Self, PluginFailure> {
+        let (report, outcome) = channel();
+        let worker = Some(spawn(manifest.clone(), source, deliver, options, Some(report)));
+        let loaded = outcome.recv().unwrap_or_else(|_| Err(PluginFailure::Threw("it stopped while loading".into())));
+        loaded.map(|()| Self { manifest, worker, not_started: None })
+    }
+
     fn worker(&mut self) -> &Sender<Job> {
         let manifest = &self.manifest;
         let not_started = &mut self.not_started;
         self.worker.get_or_insert_with(|| {
             let (source, deliver, options) = not_started.take().expect("a Plugin not started has its source");
-            let (jobs, inbox) = channel();
-            let worker_manifest = manifest.clone();
-            std::thread::Builder::new()
-                .name(format!("plugin {}", manifest.id))
-                .spawn(move || Worker::new(worker_manifest, source, deliver, options).serve(inbox))
-                .expect("a Plugin thread starts");
-            jobs
+            spawn(manifest.clone(), source, deliver, options, None)
         })
     }
 
     fn send(&mut self, job: Job) {
         let _ = self.worker().send(job);
     }
+}
+
+fn spawn(
+    manifest: Manifest,
+    source: String,
+    deliver: Deliver,
+    options: Options,
+    report_load: Option<Sender<Result<(), PluginFailure>>>,
+) -> Sender<Job> {
+    let (jobs, inbox) = channel();
+    std::thread::Builder::new()
+        .name(format!("plugin {}", manifest.id))
+        .spawn(move || {
+            let worker = Worker::new(manifest, source, deliver, options);
+            if let Some(report) = report_load {
+                let loaded =
+                    worker.runtime.as_ref().map_or(Ok(()), |r| r.definition.as_ref().map(|_| ()).map_err(Clone::clone));
+                let _ = report.send(loaded);
+            }
+            worker.serve(inbox)
+        })
+        .expect("a Plugin thread starts");
+    jobs
 }
 
 impl Plugin for TypeScriptPlugin {

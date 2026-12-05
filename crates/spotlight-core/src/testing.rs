@@ -1,7 +1,8 @@
 use std::{sync::mpsc::Receiver, time::Duration};
 
 use crate::{
-    Appearance, Copied, Effect, Frecency, Input, Key, Launcher, ScreenModel, Shortcut, Target, Timer, Timestamp,
+    Appearance, Copied, Effect, Frecency, Input, Key, Launcher, Reload, ScreenModel, Shortcut, Target, Timer,
+    Timestamp,
     protocol::{Plugin, QueryId, Request, ResultSpec, RunId},
 };
 
@@ -155,10 +156,20 @@ impl Harness {
         &self.effects
     }
 
+    pub fn reload(&mut self, reload: Reload) {
+        let effects = self.launcher.reload(reload, START.plus(self.now));
+        self.record(effects);
+    }
+
     // Timers are the Harness's to run, as they are the Shell's, so effects() lists only what
     // the user would see happen.
     fn send(&mut self, input: Input) {
-        for effect in self.launcher.handle(input, START.plus(self.now)) {
+        let effects = self.launcher.handle(input, START.plus(self.now));
+        self.record(effects);
+    }
+
+    fn record(&mut self, effects: Vec<Effect>) {
+        for effect in effects {
             match effect {
                 Effect::StartTimer { timer, after } => self.timers.push((self.now + after, timer)),
                 effect => self.effects.push(effect),
