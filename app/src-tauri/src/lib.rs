@@ -294,7 +294,7 @@ pub fn run() {
                 plugins: Some(plugins_folder),
                 data: Some(app.path().app_data_dir()?.join(PLUGIN_DATA_FOLDER)),
                 cache: Some(app.path().app_cache_dir()?.join(PLUGIN_CACHE_FOLDER)),
-                settings: Some(app.path().app_data_dir()?.join(SETTINGS_FILE)),
+                settings_file: Some(app.path().app_data_dir()?.join(SETTINGS_FILE)),
             };
             let Loaded { plugins, problems } = load_plugins(
                 Box::new(catalog),

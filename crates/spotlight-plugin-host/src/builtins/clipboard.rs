@@ -57,10 +57,19 @@ pub struct ClipboardHistoryPlugin {
     open_view: Option<ViewQuery>,
 }
 
-// The Plugin's object in the settings file's `plugins`, for example `{ "retentionDays": 7 }`.
-pub fn retention(settings: Option<&serde_json::Value>) -> Duration {
-    let days = settings.and_then(|s| s.get("retentionDays")).and_then(serde_json::Value::as_f64);
-    DAY.mul_f64(days.filter(|d| d.is_finite() && *d > 0.0).unwrap_or(DEFAULT_RETENTION_DAYS))
+// Read from the Plugin's object in the settings file, for example `{ "retentionDays": 7 }`.
+pub fn retention(settings: Option<&serde_json::Value>) -> Result<Duration, String> {
+    let Some(days) = settings.and_then(|s| s.get("retentionDays")) else {
+        return Ok(DAY.mul_f64(DEFAULT_RETENTION_DAYS));
+    };
+    days.as_f64().filter(|d| *d > 0.0).and_then(|d| Duration::try_from_secs_f64(d * DAY.as_secs_f64()).ok()).ok_or_else(
+        || {
+            format!(
+                "Clipboard History's retentionDays should be a positive number of days, not {days}, \
+                 so {DEFAULT_RETENTION_DAYS} days are used."
+            )
+        },
+    )
 }
 
 // Without a data folder (as in tests) images still need a file the Shell can paste and draw,
@@ -131,7 +140,7 @@ impl ClipboardHistoryPlugin {
         }
     }
 
-    fn remove(&mut self, keep: impl Fn(&Entry) -> bool) {
+    fn keep_only(&mut self, keep: impl Fn(&Entry) -> bool) {
         let (kept, removed): (Vec<Entry>, Vec<Entry>) = std::mem::take(&mut self.entries).into_iter().partition(keep);
         self.entries = kept;
         if removed.is_empty() {
@@ -147,7 +156,7 @@ impl ClipboardHistoryPlugin {
 
     fn forget_older_than_retention(&mut self, now: Timestamp) {
         let retention = self.retention;
-        self.remove(|e| now.since(e.copied_at) <= retention);
+        self.keep_only(|e| now.since(e.copied_at) <= retention);
     }
 
     fn view(&self, text: &str) -> ViewSpec {
@@ -161,7 +170,7 @@ impl ClipboardHistoryPlugin {
         ViewSpec { results, filtering: false, layout: Layout::List { detail_pane: true } }
     }
 
-    // Sent again for the open View's query, so it shows a change without the user typing.
+    // Sent again for the open View's query, so it shows the change without the user typing.
     fn refresh_open_view(&self) {
         if let Some(query) = &self.open_view {
             (self.deliver)(Input::ViewResults { plugin: ID.into(), query: query.id, list: self.view(&query.text) });
@@ -256,10 +265,10 @@ impl Plugin for ClipboardHistoryPlugin {
     }
 
     fn clipboard_changed(&mut self, copied: &Copied, at: Timestamp) {
+        self.forget_older_than_retention(at);
         if self.paused {
             return;
         }
-        self.forget_older_than_retention(at);
         if let Copied::Image { png, width, height } = copied
             && let Some(index) = self.kept_image(png, *width, *height)
         {
@@ -305,19 +314,18 @@ impl Plugin for ClipboardHistoryPlugin {
     }
 
     fn run_action(&mut self, run: &ActionRun) -> Answer {
-        let Some(entry) = self.entries.iter().find(|e| e.id.to_string() == run.result_id) else {
-            return Answer::Now(vec![]);
-        };
-        let (id, content) = (entry.id, self.content(&entry.stored));
-        Answer::Now(match run.action_id.as_str() {
-            PASTE => vec![Request::PasteContent { content }],
-            COPY => vec![Request::CopyContent { content }],
-            DELETE | CLEAR => {
-                if run.action_id == DELETE {
-                    self.remove(|e| e.id != id);
-                } else {
-                    self.remove(|_| false);
-                }
+        let selected = self.entries.iter().find(|e| e.id.to_string() == run.result_id);
+        let content = selected.map(|e| self.content(&e.stored));
+        Answer::Now(match (run.action_id.as_str(), content) {
+            (PASTE, Some(content)) => vec![Request::PasteContent { content }],
+            (COPY, Some(content)) => vec![Request::CopyContent { content }],
+            (DELETE, _) => {
+                self.keep_only(|e| e.id.to_string() != run.result_id);
+                self.refresh_open_view();
+                vec![]
+            }
+            (CLEAR, _) => {
+                self.keep_only(|_| false);
                 self.refresh_open_view();
                 vec![]
             }

@@ -162,14 +162,17 @@ impl Launcher {
         }
         let view = self.views.last_mut().expect("an open View");
         let again = view.answered == Some(query);
-        let selected_id = self.results.get(self.selected).map(|r| r.row.id.clone()).filter(|_| again);
+        let (selected_index, selected_id) = (self.selected, self.results.get(self.selected).map(|r| r.row.id.clone()));
+        let selected_id = selected_id.filter(|_| again);
         view.answered = Some(query);
         view.filtering = list.filtering;
         view.layout = list.layout;
         view.list = results;
         self.show_view_list();
-        if let Some(index) = selected_id.and_then(|id| self.results.iter().position(|r| r.row.id == id)) {
-            self.selected = index;
+        // If the selected Result is gone (deleted, say), the one that took its place is selected.
+        if let Some(id) = selected_id {
+            let last = self.results.len().saturating_sub(1);
+            self.selected = self.results.iter().position(|r| r.row.id == id).unwrap_or(selected_index.min(last));
         }
     }
 

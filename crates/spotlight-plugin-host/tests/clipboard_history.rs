@@ -39,8 +39,11 @@ impl AppData {
 
     fn start(&self) -> Harness {
         let (deliver, received) = plugin_inbox();
-        let folders =
-            Folders { data: Some(self.0.clone()), settings: Some(self.0.join("settings.json")), ..Folders::default() };
+        let folders = Folders {
+            data: Some(self.0.clone()),
+            settings_file: Some(self.0.join("settings.json")),
+            ..Folders::default()
+        };
         let loaded = load_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), &folders, deliver);
         Harness::new(loaded.plugins).receiving_from(received)
     }
@@ -354,4 +357,47 @@ fn clear_history_asks_first_then_removes_everything() {
     assert_eq!(launcher.titles(), Vec::<String>::new());
     assert!(!app_data.everything_stored().contains("not really a png"));
     assert!(!app_data.everything_stored().contains("one"));
+}
+
+#[test]
+fn old_copies_are_removed_even_while_paused() {
+    let app_data = AppData::new("retention-paused");
+    let mut launcher = app_data.start();
+    launcher.copied(text("old secret"));
+    run_command(&mut launcher, "Pause Clipboard History");
+
+    launcher.advance(DAY * 31);
+    launcher.copied(text("while paused"));
+
+    assert!(!app_data.everything_stored().contains("old secret"));
+}
+
+#[test]
+fn after_a_delete_the_next_copy_down_is_selected() {
+    let mut launcher = launcher_with_builtins();
+    for copied in ["third", "second", "first"] {
+        launcher.copied(text(copied));
+    }
+    open_history(&mut launcher, "");
+    launcher.press(Key::Down);
+
+    launcher.press_shortcut(Shortcut::ctrl_shift("X"));
+    launcher.wait_for_answer();
+
+    assert_eq!(launcher.titles(), ["first", "third"]);
+    assert_eq!(launcher.screen().list().selected, Some(1));
+}
+
+#[test]
+fn a_retention_period_that_cant_be_used_is_reported() {
+    for bad in ["1e300", "-3", "\"a week\""] {
+        let app_data = AppData::new("retention-bad")
+            .with_settings(&format!(r#"{{ "plugins": {{ "clipboard-history": {{ "retentionDays": {bad} }} }} }}"#));
+        let (deliver, _received) = plugin_inbox();
+        let folders = Folders { settings_file: Some(app_data.0.join("settings.json")), ..Folders::default() };
+
+        let loaded = load_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), &folders, deliver);
+
+        assert!(loaded.problems.iter().any(|p| p.contains("retentionDays")), "{bad}: {:?}", loaded.problems);
+    }
 }
