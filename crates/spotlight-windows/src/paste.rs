@@ -18,12 +18,14 @@ const WAIT_FOR_KEYS: Duration = Duration::from_secs(1);
 // Hiding the launcher hands focus back to the app the user was in. Ctrl+V is pressed once
 // that app has it, so the paste never lands in the launcher, and once Shift, Alt and the
 // Windows key are up, so the app doesn't get Ctrl+Shift+V or another shortcut.
-pub fn paste(ours: isize, content: &ClipboardContent) {
-    if let Err(e) = clipboard::copy_content(ours, content) {
-        eprintln!("could not put what to paste on the clipboard: {e}");
-        return;
-    }
+// Reading and converting an image can take a moment, so even putting it on the clipboard
+// happens off the UI thread.
+pub fn paste(ours: isize, content: ClipboardContent) {
     thread::spawn(move || {
+        if let Err(e) = clipboard::copy_content(ours, &content) {
+            eprintln!("could not put what to paste on the clipboard: {e}");
+            return;
+        }
         let started = Instant::now();
         while focus::foreground() == ours && started.elapsed() < WAIT_FOR_FOCUS {
             thread::sleep(Duration::from_millis(10));

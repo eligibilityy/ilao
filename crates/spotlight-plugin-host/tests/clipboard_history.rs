@@ -107,7 +107,7 @@ fn content_marked_as_excluded_never_appears_and_is_never_stored() {
 }
 
 #[test]
-fn typing_filters_text_entries() {
+fn typing_filters_copied_text() {
     let mut launcher = launcher_with_builtins();
     launcher.copied(text("apple pie"));
     launcher.copied(text("banana"));
@@ -134,7 +134,7 @@ fn the_detail_pane_previews_text_images_and_file_lists() {
 }
 
 #[test]
-fn enter_pastes_the_selected_entry() {
+fn enter_pastes_the_selected_result() {
     let mut launcher = launcher_with_builtins();
     launcher.copied(text("hello"));
     open_history(&mut launcher, "");
@@ -169,7 +169,7 @@ fn enter_pastes_images_and_files_too() {
 }
 
 #[test]
-fn ctrl_enter_copies_the_selected_entry() {
+fn ctrl_enter_copies_the_selected_result() {
     let mut launcher = launcher_with_builtins();
     launcher.copied(text("hello"));
     open_history(&mut launcher, "");
@@ -197,4 +197,16 @@ fn history_survives_a_restart() {
         _ => None,
     });
     assert_eq!(fs::read(pasted.expect("the image was pasted")).unwrap(), b"not really a png");
+}
+
+#[test]
+fn pasting_an_image_from_history_does_not_record_it_again() {
+    let mut launcher = launcher_with_builtins();
+    launcher.copied(image());
+    launcher.copied(text("later"));
+
+    launcher.copied(image());
+
+    open_history(&mut launcher, "");
+    assert_eq!(launcher.titles(), ["Image (2 × 1)", "later"]);
 }

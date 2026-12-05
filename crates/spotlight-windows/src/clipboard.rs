@@ -29,11 +29,8 @@ pub fn copy_content(ours: isize, content: &ClipboardContent) -> windows::core::R
         ClipboardContent::Text { text } => vec![(CF_UNICODETEXT, text_bytes(text))],
         ClipboardContent::Files { paths } => vec![(CF_HDROP, drop_files(paths))],
         ClipboardContent::Image { path } => {
-            let png = std::fs::read(path)
-                .map_err(|e| windows::core::Error::new(windows::core::HRESULT(-1), e.to_string()))?;
-            let Some(dib) = dib_of_png(&png) else {
-                return Err(windows::core::Error::new(windows::core::HRESULT(-1), format!("{path} is not a PNG")));
-            };
+            let png = std::fs::read(path).map_err(|e| failure(e.to_string()))?;
+            let dib = dib_of_png(&png).ok_or_else(|| failure(format!("{path} is not a PNG")))?;
             // SAFETY: plain Win32 call with a static string.
             let png_format = unsafe { RegisterClipboardFormatW(w!("PNG")) };
             vec![(CF_DIB, dib), (png_format, png)]
@@ -117,6 +114,16 @@ fn block(bytes: &[u8]) -> windows::core::Result<HGLOBAL> {
     }
 }
 
+fn failure(message: String) -> windows::core::Error {
+    windows::core::Error::new(windows::core::HRESULT(-1), message)
+}
+
+pub(crate) fn bytes_of<T: Copy>(plain: &T) -> Vec<u8> {
+    // SAFETY: only used with Win32 header structs, which are plain data with no padding.
+    unsafe { std::slice::from_raw_parts((&raw const *plain).cast::<u8>(), size_of::<T>()) }.to_vec()
+}
+
+// UTF-16 ending in 0.
 fn text_bytes(text: &str) -> Vec<u8> {
     text.encode_utf16().chain(std::iter::once(0)).flat_map(u16::to_le_bytes).collect()
 }
@@ -124,11 +131,9 @@ fn text_bytes(text: &str) -> Vec<u8> {
 // A DROPFILES header, then each path in UTF-16 ending in 0, then one more 0.
 fn drop_files(paths: &[String]) -> Vec<u8> {
     let header = DROPFILES { pFiles: size_of::<DROPFILES>() as u32, fWide: true.into(), ..Default::default() };
-    // SAFETY: DROPFILES is plain data, read as its bytes.
-    let mut bytes =
-        unsafe { std::slice::from_raw_parts((&raw const header).cast::<u8>(), size_of::<DROPFILES>()) }.to_vec();
+    let mut bytes = bytes_of(&header);
     for path in paths {
-        bytes.extend(path.encode_utf16().chain(std::iter::once(0)).flat_map(u16::to_le_bytes));
+        bytes.extend(text_bytes(path));
     }
     bytes.extend([0, 0]);
     bytes
@@ -144,12 +149,9 @@ pub(crate) fn dib_of_png(png: &[u8]) -> Option<Vec<u8>> {
         biPlanes: 1,
         biBitCount: 32,
         biCompression: BI_RGB.0,
-        biSizeImage: width * height * 4,
         ..Default::default()
     };
-    // SAFETY: BITMAPINFOHEADER is plain data, read as its bytes.
-    let mut dib =
-        unsafe { std::slice::from_raw_parts((&raw const header).cast::<u8>(), size_of::<BITMAPINFOHEADER>()) }.to_vec();
+    let mut dib = bytes_of(&header);
     for row in rgba.chunks_exact(width as usize * 4).rev() {
         dib.extend(row.as_chunks::<4>().0.iter().flat_map(|&[r, g, b, a]| [b, g, r, a]));
     }

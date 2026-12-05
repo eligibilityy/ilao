@@ -82,7 +82,24 @@ impl ClipboardHistoryPlugin {
         };
         let entries: Vec<Entry> = store.get(KEY).and_then(|json| serde_json::from_str(&json).ok()).unwrap_or_default();
         let next_id = entries.iter().map(|e| e.id + 1).max().unwrap_or(0);
-        Self { entries, next_id, store, folder }
+        let mut plugin = Self { entries, next_id, store, folder };
+        let images = plugin.image_path("");
+        plugin.entries.retain(|e| match &e.stored {
+            Stored::Image { file, .. } => images.join(file).exists(),
+            _ => true,
+        });
+        plugin
+    }
+
+    // Pasting an image from history puts it back on the clipboard, and the watcher reports
+    // it as a new copy. Matching the bytes moves the kept image up instead of saving it twice.
+    fn kept_image(&self, png: &[u8], width: u32, height: u32) -> Option<usize> {
+        self.entries.iter().position(|e| match &e.stored {
+            Stored::Image { file, width: w, height: h } => {
+                (*w, *h) == (width, height) && fs::read(self.image_path(file)).is_ok_and(|kept| kept == png)
+            }
+            _ => false,
+        })
     }
 
     fn image_path(&self, file: &str) -> PathBuf {
@@ -156,6 +173,15 @@ impl Plugin for ClipboardHistoryPlugin {
     }
 
     fn clipboard_changed(&mut self, copied: &Copied, at: Timestamp) {
+        if let Copied::Image { png, width, height } = copied
+            && let Some(index) = self.kept_image(png, *width, *height)
+        {
+            let mut entry = self.entries.remove(index);
+            entry.copied_at = at.0;
+            self.entries.insert(0, entry);
+            self.save();
+            return;
+        }
         let id = self.next_id;
         let stored = match copied {
             Copied::Text { text } => Stored::Text { text: text.clone() },

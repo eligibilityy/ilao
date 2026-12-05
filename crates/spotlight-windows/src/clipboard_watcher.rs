@@ -32,8 +32,7 @@ thread_local! {
     static ON_COPY: RefCell<Option<OnCopy>> = const { RefCell::new(None) };
 }
 
-/// Calls `on_copy` on the watcher's own thread with each new thing copied, for as long as
-/// the app runs. Content a password manager marks as excluded is never read.
+// `on_copy` runs on the watcher's own thread.
 pub fn watch(on_copy: impl Fn(Copied) + Send + 'static) {
     thread::Builder::new()
         .name("clipboard watcher".into())
@@ -190,11 +189,20 @@ fn png_of_dib(dib: &[u8]) -> Option<Copied> {
     {
         return None;
     }
+    // The masks sit right after the 40-byte header, whether they follow it or belong to a
+    // larger header. Only the usual BGRA order is read; others are rare enough to skip.
+    if compression == BI_BITFIELDS.0 {
+        let masks = dib.get(header_size..header_size + 12)?;
+        if bits != 32 || masks != [0, 0, 0xFF, 0, 0, 0xFF, 0, 0, 0xFF, 0, 0, 0] {
+            return None;
+        }
+    }
     let masks = if compression == BI_BITFIELDS.0 && header.biSize as usize == header_size { 12 } else { 0 };
     let offset = header.biSize as usize + masks + header.biClrUsed as usize * 4;
     let (width, rows) = (width as usize, height.unsigned_abs() as usize);
-    let stride = (width * bits).div_ceil(32) * 4;
-    let pixels = dib.get(offset..offset + stride * rows)?;
+    // Checked, as a panic here would abort the app from inside the window procedure.
+    let stride = width.checked_mul(bits)?.div_ceil(32) * 4;
+    let pixels = dib.get(offset..offset.checked_add(stride.checked_mul(rows)?)?)?;
     let mut rgba = Vec::with_capacity(width * rows * 4);
     for row in 0..rows {
         // A positive height means the rows run bottom-up.
@@ -257,17 +265,37 @@ mod tests {
             biCompression: BI_RGB.0,
             ..Default::default()
         };
-        // SAFETY: plain data, read as its bytes.
-        let mut dib =
-            unsafe { std::slice::from_raw_parts((&raw const header).cast::<u8>(), size_of::<BITMAPINFOHEADER>()) }
-                .to_vec();
+        let mut dib = crate::clipboard::bytes_of(&header);
         dib.extend(pixels);
         dib
     }
 
     #[test]
+    fn a_dib_claiming_more_pixels_than_it_holds_is_skipped() {
+        let mut huge = dib(32, &[0; 8]);
+        huge[4..8].copy_from_slice(&i32::MAX.to_le_bytes());
+        huge[8..12].copy_from_slice(&i32::MIN.to_le_bytes());
+
+        assert_eq!(png_of_dib(&huge), None);
+    }
+
+    #[test]
+    fn reads_bitfields_in_the_usual_order_and_skips_others() {
+        let with_masks = |masks: [u32; 3]| {
+            let mut dib = dib(32, &[]);
+            dib[16..20].copy_from_slice(&BI_BITFIELDS.0.to_le_bytes());
+            dib.extend(masks.iter().flat_map(|m| m.to_le_bytes()));
+            dib.extend([10, 20, 30, 255, 40, 50, 60, 255]);
+            dib
+        };
+
+        assert!(png_of_dib(&with_masks([0xFF_0000, 0xFF00, 0xFF])).is_some());
+        assert_eq!(png_of_dib(&with_masks([0xFF, 0xFF00, 0xFF_0000])), None);
+    }
+
+    #[test]
     fn reads_a_bottom_up_24_bit_dib() {
-        let dib = dib(24, &[0, 0, 255, 255, 0, 0, 0, 0]); // red, blue, then padding to 4 bytes
+        let dib = dib(24, &[0, 0, 255, 255, 0, 0, 0, 0]);
 
         let Some(Copied::Image { png, width, height }) = png_of_dib(&dib) else { panic!("a PNG") };
 

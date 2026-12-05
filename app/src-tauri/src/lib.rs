@@ -115,12 +115,14 @@ fn apply(app: &AppHandle, effect: Effect) {
         Effect::ShowInExplorer { path } => apps::show_in_explorer(path),
         Effect::Open { target } => apps::open(target),
         Effect::OpenWith { path } => files::open_with(path),
-        Effect::Paste { text } => paste::paste(ours, &ClipboardContent::Text { text }),
-        Effect::PasteContent { content } => paste::paste(ours, &content),
+        Effect::Paste { text } => paste::paste(ours, ClipboardContent::Text { text }),
+        Effect::PasteContent { content } => paste::paste(ours, content),
         Effect::CopyContent { content } => {
-            if let Err(e) = clipboard::copy_content(ours, &content) {
-                eprintln!("could not copy to the clipboard: {e}");
-            }
+            std::thread::spawn(move || {
+                if let Err(e) = clipboard::copy_content(ours, &content) {
+                    eprintln!("could not copy to the clipboard: {e}");
+                }
+            });
         }
         Effect::System { action } => system::run(action),
         Effect::SaveFrecency(frecency) => shell.frecency_saver.save(frecency),
@@ -306,10 +308,10 @@ pub fn run() {
                 painted: AtomicBool::new(false),
                 suspended: AtomicBool::new(false),
             });
-            let copies = app.handle().clone();
+            let watcher_app = app.handle().clone();
             clipboard_watcher::watch(move |copied| {
-                let app = copies.clone();
-                let _ = copies
+                let app = watcher_app.clone();
+                let _ = watcher_app
                     .run_on_main_thread(move || dispatch(&app, Input::ClipboardChanged { copied, excluded: false }));
             });
             let woken = app.handle().clone();

@@ -30,11 +30,10 @@ pub trait Plugin: Send {
 
     fn close_view(&mut self) {}
 
-    /// Called only for a Plugin whose Manifest declares `clipboard-read`.
+    // Called only for a Plugin whose Manifest declares `clipboard-read`.
     fn clipboard_changed(&mut self, _copied: &Copied, _at: Timestamp) {}
 }
 
-/// What the clipboard watcher saw copied.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Copied {
     Text { text: String },
@@ -42,7 +41,7 @@ pub enum Copied {
     Files { paths: Vec<String> },
 }
 
-/// What to put back on the clipboard. An image is a PNG file.
+// An image goes back from its PNG file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClipboardContent {
     Text { text: String },
