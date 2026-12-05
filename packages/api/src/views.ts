@@ -1,14 +1,16 @@
 /// <reference path="./host.d.ts" />
 import type { ActionSpec } from "./bindings/ActionSpec";
-import type { ListSpec } from "./bindings/ListSpec";
+import type { ViewSpec } from "./bindings/ViewSpec";
 import type { ResultSpec } from "./bindings/ResultSpec";
+import type { Detail as DetailSpec } from "../../../app/src/bindings/Detail";
 import type { Icon } from "../../../app/src/bindings/Icon";
+import type { MetadataEntry } from "../../../app/src/bindings/MetadataEntry";
 import type { Shortcut } from "../../../app/src/bindings/Shortcut";
 import { jsx, type Component, type Element, type Node } from "./jsx-runtime";
 
 // The launcher draws these. Rendering stops at them and reads their props.
 const DRAWN = Symbol("drawn");
-type Drawn = "list" | "list-item" | "action-panel" | "action";
+type Drawn = "list" | "list-item" | "item-detail" | "detail" | "grid" | "grid-item" | "action-panel" | "action";
 
 function drawn<P>(name: Drawn): Component<P> {
   const component = (() => null) as Component<P>;
@@ -19,6 +21,8 @@ export interface ListProps {
   children?: Node;
   /** Called with the search text as it changes. Without it, the launcher filters Items by title. */
   onSearchTextChange?: (text: string) => void;
+  /** Shows the selected Item's `detail` beside the list. */
+  isShowingDetail?: boolean;
 }
 
 export interface ListItemProps {
@@ -27,10 +31,42 @@ export interface ListItemProps {
   subtitle?: string;
   icon?: Icon;
   actions?: Node;
+  /** A `List.Item.Detail`, shown when the List has `isShowingDetail`. */
+  detail?: Node;
 }
 
-export const List: Component<ListProps> & { Item: Component<ListItemProps> } = Object.assign(drawn<ListProps>("list"), {
-  Item: drawn<ListItemProps>("list-item"),
+export interface DetailProps {
+  /** Markdown. Raw HTML is not drawn. Images may be local file paths. */
+  markdown: string;
+  metadata?: MetadataEntry[];
+}
+
+export const List: Component<ListProps> & {
+  Item: Component<ListItemProps> & { Detail: Component<DetailProps> };
+} = Object.assign(drawn<ListProps>("list"), {
+  Item: Object.assign(drawn<ListItemProps>("list-item"), { Detail: drawn<DetailProps>("item-detail") }),
+});
+
+/** A whole View of markdown, with Actions for the Action Panel. */
+export const Detail: Component<DetailProps & { title?: string; actions?: Node }> = drawn("detail");
+
+export interface GridProps {
+  children?: Node;
+  columns?: number;
+  onSearchTextChange?: (text: string) => void;
+}
+
+export interface GridItemProps {
+  id?: string;
+  title: string;
+  subtitle?: string;
+  /** An image file to show, or an icon. */
+  content: { source: string } | Icon;
+  actions?: Node;
+}
+
+export const Grid: Component<GridProps> & { Item: Component<GridItemProps> } = Object.assign(drawn<GridProps>("grid"), {
+  Item: drawn<GridItemProps>("grid-item"),
 });
 
 export const ActionPanel: Component<{ children?: Node }> = drawn("action-panel");
@@ -67,6 +103,7 @@ interface Rendered {
   props: Record<string, unknown>;
   children: Rendered[];
   actions: Rendered[];
+  detail: Rendered[];
 }
 
 interface Instance {
@@ -139,6 +176,7 @@ function render(node: Node, path: string): Rendered[] {
         props: element.props,
         children: render(element.props.children as Node, `${path}/${name}`),
         actions: render(element.props.actions as Node, `${path}/${name}.actions`),
+        detail: render(element.props.detail as Node, `${path}/${name}.detail`),
       },
     ];
   }
@@ -164,7 +202,7 @@ function keyOf(node: Node): string | undefined {
   return node && typeof node === "object" && !Array.isArray(node) ? node.key : undefined;
 }
 
-const EMPTY: ListSpec = { results: [], filtering: true };
+const EMPTY: ViewSpec = { results: [], filtering: true };
 
 // One open View per Plugin: the launcher shows a single Command View at a time.
 let root: Component<never> | undefined;
@@ -201,29 +239,52 @@ function cleanUp(instance: Instance) {
   }
 }
 
-function read(tree: Rendered[]): ListSpec {
-  const list = tree.find((node) => node.drawn === "list");
+function read(tree: Rendered[]): ViewSpec {
+  const view = tree.find((node) => node.drawn === "list" || node.drawn === "grid" || node.drawn === "detail");
   handlers = new Map();
-  searchHandler = list?.props.onSearchTextChange as ((text: string) => void) | undefined;
-  if (!list) return EMPTY;
-  const items = list.children.filter((node) => node.drawn === "list-item");
+  searchHandler = view?.props.onSearchTextChange as ((text: string) => void) | undefined;
+  if (!view) return EMPTY;
+  if (view.drawn === "detail") {
+    const props = view.props as unknown as DetailProps & { title?: string };
+    const detail = { markdown: props.markdown, metadata: props.metadata };
+    const result = { id: "detail", title: props.title ?? "", actions: actionsOf("detail", view), detail };
+    return { results: [result], filtering: false, layout: { type: "detail" } };
+  }
+  const grid = view.drawn === "grid";
+  const items = view.children.filter((node) => node.drawn === (grid ? "grid-item" : "list-item"));
   const seen = new Set<string>();
   const results = items.map((item, i): ResultSpec => {
-    const props = item.props as unknown as ListItemProps;
+    const props = item.props as unknown as ListItemProps & Partial<GridItemProps>;
     const id = props.id ?? item.key ?? String(i);
-    if (seen.has(id)) throw new Error(`Two List.Items have the id "${id}". Give each one its own id or key.`);
+    if (seen.has(id)) throw new Error(`Two Items have the id "${id}". Give each one its own id or key.`);
     seen.add(id);
-    const panel = item.actions.find((node) => node.drawn === "action-panel");
-    const actions = (panel?.children ?? [])
-      .filter((node) => node.drawn === "action")
-      .map((action, a): ActionSpec => {
-        const { title, icon, shortcut, onAction } = action.props as unknown as ActionProps;
-        handlers.set(`${id}\n${a}`, onAction);
-        return { id: String(a), title, icon, shortcut };
-      });
-    return { id, title: props.title, subtitle: props.subtitle, icon: props.icon, actions };
+    const icon = props.content ? iconOf(props.content) : props.icon;
+    const detailProps = item.detail.find((node) => node.drawn === "item-detail")?.props as DetailProps | undefined;
+    const detail: DetailSpec | undefined = detailProps && {
+      markdown: detailProps.markdown,
+      metadata: detailProps.metadata,
+    };
+    return { id, title: props.title, subtitle: props.subtitle, icon, actions: actionsOf(id, item), detail };
   });
-  return { results, filtering: !searchHandler };
+  const layout: ViewSpec["layout"] = grid
+    ? { type: "grid", columns: (view.props as GridProps).columns ?? 5 }
+    : { type: "list", detailPane: Boolean((view.props as ListProps).isShowingDetail) };
+  return { results, filtering: !searchHandler, layout };
+}
+
+function actionsOf(id: string, node: Rendered): ActionSpec[] {
+  const panel = node.actions.find((child) => child.drawn === "action-panel");
+  return (panel?.children ?? [])
+    .filter((child) => child.drawn === "action")
+    .map((action, a): ActionSpec => {
+      const { title, icon, shortcut, onAction } = action.props as unknown as ActionProps;
+      handlers.set(`${id}\n${a}`, onAction);
+      return { id: String(a), title, icon, shortcut };
+    });
+}
+
+function iconOf(content: { source: string } | Icon): Icon {
+  return "source" in content ? { type: "image", path: content.source } : content;
 }
 
 function close() {

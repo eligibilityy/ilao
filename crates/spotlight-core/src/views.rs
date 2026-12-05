@@ -1,6 +1,6 @@
 use crate::{
-    CommandView, Effect, Launcher, RootResult, Source, Toast, View,
-    protocol::{CommandMode, CommandSpec, ListSpec, PluginFailure, QueryId, ViewAnswer, ViewQuery},
+    CommandView, Effect, Key, Launcher, Layout, RootResult, Source, Toast, View,
+    protocol::{CommandMode, CommandSpec, PluginFailure, QueryId, ViewAnswer, ViewQuery, ViewSpec},
     ranking,
 };
 
@@ -12,6 +12,7 @@ pub(crate) struct OpenView {
     beneath: Beneath,
     list: Vec<RootResult>,
     filtering: bool,
+    layout: Layout,
     answered: Option<QueryId>,
 }
 
@@ -78,6 +79,7 @@ impl Launcher {
             beneath,
             list: vec![],
             filtering: false,
+            layout: Layout::default(),
             answered: None,
         });
         self.results.clear();
@@ -121,7 +123,7 @@ impl Launcher {
 
     // A Plugin may send its View again for the same query, after its state changed. The
     // selected Result then stays selected.
-    pub(crate) fn view_results_arrived(&mut self, plugin_id: &str, query: QueryId, list: ListSpec) {
+    pub(crate) fn view_results_arrived(&mut self, plugin_id: &str, query: QueryId, list: ViewSpec) {
         if self.answers_open_view(plugin_id, query) {
             self.view_list_arrived(query, list);
         }
@@ -150,7 +152,7 @@ impl Launcher {
         self.views.last().is_some_and(|v| Some(v.plugin) == plugin) && self.view_query == Some(query)
     }
 
-    fn view_list_arrived(&mut self, query: QueryId, list: ListSpec) {
+    fn view_list_arrived(&mut self, query: QueryId, list: ViewSpec) {
         let plugin = self.views.last().expect("an open View").plugin;
         let mut results = self.plugin_results(plugin, list.results);
         for result in &mut results {
@@ -163,6 +165,7 @@ impl Launcher {
         let selected_id = self.results.get(self.selected).map(|r| r.row.id.clone()).filter(|_| again);
         view.answered = Some(query);
         view.filtering = list.filtering;
+        view.layout = list.layout;
         view.list = results;
         self.show_view_list();
         if let Some(index) = selected_id.and_then(|id| self.results.iter().position(|r| r.row.id == id)) {
@@ -179,6 +182,25 @@ impl Launcher {
             view.list.clone()
         };
         self.selected = 0;
+    }
+
+    pub(crate) fn layout(&self) -> Layout {
+        self.views.last().map_or(Layout::default(), |v| v.layout)
+    }
+
+    // In a Grid, Up and Down move a whole row. Left and Right move only in a Grid, since
+    // elsewhere they move the cursor in the search box.
+    pub(crate) fn move_selection(&mut self, key: Key) {
+        let step = match (self.layout(), key) {
+            (Layout::Grid { columns }, Key::Up | Key::Down) => usize::from(columns.max(1)),
+            (Layout::Grid { .. }, _) | (_, Key::Up | Key::Down) => 1,
+            _ => return,
+        };
+        let last = self.results.len().saturating_sub(1);
+        self.selected = match key {
+            Key::Up | Key::Left => self.selected.checked_sub(step).unwrap_or(self.selected),
+            _ => (self.selected + step).min(last),
+        };
     }
 
     pub(crate) fn view_screen(&self) -> View {

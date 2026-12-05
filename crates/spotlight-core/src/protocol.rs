@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 pub const MANIFEST_SCHEMA: &str = include_str!("../plugins/manifest.schema.json");
 pub const MANIFEST_SCHEMA_FILE_NAME: &str = "manifest.schema.json";
 
-use crate::{Icon, Shortcut};
+use crate::{Detail, Icon, Layout, Shortcut};
 
 pub trait Plugin: Send {
     fn manifest(&self) -> Manifest;
@@ -25,7 +25,7 @@ pub trait Plugin: Send {
     }
 
     fn view_results(&mut self, _query: &ViewQuery) -> ViewAnswer {
-        ViewAnswer::Now(ListSpec::default())
+        ViewAnswer::Now(ViewSpec::default())
     }
 
     fn close_view(&mut self) {}
@@ -40,24 +40,27 @@ pub struct ViewQuery {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ViewAnswer {
-    Now(ListSpec),
+    Now(ViewSpec),
     Later,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ListSpec {
+pub struct ViewSpec {
     pub results: Vec<ResultSpec>,
+    #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<Layout>", optional))]
+    pub layout: Layout,
     /// The launcher filters the Results by title as the query changes, without asking the
     /// Plugin again.
     #[serde(default)]
     pub filtering: bool,
 }
 
-impl ListSpec {
+impl ViewSpec {
     pub fn searched(results: Vec<ResultSpec>) -> Self {
-        Self { results, filtering: false }
+        Self { results, filtering: false, layout: Layout::default() }
     }
 }
 
@@ -122,6 +125,9 @@ pub struct ResultSpec {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub completion: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub detail: Option<Detail>,
 }
 
 impl ResultSpec {
@@ -134,6 +140,7 @@ impl ResultSpec {
             ranking: Ranking::ByTitle,
             actions: vec![],
             completion: None,
+            detail: None,
         }
     }
 }

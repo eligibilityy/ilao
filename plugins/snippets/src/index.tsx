@@ -24,8 +24,11 @@ function matches(snippet: Snippet, search: string): boolean {
   return words.every((word) => haystack.includes(word));
 }
 
-function preview(text: string): string {
-  return text.split("\n")[0];
+// A fence longer than any run of backticks in the text, so the text shows exactly as written.
+function asCode(text: string): string {
+  const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(longest + 1);
+  return `${fence}\n${text}\n${fence}`;
 }
 
 function SearchSnippets() {
@@ -36,7 +39,7 @@ function SearchSnippets() {
   }, []);
 
   return (
-    <List onSearchTextChange={setSearch}>
+    <List onSearchTextChange={setSearch} isShowingDetail>
       {snippets
         .filter((snippet) => matches(snippet, search))
         .map((snippet) => (
@@ -44,7 +47,7 @@ function SearchSnippets() {
             key={snippet.id}
             id={snippet.id}
             title={snippet.name}
-            subtitle={preview(snippet.text)}
+            detail={<List.Item.Detail markdown={asCode(snippet.text)} />}
             actions={
               <ActionPanel>
                 <Action.Paste content={snippet.text} />

@@ -54,6 +54,7 @@ fn calculate(query: &str) -> Option<ResultSpec> {
         ranking: Ranking::FromQuery,
         actions: vec![ActionSpec::new("copy", "Copy Answer").with_icon(Icon::symbol(Symbol::Copy))],
         completion: None,
+        detail: None,
     })
 }
 

@@ -45,6 +45,7 @@ impl Plugin for Notes {
                 ActionSpec::new("delete", "Delete Note").with_shortcut(Shortcut::ctrl_shift("D")),
             ],
             completion: None,
+            detail: None,
         }])
     }
 

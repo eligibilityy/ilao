@@ -12,7 +12,7 @@ mod views;
 use std::{collections::BTreeMap, time::Duration};
 
 pub use frecency::Frecency;
-use protocol::{ActionSpec, ListSpec, Plugin, PluginFailure, QueryId, Ranking, Request, ResultSpec, RunId};
+use protocol::{ActionSpec, Plugin, PluginFailure, QueryId, Ranking, Request, ResultSpec, RunId, ViewSpec};
 use serde::{Deserialize, Serialize};
 pub use theme::{Appearance, Backdrop, Colors, Theme};
 
@@ -67,7 +67,7 @@ pub enum Input {
     ViewResults {
         plugin: String,
         query: QueryId,
-        list: ListSpec,
+        list: ViewSpec,
     },
     #[serde(skip)]
     ViewFailed {
@@ -122,6 +122,8 @@ pub enum Key {
     Escape,
     Up,
     Down,
+    Left,
+    Right,
     Tab,
 }
 
@@ -249,6 +251,42 @@ pub struct ListView {
     pub results: Vec<ResultRow>,
     pub selected: Option<usize>,
     pub primary_action: Option<String>,
+    pub layout: Layout,
+    pub detail: Option<Detail>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Layout {
+    List {
+        #[serde(default)]
+        detail_pane: bool,
+    },
+    Grid {
+        columns: u8,
+    },
+    Detail,
+    #[default]
+    #[serde(skip)]
+    Plain,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Detail {
+    pub markdown: String,
+    #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<Vec<MetadataEntry>>", optional))]
+    pub metadata: Vec<MetadataEntry>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MetadataEntry {
+    pub label: String,
+    pub text: String,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -267,6 +305,7 @@ pub struct ResultRow {
 pub enum Icon {
     App { id: String },
     File { path: String },
+    Image { path: String },
     Symbol { symbol: Symbol },
 }
 
@@ -419,12 +458,8 @@ impl Launcher {
                 Some(completion) => self.set_query(completion),
                 None => vec![],
             },
-            Input::Key(Key::Up) => {
-                self.selected = self.selected.saturating_sub(1);
-                vec![]
-            }
-            Input::Key(Key::Down) => {
-                self.selected = (self.selected + 1).min(self.results.len().saturating_sub(1));
+            Input::Key(key @ (Key::Up | Key::Down | Key::Left | Key::Right)) => {
+                self.move_selection(key);
                 vec![]
             }
             Input::FocusLost if self.visible => self.hide(true),
@@ -531,7 +566,18 @@ impl Launcher {
         let selected = (!results.is_empty()).then_some(self.selected);
         let primary_action =
             self.results.get(self.selected).and_then(|r| r.actions.get(PRIMARY)).map(|a| a.title.clone());
-        ListView { query: self.query.clone(), query_revision: self.query_revision, results, selected, primary_action }
+        let layout = self.layout();
+        let shows_detail = matches!(layout, Layout::List { detail_pane: true } | Layout::Detail);
+        let detail = self.results.get(self.selected).and_then(|r| r.detail.clone()).filter(|_| shows_detail);
+        ListView {
+            query: self.query.clone(),
+            query_revision: self.query_revision,
+            results,
+            selected,
+            primary_action,
+            layout,
+            detail,
+        }
     }
 
     fn remember(&mut self, result: &RootResult) {
@@ -547,6 +593,7 @@ impl Launcher {
                     ranking: result.ranking,
                     actions: result.actions.clone(),
                     completion: result.completion.clone(),
+                    detail: None,
                 },
             };
             self.frecency.see(&result.row.id, seen);
@@ -593,6 +640,7 @@ struct RootResult {
     ranking: Ranking,
     actions: Vec<ActionSpec>,
     completion: Option<String>,
+    detail: Option<Detail>,
 }
 
 const PRIMARY: usize = 0;

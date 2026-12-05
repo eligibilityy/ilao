@@ -3,8 +3,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use spotlight_core::{
     Icon, Input, Shortcut, Symbol,
     protocol::{
-        ActionRun, ActionSpec, Answer, CommandSpec, ListSpec, Manifest, Plugin, QueryId, Request, ResultSpec,
-        ViewAnswer, ViewQuery,
+        ActionRun, ActionSpec, Answer, CommandSpec, Manifest, Plugin, QueryId, Request, ResultSpec, ViewAnswer,
+        ViewQuery, ViewSpec,
     },
 };
 
@@ -43,7 +43,7 @@ fn serve(index: &dyn FileIndex, inbox: &Receiver<(QueryId, String)>, deliver: &D
             Ok(files) => files.into_iter().map(file_result).collect(),
             Err(_) => vec![install_everything()],
         };
-        deliver(Input::ViewResults { plugin: ID.into(), query, list: ListSpec::searched(results) });
+        deliver(Input::ViewResults { plugin: ID.into(), query, list: ViewSpec::searched(results) });
     }
 }
 
@@ -59,7 +59,7 @@ impl Plugin for FileSearchPlugin {
 
     fn view_results(&mut self, query: &ViewQuery) -> ViewAnswer {
         if query.text.trim().is_empty() {
-            return ViewAnswer::Now(ListSpec::searched(vec![hint()]));
+            return ViewAnswer::Now(ViewSpec::searched(vec![hint()]));
         }
         let _ = self.searches.send((query.id, query.text.clone()));
         ViewAnswer::Later

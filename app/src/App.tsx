@@ -4,6 +4,8 @@ import { listen } from "@tauri-apps/api/event";
 import type { Input } from "./bindings/Input";
 import type { ScreenModel } from "./bindings/ScreenModel";
 import { ActionPanel, Keys } from "./ActionPanel";
+import { DetailView } from "./DetailView";
+import { GridView } from "./GridView";
 import { IconView } from "./IconView";
 import { ResultList } from "./ResultList";
 import { keyInput } from "./keys";
@@ -95,14 +97,25 @@ export default function App() {
             send({ type: "queryChanged", value: e.target.value });
           }}
           onKeyDown={(e) => {
-            const input = keyInput(e.nativeEvent);
+            const input = keyInput(e.nativeEvent, root.layout.type === "grid");
             if (!input) return;
             send(input);
             e.preventDefault();
           }}
         />
       </header>
-      <ResultList ref={list} list={root} heading={title} send={send} />
+      {root.layout.type === "detail" ? (
+        <DetailView detail={root.detail} wide />
+      ) : root.layout.type === "grid" ? (
+        <GridView ref={list} list={root} columns={root.layout.columns} send={send} />
+      ) : root.layout.detailPane ? (
+        <div className="split">
+          <ResultList ref={list} list={root} heading={title} send={send} />
+          <DetailView detail={root.detail} />
+        </div>
+      ) : (
+        <ResultList ref={list} list={root} heading={title} send={send} />
+      )}
       <footer className="footer">
         <span className="footer-result">
           {screen.toast && (

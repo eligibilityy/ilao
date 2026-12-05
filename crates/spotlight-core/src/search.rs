@@ -223,6 +223,7 @@ impl Launcher {
                     ranking: Ranking::ByTitle,
                     actions: vec![ActionSpec::new("run", "Run Command")],
                     completion: None,
+                    detail: None,
                 });
             }
             if manifest.root_search {
@@ -254,6 +255,7 @@ impl Launcher {
                 ranking: Ranking::ByTitle,
                 actions: vec![ActionSpec::new("run", "Run Command")],
                 completion: None,
+                detail: None,
             }));
         }
         fallbacks
@@ -275,6 +277,7 @@ impl Launcher {
                 ranking: r.ranking,
                 actions: r.actions,
                 completion: r.completion,
+                detail: r.detail,
             })
             .collect()
     }

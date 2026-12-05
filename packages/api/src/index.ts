@@ -11,8 +11,8 @@ export type { FallbackSpec } from "./bindings/FallbackSpec";
 export type { Permission } from "./bindings/Permission";
 export type { ResultSpec };
 export type { Component, Element, Node } from "./jsx-runtime";
-export { Action, ActionPanel, List, useEffect, useState } from "./views";
-export type { ActionProps, ListItemProps, ListProps } from "./views";
+export { Action, ActionPanel, Detail, Grid, List, useEffect, useState } from "./views";
+export type { ActionProps, DetailProps, GridItemProps, GridProps, ListItemProps, ListProps } from "./views";
 
 export interface Signal {
   readonly aborted: boolean;

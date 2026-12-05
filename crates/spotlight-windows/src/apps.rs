@@ -12,8 +12,8 @@ use windows::{
     Win32::{
         Foundation::SIZE,
         Graphics::Gdi::{
-            BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject,
-            GetDIBits, HBITMAP,
+            BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject,
+            GetDIBits, GetObjectW, HBITMAP, HGDIOBJ,
         },
         Storage::EnhancedStorage::PKEY_Link_TargetParsingPath,
         System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize},
@@ -22,7 +22,8 @@ use windows::{
                 BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, ILFree, IShellItem, IShellItem2,
                 IShellItemImageFactory, KF_FLAG_DEFAULT, SEE_MASK_INVOKEIDLIST, SHCreateItemFromParsingName,
                 SHELLEXECUTEINFOW, SHGetKnownFolderItem, SHOpenFolderAndSelectItems, SHParseDisplayName, SIGDN,
-                SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY, ShellExecuteExW, ShellExecuteW,
+                SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY, SIIGBF_THUMBNAILONLY,
+                ShellExecuteExW, ShellExecuteW,
             },
             WindowsAndMessaging::SW_SHOWNORMAL,
         },
@@ -239,11 +240,14 @@ impl IconShared {
     }
 }
 
-// An icon id is an App's id, or `file:` and a path for a file found by File Search.
+// An icon id is an App's id, `file:` and a path for a file found by File Search, or `thumb:`
+// and a path for an image a Plugin shows large, such as in a Grid.
 const FILE: &str = "file:";
+const THUMBNAIL: &str = "thumb:";
+const THUMBNAIL_PIXELS: i32 = 256;
 
 fn shell_path(id: &str) -> HSTRING {
-    match id.strip_prefix(FILE) {
+    match id.strip_prefix(FILE).or_else(|| id.strip_prefix(THUMBNAIL)) {
         Some(path) => HSTRING::from(path),
         None => HSTRING::from(format!("shell:AppsFolder\\{id}")),
     }
@@ -335,25 +339,38 @@ fn is_real_app(name: &str, id: &str) -> bool {
 }
 
 fn icon_png(id: &str, size: i32) -> Option<Vec<u8>> {
+    let (size, flags) = match id.starts_with(THUMBNAIL) {
+        true => (THUMBNAIL_PIXELS, SIIGBF_THUMBNAILONLY),
+        false => (size, SIIGBF_ICONONLY),
+    };
     // SAFETY: COM and GDI calls on a COM thread; the bitmap and DC are released.
     unsafe {
         let item: IShellItem = SHCreateItemFromParsingName(&shell_path(id), None).ok()?;
         let factory: IShellItemImageFactory = item.cast().ok()?;
-        let bitmap = factory.GetImage(SIZE { cx: size, cy: size }, SIIGBF_ICONONLY).ok()?;
-        let pixels = bgra_pixels(bitmap, size);
+        let bitmap = factory.GetImage(SIZE { cx: size, cy: size }, flags).ok()?;
+        let pixels = bgra_pixels(bitmap);
         let _ = DeleteObject(bitmap.into());
-        encode_png(&pixels?, size as u32)
+        let (width, height, pixels) = pixels?;
+        encode_png(&pixels, width, height)
     }
 }
 
-unsafe fn bgra_pixels(bitmap: HBITMAP, size: i32) -> Option<Vec<u8>> {
+// A thumbnail keeps the image's shape, so it is only as big as the requested square in its
+// longer side.
+unsafe fn bgra_pixels(bitmap: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
     unsafe {
+        let mut shape = BITMAP::default();
+        let read = GetObjectW(HGDIOBJ(bitmap.0), size_of::<BITMAP>() as i32, Some((&raw mut shape).cast()));
+        let (width, height) = (shape.bmWidth, shape.bmHeight.abs());
+        if read == 0 || width <= 0 || height <= 0 {
+            return None;
+        }
         let dc = CreateCompatibleDC(None);
         let mut info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: size,
-                biHeight: -size, // negative means top-down rows
+                biWidth: width,
+                biHeight: -height, // negative means top-down rows
                 biPlanes: 1,
                 biBitCount: 32,
                 biCompression: BI_RGB.0,
@@ -361,14 +378,14 @@ unsafe fn bgra_pixels(bitmap: HBITMAP, size: i32) -> Option<Vec<u8>> {
             },
             ..Default::default()
         };
-        let mut pixels = vec![0u8; (size * size * 4) as usize];
-        let rows = GetDIBits(dc, bitmap, 0, size as u32, Some(pixels.as_mut_ptr().cast()), &mut info, DIB_RGB_COLORS);
+        let mut pixels = vec![0u8; (width * height * 4) as usize];
+        let rows = GetDIBits(dc, bitmap, 0, height as u32, Some(pixels.as_mut_ptr().cast()), &mut info, DIB_RGB_COLORS);
         let _ = DeleteDC(dc);
-        (rows == size).then_some(pixels)
+        (rows == height).then_some((width as u32, height as u32, pixels))
     }
 }
 
-fn encode_png(bgra: &[u8], size: u32) -> Option<Vec<u8>> {
+fn encode_png(bgra: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
     let rgba: Vec<u8> = bgra
         .as_chunks::<4>()
         .0
@@ -381,7 +398,7 @@ fn encode_png(bgra: &[u8], size: u32) -> Option<Vec<u8>> {
         })
         .collect();
     let mut out = vec![];
-    let mut encoder = png::Encoder::new(&mut out, size, size);
+    let mut encoder = png::Encoder::new(&mut out, width, height);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     encoder.write_header().ok()?.write_image_data(&rgba).ok()?;
@@ -451,6 +468,18 @@ mod tests {
         let png = with_com(|| Ok(icon_png(&id, 32))).unwrap().expect("a file has an icon");
 
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn loads_an_images_thumbnail_in_its_own_shape() {
+        let id = r"thumb:C:\Windows\Web\Wallpaper\Windows\img0.jpg";
+
+        let png = with_com(|| Ok(icon_png(id, 32))).unwrap().expect("a wallpaper has a thumbnail");
+
+        let decoder = png::Decoder::new(std::io::Cursor::new(&png));
+        let info = decoder.read_info().unwrap().info().clone();
+        assert_eq!(info.width, THUMBNAIL_PIXELS as u32);
+        assert!(info.height < info.width, "a wide wallpaper stays wide: {}x{}", info.width, info.height);
     }
 
     #[test]

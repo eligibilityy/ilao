@@ -4,9 +4,12 @@ import type { Shortcut } from "./bindings/Shortcut";
 
 const KEYS: Record<string, Key> = { Enter: "enter", Escape: "escape", ArrowUp: "up", ArrowDown: "down", Tab: "tab" };
 
+const GRID_KEYS: Record<string, Key> = { ArrowLeft: "left", ArrowRight: "right" };
+
 const MODIFIERS = new Set(["Control", "Shift", "Alt", "Meta", "AltGraph"]);
 
-export function keyInput(e: KeyboardEvent): Input | null {
+// Left and Right are Keys only in a Grid. Elsewhere they move the cursor in the search box.
+export function keyInput(e: KeyboardEvent, grid: boolean): Input | null {
   if (e.isComposing || MODIFIERS.has(e.key)) return null;
   // AltGr is Ctrl+Alt to the browser, and types characters such as @ and €.
   const chord = (e.ctrlKey || e.altKey) && !e.getModifierState("AltGraph");
@@ -15,7 +18,7 @@ export function keyInput(e: KeyboardEvent): Input | null {
     if (isTextEditing(e, key)) return null;
     return { type: "shortcut", value: { ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, key } };
   }
-  const key = KEYS[e.key];
+  const key = KEYS[e.key] ?? (grid ? GRID_KEYS[e.key] : undefined);
   return key ? { type: "key", value: key } : null;
 }
 

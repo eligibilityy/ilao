@@ -99,3 +99,13 @@ fn the_action_panel_offers_paste_and_copy() {
     let actions: Vec<String> = launcher.screen().action_panel.unwrap().actions.into_iter().map(|a| a.title).collect();
     assert_eq!(actions, ["Paste", "Copy to Clipboard"]);
 }
+
+#[test]
+fn the_selected_snippets_full_text_shows_in_a_detail_pane() {
+    let mut launcher = launcher_with_builtins();
+
+    in_snippets(&mut launcher, "meeting");
+
+    let detail = launcher.screen().list().detail.clone().expect("a detail pane");
+    assert!(detail.markdown.contains("Here is a quick summary of what we agreed:"), "{}", detail.markdown);
+}

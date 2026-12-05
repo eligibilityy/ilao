@@ -26,6 +26,7 @@ impl Plugin for AppsPlugin {
                 icon: Some(Icon::App { id: app.id.clone() }),
                 actions: actions(&app),
                 completion: None,
+                detail: None,
                 id: app.id,
                 title: app.name,
                 subtitle: "App".into(),

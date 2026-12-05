@@ -15,8 +15,8 @@ use rquickjs::{CatchResultExt, CaughtError, Context, Ctx, Function, Module, Obje
 use spotlight_core::{
     Input,
     protocol::{
-        ActionRun, Answer, CommandRun, ListSpec, Manifest, Permission, Plugin, PluginFailure, QueryId, Request,
-        ResultSpec, RootSearchAnswer, RootSearchQuery, RunId, ViewAnswer, ViewQuery,
+        ActionRun, Answer, CommandRun, Manifest, Permission, Plugin, PluginFailure, QueryId, Request, ResultSpec,
+        RootSearchAnswer, RootSearchQuery, RunId, ViewAnswer, ViewQuery, ViewSpec,
     },
 };
 
@@ -334,7 +334,7 @@ impl Worker {
     fn deliver_view(&self, query: QueryId, json: Result<String, PluginFailure>) {
         let plugin = self.manifest.id.clone();
         let list = json.and_then(|json| {
-            serde_json::from_str::<ListSpec>(&json)
+            serde_json::from_str::<ViewSpec>(&json)
                 .map_err(|e| PluginFailure::Threw(format!("its View doesn't fit: {e}")))
         });
         (self.deliver)(match list {

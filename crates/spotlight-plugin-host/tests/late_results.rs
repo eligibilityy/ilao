@@ -61,6 +61,7 @@ fn result(title: &str) -> ResultSpec {
         ranking: Ranking::ByTitle,
         actions: vec![ActionSpec::new("open", "Open")],
         completion: None,
+        detail: None,
     }
 }
 

@@ -1,0 +1,11 @@
+{
+  "id": "gallery",
+  "name": "Gallery",
+  "apiVersion": 1,
+  "commands": [
+    { "id": "letters", "title": "Show Letters", "mode": "view", "keyword": "letters" },
+    { "id": "readme", "title": "Show Read Me", "mode": "view", "keyword": "readme" },
+    { "id": "tiles", "title": "Show Tiles", "mode": "view", "keyword": "tiles" }
+  ],
+  "permissions": ["clipboard-write"]
+}

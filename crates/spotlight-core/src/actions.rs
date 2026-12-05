@@ -67,7 +67,7 @@ impl Launcher {
             Key::Up => panel.selected = panel.selected.saturating_sub(1),
             Key::Down => panel.selected = (panel.selected + 1).min(shown.len().saturating_sub(1)),
             Key::Escape => self.action_panel = None,
-            Key::Tab => {}
+            Key::Tab | Key::Left | Key::Right => {}
             Key::Enter => {
                 let selected = panel.selected;
                 return self.run_shown_action(selected);

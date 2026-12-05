@@ -58,6 +58,7 @@ fn search(site: &str) -> ResultSpec {
         ranking: Ranking::FromQuery,
         actions: vec![ActionSpec::new("open", "Open")],
         completion: None,
+        detail: None,
     }
 }
 
@@ -70,6 +71,7 @@ fn suggestion(bang: &str) -> ResultSpec {
         ranking: Ranking::FromQuery,
         actions: vec![ActionSpec::new("use", "Use Bang")],
         completion: Some(format!("{bang} ")),
+        detail: None,
     }
 }
 

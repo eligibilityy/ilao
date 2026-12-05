@@ -42,7 +42,7 @@ export function ActionPanel({ panel, title, send }: { panel: Panel; title: strin
           send({ type: "actionFilterChanged", value: e.target.value });
         }}
         onKeyDown={(e) => {
-          const input = keyInput(e.nativeEvent);
+          const input = keyInput(e.nativeEvent, false);
           if (!input) return;
           send(input);
           e.preventDefault();
