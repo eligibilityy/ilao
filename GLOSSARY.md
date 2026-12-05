@@ -68,6 +68,14 @@ _Avoid_: Program, application, shortcut
 A saved piece of text the user finds in the launcher and pastes into the app they were using.
 _Avoid_: Template, text expansion, macro
 
+**HUD**:
+A small message that floats near the bottom of the screen for a moment after the launcher hides, confirming what a **Command** did, such as "Copied to Clipboard".
+_Avoid_: Toast (that is shown inside the launcher), notification, popup
+
+**Window Management**:
+**Commands** that move or resize the window the user was in before opening the launcher, such as Left Half or Maximize.
+_Avoid_: Snapping, tiling
+
 **Action Panel**:
 The searchable list of every **Action** available on the selected **Result**.
 _Avoid_: Context menu, action menu
