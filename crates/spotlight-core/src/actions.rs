@@ -1,8 +1,9 @@
 use std::time::Duration;
 
 use crate::{
-    ActionPanel, ActionRow, Effect, Key, Launcher, PRIMARY, RootResult, SECONDARY, Shortcut, Source, Timer, Toast,
-    protocol::{ActionRun, Answer, CommandRun, PluginFailure, Ranking, Request, RunId},
+    ActionPanel, ActionRow, Effect, Input, Key, Launcher, PRIMARY, RootResult, SECONDARY, Shortcut, Source, Target,
+    Timer, Toast,
+    protocol::{ActionRun, Answer, CommandRun, Confirmation, PluginFailure, Ranking, Request, RunId},
     ranking,
 };
 
@@ -12,6 +13,11 @@ pub(crate) struct Running {
     id: RunId,
     plugin: usize,
     result: RootResult,
+}
+
+pub(crate) struct Confirming {
+    result: RootResult,
+    index: usize,
 }
 
 pub(crate) struct OpenActionPanel {
@@ -129,9 +135,47 @@ impl Launcher {
         Some(ActionPanel { filter: panel.filter.clone(), actions, selected })
     }
 
+    // While a question is on screen, Enter and Escape answer it and other keys do nothing.
+    // Typing in the search box dismisses it, since the user has moved on.
+    pub(crate) fn answer_confirmation(&mut self, input: &Input) -> Option<Vec<Effect>> {
+        self.confirming.as_ref()?;
+        match input {
+            Input::Key(Key::Enter) | Input::Clicked(Target::Confirm) => {
+                let Confirming { result, index } = self.confirming.take()?;
+                Some(self.run_confirmed(result, index))
+            }
+            Input::Key(Key::Escape) | Input::Clicked(Target::Cancel | Target::Elsewhere) => {
+                self.confirming = None;
+                Some(vec![])
+            }
+            Input::Key(_) | Input::Shortcut(_) | Input::Clicked(_) | Input::RightClicked(_) | Input::PointedAt(_) => {
+                Some(vec![])
+            }
+            Input::QueryChanged(_) => {
+                self.confirming = None;
+                None
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn confirmation_screen(&self) -> Option<Confirmation> {
+        let confirming = self.confirming.as_ref()?;
+        confirming.result.actions.get(confirming.index)?.confirm.clone()
+    }
+
     fn run_action(&mut self, result: RootResult, index: usize) -> Vec<Effect> {
         let Some(action) = result.actions.get(index) else { return vec![] };
         self.action_panel = None;
+        if action.confirm.is_some() {
+            self.confirming = Some(Confirming { result, index });
+            return vec![];
+        }
+        self.run_confirmed(result, index)
+    }
+
+    fn run_confirmed(&mut self, result: RootResult, index: usize) -> Vec<Effect> {
+        let Some(action) = result.actions.get(index) else { return vec![] };
         if let Source::Command { plugin, command_id } = &result.source
             && let Some(command) = self.view_command(*plugin, command_id)
         {
@@ -242,6 +286,10 @@ impl Launcher {
                 Request::Paste { text } => {
                     effects.extend(self.hide(true));
                     effects.push(Effect::Paste { text });
+                }
+                Request::System { action } => {
+                    effects.extend(self.hide(true));
+                    effects.push(Effect::System { action });
                 }
             }
         }

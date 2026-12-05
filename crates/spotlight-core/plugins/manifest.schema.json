@@ -65,6 +65,18 @@
     "CommandSpec": {
       "type": "object",
       "properties": {
+        "confirm": {
+          "description": "Asked before a no-view Command runs, for one that can't be undone.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Confirmation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "id": {
           "type": "string"
         },
@@ -86,6 +98,30 @@
       "required": [
         "id",
         "title"
+      ]
+    },
+    "Confirmation": {
+      "type": "object",
+      "properties": {
+        "confirmTitle": {
+          "description": "The confirming button, such as \"Shut Down\".",
+          "type": "string"
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "A question, such as \"Shut down your PC?\".",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "confirmTitle"
       ]
     },
     "FallbackSpec": {

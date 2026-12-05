@@ -177,6 +177,17 @@ fn pasting_without_the_paste_permission_is_refused() {
     assert!(!launcher.effects().iter().any(|e| matches!(e, Effect::Paste { .. })));
 }
 
+#[test]
+fn shutting_down_without_the_system_permission_is_refused() {
+    let source = r#"export default { commands: { go: () => __spotlight.system("shut-down") } };"#;
+    let mut launcher = launcher_running(BROKEN, source, Limits::default());
+
+    run_break_everything(&mut launcher);
+
+    assert_eq!(launcher.screen().toast, toast("Broken failed", "Error: missing Permission: system"));
+    assert!(!launcher.effects().iter().any(|e| matches!(e, Effect::System { .. })));
+}
+
 const SEARCHER: &str = r#"{ "id": "searcher", "name": "Searcher", "apiVersion": 1, "rootSearch": true }"#;
 
 #[test]

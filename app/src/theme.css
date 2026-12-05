@@ -496,3 +496,65 @@ kbd {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--sl-shadow);
+}
+.dialog {
+  width: 340px;
+  padding: 18px 18px 14px;
+  border: 1px solid var(--sl-border);
+  border-radius: 12px;
+  background: var(--sl-surface);
+  box-shadow: 0 12px 32px var(--sl-shadow);
+  text-align: center;
+}
+.dialog-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.dialog-message {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--sl-text-secondary);
+}
+.dialog-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+.dialog-button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  border: 1px solid var(--sl-border);
+  border-radius: 7px;
+  background: var(--sl-key-cap);
+  color: var(--sl-text);
+  font: inherit;
+  font-size: 13px;
+}
+.dialog-button .keys {
+  margin-left: 0;
+}
+.dialog-button:hover {
+  background: var(--sl-selection);
+}
+.dialog-button.destructive {
+  border-color: transparent;
+  background: var(--sl-danger, #d93f3f);
+  color: #fff;
+}
+.dialog-button.destructive kbd {
+  background: rgb(255 255 255 / 0.2);
+  color: #fff;
+}

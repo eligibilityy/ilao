@@ -20,6 +20,7 @@ use spotlight_windows::{
     apps::{self, IconLoader, WindowsAppCatalog},
     clipboard, files, focus, notify, paste,
     startup::StartAtLogin,
+    system,
     window::{disable_alt_menu, set_cloaked},
 };
 use tauri::{
@@ -105,6 +106,7 @@ fn apply(app: &AppHandle, effect: Effect) {
         Effect::Open { target } => apps::open(target),
         Effect::OpenWith { path } => files::open_with(path),
         Effect::Paste { text } => paste::paste(ours, &text),
+        Effect::System { action } => system::run(action),
         Effect::SaveFrecency(frecency) => shell.frecency_saver.save(frecency),
         Effect::CopyToClipboard { text } => {
             if let Err(e) = clipboard::copy_text(ours, &text) {

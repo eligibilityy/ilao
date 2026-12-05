@@ -87,3 +87,17 @@ fn left_and_right_do_not_move_the_selection_in_a_list() {
 
     assert_eq!(selected_title(&launcher), "Alpha");
 }
+
+#[test]
+fn an_action_in_a_view_can_ask_for_confirmation() {
+    let mut launcher = opened("readme");
+
+    launcher.press_shortcut(spotlight_core::Shortcut::ctrl("Enter"));
+    assert_eq!(launcher.screen().confirmation.map(|c| c.title), Some("Forget the read me?".into()));
+    assert!(!launcher.effects().contains(&Effect::CopyToClipboard { text: "forgotten".into() }));
+
+    launcher.press(Key::Enter);
+    launcher.wait_for_answer();
+
+    assert!(launcher.effects().contains(&Effect::CopyToClipboard { text: "forgotten".into() }));
+}

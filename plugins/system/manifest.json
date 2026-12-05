@@ -1,0 +1,47 @@
+{
+  "$schema": "../../crates/spotlight-core/plugins/manifest.schema.json",
+  "id": "system",
+  "name": "System",
+  "apiVersion": 1,
+  "commands": [
+    { "id": "lock-screen", "title": "Lock Screen" },
+    { "id": "sleep", "title": "Sleep" },
+    {
+      "id": "restart",
+      "title": "Restart",
+      "confirm": {
+        "title": "Restart your PC?",
+        "message": "Unsaved work in open apps may be lost.",
+        "confirmTitle": "Restart"
+      }
+    },
+    {
+      "id": "shut-down",
+      "title": "Shut Down",
+      "confirm": {
+        "title": "Shut down your PC?",
+        "message": "Unsaved work in open apps may be lost.",
+        "confirmTitle": "Shut Down"
+      }
+    },
+    {
+      "id": "sign-out",
+      "title": "Sign Out",
+      "confirm": {
+        "title": "Sign out of Windows?",
+        "message": "Unsaved work in open apps may be lost.",
+        "confirmTitle": "Sign Out"
+      }
+    },
+    {
+      "id": "empty-recycle-bin",
+      "title": "Empty Recycle Bin",
+      "confirm": {
+        "title": "Empty the Recycle Bin?",
+        "message": "Its files will be deleted for good.",
+        "confirmTitle": "Empty Recycle Bin"
+      }
+    }
+  ],
+  "permissions": ["system"]
+}

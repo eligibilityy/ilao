@@ -544,6 +544,19 @@ fn install_api(
     )?;
     api.set("setQuery", Function::new(ctx.clone(), ask(None, |text| Request::SetQuery { text }))?)?;
     api.set("paste", Function::new(ctx.clone(), ask(Some(Permission::Paste), |text| Request::Paste { text }))?)?;
+    let (system_requests, may_use_system) = (requests.clone(), permissions.contains(&Permission::System));
+    api.set(
+        "system",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>, name: String| -> rquickjs::Result<()> {
+            if !may_use_system {
+                return Err(rquickjs::Exception::throw_message(&ctx, "missing Permission: system"));
+            }
+            let action = serde_json::from_value(serde_json::Value::String(name.clone()))
+                .map_err(|_| rquickjs::Exception::throw_message(&ctx, &format!("no such system action: {name}")))?;
+            system_requests.borrow_mut().push(Request::System { action });
+            Ok(())
+        })?,
+    )?;
     for (prefix, store) in [("storage", &stores.storage), ("cache", &stores.cache)] {
         let (get, set, remove) = (store.clone(), store.clone(), store.clone());
         api.set(format!("{prefix}Get"), Function::new(ctx.clone(), move |key: String| get.borrow().get(&key))?)?;

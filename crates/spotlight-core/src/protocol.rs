@@ -160,11 +160,41 @@ pub struct ActionSpec {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub shortcut: Option<Shortcut>,
+    /// Asked in the launcher before the Action runs, for one that can't be undone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub confirm: Option<Confirmation>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Confirmation {
+    /// A question, such as "Shut down your PC?".
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub message: Option<String>,
+    /// The confirming button, such as "Shut Down".
+    pub confirm_title: String,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SystemAction {
+    Lock,
+    Sleep,
+    Restart,
+    ShutDown,
+    SignOut,
+    EmptyRecycleBin,
 }
 
 impl ActionSpec {
     pub fn new(id: &str, title: &str) -> Self {
-        Self { id: id.into(), title: title.into(), icon: None, shortcut: None }
+        Self { id: id.into(), title: title.into(), icon: None, shortcut: None, confirm: None }
     }
 
     pub fn with_icon(self, icon: Icon) -> Self {
@@ -211,6 +241,7 @@ pub enum Request {
     OpenWith { path: String },
     SetQuery { text: String },
     Paste { text: String },
+    System { action: SystemAction },
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
@@ -254,11 +285,15 @@ pub struct CommandSpec {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub keyword: Option<String>,
+    /// Asked before a no-view Command runs, for one that can't be undone.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub confirm: Option<Confirmation>,
 }
 
 impl CommandSpec {
     pub fn new(id: &str, title: &str) -> Self {
-        Self { id: id.into(), title: title.into(), mode: CommandMode::NoView, keyword: None }
+        Self { id: id.into(), title: title.into(), mode: CommandMode::NoView, keyword: None, confirm: None }
     }
 
     pub fn view(self, keyword: &str) -> Self {

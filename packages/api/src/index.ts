@@ -1,4 +1,5 @@
 /// <reference path="./host.d.ts" />
+import type { SystemAction } from "./bindings/SystemAction";
 import type { ResultSpec } from "./bindings/ResultSpec";
 import type { Node } from "./jsx-runtime";
 import { viewHost } from "./views";
@@ -46,6 +47,11 @@ export function setQuery(text: string): void {
 /** Needs the `paste` Permission. Pastes into the app the user was in before opening the launcher. */
 export function paste(text: string): void {
   __spotlight.paste(text);
+}
+
+/** Needs the `system` Permission. Hides the launcher, then locks, sleeps, restarts and so on. */
+export function system(action: SystemAction): void {
+  __spotlight.system(action);
 }
 
 export interface KeyValueStore {

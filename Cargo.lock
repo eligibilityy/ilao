@@ -3546,6 +3546,7 @@ name = "spotlight-windows"
 version = "0.1.0"
 dependencies = [
  "png",
+ "spotlight-core",
  "spotlight-plugin-host",
  "windows 0.101.0",
 ]

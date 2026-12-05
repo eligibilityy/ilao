@@ -15,4 +15,6 @@ pub mod paste;
 #[cfg(windows)]
 pub mod startup;
 #[cfg(windows)]
+pub mod system;
+#[cfg(windows)]
 pub mod window;

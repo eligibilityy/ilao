@@ -1,5 +1,6 @@
 /// <reference path="./host.d.ts" />
 import type { ActionSpec } from "./bindings/ActionSpec";
+import type { Confirmation } from "./bindings/Confirmation";
 import type { ViewSpec } from "./bindings/ViewSpec";
 import type { ResultSpec } from "./bindings/ResultSpec";
 import type { Detail as DetailSpec } from "../../../app/src/bindings/Detail";
@@ -75,6 +76,8 @@ export interface ActionProps {
   title: string;
   icon?: Icon;
   shortcut?: Shortcut;
+  /** Asks this in the launcher first, for an Action that can't be undone. */
+  confirm?: Confirmation;
   onAction: () => void | Promise<void>;
 }
 
@@ -277,9 +280,9 @@ function actionsOf(id: string, node: Rendered): ActionSpec[] {
   return (panel?.children ?? [])
     .filter((child) => child.drawn === "action")
     .map((action, a): ActionSpec => {
-      const { title, icon, shortcut, onAction } = action.props as unknown as ActionProps;
+      const { title, icon, shortcut, confirm, onAction } = action.props as unknown as ActionProps;
       handlers.set(`${id}\n${a}`, onAction);
-      return { id: String(a), title, icon, shortcut };
+      return { id: String(a), title, icon, shortcut, confirm };
     });
 }
 

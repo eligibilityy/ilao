@@ -1,4 +1,4 @@
-import { Action, ActionPanel, Detail, Grid, List, definePlugin } from "@spotlight/api";
+import { Action, ActionPanel, Detail, Grid, List, copy, definePlugin } from "@spotlight/api";
 
 function Letters() {
   return (
@@ -22,6 +22,11 @@ function ReadMe() {
       actions={
         <ActionPanel>
           <Action.CopyToClipboard content="read me" />
+          <Action
+            title="Forget"
+            confirm={{ title: "Forget the read me?", confirmTitle: "Forget" }}
+            onAction={() => copy("forgotten")}
+          />
         </ActionPanel>
       }
     />

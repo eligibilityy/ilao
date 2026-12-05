@@ -221,7 +221,7 @@ impl Launcher {
                     },
                     source: Source::Command { plugin, command_id: c.id },
                     ranking: Ranking::ByTitle,
-                    actions: vec![ActionSpec::new("run", "Run Command")],
+                    actions: vec![ActionSpec { confirm: c.confirm, ..ActionSpec::new("run", "Run Command") }],
                     completion: None,
                     detail: None,
                 });

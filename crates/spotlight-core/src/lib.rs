@@ -13,6 +13,7 @@ use std::{collections::BTreeMap, time::Duration};
 
 pub use frecency::Frecency;
 use protocol::{ActionSpec, Plugin, PluginFailure, QueryId, Ranking, Request, ResultSpec, RunId, ViewSpec};
+pub use protocol::{Confirmation, SystemAction};
 use serde::{Deserialize, Serialize};
 pub use theme::{Appearance, Backdrop, Colors, Theme};
 
@@ -106,6 +107,8 @@ pub enum Target {
     PrimaryAction,
     ActionsButton,
     Elsewhere,
+    Confirm,
+    Cancel,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,6 +165,7 @@ pub enum Effect {
     Open { target: String },
     OpenWith { path: String },
     Paste { text: String },
+    System { action: SystemAction },
     Quit,
     Notify { title: String, message: String },
     StartTimer { timer: Timer, after: Duration },
@@ -179,6 +183,7 @@ pub struct ScreenModel {
     pub action_panel: Option<ActionPanel>,
     pub action_panel_shortcut: Shortcut,
     pub toast: Option<Toast>,
+    pub confirmation: Option<Confirmation>,
     pub theme: Theme,
 }
 
@@ -357,6 +362,7 @@ pub struct Launcher {
     frecency: Frecency,
     now: Timestamp,
     action_panel: Option<actions::OpenActionPanel>,
+    confirming: Option<actions::Confirming>,
     reselect: Option<String>,
     hidden_at: Option<Timestamp>,
     windows_appearance: Appearance,
@@ -388,6 +394,7 @@ impl Launcher {
             frecency,
             now: Timestamp(0),
             action_panel: None,
+            confirming: None,
             reselect: None,
             hidden_at: None,
             windows_appearance: Appearance::Dark,
@@ -420,6 +427,9 @@ impl Launcher {
         | Input::RightClicked(_) = input
         {
             self.toast = None;
+        }
+        if let Some(effects) = self.answer_confirmation(&input) {
+            return effects;
         }
         match input {
             Input::Hotkey if self.visible => self.hide(true),
@@ -520,6 +530,7 @@ impl Launcher {
         self.visible = false;
         self.hidden_at = Some(self.now);
         self.action_panel = None;
+        self.confirming = None;
         self.toast = None;
         self.abandon_run();
         self.cancel_pending();
@@ -557,6 +568,7 @@ impl Launcher {
             action_panel: self.action_panel_screen(),
             action_panel_shortcut: actions::action_panel_shortcut(),
             toast: self.toast.clone(),
+            confirmation: self.confirmation_screen(),
             theme: self.theme.clone(),
         }
     }

@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { Input } from "./bindings/Input";
 import type { ScreenModel } from "./bindings/ScreenModel";
 import { ActionPanel, Keys } from "./ActionPanel";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { DetailView } from "./DetailView";
 import { GridView } from "./GridView";
 import { IconView } from "./IconView";
@@ -149,6 +150,7 @@ export default function App() {
         </span>
       </footer>
       {screen.actionPanel && <ActionPanel panel={screen.actionPanel} title={current?.title ?? ""} send={send} />}
+      {screen.confirmation && <ConfirmDialog confirmation={screen.confirmation} send={send} />}
     </main>
   );
 }

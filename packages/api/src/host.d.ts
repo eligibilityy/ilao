@@ -4,6 +4,7 @@ declare const __spotlight: {
   copy(text: string): void;
   setQuery(text: string): void;
   paste(text: string): void;
+  system(action: string): void;
   storageGet(key: string): string | undefined;
   storageSet(key: string, json: string): void;
   storageRemove(key: string): void;

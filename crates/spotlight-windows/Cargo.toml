@@ -8,6 +8,7 @@ publish.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 png = "0.18"
+spotlight-core.workspace = true
 spotlight-plugin-host.workspace = true
 windows = { version = "0.101", features = [
     "Win32_Foundation",
@@ -19,7 +20,9 @@ windows = { version = "0.101", features = [
     "Win32_System_DataExchange",
     "Win32_System_LibraryLoader",
     "Win32_System_Memory",
+    "Win32_System_Power",
     "Win32_System_Registry",
+    "Win32_System_Shutdown",
     "Win32_System_Threading",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
