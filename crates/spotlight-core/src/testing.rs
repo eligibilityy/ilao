@@ -29,34 +29,28 @@ impl Harness {
         Self { inbox: Some(inbox), ..self }
     }
 
-    /// Takes in what Plugins send until something arrives that the launcher was waiting for. An
-    /// answer to a Root Search query it has stopped waiting on changes nothing, so it waits on.
     pub fn wait_for_answer(&mut self) {
-        loop {
-            let inbox = self.inbox.as_ref().expect("a Harness receiving from Plugins");
-            let input = inbox.recv_timeout(Duration::from_secs(5)).expect("a Plugin answered within 5 seconds");
-            let stale = match &input {
-                Input::RootSearchResults { query, .. } | Input::RootSearchFailed { query, .. } => {
-                    !self.launcher.awaits_root_search(*query)
-                }
-                _ => false,
-            };
-            self.send(input);
-            if !stale {
-                return;
+        self.take_in_until(|launcher, input| match input {
+            Input::RootSearchResults { query, .. } | Input::RootSearchFailed { query, .. } => {
+                launcher.awaits_root_search(*query)
             }
-        }
+            _ => true,
+        });
     }
 
-    /// Takes in whatever Plugins send until something other than a Root Search answer arrives,
-    /// such as a run's answer or a View's Results.
     pub fn wait_for_run_answer(&mut self) {
+        self.take_in_until(|_, input| {
+            !matches!(input, Input::RootSearchResults { .. } | Input::RootSearchFailed { .. })
+        });
+    }
+
+    fn take_in_until(&mut self, awaited: impl Fn(&Launcher, &Input) -> bool) {
         loop {
             let inbox = self.inbox.as_ref().expect("a Harness receiving from Plugins");
             let input = inbox.recv_timeout(Duration::from_secs(5)).expect("a Plugin answered within 5 seconds");
-            let ran = !matches!(input, Input::RootSearchResults { .. } | Input::RootSearchFailed { .. });
+            let done = awaited(&self.launcher, &input);
             self.send(input);
-            if ran {
+            if done {
                 return;
             }
         }
@@ -211,7 +205,6 @@ impl Harness {
         self.screen().list().results.iter().map(|r| r.title.clone()).collect()
     }
 
-    /// The titles under the empty Root Search's "Recent" heading.
     pub fn recent(&self) -> Vec<String> {
         let list = self.screen().root_search().clone();
         let Some(at) = list.sections.iter().position(|s| s.title == "Recent") else { return vec![] };

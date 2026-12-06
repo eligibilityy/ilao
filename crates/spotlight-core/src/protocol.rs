@@ -367,7 +367,6 @@ pub enum Request {
     SetDarkMode { dark: bool },
 }
 
-/// A rectangle on the desktop in physical pixels, such as a monitor's work area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rect {
     pub x: i32,
@@ -384,11 +383,8 @@ impl Rect {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowChange {
-    /// Brings the window forward, restoring it first if it's minimized.
     Focus,
-    /// Asks the window to close, so its app can offer to save.
     Close,
-    /// Moves and resizes the window's visible frame, restoring it first if it's maximized.
     Place(Rect),
     Maximize,
     Restore,

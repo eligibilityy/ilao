@@ -41,6 +41,7 @@ impl Plugin for SwitchWindowsPlugin {
         Answer::Now(match run.action_id.as_str() {
             SWITCH => vec![change(id, WindowChange::Focus)],
             CLOSE => vec![change(id, WindowChange::Close)],
+            QUIT_APP if window.process.is_none() => vec![change(id, WindowChange::Close)],
             QUIT_APP => windows
                 .iter()
                 .filter(|w| w.process == window.process)
@@ -53,7 +54,7 @@ impl Plugin for SwitchWindowsPlugin {
 
 fn window_result(window: OpenWindow) -> ResultSpec {
     ResultSpec {
-        icon: Some(app_icon(&window)),
+        icon: Some(app_icon(&window.exe)),
         subtitle: window.app.clone(),
         actions: vec![
             ActionSpec::new(SWITCH, "Switch to Window").with_icon(Icon::symbol(Symbol::Window)),
@@ -65,8 +66,8 @@ fn window_result(window: OpenWindow) -> ResultSpec {
     }
 }
 
-fn app_icon(window: &OpenWindow) -> Icon {
-    match &window.exe {
+fn app_icon(exe: &Option<String>) -> Icon {
+    match exe {
         Some(path) => Icon::File { path: path.clone() },
         None => Icon::symbol(Symbol::Window),
     }
@@ -209,14 +210,10 @@ impl QuitAppsPlugin {
     fn running(&self) -> Vec<RunningApp> {
         let mut apps: Vec<RunningApp> = vec![];
         for window in self.desktop.windows() {
-            match apps.iter_mut().find(|a| a.process == window.process) {
+            let Some(process) = window.process else { continue };
+            match apps.iter_mut().find(|a| a.process == process) {
                 Some(app) => app.windows.push(window.id),
-                None => apps.push(RunningApp {
-                    process: window.process,
-                    name: window.app,
-                    exe: window.exe,
-                    windows: vec![window.id],
-                }),
+                None => apps.push(RunningApp { process, name: window.app, exe: window.exe, windows: vec![window.id] }),
             }
         }
         apps
@@ -263,10 +260,7 @@ fn app_result(app: RunningApp) -> ResultSpec {
     };
     ResultSpec {
         subtitle: if count == 1 { "1 window".into() } else { format!("{count} windows") },
-        icon: Some(match &app.exe {
-            Some(path) => Icon::File { path: path.clone() },
-            None => Icon::symbol(Symbol::Window),
-        }),
+        icon: Some(app_icon(&app.exe)),
         actions: vec![ActionSpec::new(QUIT, "Quit App"), force_quit],
         ..ResultSpec::new(&app.process.to_string(), &app.name)
     }

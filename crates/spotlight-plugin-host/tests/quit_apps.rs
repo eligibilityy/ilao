@@ -2,7 +2,7 @@ mod common;
 
 use common::{FakeDesktop, launcher_plus, run};
 use spotlight_core::{Effect, Icon, Key, Shortcut, Target, WindowChange, testing::Harness};
-use spotlight_plugin_host::desktop_plugins;
+use spotlight_plugin_host::{OpenWindow, desktop_plugins};
 
 fn quit_apps() -> Harness {
     let desktop = FakeDesktop::with_windows(&[
@@ -10,6 +10,13 @@ fn quit_apps() -> Harness {
         (12, "Inbox - Mail", "Outlook", 200),
         (13, "README.md - notes", "Visual Studio Code", 100),
     ]);
+    desktop.state().windows.push(OpenWindow {
+        id: 14,
+        title: "Photos".into(),
+        app: "Application Frame Host".into(),
+        exe: None,
+        process: None,
+    });
     let mut launcher = launcher_plus(desktop_plugins(desktop.shared()));
     run(&mut launcher, "quit apps");
     launcher
@@ -78,4 +85,11 @@ fn cancelling_force_quit_does_nothing() {
 
     assert!(launcher.screen().confirmation.is_none());
     assert!(ended(&launcher).is_empty() && closed(&launcher).is_empty());
+}
+
+#[test]
+fn a_window_whose_process_is_unknown_is_not_listed() {
+    let launcher = quit_apps();
+
+    assert!(!launcher.titles().contains(&"Application Frame Host".to_string()), "{:?}", launcher.titles());
 }

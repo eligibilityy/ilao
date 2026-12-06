@@ -11,7 +11,10 @@ use windows::{
         Foundation::{CloseHandle, ERROR_SUCCESS, HWND, LPARAM, RECT, WPARAM},
         Graphics::{
             Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute},
-            Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO},
+            Gdi::{
+                EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO,
+                MonitorFromWindow,
+            },
         },
         Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW},
         System::{
@@ -22,11 +25,11 @@ use windows::{
             },
         },
         UI::WindowsAndMessaging::{
-            EnumChildWindows, EnumWindows, GW_OWNER, GWL_EXSTYLE, GetWindow, GetWindowLongW, GetWindowRect,
-            GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, HWND_BROADCAST, IsIconic, IsWindowVisible,
-            IsZoomed, PostMessageW, SMTO_ABORTIFHUNG, SW_MAXIMIZE, SW_RESTORE, SWP_NOACTIVATE, SWP_NOZORDER,
-            SendMessageTimeoutW, SetForegroundWindow, SetWindowPos, ShowWindow, WM_CLOSE, WM_SETTINGCHANGE,
-            WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+            EnumChildWindows, EnumWindows, GW_OWNER, GWL_EXSTYLE, GetWindow, GetWindowLongW, GetWindowPlacement,
+            GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, HWND_BROADCAST, IsIconic,
+            IsWindowVisible, IsZoomed, PostMessageW, SMTO_ABORTIFHUNG, SW_MAXIMIZE, SW_RESTORE, SWP_NOACTIVATE,
+            SWP_NOZORDER, SendMessageTimeoutW, SetForegroundWindow, SetWindowPos, ShowWindow, WINDOWPLACEMENT,
+            WM_CLOSE, WM_SETTINGCHANGE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
         },
     },
     core::{HSTRING, PCWSTR, PWSTR, w},
@@ -37,8 +40,6 @@ use crate::appearance;
 const PERSONALIZE: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 const FRAME_HOST: &str = "applicationframehost.exe";
 
-/// The real desktop. The Shell writes the window that was in front into `before_launcher`
-/// each time the launcher opens.
 pub struct WindowsDesktop {
     ours: Vec<isize>,
     before_launcher: Arc<Mutex<Option<isize>>>,
@@ -61,7 +62,12 @@ impl Desktop for WindowsDesktop {
     }
 
     fn frame(&self, window: u64) -> Option<Rect> {
-        visible_frame(hwnd(window as isize)).map(rect_of)
+        let h = hwnd(window as isize);
+        // SAFETY: plain Win32 query; a stale handle just answers no.
+        if unsafe { IsZoomed(h) }.as_bool() {
+            return restored_frame(h);
+        }
+        visible_frame(h).map(rect_of)
     }
 
     fn work_areas(&self) -> Vec<Rect> {
@@ -90,7 +96,6 @@ unsafe extern "system" fn add_work_area(monitor: HMONITOR, _: HDC, _: *mut RECT,
     true.into()
 }
 
-/// Carries out an `Effect::Window`. The launcher has already hidden.
 pub fn change_window(window: u64, change: WindowChange) {
     let h = hwnd(window as isize);
     // SAFETY: plain Win32 calls on a window handle; a stale handle just makes them fail.
@@ -144,7 +149,6 @@ pub fn end_process(process: u32) {
     }
 }
 
-/// Sets both Windows mode and app mode, then tells running apps so they follow.
 pub fn set_dark_mode(dark: bool) {
     let light: u32 = (!dark).into();
     for name in ["AppsUseLightTheme", "SystemUsesLightTheme"] {
@@ -215,13 +219,13 @@ fn is_switchable(h: HWND) -> bool {
 fn open_window(raw: isize) -> Option<OpenWindow> {
     let h = hwnd(raw);
     let title = window_text(h)?;
-    let (mut process, exe) = process_of(h);
-    let mut exe = exe;
-    if exe.as_deref().is_some_and(|e| file_name(e).eq_ignore_ascii_case(FRAME_HOST))
-        && let Some((hosted, hosted_exe)) = hosted_app(h, process)
-    {
-        (process, exe) = (hosted, Some(hosted_exe));
-    }
+    let (process, exe) = process_of(h);
+    let framed = exe.as_deref().is_some_and(|e| file_name(e).eq_ignore_ascii_case(FRAME_HOST));
+    let (process, exe) = match (framed, framed.then(|| hosted_app(h, process)).flatten()) {
+        (true, Some((hosted, hosted_exe))) => (Some(hosted), Some(hosted_exe)),
+        (true, None) => (None, None),
+        (false, _) => (Some(process), exe),
+    };
     let app = exe.as_deref().map(app_name).unwrap_or_else(|| title.clone());
     Some(OpenWindow { id: raw as u64, title, app, exe, process })
 }
@@ -252,7 +256,6 @@ fn exe_path(process: u32) -> Option<String> {
     }
 }
 
-/// A Store app's window belongs to ApplicationFrameHost; its own process owns a child window.
 fn hosted_app(frame: HWND, frame_process: u32) -> Option<(u32, String)> {
     let mut found: (u32, Option<(u32, String)>) = (frame_process, None);
     // SAFETY: the callback only writes into `found`, which outlives the call.
@@ -312,6 +315,21 @@ fn file_description(exe: &str) -> Option<String> {
     }
 }
 
+fn restored_frame(h: HWND) -> Option<Rect> {
+    let mut placement = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+    let mut monitor = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    // SAFETY: both structs are sized as Windows asks; a stale handle just makes the calls fail.
+    unsafe {
+        GetWindowPlacement(h, &mut placement).ok()?;
+        if !GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut monitor).as_bool() {
+            return None;
+        }
+    }
+    let normal = rect_of(placement.rcNormalPosition);
+    let (dx, dy) = (monitor.rcWork.left - monitor.rcMonitor.left, monitor.rcWork.top - monitor.rcMonitor.top);
+    Some(Rect::new(normal.x + dx, normal.y + dy, normal.width, normal.height))
+}
+
 fn visible_frame(h: HWND) -> Option<RECT> {
     let mut frame = RECT::default();
     // SAFETY: `frame` is a RECT and its size is passed with it.
@@ -354,7 +372,7 @@ mod tests {
         for window in &windows {
             assert!(!window.title.is_empty(), "{window:?}");
             assert!(!window.app.is_empty(), "{window:?}");
-            assert!(window.process != 0, "{window:?}");
+            assert!(window.process != Some(0), "{window:?}");
         }
     }
 

@@ -74,7 +74,7 @@ impl FakeDesktop {
                 title: title.into(),
                 app: app.into(),
                 exe: Some(format!(r"C:\Program Files\{app}\{app}.exe")),
-                process,
+                process: Some(process),
             })
             .collect();
         desktop

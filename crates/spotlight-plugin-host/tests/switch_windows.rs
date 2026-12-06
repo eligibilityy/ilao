@@ -2,7 +2,7 @@ mod common;
 
 use common::{FakeDesktop, launcher_plus};
 use spotlight_core::{Effect, Icon, Key, Shortcut, WindowChange, testing::Harness};
-use spotlight_plugin_host::desktop_plugins;
+use spotlight_plugin_host::{OpenWindow, desktop_plugins};
 
 fn desktop() -> FakeDesktop {
     FakeDesktop::with_windows(&[
@@ -86,4 +86,20 @@ fn windows_are_not_root_search_results() {
     launcher.type_over("inbox");
 
     assert!(launcher.titles().is_empty(), "{:?}", launcher.titles());
+}
+
+#[test]
+fn quit_app_on_a_window_whose_process_is_unknown_closes_only_that_window() {
+    let desktop = desktop();
+    for id in [21, 22] {
+        let title = format!("Store app {id}");
+        desktop.state().windows.push(OpenWindow { id, title, app: "Store".into(), exe: None, process: None });
+    }
+    let mut launcher = launcher_plus(desktop_plugins(desktop.shared()));
+    launcher.hotkey();
+    launcher.type_over("w store app 21");
+
+    launcher.press_shortcut(Shortcut::ctrl_shift("Q"));
+
+    assert_eq!(changed(&launcher), [(21, WindowChange::Close)]);
 }

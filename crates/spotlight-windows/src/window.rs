@@ -17,7 +17,6 @@ pub fn set_cloaked(ours: isize, cloaked: bool) {
     }
 }
 
-/// Shows the window on top of every other at `x`, `y` without taking focus from the window in front.
 pub fn show_on_top_without_focus(ours: isize, x: i32, y: i32) {
     // SAFETY: plain Win32 call on our own window; a stale handle just makes it fail.
     unsafe {

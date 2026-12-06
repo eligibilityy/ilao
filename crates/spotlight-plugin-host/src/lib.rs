@@ -257,18 +257,13 @@ pub struct OpenWindow {
     pub title: String,
     pub app: String,
     pub exe: Option<String>,
-    pub process: u32,
+    pub process: Option<u32>,
 }
 
-/// What the desktop Plugins read from Windows. They change it only through Requests.
 pub trait Desktop: Send + Sync {
-    /// Top-level windows the user can switch to, front first, leaving out the launcher itself.
     fn windows(&self) -> Vec<OpenWindow>;
-    /// The window that was in front before the launcher opened.
     fn window_before_launcher(&self) -> Option<u64>;
-    /// The window's visible frame.
     fn frame(&self, window: u64) -> Option<Rect>;
-    /// Each monitor's area that the taskbar leaves free.
     fn work_areas(&self) -> Vec<Rect>;
     fn dark_mode(&self) -> bool;
 }
