@@ -6,7 +6,7 @@ use std::{
     sync::{Arc, Mutex, mpsc},
 };
 
-use common::{FakeCatalog, NoFiles, START_MENU};
+use common::{FakeCatalog, FakeDesktop, NoFiles, START_MENU};
 use spotlight_core::{Effect, Key, testing::Harness};
 use spotlight_plugin_host::{Folders, Loaded, load_plugins, typescript::Deliver};
 
@@ -34,8 +34,13 @@ impl Folder {
             let _ = inbox.lock().unwrap().send(input);
         });
         let folders = Folders { plugins: Some(self.0.clone()), ..Folders::default() };
-        let Loaded { plugins, problems, .. } =
-            load_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), &folders, deliver);
+        let Loaded { plugins, problems, .. } = load_plugins(
+            Box::new(FakeCatalog::with(START_MENU)),
+            Box::new(NoFiles),
+            FakeDesktop::default().shared(),
+            &folders,
+            deliver,
+        );
         let mut launcher = Harness::new(plugins).receiving_from(received);
         launcher.hotkey();
         (launcher, problems)

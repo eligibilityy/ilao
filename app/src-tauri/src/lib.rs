@@ -20,7 +20,9 @@ use spotlight_plugin_host::{Folders, Loaded, Reloader, load_plugins, typescript:
 use spotlight_windows::{
     appearance,
     apps::{self, IconLoader, WindowsAppCatalog},
-    clipboard, clipboard_watcher, dialog, files, focus, notify, paste, power,
+    clipboard, clipboard_watcher,
+    desktop::{self, WindowsDesktop},
+    dialog, files, focus, notify, paste, power,
     startup::StartAtLogin,
     system,
     window::{disable_alt_menu, set_cloaked, show_on_top_without_focus},
@@ -50,7 +52,7 @@ struct Shell {
     launcher: Mutex<Launcher>,
     frecency_saver: frecency_file::Saver,
     home: Mutex<PhysicalPosition<i32>>,
-    previous_app: Mutex<Option<isize>>,
+    previous_app: Arc<Mutex<Option<isize>>>,
     painted: AtomicBool,
     suspended: AtomicBool,
     hud_painted: AtomicBool,
@@ -192,6 +194,11 @@ fn apply(app: &AppHandle, effect: Effect) {
             if let Some(at) = hud_position(app) {
                 show_on_top_without_focus(hwnd_of(&hud_window(app)), at.x, at.y);
             }
+        }
+        Effect::Window { window, change } => desktop::change_window(window, change),
+        Effect::EndProcess { process } => desktop::end_process(process),
+        Effect::SetDarkMode { dark } => {
+            std::thread::spawn(move || desktop::set_dark_mode(dark));
         }
         Effect::Quit => {
             give_focus_back(&shell, ours);
@@ -402,9 +409,12 @@ pub fn run() {
                 data: Some(app_data.join(PLUGIN_DATA_FOLDER)),
                 cache: Some(app.path().app_cache_dir()?.join(PLUGIN_CACHE_FOLDER)),
             };
+            let previous_app = Arc::new(Mutex::new(None));
+            let ours = vec![hwnd_of(&main_window(app.handle())), hwnd_of(&hud_window(app.handle()))];
             let Loaded { plugins, problems, reloader } = load_plugins(
                 Box::new(catalog),
                 Box::new(files::Everything),
+                Arc::new(WindowsDesktop::new(ours, previous_app.clone())),
                 &folders,
                 deliver_on_main_thread(app.handle()),
             );
@@ -412,7 +422,7 @@ pub fn run() {
                 launcher: Mutex::new(Launcher::new(plugins, frecency_file::load(&frecency_path))),
                 frecency_saver: frecency_file::Saver::new(frecency_path),
                 home: Mutex::new(PhysicalPosition::new(0, 0)),
-                previous_app: Mutex::new(None),
+                previous_app,
                 painted: AtomicBool::new(false),
                 suspended: AtomicBool::new(false),
                 hud_painted: AtomicBool::new(false),

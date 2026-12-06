@@ -25,7 +25,7 @@ use protocol::{
     ActionSpec, FieldValue, Plugin, PluginFailure, QueryId, Ranking, Request, ResultSpec, RunId, SettingValues,
     ViewSpec,
 };
-pub use protocol::{AppFolder, ClipboardContent, Confirmation, Copied, SystemAction};
+pub use protocol::{AppFolder, ClipboardContent, Confirmation, Copied, Rect, SystemAction, WindowChange};
 pub use reload::Reload;
 use serde::{Deserialize, Serialize};
 pub use settings::Settings;
@@ -224,6 +224,9 @@ pub enum Effect {
     SaveSettings { text: String },
     OpenFolder { folder: AppFolder },
     Hud { message: String },
+    Window { window: u64, change: WindowChange },
+    EndProcess { process: u32 },
+    SetDarkMode { dark: bool },
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]

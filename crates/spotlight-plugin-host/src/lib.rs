@@ -8,8 +8,10 @@ use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
+pub use spotlight_core::Rect;
 use spotlight_core::{
     Reload,
     protocol::{Manifest, Plugin},
@@ -23,9 +25,10 @@ pub const API_VERSION: u32 = 1;
 pub fn builtin_plugins(
     catalog: Box<dyn AppCatalog>,
     files: Box<dyn FileIndex>,
+    desktop: Arc<dyn Desktop>,
     deliver: Deliver,
 ) -> Vec<Box<dyn Plugin>> {
-    load_plugins(catalog, files, &Folders::default(), deliver).plugins
+    load_plugins(catalog, files, desktop, &Folders::default(), deliver).plugins
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -44,6 +47,7 @@ pub struct Loaded {
 pub fn load_plugins(
     catalog: Box<dyn AppCatalog>,
     files: Box<dyn FileIndex>,
+    desktop: Arc<dyn Desktop>,
     folders: &Folders,
     deliver: Deliver,
 ) -> Loaded {
@@ -57,6 +61,7 @@ pub fn load_plugins(
     plugins.push(Box::new(FileSearchPlugin::new(files, deliver.clone())));
     let clipboard_folder = folders.data.as_ref().map(|data| data.join(builtins::clipboard::ID));
     plugins.push(Box::new(builtins::clipboard::ClipboardHistoryPlugin::new(clipboard_folder, deliver.clone())));
+    plugins.extend(desktop_plugins(desktop));
     plugins.retain(|p| !replaced(&p.manifest().id));
     let builtin = BUILTIN_TYPESCRIPT.iter().map(|(manifest, source)| {
         let manifest: Manifest = serde_json::from_str(manifest).expect("a Built-in Plugin's manifest is valid");
@@ -214,6 +219,10 @@ pub fn rust_plugins(catalog: Box<dyn AppCatalog>) -> Vec<Box<dyn Plugin>> {
     ]
 }
 
+pub fn desktop_plugins(desktop: Arc<dyn Desktop>) -> Vec<Box<dyn Plugin>> {
+    vec![Box::new(builtins::windows::SwitchWindowsPlugin { desktop })]
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct FoundFile {
     pub path: String,
@@ -235,4 +244,26 @@ pub struct App {
 
 pub trait AppCatalog: Send {
     fn apps(&self) -> Vec<App>;
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct OpenWindow {
+    pub id: u64,
+    pub title: String,
+    pub app: String,
+    pub exe: Option<String>,
+    pub process: u32,
+}
+
+/// What the desktop Plugins read from Windows. They change it only through Requests.
+pub trait Desktop: Send + Sync {
+    /// Top-level windows the user can switch to, front first, leaving out the launcher itself.
+    fn windows(&self) -> Vec<OpenWindow>;
+    /// The window that was in front before the launcher opened.
+    fn window_before_launcher(&self) -> Option<u64>;
+    /// The window's visible frame.
+    fn frame(&self, window: u64) -> Option<Rect>;
+    /// Each monitor's area that the taskbar leaves free.
+    fn work_areas(&self) -> Vec<Rect>;
+    fn dark_mode(&self) -> bool;
 }

@@ -362,6 +362,36 @@ pub enum Request {
     ChangeSetting(crate::settings::SettingChange),
     OpenFolder { folder: AppFolder },
     Hud { message: String },
+    Window { window: u64, change: WindowChange },
+    EndProcess { process: u32 },
+    SetDarkMode { dark: bool },
+}
+
+/// A rectangle on the desktop in physical pixels, such as a monitor's work area.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+impl Rect {
+    pub fn new(x: i32, y: i32, width: i32, height: i32) -> Self {
+        Self { x, y, width, height }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowChange {
+    /// Brings the window forward, restoring it first if it's minimized.
+    Focus,
+    /// Asks the window to close, so its app can offer to save.
+    Close,
+    /// Moves and resizes the window's visible frame, restoring it first if it's maximized.
+    Place(Rect),
+    Maximize,
+    Restore,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

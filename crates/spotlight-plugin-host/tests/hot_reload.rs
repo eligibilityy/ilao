@@ -2,7 +2,7 @@ mod common;
 
 use std::{fs, path::PathBuf};
 
-use common::{FakeCatalog, NoFiles, START_MENU, plugin_inbox};
+use common::{FakeCatalog, FakeDesktop, NoFiles, START_MENU, plugin_inbox};
 use spotlight_core::{Effect, Key, testing::Harness};
 use spotlight_plugin_host::{Folders, Loaded, Reloader, load_plugins};
 
@@ -30,8 +30,13 @@ impl Folder {
     fn load(&self) -> (Harness, Reloader) {
         let (deliver, received) = plugin_inbox();
         let folders = Folders { plugins: Some(self.0.clone()), ..Folders::default() };
-        let Loaded { plugins, problems, reloader } =
-            load_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), &folders, deliver);
+        let Loaded { plugins, problems, reloader } = load_plugins(
+            Box::new(FakeCatalog::with(START_MENU)),
+            Box::new(NoFiles),
+            FakeDesktop::default().shared(),
+            &folders,
+            deliver,
+        );
         assert_eq!(problems, Vec::<String>::new());
         (Harness::new(plugins).receiving_from(received), reloader)
     }

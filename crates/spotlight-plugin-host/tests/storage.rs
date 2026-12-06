@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use common::{FakeCatalog, NoFiles, START_MENU, plugin_inbox};
+use common::{FakeCatalog, FakeDesktop, NoFiles, START_MENU, plugin_inbox};
 use spotlight_core::{Key, View, testing::Harness};
 use spotlight_plugin_host::{Folders, Loaded, load_plugins};
 
@@ -41,8 +41,13 @@ impl AppData {
             data: Some(self.folder("plugin-data")),
             cache: Some(self.folder("plugin-cache")),
         };
-        let Loaded { plugins, problems, .. } =
-            load_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), &folders, deliver);
+        let Loaded { plugins, problems, .. } = load_plugins(
+            Box::new(FakeCatalog::with(START_MENU)),
+            Box::new(NoFiles),
+            FakeDesktop::default().shared(),
+            &folders,
+            deliver,
+        );
         let mut launcher = Harness::new(plugins).receiving_from(received);
         launcher.hotkey();
         (launcher, problems)

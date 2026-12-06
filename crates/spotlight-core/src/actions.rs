@@ -3,7 +3,10 @@ use std::time::Duration;
 use crate::{
     ActionPanel, ActionRow, Effect, Input, Key, Launcher, PRIMARY, RootResult, SECONDARY, Shortcut, Source, Target,
     Timer, Toast,
-    protocol::{ActionRun, Answer, ClipboardContent, CommandRun, Confirmation, PluginFailure, Ranking, Request, RunId},
+    protocol::{
+        ActionRun, Answer, ClipboardContent, CommandRun, Confirmation, PluginFailure, Ranking, Request, RunId,
+        WindowChange,
+    },
     ranking,
 };
 
@@ -244,6 +247,10 @@ impl Launcher {
         }
     }
 
+    fn hide_once(&mut self, give_focus_back: bool) -> Vec<Effect> {
+        if self.visible { self.hide(give_focus_back) } else { vec![] }
+    }
+
     pub(crate) fn abandon_run(&mut self) {
         self.running = None;
         self.busy = false;
@@ -326,10 +333,20 @@ impl Launcher {
                     effects.extend(self.hide(false));
                 }
                 Request::Hud { message } => {
-                    if self.visible {
-                        effects.extend(self.hide(true));
-                    }
+                    effects.extend(self.hide_once(true));
                     hud = Some(message);
+                }
+                Request::Window { window, change } => {
+                    effects.extend(self.hide_once(change != WindowChange::Focus));
+                    effects.push(Effect::Window { window, change });
+                }
+                Request::EndProcess { process } => {
+                    effects.extend(self.hide_once(true));
+                    effects.push(Effect::EndProcess { process });
+                }
+                Request::SetDarkMode { dark } => {
+                    effects.extend(self.hide_once(true));
+                    effects.push(Effect::SetDarkMode { dark });
                 }
             }
         }

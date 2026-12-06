@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex, mpsc};
 
 use spotlight_core::{Key, protocol::Plugin, testing::Harness};
 use spotlight_plugin_host::{
-    App, AppCatalog, FileIndex, FoundFile, IndexUnavailable, builtin_plugins, rust_plugins, typescript::Deliver,
+    App, AppCatalog, Desktop, FileIndex, FoundFile, IndexUnavailable, OpenWindow, Rect, builtin_plugins, rust_plugins,
+    typescript::Deliver,
 };
 
 #[derive(Clone, Default)]
@@ -51,6 +52,65 @@ impl FileIndex for NoFiles {
     }
 }
 
+#[derive(Clone, Default)]
+pub struct FakeDesktop(Arc<Mutex<DesktopState>>);
+
+#[derive(Default)]
+pub struct DesktopState {
+    pub windows: Vec<OpenWindow>,
+    pub before_launcher: Option<u64>,
+    pub frames: Vec<(u64, Rect)>,
+    pub work_areas: Vec<Rect>,
+    pub dark: bool,
+}
+
+impl FakeDesktop {
+    pub fn with_windows(windows: &[(u64, &str, &str, u32)]) -> Self {
+        let desktop = Self::default();
+        desktop.0.lock().unwrap().windows = windows
+            .iter()
+            .map(|&(id, title, app, process)| OpenWindow {
+                id,
+                title: title.into(),
+                app: app.into(),
+                exe: Some(format!(r"C:\Program Files\{app}\{app}.exe")),
+                process,
+            })
+            .collect();
+        desktop
+    }
+
+    pub fn state(&self) -> std::sync::MutexGuard<'_, DesktopState> {
+        self.0.lock().unwrap()
+    }
+
+    pub fn shared(&self) -> Arc<dyn Desktop> {
+        Arc::new(self.clone())
+    }
+}
+
+impl Desktop for FakeDesktop {
+    fn windows(&self) -> Vec<OpenWindow> {
+        self.state().windows.clone()
+    }
+
+    fn window_before_launcher(&self) -> Option<u64> {
+        self.state().before_launcher
+    }
+
+    fn frame(&self, window: u64) -> Option<Rect> {
+        self.state().frames.iter().find(|(id, _)| *id == window).map(|(_, frame)| *frame)
+    }
+
+    fn work_areas(&self) -> Vec<Rect> {
+        self.state().work_areas.clone()
+    }
+
+    fn dark_mode(&self) -> bool {
+        self.state().dark
+    }
+}
+
 pub const START_MENU: &[&str] = &[
     "Calculator",
     "Discord",
@@ -77,7 +137,8 @@ pub fn launcher_plus(extra: Vec<Box<dyn Plugin>>) -> Harness {
 
 pub fn launcher_with_builtins() -> Harness {
     let (deliver, received) = plugin_inbox();
-    Harness::new(builtin_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), deliver))
+    let desktop = FakeDesktop::default().shared();
+    Harness::new(builtin_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), desktop, deliver))
         .receiving_from(received)
 }
 

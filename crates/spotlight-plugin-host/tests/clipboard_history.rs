@@ -2,7 +2,7 @@ mod common;
 
 use std::{fs, path::PathBuf, time::Duration};
 
-use common::{FakeCatalog, NoFiles, START_MENU, launcher_with_builtins, plugin_inbox, wait_until};
+use common::{FakeCatalog, FakeDesktop, NoFiles, START_MENU, launcher_with_builtins, plugin_inbox, wait_until};
 use spotlight_core::{ClipboardContent, Copied, Effect, Key, Shortcut, testing::Harness};
 use spotlight_plugin_host::{Folders, load_plugins};
 
@@ -40,7 +40,13 @@ impl AppData {
     fn start(&self) -> Harness {
         let (deliver, received) = plugin_inbox();
         let folders = Folders { data: Some(self.0.clone()), ..Folders::default() };
-        let loaded = load_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), &folders, deliver);
+        let loaded = load_plugins(
+            Box::new(FakeCatalog::with(START_MENU)),
+            Box::new(NoFiles),
+            FakeDesktop::default().shared(),
+            &folders,
+            deliver,
+        );
         Harness::new(loaded.plugins).receiving_from(received)
     }
 
