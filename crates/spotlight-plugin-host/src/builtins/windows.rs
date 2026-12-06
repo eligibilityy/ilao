@@ -3,8 +3,8 @@ use std::{collections::HashMap, sync::Arc};
 use spotlight_core::{
     Icon, Rect, Shortcut, Symbol, WindowChange,
     protocol::{
-        ActionRun, ActionSpec, Answer, CommandRun, CommandSpec, Manifest, Plugin, Request, ResultSpec, ViewAnswer,
-        ViewQuery, ViewSpec,
+        ActionRun, ActionSpec, Answer, CommandMode, CommandRun, CommandSpec, Confirmation, Manifest, Plugin, Request,
+        ResultSpec, ViewAnswer, ViewQuery, ViewSpec,
     },
 };
 
@@ -189,4 +189,85 @@ fn carried(frame: Rect, from: Rect, to: Rect) -> Rect {
         scale(frame.width, from.width, to.width),
         scale(frame.height, from.height, to.height),
     )
+}
+
+pub struct QuitAppsPlugin {
+    pub desktop: Arc<dyn Desktop>,
+}
+
+const QUIT: &str = "quit";
+const FORCE_QUIT: &str = "force-quit";
+
+struct RunningApp {
+    process: u32,
+    name: String,
+    exe: Option<String>,
+    windows: Vec<u64>,
+}
+
+impl QuitAppsPlugin {
+    fn running(&self) -> Vec<RunningApp> {
+        let mut apps: Vec<RunningApp> = vec![];
+        for window in self.desktop.windows() {
+            match apps.iter_mut().find(|a| a.process == window.process) {
+                Some(app) => app.windows.push(window.id),
+                None => apps.push(RunningApp {
+                    process: window.process,
+                    name: window.app,
+                    exe: window.exe,
+                    windows: vec![window.id],
+                }),
+            }
+        }
+        apps
+    }
+}
+
+impl Plugin for QuitAppsPlugin {
+    fn manifest(&self) -> Manifest {
+        Manifest {
+            id: "quit-apps".into(),
+            name: "Quit Apps".into(),
+            commands: vec![CommandSpec { mode: CommandMode::View, ..CommandSpec::new("quit-apps", "Quit Apps") }],
+            ..Manifest::default()
+        }
+    }
+
+    fn view_results(&mut self, _query: &ViewQuery) -> ViewAnswer {
+        let results = self.running().into_iter().map(app_result).collect();
+        ViewAnswer::Now(ViewSpec { results, filtering: true, ..ViewSpec::default() })
+    }
+
+    fn run_action(&mut self, run: &ActionRun) -> Answer {
+        let apps = self.running();
+        let Some(app) = apps.iter().find(|a| a.process.to_string() == run.result_id) else {
+            return Answer::Now(vec![]);
+        };
+        Answer::Now(match run.action_id.as_str() {
+            QUIT => app.windows.iter().map(|&window| Request::Window { window, change: WindowChange::Close }).collect(),
+            FORCE_QUIT => vec![Request::EndProcess { process: app.process }],
+            _ => vec![],
+        })
+    }
+}
+
+fn app_result(app: RunningApp) -> ResultSpec {
+    let count = app.windows.len();
+    let force_quit = ActionSpec {
+        confirm: Some(Confirmation {
+            title: format!("Force quit {}?", app.name),
+            message: Some("Anything unsaved in it will be lost.".into()),
+            confirm_title: "Force Quit".into(),
+        }),
+        ..ActionSpec::new(FORCE_QUIT, "Force Quit")
+    };
+    ResultSpec {
+        subtitle: if count == 1 { "1 window".into() } else { format!("{count} windows") },
+        icon: Some(match &app.exe {
+            Some(path) => Icon::File { path: path.clone() },
+            None => Icon::symbol(Symbol::Window),
+        }),
+        actions: vec![ActionSpec::new(QUIT, "Quit App"), force_quit],
+        ..ResultSpec::new(&app.process.to_string(), &app.name)
+    }
 }
