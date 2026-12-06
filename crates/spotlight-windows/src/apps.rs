@@ -1,7 +1,8 @@
 use std::{
     collections::HashMap,
+    path::PathBuf,
     sync::{
-        Arc, Condvar, Mutex,
+        Arc, Condvar, LazyLock, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
@@ -15,21 +16,25 @@ use windows::{
             BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject,
             GetDIBits, GetObjectW, HBITMAP, HGDIOBJ,
         },
-        Storage::EnhancedStorage::PKEY_Link_TargetParsingPath,
+        Storage::EnhancedStorage::{PKEY_Link_Arguments, PKEY_Link_TargetParsingPath},
         System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize},
         UI::{
             Shell::{
-                BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, ILFree, IShellItem, IShellItem2,
-                IShellItemImageFactory, KF_FLAG_DEFAULT, SEE_MASK_INVOKEIDLIST, SHCreateItemFromParsingName,
-                SHELLEXECUTEINFOW, SHGetKnownFolderItem, SHOpenFolderAndSelectItems, SHParseDisplayName, SIGDN,
-                SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY, SIIGBF_THUMBNAILONLY,
-                ShellExecuteExW, ShellExecuteW,
+                BHID_EnumItems, FOLDERID_AppsFolder, FOLDERID_Desktop, FOLDERID_PublicDesktop, FOLDERID_RoamingAppData,
+                IEnumShellItems, ILFree, IShellItem, IShellItem2, IShellItemImageFactory, KF_FLAG_DEFAULT,
+                SEE_MASK_INVOKEIDLIST, SHCreateItemFromParsingName, SHELLEXECUTEINFOW, SHGetKnownFolderItem,
+                SHGetKnownFolderPath, SHOpenFolderAndSelectItems, SHParseDisplayName, SIGDN, SIGDN_NORMALDISPLAY,
+                SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY, SIIGBF_THUMBNAILONLY, ShellExecuteExW, ShellExecuteW,
             },
             WindowsAndMessaging::SW_SHOWNORMAL,
         },
     },
     core::{HSTRING, Interface, PCWSTR, PWSTR, w},
 };
+
+mod shortcuts;
+
+use shortcuts::{Found, Place};
 
 const STALE_AFTER: Duration = Duration::from_secs(15);
 
@@ -244,9 +249,14 @@ const FILE: &str = "file:";
 const THUMBNAIL: &str = "thumb:";
 const THUMBNAIL_PIXELS: i32 = 256;
 
+static THROUGH_SHORTCUT: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
+
 fn shell_path(id: &str) -> HSTRING {
-    match id.strip_prefix(FILE).or_else(|| id.strip_prefix(THUMBNAIL)) {
-        Some(path) => HSTRING::from(path),
+    if let Some(path) = id.strip_prefix(FILE).or_else(|| id.strip_prefix(THUMBNAIL)) {
+        return HSTRING::from(path);
+    }
+    match THROUGH_SHORTCUT.lock().unwrap().get(&id.to_lowercase()) {
+        Some(shortcut) => HSTRING::from(shortcut),
         None => HSTRING::from(format!("shell:AppsFolder\\{id}")),
     }
 }
@@ -273,13 +283,49 @@ pub(crate) fn with_com<T>(f: impl FnOnce() -> windows::core::Result<T>) -> windo
     result
 }
 
+#[cfg(test)]
+static CATALOG_READ: Mutex<()> = Mutex::new(());
+
 fn read_all_apps() -> windows::core::Result<Vec<App>> {
+    #[cfg(test)]
+    let _reading = CATALOG_READ.lock().unwrap_or_else(|e| e.into_inner());
+    let mut found = read_start_menu()?;
+    for (folder, place) in shortcut_folders() {
+        found.extend(shortcuts::read_folder(&folder, place));
+    }
+    Ok(listed_apps(found))
+}
+
+fn listed_apps(found: Vec<Found>) -> Vec<App> {
+    let merged = shortcuts::merge(found);
+    *THROUGH_SHORTCUT.lock().unwrap() = merged.through_shortcut;
+    merged.apps
+}
+
+fn shortcut_folders() -> Vec<(PathBuf, Place)> {
+    let known = |id| {
+        // SAFETY: the returned string is freed by `take_string`.
+        unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok().and_then(|raw| take_string(raw)) }
+            .map(PathBuf::from)
+    };
+    let mut folders = vec![];
+    if let Some(roaming) = known(&FOLDERID_RoamingAppData) {
+        folders
+            .push((roaming.join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"), Place::TaskbarPin));
+    }
+    for desktop in [&FOLDERID_Desktop, &FOLDERID_PublicDesktop] {
+        folders.extend(known(desktop).map(|folder| (folder, Place::Desktop)));
+    }
+    folders
+}
+
+fn read_start_menu() -> windows::core::Result<Vec<Found>> {
     // SAFETY: COM calls on a thread with COM initialised; every returned string is
     // freed by `take_string`.
     unsafe {
         let folder: IShellItem = SHGetKnownFolderItem(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, None)?;
         let items: IEnumShellItems = folder.BindToHandler(None, &BHID_EnumItems)?;
-        let mut apps = vec![];
+        let mut found = vec![];
         loop {
             let mut item = [None];
             let mut fetched = 0;
@@ -291,17 +337,20 @@ fn read_all_apps() -> windows::core::Result<Vec<App>> {
                 continue;
             };
             if is_real_app(&name, &id) {
-                apps.push(App { path: program_path(&item), id, name });
+                let (target, arguments) = program(&item);
+                found.push(Found { place: Place::AllApps, aumid: Some(id.clone()), name, id, target, arguments });
             }
         }
-        Ok(apps)
+        Ok(found)
     }
 }
 
-unsafe fn program_path(item: &IShellItem) -> Option<String> {
+unsafe fn program(item: &IShellItem) -> (Option<String>, String) {
     unsafe {
-        let item: IShellItem2 = item.cast().ok()?;
-        take_string(item.GetString(&PKEY_Link_TargetParsingPath).ok()?).filter(|p| is_file_path(p))
+        let Ok(item) = item.cast::<IShellItem2>() else { return (None, String::new()) };
+        let read = |key| item.GetString(key).ok().and_then(|raw| take_string(raw));
+        let target = read(&PKEY_Link_TargetParsingPath).filter(|p| is_file_path(p));
+        (target, read(&PKEY_Link_Arguments).unwrap_or_default())
     }
 }
 

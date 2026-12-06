@@ -61,7 +61,7 @@ A saved shortcut to a folder or file that opens from **Root Search**. Planned af
 _Avoid_: Bookmark, favorite
 
 **App**:
-Anything listed in the Windows Start menu's "All apps" (desktop programs and Store apps alike), under the name and icon Windows shows there.
+Anything listed in the Windows Start menu's "All apps" (desktop programs and Store apps alike), under the name and icon Windows shows there, plus any program the user pinned to the taskbar or put a shortcut to on the Desktop.
 _Avoid_: Program, application, shortcut
 
 **Snippet**:
