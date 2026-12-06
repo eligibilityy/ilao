@@ -1,7 +1,7 @@
 use std::{sync::mpsc::Receiver, time::Duration};
 
 use crate::{
-    Appearance, Copied, Effect, Frecency, Input, Key, Launcher, Reload, ScreenModel, Shortcut, Target, Timer,
+    Appearance, Copied, Effect, Frecency, Input, Key, Launcher, Reload, ScreenModel, Settings, Shortcut, Target, Timer,
     Timestamp,
     protocol::{FieldValue, Plugin, QueryId, Request, ResultSpec, RunId},
 };
@@ -147,6 +147,30 @@ impl Harness {
     pub fn themes_folder(&mut self, files: &[(&str, &str)]) {
         let files = files.iter().map(|(name, text)| (name.to_string(), text.to_string())).collect();
         self.send(Input::ThemesFolder(files));
+    }
+
+    pub fn settings_file(&mut self, text: &str) {
+        self.send(Input::SettingsFile(Some(text.into())));
+    }
+
+    pub fn no_settings_file(&mut self) {
+        self.send(Input::SettingsFile(None));
+    }
+
+    pub fn hotkey_registered(&mut self, hotkey: &str) {
+        self.send(Input::HotkeyRegistered(hotkey.into()));
+    }
+
+    pub fn open_settings_from_tray(&mut self) {
+        self.send(Input::TraySettings);
+    }
+
+    /// The settings file as the launcher last saved it.
+    pub fn saved_settings(&self) -> Option<Settings> {
+        self.effects.iter().rev().find_map(|e| match e {
+            Effect::SaveSettings { text } => Some(Settings::parse(text).expect("saved settings read back")),
+            _ => None,
+        })
     }
 
     pub fn quit_from_tray(&mut self) {

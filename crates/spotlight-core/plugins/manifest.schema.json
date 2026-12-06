@@ -46,6 +46,13 @@
     "rootSearch": {
       "type": "boolean",
       "default": false
+    },
+    "settings": {
+      "description": "The Plugin's own settings. The launcher draws a form for them in Settings.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SettingSpec"
+      }
     }
   },
   "additionalProperties": false,
@@ -124,6 +131,21 @@
         "confirmTitle"
       ]
     },
+    "DropdownOption": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "title"
+      ]
+    },
     "FallbackSpec": {
       "type": "object",
       "properties": {
@@ -150,6 +172,147 @@
         "open",
         "run-process",
         "system"
+      ]
+    },
+    "SettingKind": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "placeholder": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "type": {
+              "type": "string",
+              "const": "text"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Inclusive bounds.",
+          "type": "object",
+          "properties": {
+            "max": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "default": null
+            },
+            "min": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "default": null
+            },
+            "type": {
+              "type": "string",
+              "const": "number"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "type": {
+              "type": "string",
+              "const": "checkbox"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "options": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DropdownOption"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "dropdown"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "options"
+          ]
+        }
+      ]
+    },
+    "SettingSpec": {
+      "type": "object",
+      "properties": {
+        "default": {
+          "description": "The value until the user sets one. Left out, it is empty, unchecked, or the first option.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SettingValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "description": "The setting's key in the Plugin's values, such as \"retentionDays\".",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/SettingKind"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "kind"
+      ]
+    },
+    "SettingValue": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number",
+          "format": "double"
+        },
+        {
+          "type": "string"
+        }
       ]
     }
   }

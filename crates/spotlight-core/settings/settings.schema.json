@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Settings",
+  "description": "The settings file: everything the user can change in Settings.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "disabled": {
+      "description": "Plugins and Commands turned off: a Plugin's id, or \"<plugin id>/<command id>\".",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "hotkey": {
+      "description": "The hotkey that shows and hides the launcher, such as \"Alt+Space\" or \"Ctrl+Shift+K\".\nLeft out, it is Alt+Space.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "keywords": {
+      "description": "Keywords used in place of a Command's own, by \"<plugin id>/<command id>\". An empty\nKeyword takes the Command's away.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "plugins": {
+      "description": "Each Plugin's own settings, by the Plugin's id.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/$defs/SettingValue"
+        }
+      }
+    },
+    "theme": {
+      "description": "A Theme in the themes folder: its file name without \".json\". Left out, the launcher\nfollows Windows' light or dark mode.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "SettingValue": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number",
+          "format": "double"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    }
+  }
+}

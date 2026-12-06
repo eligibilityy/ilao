@@ -39,18 +39,9 @@ impl AppData {
 
     fn start(&self) -> Harness {
         let (deliver, received) = plugin_inbox();
-        let folders = Folders {
-            data: Some(self.0.clone()),
-            settings_file: Some(self.0.join("settings.json")),
-            ..Folders::default()
-        };
+        let folders = Folders { data: Some(self.0.clone()), ..Folders::default() };
         let loaded = load_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), &folders, deliver);
         Harness::new(loaded.plugins).receiving_from(received)
-    }
-
-    fn with_settings(self, json: &str) -> Self {
-        fs::write(self.0.join("settings.json"), json).unwrap();
-        self
     }
 
     fn everything_stored(&self) -> String {
@@ -269,10 +260,9 @@ fn a_removed_image_leaves_nothing_stored() {
 }
 
 #[test]
-fn the_retention_period_is_read_from_the_settings_file() {
-    let app_data = AppData::new("retention-setting")
-        .with_settings(r#"{ "plugins": { "clipboard-history": { "retentionDays": 1 } } }"#);
-    let mut launcher = app_data.start();
+fn the_retention_period_comes_from_settings() {
+    let mut launcher = launcher_with_builtins();
+    launcher.settings_file(r#"{ "plugins": { "clipboard-history": { "retentionDays": 1 } } }"#);
     launcher.copied(text("yesterday"));
     launcher.advance(DAY / 2);
     launcher.copied(text("this morning"));
@@ -386,18 +376,4 @@ fn after_a_delete_the_next_copy_down_is_selected() {
 
     assert_eq!(launcher.titles(), ["first", "third"]);
     assert_eq!(launcher.screen().list().selected, Some(1));
-}
-
-#[test]
-fn a_retention_period_that_cant_be_used_is_reported() {
-    for bad in ["1e300", "-3", "\"a week\""] {
-        let app_data = AppData::new("retention-bad")
-            .with_settings(&format!(r#"{{ "plugins": {{ "clipboard-history": {{ "retentionDays": {bad} }} }} }}"#));
-        let (deliver, _received) = plugin_inbox();
-        let folders = Folders { settings_file: Some(app_data.0.join("settings.json")), ..Folders::default() };
-
-        let loaded = load_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), &folders, deliver);
-
-        assert!(loaded.problems.iter().any(|p| p.contains("retentionDays")), "{bad}: {:?}", loaded.problems);
-    }
 }

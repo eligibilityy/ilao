@@ -27,7 +27,7 @@ impl Launcher {
         let id = QueryId(self.next_query);
         self.next_query = self.next_query.wrapping_add(1);
         if self.query.starts_with('!')
-            && let Some(plugin) = self.plugins.iter().position(|p| p.manifest().bangs)
+            && let Some(plugin) = (0..self.plugins.len()).find(|&p| self.manifest_of(p).bangs)
         {
             return self.ask_for_bang(id, plugin);
         }
@@ -209,7 +209,7 @@ impl Launcher {
         let mut candidates = vec![];
         let mut waiting = vec![];
         for plugin in 0..self.plugins.len() {
-            let manifest = self.plugins[plugin].manifest();
+            let manifest = self.manifest_of(plugin);
             for c in manifest.commands {
                 candidates.push(RootResult {
                     row: ResultRow {
@@ -241,8 +241,8 @@ impl Launcher {
             return vec![];
         }
         let mut fallbacks = vec![];
-        for (plugin, p) in self.plugins.iter().enumerate() {
-            let manifest = p.manifest();
+        for plugin in 0..self.plugins.len() {
+            let manifest = self.manifest_of(plugin);
             fallbacks.extend(manifest.fallbacks.into_iter().map(|f| RootResult {
                 row: ResultRow {
                     id: result_id(&manifest.id, &f.id),

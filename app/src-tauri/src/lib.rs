@@ -4,10 +4,12 @@
 
 mod frecency_file;
 mod plugins_folder;
+mod settings_file;
 mod themes_folder;
 mod webview;
 
 use std::{
+    path::PathBuf,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -16,7 +18,7 @@ use std::{
 };
 
 use spotlight_core::{
-    Appearance, Backdrop, ClipboardContent, Effect, Input, Launcher, ScreenModel, Timestamp, protocol,
+    AppFolder, Appearance, Backdrop, ClipboardContent, Effect, Input, Launcher, ScreenModel, Timestamp,
 };
 use spotlight_plugin_host::{Folders, Loaded, Reloader, load_plugins, typescript::Deliver};
 use spotlight_windows::{
@@ -34,11 +36,9 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     window::{Effect as WindowEffect, EffectsBuilder},
 };
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 const PARKED: PhysicalPosition<i32> = PhysicalPosition { x: -32000, y: -32000 };
-
-const HOTKEY: &str = "Alt+Space";
 
 const START_AT_LOGIN_SET_UP: &str = "start-at-login-set-up";
 
@@ -46,7 +46,6 @@ const ICON_PIXELS: i32 = 48;
 
 const PLUGINS_FOLDER: &str = "plugins";
 const PLUGIN_DATA_FOLDER: &str = "plugin-data";
-const SETTINGS_FILE: &str = "settings.json";
 const PLUGIN_CACHE_FOLDER: &str = "plugin-cache";
 
 struct Shell {
@@ -56,6 +55,10 @@ struct Shell {
     previous_app: Mutex<Option<isize>>,
     painted: AtomicBool,
     suspended: AtomicBool,
+    hotkey: Mutex<Option<Shortcut>>,
+    settings_file: PathBuf,
+    themes_folder: PathBuf,
+    plugins_folder: PathBuf,
 }
 
 fn main_window(app: &AppHandle) -> WebviewWindow {
@@ -154,11 +157,58 @@ fn apply(app: &AppHandle, effect: Effect) {
             });
         }
         Effect::SetWindowLook { backdrop, appearance } => set_window_look(&w, backdrop, appearance),
+        // Answered after this dispatch is done, as the file dialog is.
+        Effect::RegisterHotkey { hotkey } => {
+            let app = app.clone();
+            let _ = app.clone().run_on_main_thread(move || {
+                let input = match register_hotkey(&app, &hotkey) {
+                    Ok(()) => Input::HotkeyRegistered(hotkey),
+                    Err(e) => {
+                        eprintln!("could not register {hotkey}: {e}");
+                        Input::HotkeyUnavailable(hotkey)
+                    }
+                };
+                dispatch(&app, input);
+            });
+        }
+        Effect::SaveSettings { text } => {
+            if let Err(e) = settings_file::save(&shell.settings_file, &text) {
+                eprintln!("could not save {}: {e}", shell.settings_file.display());
+            }
+        }
+        Effect::OpenFolder { folder } => {
+            let (path, set_up) = match folder {
+                AppFolder::Themes => (&shell.themes_folder, themes_folder::set_up as fn(&std::path::Path) -> _),
+                AppFolder::Plugins => (&shell.plugins_folder, plugins_folder::set_up as fn(&std::path::Path) -> _),
+            };
+            match set_up(path) {
+                Ok(()) => apps::open(path.display().to_string()),
+                Err(e) => eprintln!("could not set up {}: {e}", path.display()),
+            }
+        }
         Effect::Quit => {
             give_focus_back(&shell, ours);
             app.exit(0);
         }
     }
+}
+
+// The new hotkey is taken before the old one is let go, so a refused one leaves the old working.
+fn register_hotkey(app: &AppHandle, hotkey: &str) -> Result<(), String> {
+    let named: Vec<&str> = hotkey.split('+').map(|part| if part == "Win" { "Super" } else { part }).collect();
+    let shortcut: Shortcut = named.join("+").parse().map_err(|e| format!("{e}"))?;
+    let shell = app.state::<Shell>();
+    let mut current = shell.hotkey.lock().unwrap();
+    if *current == Some(shortcut) {
+        return Ok(());
+    }
+    app.global_shortcut().register(shortcut).map_err(|e| e.to_string())?;
+    if let Some(old) = current.replace(shortcut)
+        && let Err(e) = app.global_shortcut().unregister(old)
+    {
+        eprintln!("could not let go of the old hotkey: {e}");
+    }
+    Ok(())
 }
 
 fn set_window_look(w: &WebviewWindow, backdrop: Backdrop, appearance: Appearance) {
@@ -179,6 +229,8 @@ type FolderWatcher = notify_debouncer_mini::Debouncer<notify_debouncer_mini::not
 struct ThemesWatcher(#[allow(dead_code)] Option<FolderWatcher>);
 
 struct PluginsWatcher(#[allow(dead_code)] Option<FolderWatcher>);
+
+struct SettingsWatcher(#[allow(dead_code)] Option<FolderWatcher>);
 
 fn move_home(app: &AppHandle) {
     let w = main_window(app);
@@ -297,19 +349,16 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            let frecency_path = app.path().app_data_dir()?.join(frecency_file::FILE_NAME);
-            let plugins_folder = app.path().app_data_dir()?.join(PLUGINS_FOLDER);
-            let schema = plugins_folder.join(protocol::MANIFEST_SCHEMA_FILE_NAME);
-            if let Err(e) = std::fs::create_dir_all(&plugins_folder)
-                .and_then(|()| std::fs::write(&schema, protocol::MANIFEST_SCHEMA))
-            {
+            let app_data = app.path().app_data_dir()?;
+            let frecency_path = app_data.join(frecency_file::FILE_NAME);
+            let plugins_folder = app_data.join(PLUGINS_FOLDER);
+            if let Err(e) = plugins_folder::set_up(&plugins_folder) {
                 eprintln!("could not set up {}: {e}", plugins_folder.display());
             }
             let folders = Folders {
-                plugins: Some(plugins_folder),
-                data: Some(app.path().app_data_dir()?.join(PLUGIN_DATA_FOLDER)),
+                plugins: Some(plugins_folder.clone()),
+                data: Some(app_data.join(PLUGIN_DATA_FOLDER)),
                 cache: Some(app.path().app_cache_dir()?.join(PLUGIN_CACHE_FOLDER)),
-                settings_file: Some(app.path().app_data_dir()?.join(SETTINGS_FILE)),
             };
             let Loaded { plugins, problems, reloader } = load_plugins(
                 Box::new(catalog),
@@ -324,6 +373,10 @@ pub fn run() {
                 previous_app: Mutex::new(None),
                 painted: AtomicBool::new(false),
                 suspended: AtomicBool::new(false),
+                hotkey: Mutex::new(None),
+                settings_file: app_data.join(settings_file::FILE_NAME),
+                themes_folder: app_data.join(themes_folder::FOLDER_NAME),
+                plugins_folder,
             });
             let watcher_app = app.handle().clone();
             clipboard_watcher::watch(move |copied| {
@@ -342,16 +395,14 @@ pub fn run() {
             }
             place_home(app.handle(), &w)?;
             disable_alt_menu(hwnd_of(&w));
-            follow_themes(app.handle(), app.path().app_data_dir()?.join(themes_folder::FOLDER_NAME));
+            follow_themes(app.handle(), app_data.join(themes_folder::FOLDER_NAME));
+            // After the Themes, so a Theme the settings choose is there to find. Reading the
+            // settings also registers the hotkey they name.
+            follow_settings(app.handle(), &app_data);
             follow_plugins(app.handle(), folders.plugins.clone().expect("the plugins folder"), reloader);
             prewarm(&w);
-            set_up_start_at_login(&app.path().app_data_dir()?.join(START_AT_LOGIN_SET_UP));
+            set_up_start_at_login(&app_data.join(START_AT_LOGIN_SET_UP));
             add_tray(app)?;
-            let alt_space = Shortcut::new(Some(Modifiers::ALT), Code::Space);
-            if let Err(e) = app.global_shortcut().register(alt_space) {
-                eprintln!("could not register {HOTKEY}: {e}");
-                dispatch(app.handle(), Input::HotkeyUnavailable(HOTKEY.into()));
-            }
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -373,6 +424,22 @@ fn follow_themes(app: &AppHandle, folder: std::path::PathBuf) {
         .inspect_err(|e| eprintln!("can't apply saved Themes: {e}"))
         .ok();
     app.manage(ThemesWatcher(watcher));
+}
+
+fn follow_settings(app: &AppHandle, folder: &std::path::Path) {
+    if let Err(e) = settings_file::set_up(folder) {
+        eprintln!("could not set up {}: {e}", folder.display());
+    }
+    let path = folder.join(settings_file::FILE_NAME);
+    dispatch(app, Input::SettingsFile(settings_file::read(&path)));
+    let handle = app.clone();
+    let watcher = settings_file::watch(path, move |text| {
+        let app = handle.clone();
+        let _ = handle.run_on_main_thread(move || dispatch(&app, Input::SettingsFile(text)));
+    })
+    .inspect_err(|e| eprintln!("can't apply hand edits to the settings: {e}"))
+    .ok();
+    app.manage(SettingsWatcher(watcher));
 }
 
 // A Plugin is reloaded on the watcher's thread, since loading runs its bundle, then handed
@@ -479,6 +546,7 @@ fn set_up_start_at_login(done: &std::path::Path) {
 }
 
 fn add_tray(app: &tauri::App) -> tauri::Result<()> {
+    let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Spotlight", true, None::<&str>)?;
     let login = CheckMenuItem::with_id(
         app,
@@ -488,7 +556,7 @@ fn add_tray(app: &tauri::App) -> tauri::Result<()> {
         start_at_login().is_on(),
         None::<&str>,
     )?;
-    let menu = Menu::with_items(app, &[&login, &quit])?;
+    let menu = Menu::with_items(app, &[&settings, &login, &quit])?;
     let mut tray = TrayIconBuilder::new()
         .tooltip("Spotlight")
         .menu(&menu)
@@ -499,6 +567,7 @@ fn add_tray(app: &tauri::App) -> tauri::Result<()> {
             }
         })
         .on_menu_event(move |app, event| match event.id.as_ref() {
+            "settings" => dispatch(app, Input::TraySettings),
             "quit" => dispatch(app, Input::TrayQuit),
             "login" => {
                 let entry = start_at_login();

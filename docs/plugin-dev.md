@@ -22,3 +22,22 @@ When it goes wrong, the previous version keeps running:
 A Plugin in the plugins folder replaces the Built-in Plugin with the same id, so running the dev command in `plugins/snippets` tries out changes to the Snippets Plugin. Delete its folder from the plugins folder and restart Spotlight to go back to the built-in one.
 
 Set `SPOTLIGHT_PLUGINS_FOLDER` to bundle somewhere else.
+
+## Settings
+
+A Plugin declares its own settings in its Manifest, and Spotlight draws a form for them under Settings → the Plugin → "<Plugin> Settings". Each setting has an `id`, a `title`, a `kind` (`text`, `number` with optional inclusive `min` and `max`, `checkbox` or `dropdown` with `options`) and an optional `default`:
+
+```json
+"settings": [
+  { "id": "greeting", "title": "Greeting", "kind": { "type": "text" }, "default": "Hello" },
+  { "id": "days", "title": "Keep For (Days)", "kind": { "type": "number", "min": 1 }, "default": 30 }
+]
+```
+
+The Plugin reads them with `settings()` from `@spotlight/api`. It gets an object with one value per setting: what the user set, or the default. Read it when it's needed, not once at startup, since the user can change it at any time:
+
+```ts
+const { greeting } = settings<{ greeting: string; days: number }>();
+```
+
+The values are kept in Spotlight's settings file (`%APPDATA%\dev.spotlight.launcher\settings.json`, schema beside it) under `plugins.<id>`. A hand-edited value that doesn't fit its setting is reported, and the default is used instead.

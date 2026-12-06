@@ -10,7 +10,7 @@ use spotlight_core::{
     ClipboardContent, Copied, Detail, Icon, Input, Layout, MetadataEntry, Shortcut, Symbol, Timestamp,
     protocol::{
         ActionRun, ActionSpec, Answer, CommandRun, CommandSpec, Confirmation, Manifest, Permission, Plugin, Request,
-        ResultSpec, ViewAnswer, ViewQuery, ViewSpec,
+        ResultSpec, SettingKind, SettingSpec, SettingValue, SettingValues, ViewAnswer, ViewQuery, ViewSpec,
     },
 };
 
@@ -27,6 +27,7 @@ const DELETE: &str = "delete";
 const CLEAR: &str = "clear";
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const DEFAULT_RETENTION_DAYS: f64 = 30.0;
+const MOST_RETENTION_DAYS: f64 = 3650.0;
 const LONGEST_TITLE: usize = 200;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -57,20 +58,7 @@ pub struct ClipboardHistoryPlugin {
     open_view: Option<ViewQuery>,
 }
 
-// Read from the Plugin's object in the settings file, for example `{ "retentionDays": 7 }`.
-pub fn retention(settings: Option<&serde_json::Value>) -> Result<Duration, String> {
-    let Some(days) = settings.and_then(|s| s.get("retentionDays")) else {
-        return Ok(DAY.mul_f64(DEFAULT_RETENTION_DAYS));
-    };
-    days.as_f64().filter(|d| *d > 0.0).and_then(|d| Duration::try_from_secs_f64(d * DAY.as_secs_f64()).ok()).ok_or_else(
-        || {
-            format!(
-                "Clipboard History's retentionDays should be a positive number of days, not {days}, \
-                 so {DEFAULT_RETENTION_DAYS} days are used."
-            )
-        },
-    )
-}
+const RETENTION_DAYS: &str = "retentionDays";
 
 // Without a data folder (as in tests) images still need a file the Shell can paste and draw,
 // so they go to a scratch folder that is removed with the Plugin.
@@ -96,7 +84,8 @@ impl Drop for Folder {
 }
 
 impl ClipboardHistoryPlugin {
-    pub fn new(data_folder: Option<PathBuf>, retention: Duration, deliver: Deliver) -> Self {
+    pub fn new(data_folder: Option<PathBuf>, deliver: Deliver) -> Self {
+        let retention = DAY.mul_f64(DEFAULT_RETENTION_DAYS);
         let store = Store::open(data_folder.as_ref().map(|folder| folder.join("history.json")));
         let folder = match data_folder {
             Some(folder) => Folder::Data(folder),
@@ -250,6 +239,12 @@ impl Plugin for ClipboardHistoryPlugin {
                 ),
             ],
             permissions: vec![Permission::ClipboardRead, Permission::ClipboardWrite, Permission::Paste],
+            settings: vec![SettingSpec {
+                id: RETENTION_DAYS.into(),
+                title: "Keep Copies For (Days)".into(),
+                kind: SettingKind::Number { min: Some(1.0), max: Some(MOST_RETENTION_DAYS) },
+                default: Some(SettingValue::Number(DEFAULT_RETENTION_DAYS)),
+            }],
             ..Manifest::default()
         }
     }
@@ -301,6 +296,13 @@ impl Plugin for ClipboardHistoryPlugin {
         self.entries.insert(0, Entry { id, copied_at: at, stored });
         self.save();
         self.refresh_open_view();
+    }
+
+    // The launcher checked the value against the bounds the Manifest gives.
+    fn settings_changed(&mut self, values: &SettingValues) {
+        if let Some(SettingValue::Number(days)) = values.get(RETENTION_DAYS) {
+            self.retention = DAY.mul_f64(*days);
+        }
     }
 
     fn view_results(&mut self, query: &ViewQuery) -> ViewAnswer {

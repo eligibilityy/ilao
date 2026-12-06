@@ -1,0 +1,519 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    Effect, Launcher, Toast,
+    protocol::{CommandSpec, Manifest, SettingKind, SettingSpec, SettingValue, SettingValues},
+    settings_views::{self, Catalog},
+};
+
+pub const SCHEMA: &str = include_str!("../settings/settings.schema.json");
+pub const SCHEMA_FILE_NAME: &str = "settings.schema.json";
+
+pub const DEFAULT_HOTKEY: &str = "Alt+Space";
+
+/// The settings file: everything the user can change in Settings.
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Settings {
+    #[serde(rename = "$schema", default, skip_serializing_if = "Option::is_none")]
+    pub schema: Option<String>,
+    /// The hotkey that shows and hides the launcher, such as "Alt+Space" or "Ctrl+Shift+K".
+    /// Left out, it is Alt+Space.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hotkey: Option<String>,
+    /// A Theme in the themes folder: its file name without ".json". Left out, the launcher
+    /// follows Windows' light or dark mode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
+    /// Plugins and Commands turned off: a Plugin's id, or "<plugin id>/<command id>".
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub disabled: BTreeSet<String>,
+    /// Keywords used in place of a Command's own, by "<plugin id>/<command id>". An empty
+    /// Keyword takes the Command's away.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub keywords: BTreeMap<String, String>,
+    /// Each Plugin's own settings, by the Plugin's id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plugins: BTreeMap<String, SettingValues>,
+}
+
+/// A change made in the Settings Views.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SettingChange {
+    Hotkey(String),
+    /// None follows Windows' light or dark mode.
+    Theme(Option<String>),
+    /// A Plugin's id, or "<plugin id>/<command id>".
+    Enabled {
+        id: String,
+        enabled: bool,
+    },
+    /// "<plugin id>/<command id>". An empty Keyword takes the Command's away.
+    Keyword {
+        command: String,
+        keyword: String,
+    },
+    PluginSettings {
+        plugin: String,
+        values: SettingValues,
+    },
+}
+
+impl Settings {
+    pub fn parse(text: &str) -> Result<Settings, String> {
+        // serde would read an empty array as settings with nothing set.
+        let value: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        if !value.is_object() {
+            return Err("it should hold a JSON object, in { }".into());
+        }
+        let settings: Settings = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        if let Some(hotkey) = &settings.hotkey {
+            normalize_hotkey(hotkey)?;
+        }
+        Ok(settings)
+    }
+
+    pub fn to_file(&self) -> String {
+        let with_schema = Settings { schema: Some(format!("./{SCHEMA_FILE_NAME}")), ..self.clone() };
+        serde_json::to_string_pretty(&with_schema).expect("settings are JSON") + "\n"
+    }
+
+    pub fn hotkey(&self) -> String {
+        self.hotkey.as_deref().and_then(|h| normalize_hotkey(h).ok()).unwrap_or_else(|| DEFAULT_HOTKEY.into())
+    }
+
+    pub fn enabled(&self, id: &str) -> bool {
+        !self.disabled.contains(id)
+    }
+
+    /// The Keyword that opens a Command, after the user's own.
+    pub fn keyword(&self, plugin_id: &str, command: &CommandSpec) -> Option<String> {
+        match self.keywords.get(&command_key(plugin_id, &command.id)) {
+            Some(keyword) if keyword.is_empty() => None,
+            Some(keyword) => Some(keyword.clone()),
+            None => command.keyword.clone(),
+        }
+    }
+}
+
+pub fn command_key(plugin_id: &str, command_id: &str) -> String {
+    format!("{plugin_id}/{command_id}")
+}
+
+const MODIFIERS: [&str; 4] = ["Ctrl", "Alt", "Shift", "Win"];
+
+const NAMED_KEYS: &[&str] = &[
+    "Space",
+    "Enter",
+    "Tab",
+    "Escape",
+    "Backspace",
+    "Delete",
+    "Insert",
+    "Home",
+    "End",
+    "PageUp",
+    "PageDown",
+    "Up",
+    "Down",
+    "Left",
+    "Right",
+];
+
+/// Writes a hotkey the one way the launcher shows it, such as "Ctrl+Shift+K".
+pub fn normalize_hotkey(text: &str) -> Result<String, String> {
+    let wrong = || format!("\"{text}\" isn't a hotkey: use modifiers and a key, such as Alt+Space or Ctrl+Shift+K");
+    let mut modifiers = [false; 4];
+    let mut key = None;
+    for part in text.split('+').map(str::trim) {
+        let modifier = match part.to_ascii_lowercase().as_str() {
+            "ctrl" | "control" => Some(0),
+            "alt" => Some(1),
+            "shift" => Some(2),
+            "win" | "super" => Some(3),
+            _ => None,
+        };
+        match modifier {
+            Some(m) if key.is_none() => modifiers[m] = true,
+            None if key.is_none() => key = Some(key_name(part).ok_or_else(wrong)?),
+            _ => return Err(wrong()),
+        }
+    }
+    let key = key.ok_or_else(wrong)?;
+    if !modifiers.contains(&true) {
+        return Err(format!("\"{text}\" needs a modifier, such as Alt+{key}, so typing {key} still works"));
+    }
+    let mut parts: Vec<String> =
+        MODIFIERS.iter().zip(modifiers).filter(|(_, on)| *on).map(|(m, _)| m.to_string()).collect();
+    parts.push(key);
+    Ok(parts.join("+"))
+}
+
+fn key_name(part: &str) -> Option<String> {
+    let upper = part.to_ascii_uppercase();
+    let single = (part.chars().count() == 1).then(|| part.chars().next()).flatten();
+    if let Some(c) = single.filter(|c| c.is_ascii_alphanumeric() || "`-=[]\\;',./".contains(*c)) {
+        return Some(c.to_ascii_uppercase().to_string());
+    }
+    if let Some(n) = upper.strip_prefix('F').and_then(|n| n.parse::<u8>().ok()).filter(|n| (1..=24).contains(n)) {
+        return Some(format!("F{n}"));
+    }
+    let named = |k: &&&str| k.eq_ignore_ascii_case(part) || (**k == "Escape" && upper == "ESC");
+    NAMED_KEYS.iter().find(named).map(|k| k.to_string())
+}
+
+/// One value for each of a Plugin's settings: the one given, if it fits, or the default.
+/// A value that doesn't fit is described in the problems.
+pub fn plugin_values(specs: &[SettingSpec], given: Option<&SettingValues>) -> (SettingValues, Vec<String>) {
+    let mut values = BTreeMap::new();
+    let mut problems = vec![];
+    for spec in specs {
+        let default = default_of(spec);
+        let value = match given.and_then(|g| g.get(&spec.id)) {
+            Some(value) => fits(&spec.kind, value).unwrap_or_else(|why| {
+                problems.push(format!("{} {why}, so {} is used", spec.id, shown(&default)));
+                default
+            }),
+            None => default,
+        };
+        values.insert(spec.id.clone(), value);
+    }
+    (values, problems)
+}
+
+pub fn default_of(spec: &SettingSpec) -> SettingValue {
+    let empty = match &spec.kind {
+        SettingKind::Text { .. } => SettingValue::Text(String::new()),
+        SettingKind::Number { min, .. } => SettingValue::Number(min.unwrap_or(0.0)),
+        SettingKind::Checkbox { .. } => SettingValue::Checked(false),
+        SettingKind::Dropdown { options } => {
+            SettingValue::Text(options.first().map(|o| o.value.clone()).unwrap_or_default())
+        }
+    };
+    spec.default.as_ref().and_then(|d| fits(&spec.kind, d).ok()).unwrap_or(empty)
+}
+
+/// Why a value doesn't fit a setting, such as "should be at least 1".
+pub fn fits(kind: &SettingKind, value: &SettingValue) -> Result<SettingValue, String> {
+    match (kind, value) {
+        (SettingKind::Text { .. }, SettingValue::Text(_))
+        | (SettingKind::Checkbox { .. }, SettingValue::Checked(_)) => Ok(value.clone()),
+        (SettingKind::Number { min, max }, SettingValue::Number(n)) => match (min, max) {
+            (Some(min), _) if n < min => Err(format!("should be at least {}", shown(&SettingValue::Number(*min)))),
+            (_, Some(max)) if n > max => Err(format!("should be at most {}", shown(&SettingValue::Number(*max)))),
+            _ => Ok(value.clone()),
+        },
+        (SettingKind::Dropdown { options }, SettingValue::Text(text)) if options.iter().any(|o| o.value == *text) => {
+            Ok(value.clone())
+        }
+        (SettingKind::Dropdown { options }, _) => {
+            let choices: Vec<String> = options.iter().map(|o| format!("\"{}\"", o.value)).collect();
+            Err(format!("should be one of {}", choices.join(", ")))
+        }
+        (SettingKind::Text { .. }, _) => Err("should be text".into()),
+        (SettingKind::Number { .. }, _) => Err("should be a number".into()),
+        (SettingKind::Checkbox { .. }, _) => Err("should be true or false".into()),
+    }
+}
+
+pub fn shown(value: &SettingValue) -> String {
+    serde_json::to_string(value).expect("a setting value is JSON")
+}
+
+// What the Launcher Core knows about the hotkey: the one Windows gave it, and one it asked for.
+#[derive(Debug, Default)]
+pub(crate) struct HotkeyState {
+    registered: Option<String>,
+    asked: Option<Asked>,
+    // Not asked for again until the settings name another, so one taken hotkey is told once.
+    refused: Option<String>,
+}
+
+#[derive(Debug)]
+struct Asked {
+    hotkey: String,
+    in_settings_view: bool,
+}
+
+impl Launcher {
+    /// The settings file as it is now: None when there is none.
+    pub(crate) fn settings_file_read(&mut self, text: Option<String>) -> Vec<Effect> {
+        // The launcher's own save, read back by the watcher.
+        if text.is_some() && text == self.last_saved_settings {
+            return vec![];
+        }
+        let parsed = text.as_deref().map_or(Ok(Settings::default()), Settings::parse);
+        match parsed {
+            Ok(settings) => {
+                self.settings_problem = None;
+                self.adopt(settings)
+            }
+            Err(problem) if self.settings_problem.as_ref() == Some(&problem) => vec![],
+            Err(problem) => {
+                let message = format!("{problem}. Spotlight keeps its current settings until it's fixed.");
+                self.settings_problem = Some(problem);
+                vec![Effect::Notify { title: "Spotlight's settings file has a mistake".into(), message }]
+            }
+        }
+    }
+
+    fn adopt(&mut self, settings: Settings) -> Vec<Effect> {
+        self.settings = settings;
+        let mut effects = self.retheme();
+        effects.extend(self.follow_hotkey_setting());
+        effects.extend(self.send_plugin_settings());
+        self.settings_changed();
+        effects
+    }
+
+    /// Tells the Settings Views what changed, and shows them again if they're open.
+    pub(crate) fn settings_changed(&mut self) {
+        let plugins = (0..self.plugins.len()).filter(|&p| p != self.settings_plugin);
+        let themes = self.theme_files.iter().filter_map(|(file, text)| {
+            let file = file.strip_suffix(".json")?.to_string();
+            let name = serde_json::from_str::<serde_json::Value>(text).ok();
+            let name = name.as_ref().and_then(|v| v.get("name")?.as_str().map(String::from));
+            Some((file.clone(), name.filter(|n| !n.is_empty()).unwrap_or(file)))
+        });
+        let mut themes: Vec<_> = themes.collect();
+        themes.sort_by_key(|(_, name)| name.to_lowercase());
+        *self.settings_catalog.lock().unwrap() = Catalog {
+            settings: self.settings.clone(),
+            hotkey: self.hotkey.registered.clone().unwrap_or_else(|| self.settings.hotkey()),
+            plugins: plugins.map(|p| self.plugins[p].manifest()).collect(),
+            themes,
+        };
+        if self.views.last().is_some_and(|v| v.plugin() == self.settings_plugin) {
+            self.show_view_again();
+        }
+    }
+
+    pub(crate) fn change_setting(&mut self, change: SettingChange) -> Vec<Effect> {
+        let mut settings = self.settings.clone();
+        match change {
+            SettingChange::Hotkey(hotkey) => {
+                let Ok(hotkey) = normalize_hotkey(&hotkey) else { return vec![] };
+                if self.hotkey.registered.as_ref() == Some(&hotkey) {
+                    return vec![];
+                }
+                self.hotkey.asked = Some(Asked { hotkey: hotkey.clone(), in_settings_view: true });
+                return vec![Effect::RegisterHotkey { hotkey }];
+            }
+            SettingChange::Theme(theme) => settings.theme = theme.map(|t| t.to_lowercase()),
+            SettingChange::Enabled { id, enabled: true } => {
+                settings.disabled.remove(&id);
+            }
+            SettingChange::Enabled { id, enabled: false } => {
+                settings.disabled.insert(id);
+            }
+            SettingChange::Keyword { command, keyword } => {
+                let own = self.command_spec(&command).and_then(|c| c.keyword).unwrap_or_default();
+                if keyword == own {
+                    settings.keywords.remove(&command);
+                } else {
+                    settings.keywords.insert(command, keyword);
+                }
+            }
+            SettingChange::PluginSettings { plugin, mut values } => {
+                // Only what differs from a default is kept, so a Plugin's new default reaches the user.
+                let specs = self.plugin_index(&plugin).map(|p| self.plugins[p].manifest().settings).unwrap_or_default();
+                values.retain(|id, value| specs.iter().find(|s| s.id == *id).is_none_or(|s| default_of(s) != *value));
+                if values.is_empty() {
+                    settings.plugins.remove(&plugin);
+                } else {
+                    settings.plugins.insert(plugin, values);
+                }
+            }
+        }
+        let mut effects = self.adopt(settings);
+        effects.push(self.save_settings());
+        effects
+    }
+
+    fn save_settings(&mut self) -> Effect {
+        let text = self.settings.to_file();
+        self.last_saved_settings = Some(text.clone());
+        Effect::SaveSettings { text }
+    }
+
+    fn command_spec(&self, key: &str) -> Option<CommandSpec> {
+        let (plugin, command) = key.split_once('/')?;
+        let manifest = self.plugins[self.plugin_index(plugin)?].manifest();
+        manifest.commands.into_iter().find(|c| c.id == command)
+    }
+
+    fn follow_hotkey_setting(&mut self) -> Vec<Effect> {
+        let wanted = self.settings.hotkey();
+        let hotkey = &self.hotkey;
+        let asked = hotkey.asked.as_ref().map(|a| &a.hotkey);
+        if [hotkey.registered.as_ref(), asked, hotkey.refused.as_ref()].contains(&Some(&wanted)) {
+            return vec![];
+        }
+        self.hotkey.asked = Some(Asked { hotkey: wanted.clone(), in_settings_view: false });
+        vec![Effect::RegisterHotkey { hotkey: wanted }]
+    }
+
+    pub(crate) fn hotkey_registered(&mut self, hotkey: String) -> Vec<Effect> {
+        self.hotkey.registered = Some(hotkey.clone());
+        self.hotkey.refused = None;
+        let mut effects = vec![];
+        if let Some(asked) = self.hotkey.asked.take_if(|a| a.hotkey == hotkey)
+            && asked.in_settings_view
+        {
+            self.settings.hotkey = Some(hotkey);
+            effects.push(self.save_settings());
+        }
+        self.settings_changed();
+        effects
+    }
+
+    pub(crate) fn hotkey_unavailable(&mut self, hotkey: String) -> Vec<Effect> {
+        let asked = self.hotkey.asked.take_if(|a| a.hotkey == hotkey);
+        self.hotkey.refused = Some(hotkey.clone());
+        match (asked, &self.hotkey.registered) {
+            (Some(Asked { in_settings_view: true, .. }), Some(current)) => {
+                let message = format!("Another app uses it, so Spotlight keeps {current}.");
+                self.toast = Some(Toast { title: format!("{hotkey} is taken"), message });
+                vec![]
+            }
+            (_, Some(current)) => vec![Effect::Notify {
+                title: format!("Spotlight can't use {hotkey}"),
+                message: format!("Another app is using {hotkey}, so Spotlight keeps using {current}."),
+            }],
+            (_, None) => vec![crate::hotkey_unavailable(&hotkey)],
+        }
+    }
+
+    /// Sends each Plugin its own settings when they differ from what it last had.
+    pub(crate) fn send_plugin_settings(&mut self) -> Vec<Effect> {
+        let mut problems = vec![];
+        for plugin in 0..self.plugins.len() {
+            let manifest = self.plugins[plugin].manifest();
+            if manifest.settings.is_empty() {
+                continue;
+            }
+            let (values, wrong) = plugin_values(&manifest.settings, self.settings.plugins.get(&manifest.id));
+            problems.extend(wrong.into_iter().map(|w| format!("{}: {w}", manifest.name)));
+            if self.delivered_settings.get(&manifest.id) != Some(&values) {
+                self.plugins[plugin].settings_changed(&values);
+                self.delivered_settings.insert(manifest.id, values);
+            }
+        }
+        let problem = (!problems.is_empty()).then(|| problems.join(". ") + ".");
+        if problem == self.plugin_settings_problem {
+            return vec![];
+        }
+        self.plugin_settings_problem = problem.clone();
+        problem
+            .map(|message| Effect::Notify { title: "Some Plugin settings can't be used".into(), message })
+            .into_iter()
+            .collect()
+    }
+
+    /// A Plugin as the settings leave it: without what's disabled, and with the user's Keywords.
+    pub(crate) fn manifest_of(&self, plugin: usize) -> Manifest {
+        let manifest = self.plugins[plugin].manifest();
+        let settings = &self.settings;
+        if plugin == self.settings_plugin {
+            return manifest;
+        }
+        if !settings.enabled(&manifest.id) {
+            return Manifest { commands: vec![], fallbacks: vec![], root_search: false, bangs: false, ..manifest };
+        }
+        let id = manifest.id.clone();
+        let commands = manifest.commands.into_iter().filter(|c| settings.enabled(&command_key(&id, &c.id)));
+        let commands = commands.map(|c| CommandSpec { keyword: settings.keyword(&id, &c), ..c }).collect();
+        let mut fallbacks = manifest.fallbacks;
+        fallbacks.retain(|f| settings.enabled(&command_key(&id, &f.id)));
+        Manifest { commands, fallbacks, ..manifest }
+    }
+
+    pub(crate) fn open_settings(&mut self) -> Vec<Effect> {
+        let mut effects = if self.visible { vec![] } else { self.show() };
+        self.action_panel = None;
+        self.confirming = None;
+        self.abandon_run();
+        self.leave_command_views();
+        let plugin = self.settings_plugin;
+        let command = self.view_command(plugin, settings_views::COMMAND).expect("Settings has its Command");
+        effects.extend(self.open_view(plugin, command, None, String::new(), String::new(), false));
+        effects
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAMPLE: &str = include_str!("../settings/example.json");
+
+    fn schema_says(text: &str) -> Result<(), String> {
+        let schema: serde_json::Value = serde_json::from_str(SCHEMA).expect("the schema is JSON");
+        let validator = jsonschema::validator_for(&schema).expect("the schema is a valid JSON Schema");
+        let value: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        validator.validate(&value).map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn the_published_settings_schema_matches_the_settings_type() {
+        let schema = serde_json::to_string_pretty(&schemars::schema_for!(Settings)).unwrap() + "\n";
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/settings/settings.schema.json");
+        if schema != SCHEMA.replace("\r\n", "\n") {
+            std::fs::write(path, &schema).unwrap();
+            panic!("settings/settings.schema.json was out of date and has been rewritten. Run the tests again.");
+        }
+    }
+
+    #[test]
+    fn a_sample_settings_file_follows_the_published_schema() {
+        assert_eq!(schema_says(SAMPLE), Ok(()));
+        let settings = Settings::parse(SAMPLE).unwrap();
+        assert_eq!(settings.hotkey(), "Ctrl+Shift+Space");
+        assert_eq!(settings.theme.as_deref(), Some("midnight"));
+        assert!(!settings.enabled("clipboard-history/pause-clipboard-history"));
+    }
+
+    #[test]
+    fn the_launcher_accepts_the_settings_the_schema_accepts() {
+        let files = [
+            r#"{}"#,
+            r#"{ "theme": "dark", "disabled": ["calculator"] }"#,
+            r#"{ "plugins": { "clipboard-history": { "retentionDays": 7 } } }"#,
+            r#"{ "keywords": { "files/search": "ff" } }"#,
+            r#"{ "colour": "red" }"#,
+            r#"{ "disabled": "calculator" }"#,
+            r#"{ "plugins": { "clipboard-history": { "retentionDays": [7] } } }"#,
+            r#"[]"#,
+        ];
+        for text in files {
+            let schema = schema_says(text).is_ok();
+            let launcher = Settings::parse(text).is_ok();
+            assert_eq!(launcher, schema, "the launcher says {launcher}, the schema {schema}: {text}");
+        }
+    }
+
+    #[test]
+    fn a_saved_settings_file_reads_back_the_same() {
+        let settings = Settings::parse(SAMPLE).unwrap();
+        let saved = settings.to_file();
+        assert_eq!(schema_says(&saved), Ok(()));
+        let read = Settings::parse(&saved).unwrap();
+        assert_eq!(Settings { schema: None, ..read }, Settings { schema: None, ..settings });
+        assert!(saved.contains(r#""retentionDays": 7"#), "a whole number stays whole: {saved}");
+    }
+
+    #[test]
+    fn hotkeys_are_written_one_way() {
+        assert_eq!(normalize_hotkey("alt+space"), Ok("Alt+Space".into()));
+        assert_eq!(normalize_hotkey("shift + control + k"), Ok("Ctrl+Shift+K".into()));
+        assert_eq!(normalize_hotkey("Win+F13"), Ok("Win+F13".into()));
+        assert_eq!(normalize_hotkey("Ctrl+`"), Ok("Ctrl+`".into()));
+        assert_eq!(normalize_hotkey("Ctrl+Esc"), Ok("Ctrl+Escape".into()));
+        for wrong in ["", "Space", "Ctrl", "Ctrl+Spice", "Ctrl+K+J", "K+Ctrl", "Ctrl++"] {
+            assert!(normalize_hotkey(wrong).is_err(), "{wrong:?}");
+        }
+    }
+}

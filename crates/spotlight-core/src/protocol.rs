@@ -34,7 +34,13 @@ pub trait Plugin: Send {
 
     // Called only for a Plugin whose Manifest declares `clipboard-read`.
     fn clipboard_changed(&mut self, _copied: &Copied, _at: Timestamp) {}
+
+    /// The Plugin's own settings, one value for each its Manifest declares: what the user set,
+    /// or the default. Sent once the settings file is read, and again whenever they change.
+    fn settings_changed(&mut self, _values: &SettingValues) {}
 }
+
+pub type SettingValues = BTreeMap<String, SettingValue>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Copied {
@@ -140,6 +146,7 @@ pub enum FieldKind {
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DropdownOption {
     pub value: String,
@@ -382,6 +389,18 @@ pub enum Request {
     PushView,
     /// The Plugin closed its top View, going back to the one beneath.
     PopView,
+    /// Only the launcher's own Settings Views ask for this.
+    ChangeSetting(crate::settings::SettingChange),
+    /// Opens one of the launcher's folders in File Explorer.
+    OpenFolder {
+        folder: AppFolder,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppFolder {
+    Themes,
+    Plugins,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
@@ -410,6 +429,83 @@ pub struct Manifest {
     #[serde(default)]
     #[cfg_attr(test, ts(as = "Option<Vec<Permission>>", optional))]
     pub permissions: Vec<Permission>,
+    /// The Plugin's own settings. The launcher draws a form for them in Settings.
+    #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<Vec<SettingSpec>>", optional))]
+    pub settings: Vec<SettingSpec>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SettingSpec {
+    /// The setting's key in the Plugin's values, such as "retentionDays".
+    pub id: String,
+    pub title: String,
+    pub kind: SettingKind,
+    /// The value until the user sets one. Left out, it is empty, unchecked, or the first option.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub default: Option<SettingValue>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+// ts-rs warns that it ignores deny_unknown_fields here. serde doesn't, and that's what counts.
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum SettingKind {
+    Text {
+        #[serde(default)]
+        #[cfg_attr(test, ts(optional))]
+        placeholder: Option<String>,
+    },
+    /// Inclusive bounds.
+    Number {
+        #[serde(default)]
+        #[cfg_attr(test, ts(optional))]
+        min: Option<f64>,
+        #[serde(default)]
+        #[cfg_attr(test, ts(optional))]
+        max: Option<f64>,
+    },
+    Checkbox {
+        #[serde(default)]
+        #[cfg_attr(test, ts(optional))]
+        label: Option<String>,
+    },
+    Dropdown {
+        options: Vec<DropdownOption>,
+    },
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum SettingValue {
+    Checked(bool),
+    Number(f64),
+    Text(String),
+}
+
+// A whole number is written as one, so a hand-edited 7 isn't saved back as 7.0.
+impl Serialize for SettingValue {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            SettingValue::Checked(checked) => serializer.serialize_bool(*checked),
+            SettingValue::Number(n) if n.fract() == 0.0 && n.abs() < 9e15 => serializer.serialize_i64(*n as i64),
+            SettingValue::Number(n) => serializer.serialize_f64(*n),
+            SettingValue::Text(text) => serializer.serialize_str(text),
+        }
+    }
+}
+
+impl SettingValue {
+    pub fn text(text: &str) -> Self {
+        SettingValue::Text(text.into())
+    }
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]

@@ -16,7 +16,12 @@ impl Launcher {
         self.now = now;
         match reload {
             Reload::Loaded(plugin) => {
-                match self.plugin_index(&plugin.manifest().id) {
+                let id = plugin.manifest().id;
+                match self.plugin_index(&id) {
+                    Some(index) if index == self.settings_plugin => {
+                        let message = format!("Spotlight's own Settings use the id \"{id}\".");
+                        return vec![Effect::Notify { title: "A Plugin wasn't reloaded".into(), message }];
+                    }
                     Some(index) => {
                         self.plugins[index] = plugin;
                         // The new Plugin has no View open, so it is asked to show it from the start.
@@ -24,7 +29,11 @@ impl Launcher {
                     }
                     None => self.plugins.push(plugin),
                 }
-                vec![]
+                // The new Plugin hasn't had its settings yet.
+                self.delivered_settings.remove(&id);
+                let effects = self.send_plugin_settings();
+                self.settings_changed();
+                effects
             }
             Reload::Failed { plugin, problem } => {
                 let running = plugin.is_some_and(|id| self.plugin_index(&id).is_some());

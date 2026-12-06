@@ -1,0 +1,10 @@
+{
+  "id": "greeter",
+  "name": "Greeter",
+  "apiVersion": 1,
+  "commands": [{ "id": "greet", "title": "Greet", "mode": "view", "keyword": "greet" }],
+  "settings": [
+    { "id": "greeting", "title": "Greeting", "kind": { "type": "text" }, "default": "Hello" },
+    { "id": "excited", "title": "Excited", "kind": { "type": "checkbox", "label": "End with !" } }
+  ]
+}

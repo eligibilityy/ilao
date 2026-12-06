@@ -16,8 +16,9 @@ use spotlight_core::{
     Input,
     protocol::{
         ActionRun, Answer, CommandRun, Manifest, Permission, Plugin, PluginFailure, QueryId, Request, ResultSpec,
-        RootSearchAnswer, RootSearchQuery, RunId, ViewAnswer, ViewQuery, ViewSpec,
+        RootSearchAnswer, RootSearchQuery, RunId, SettingValues, ViewAnswer, ViewQuery, ViewSpec,
     },
+    settings::plugin_values,
 };
 
 use crate::storage::Store;
@@ -48,6 +49,8 @@ pub struct TypeScriptPlugin {
     manifest: Manifest,
     worker: Option<Sender<Job>>,
     not_started: Option<(String, Deliver, Options)>,
+    // The Plugin's settings as JSON, for a worker not started yet.
+    settings: String,
 }
 
 enum Job {
@@ -57,6 +60,7 @@ enum Job {
     Action(ActionRun),
     View { query: QueryId, command_id: String, text: String, depth: usize },
     CloseView { still_open: usize },
+    Settings(String),
 }
 
 impl TypeScriptPlugin {
@@ -70,7 +74,8 @@ impl TypeScriptPlugin {
 
     pub fn with_options(manifest: Manifest, source: String, deliver: Deliver, options: Options) -> Self {
         let answers_root_search = manifest.root_search || manifest.bangs;
-        let mut plugin = Self { manifest, worker: None, not_started: Some((source, deliver, options)) };
+        let settings = defaults_of(&manifest);
+        let mut plugin = Self { manifest, worker: None, not_started: Some((source, deliver, options)), settings };
         if answers_root_search {
             plugin.worker();
         }
@@ -86,17 +91,19 @@ impl TypeScriptPlugin {
         options: Options,
     ) -> Result<Self, PluginFailure> {
         let (report, outcome) = channel();
-        let worker = Some(spawn(manifest.clone(), source, deliver, options, Some(report)));
+        let settings = defaults_of(&manifest);
+        let worker = Some(spawn(manifest.clone(), source, deliver, options, settings.clone(), Some(report)));
         let loaded = outcome.recv().unwrap_or_else(|_| Err(PluginFailure::Threw("it stopped while loading".into())));
-        loaded.map(|()| Self { manifest, worker, not_started: None })
+        loaded.map(|()| Self { manifest, worker, not_started: None, settings })
     }
 
     fn worker(&mut self) -> &Sender<Job> {
         let manifest = &self.manifest;
         let not_started = &mut self.not_started;
+        let settings = &self.settings;
         self.worker.get_or_insert_with(|| {
             let (source, deliver, options) = not_started.take().expect("a Plugin not started has its source");
-            spawn(manifest.clone(), source, deliver, options, None)
+            spawn(manifest.clone(), source, deliver, options, settings.clone(), None)
         })
     }
 
@@ -105,18 +112,23 @@ impl TypeScriptPlugin {
     }
 }
 
+fn defaults_of(manifest: &Manifest) -> String {
+    serde_json::to_string(&plugin_values(&manifest.settings, None).0).expect("settings are JSON")
+}
+
 fn spawn(
     manifest: Manifest,
     source: String,
     deliver: Deliver,
     options: Options,
+    settings: String,
     report_load: Option<Sender<Result<(), PluginFailure>>>,
 ) -> Sender<Job> {
     let (jobs, inbox) = channel();
     std::thread::Builder::new()
         .name(format!("plugin {}", manifest.id))
         .spawn(move || {
-            let worker = Worker::new(manifest, source, deliver, options);
+            let worker = Worker::new(manifest, source, deliver, options, settings);
             if let Some(report) = report_load {
                 let loaded =
                     worker.runtime.as_ref().map_or(Ok(()), |r| r.definition.as_ref().map(|_| ()).map_err(Clone::clone));
@@ -161,6 +173,14 @@ impl Plugin for TypeScriptPlugin {
     fn close_view(&mut self, still_open: usize) {
         self.send(Job::CloseView { still_open });
     }
+
+    // A Plugin that hasn't started isn't started for this: it gets them when it starts.
+    fn settings_changed(&mut self, values: &SettingValues) {
+        self.settings = serde_json::to_string(values).expect("settings are JSON");
+        if let Some(worker) = &self.worker {
+            let _ = worker.send(Job::Settings(self.settings.clone()));
+        }
+    }
 }
 
 struct Worker {
@@ -180,6 +200,7 @@ struct Worker {
 struct Stores {
     storage: Rc<RefCell<Store>>,
     cache: Rc<RefCell<Store>>,
+    settings: Rc<RefCell<String>>,
 }
 
 struct OpenView {
@@ -195,7 +216,7 @@ struct PluginRuntime {
 }
 
 impl Worker {
-    fn new(manifest: Manifest, source: String, deliver: Deliver, options: Options) -> Self {
+    fn new(manifest: Manifest, source: String, deliver: Deliver, options: Options, settings: String) -> Self {
         let deadline = Arc::new(Mutex::new(None));
         let interrupted = Arc::new(AtomicBool::new(false));
         let open =
@@ -203,6 +224,7 @@ impl Worker {
         let stores = Stores {
             storage: open(options.data_folder, "storage.json"),
             cache: open(options.cache_folder, "cache.json"),
+            settings: Rc::new(RefCell::new(settings)),
         };
         let mut worker = Self {
             manifest,
@@ -268,6 +290,7 @@ impl Worker {
             let plugin = self.manifest.id.clone();
             match job {
                 Job::Cancel(_) => {}
+                Job::Settings(json) => *self.stores.settings.borrow_mut() = json,
                 Job::RootSearch { query, text } => {
                     let replaced_or_cancelled = self.backlog.iter().any(|j| match j {
                         Job::RootSearch { .. } => true,
@@ -619,5 +642,7 @@ fn install_api(
             Function::new(ctx.clone(), move |key: String| remove.borrow_mut().remove(&key))?,
         )?;
     }
+    let settings = stores.settings.clone();
+    api.set("settings", Function::new(ctx.clone(), move || settings.borrow().clone())?)?;
     ctx.globals().set("__spotlight", api)
 }

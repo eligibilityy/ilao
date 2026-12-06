@@ -26,6 +26,12 @@ pub(crate) struct OpenView {
     returned_to: bool,
 }
 
+impl OpenView {
+    pub(crate) fn plugin(&self) -> usize {
+        self.plugin
+    }
+}
+
 struct Beneath {
     query: String,
     selected_id: Option<String>,
@@ -37,7 +43,7 @@ impl Launcher {
     }
 
     pub(crate) fn view_command(&self, plugin: usize, command_id: &str) -> Option<CommandSpec> {
-        let manifest = self.plugins[plugin].manifest();
+        let manifest = self.manifest_of(plugin);
         manifest.commands.into_iter().find(|c| c.id == command_id && c.mode == CommandMode::View)
     }
 
@@ -46,8 +52,8 @@ impl Launcher {
             return None;
         }
         let (word, rest) = text.split_once(' ')?;
-        let (plugin, command) = self.plugins.iter().enumerate().find_map(|(plugin, p)| {
-            let command = p.manifest().commands.into_iter().find(|c| {
+        let (plugin, command) = (0..self.plugins.len()).find_map(|plugin| {
+            let command = self.manifest_of(plugin).commands.into_iter().find(|c| {
                 c.mode == CommandMode::View && c.keyword.as_deref().is_some_and(|k| k.eq_ignore_ascii_case(word))
             })?;
             Some((plugin, command))
@@ -149,6 +155,15 @@ impl Launcher {
             }
         }
         self.view_query = None;
+    }
+
+    /// Asks the open View's Plugin for it again, keeping the selected Result, as when going back
+    /// to it.
+    pub(crate) fn show_view_again(&mut self) {
+        if let Some(view) = self.views.last_mut() {
+            view.returned_to = true;
+            self.search_view();
+        }
     }
 
     pub(crate) fn search_view(&mut self) -> Vec<Effect> {

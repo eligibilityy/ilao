@@ -34,7 +34,6 @@ pub struct Folders {
     pub plugins: Option<PathBuf>,
     pub data: Option<PathBuf>,
     pub cache: Option<PathBuf>,
-    pub settings_file: Option<PathBuf>,
 }
 
 pub struct Loaded {
@@ -58,17 +57,7 @@ pub fn load_plugins(
     let mut plugins = rust_plugins(catalog);
     plugins.push(Box::new(FileSearchPlugin::new(files, deliver.clone())));
     let clipboard_folder = folders.data.as_ref().map(|data| data.join(builtins::clipboard::ID));
-    let settings = folders.settings_file.as_deref().map(|path| read_settings(path, &mut problems)).unwrap_or_default();
-    let clipboard_settings = settings.get("plugins").and_then(|plugins| plugins.get(builtins::clipboard::ID));
-    let retention = builtins::clipboard::retention(clipboard_settings).unwrap_or_else(|problem| {
-        problems.push(problem);
-        builtins::clipboard::retention(None).expect("the default retention")
-    });
-    plugins.push(Box::new(builtins::clipboard::ClipboardHistoryPlugin::new(
-        clipboard_folder,
-        retention,
-        deliver.clone(),
-    )));
+    plugins.push(Box::new(builtins::clipboard::ClipboardHistoryPlugin::new(clipboard_folder, deliver.clone())));
     plugins.retain(|p| !replaced(&p.manifest().id));
     let builtin = BUILTIN_TYPESCRIPT.iter().map(|(manifest, source)| {
         let manifest: Manifest = serde_json::from_str(manifest).expect("a Built-in Plugin's manifest is valid");
@@ -254,19 +243,4 @@ pub struct App {
 
 pub trait AppCatalog: Send {
     fn apps(&self) -> Vec<App>;
-}
-
-fn read_settings(path: &Path, problems: &mut Vec<String>) -> serde_json::Value {
-    let json = match fs::read_to_string(path) {
-        Ok(json) => json,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return serde_json::Value::Null,
-        Err(e) => {
-            problems.push(format!("couldn't read {}, so the default settings are used: {e}", path.display()));
-            return serde_json::Value::Null;
-        }
-    };
-    serde_json::from_str(&json).unwrap_or_else(|e| {
-        problems.push(format!("{} isn't valid JSON, so the default settings are used: {e}", path.display()));
-        serde_json::Value::Null
-    })
 }

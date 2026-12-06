@@ -2,5 +2,10 @@
 import type { CommandSpec } from "./CommandSpec";
 import type { FallbackSpec } from "./FallbackSpec";
 import type { Permission } from "./Permission";
+import type { SettingSpec } from "./SettingSpec";
 
-export type Manifest = { $schema?: string, id: string, name: string, apiVersion: number, commands?: Array<CommandSpec>, rootSearch?: boolean, bangs?: boolean, fallbacks?: Array<FallbackSpec>, permissions?: Array<Permission>, };
+export type Manifest = { $schema?: string, id: string, name: string, apiVersion: number, commands?: Array<CommandSpec>, rootSearch?: boolean, bangs?: boolean, fallbacks?: Array<FallbackSpec>, permissions?: Array<Permission>, 
+/**
+ * The Plugin's own settings. The launcher draws a form for them in Settings.
+ */
+settings?: Array<SettingSpec>, };

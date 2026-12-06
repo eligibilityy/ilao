@@ -40,7 +40,6 @@ impl AppData {
             plugins: Some(self.folder("plugins")),
             data: Some(self.folder("plugin-data")),
             cache: Some(self.folder("plugin-cache")),
-            settings_file: None,
         };
         let Loaded { plugins, problems, .. } =
             load_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), &folders, deliver);

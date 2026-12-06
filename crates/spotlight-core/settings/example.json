@@ -1,0 +1,13 @@
+{
+  "$schema": "./settings.schema.json",
+  "hotkey": "Ctrl+Shift+Space",
+  "theme": "midnight",
+  "disabled": ["calculator", "clipboard-history/pause-clipboard-history"],
+  "keywords": {
+    "clipboard-history/clipboard-history": "cb",
+    "files/search": ""
+  },
+  "plugins": {
+    "clipboard-history": { "retentionDays": 7 }
+  }
+}

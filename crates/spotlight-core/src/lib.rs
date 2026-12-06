@@ -6,19 +6,29 @@ pub mod protocol;
 mod ranking;
 mod reload;
 mod search;
+pub mod settings;
+mod settings_views;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod theme;
 mod views;
 
-use std::{collections::BTreeMap, time::Duration};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 pub use form::{Field, Form};
 pub use frecency::Frecency;
-use protocol::{ActionSpec, FieldValue, Plugin, PluginFailure, QueryId, Ranking, Request, ResultSpec, RunId, ViewSpec};
-pub use protocol::{ClipboardContent, Confirmation, Copied, SystemAction};
+use protocol::{
+    ActionSpec, FieldValue, Plugin, PluginFailure, QueryId, Ranking, Request, ResultSpec, RunId, SettingValues,
+    ViewSpec,
+};
+pub use protocol::{AppFolder, ClipboardContent, Confirmation, Copied, SystemAction};
 pub use reload::Reload;
 use serde::{Deserialize, Serialize};
+pub use settings::Settings;
 pub use theme::{Appearance, Backdrop, Colors, Theme};
 
 // A keystroke has 16 ms to reach the screen. This leaves the rest for ranking and drawing.
@@ -59,6 +69,8 @@ pub enum Input {
     TrayQuit,
     #[serde(skip)]
     TrayClicked,
+    #[serde(skip)]
+    TraySettings,
     // A copy marked excluded is dropped here too, in case a watcher reports one.
     #[serde(skip)]
     ClipboardChanged {
@@ -104,6 +116,12 @@ pub enum Input {
     },
     #[serde(skip)]
     HotkeyUnavailable(String),
+    /// Windows gave the launcher this hotkey, as an `Effect::RegisterHotkey` asked.
+    #[serde(skip)]
+    HotkeyRegistered(String),
+    /// The settings file as it is now, at startup and whenever it's saved. None when there is none.
+    #[serde(skip)]
+    SettingsFile(Option<String>),
     #[serde(skip)]
     TimerFired(Timer),
     #[serde(skip)]
@@ -237,6 +255,18 @@ pub enum Effect {
     SetWindowLook {
         backdrop: Backdrop,
         appearance: Appearance,
+    },
+    /// Use this hotkey in place of the one in use, if any, and answer with
+    /// `Input::HotkeyRegistered` or `Input::HotkeyUnavailable`.
+    RegisterHotkey {
+        hotkey: String,
+    },
+    SaveSettings {
+        text: String,
+    },
+    /// Opens the folder in File Explorer, making it first if it's missing.
+    OpenFolder {
+        folder: AppFolder,
     },
 }
 
@@ -439,13 +469,24 @@ pub struct Launcher {
     choosing_files: bool,
     views: Vec<views::OpenView>,
     view_query: Option<QueryId>,
+    settings: Settings,
+    settings_problem: Option<String>,
+    plugin_settings_problem: Option<String>,
+    last_saved_settings: Option<String>,
+    delivered_settings: BTreeMap<String, SettingValues>,
+    hotkey: settings::HotkeyState,
+    settings_plugin: usize,
+    settings_catalog: Arc<Mutex<settings_views::Catalog>>,
 }
 
 const EMPTY_ROOT_SEARCH_LIMIT: usize = 8;
 
 impl Launcher {
-    pub fn new(plugins: Vec<Box<dyn Plugin>>, frecency: Frecency) -> Self {
-        Self {
+    pub fn new(mut plugins: Vec<Box<dyn Plugin>>, frecency: Frecency) -> Self {
+        let settings_catalog = Arc::new(Mutex::new(settings_views::Catalog::default()));
+        let settings_plugin = plugins.len();
+        plugins.push(Box::new(settings_views::SettingsPlugin::new(settings_catalog.clone())));
+        let mut launcher = Self {
             plugins,
             visible: false,
             query: String::new(),
@@ -472,7 +513,17 @@ impl Launcher {
             choosing_files: false,
             views: vec![],
             view_query: None,
-        }
+            settings: Settings::default(),
+            settings_problem: None,
+            plugin_settings_problem: None,
+            last_saved_settings: None,
+            delivered_settings: BTreeMap::new(),
+            hotkey: settings::HotkeyState::default(),
+            settings_plugin,
+            settings_catalog,
+        };
+        launcher.settings_changed();
+        launcher
     }
 
     pub fn handle(&mut self, input: Input, now: Timestamp) -> Vec<Effect> {
@@ -562,11 +613,15 @@ impl Launcher {
             Input::FocusLost if self.visible => self.hide(true),
             Input::FocusLost => vec![],
             Input::TrayQuit => vec![Effect::Quit],
+            Input::TraySettings => self.open_settings(),
             Input::ClipboardChanged { excluded: true, .. } => vec![],
             Input::ClipboardChanged { copied, .. } => {
-                for plugin in &mut self.plugins {
-                    if plugin.manifest().permissions.contains(&protocol::Permission::ClipboardRead) {
-                        plugin.clipboard_changed(&copied, self.now);
+                for plugin in 0..self.plugins.len() {
+                    // A disabled Plugin's Manifest declares nothing to search, but keeps its Permissions.
+                    let manifest = self.plugins[plugin].manifest();
+                    let reads = manifest.permissions.contains(&protocol::Permission::ClipboardRead);
+                    if reads && self.settings.enabled(&manifest.id) {
+                        self.plugins[plugin].clipboard_changed(&copied, self.now);
                     }
                 }
                 vec![]
@@ -591,7 +646,9 @@ impl Launcher {
                 self.busy_timer_fired(run);
                 vec![]
             }
-            Input::HotkeyUnavailable(hotkey) => vec![hotkey_unavailable(&hotkey)],
+            Input::HotkeyUnavailable(hotkey) => self.hotkey_unavailable(hotkey),
+            Input::HotkeyRegistered(hotkey) => self.hotkey_registered(hotkey),
+            Input::SettingsFile(text) => self.settings_file_read(text),
             Input::TimerFired(Timer::Idle(hid_at)) if !self.visible && self.hidden_at == Some(hid_at) => {
                 self.leave_command_views();
                 let mut effects = self.set_query(String::new());
@@ -609,7 +666,9 @@ impl Launcher {
             }
             Input::ThemesFolder(files) => {
                 self.theme_files = files;
-                self.retheme()
+                let effects = self.retheme();
+                self.settings_changed();
+                effects
             }
         }
     }
@@ -646,11 +705,13 @@ impl Launcher {
 
     fn retheme(&mut self) -> Vec<Effect> {
         let mut effects = vec![];
-        let active = theme::active_file_name(self.windows_appearance);
+        let chosen = self.settings.theme.as_ref().map(|name| format!("{}.json", name.to_lowercase()));
+        let active = chosen.clone().unwrap_or_else(|| theme::active_file_name(self.windows_appearance).into());
         let default = || theme::shipped(self.windows_appearance);
-        let (theme, problem) = match self.theme_files.get(active).map(|text| theme::from_file(text)) {
+        let (theme, problem) = match self.theme_files.get(&active).map(|text| theme::from_file(text)) {
             Some(Ok(theme)) => (theme, None),
             Some(Err(mistake)) => (default(), Some(format!("{active}: {mistake}"))),
+            None if chosen.is_some() => (default(), Some(format!("{active} isn't in the themes folder"))),
             None => (default(), None),
         };
         if problem.is_some() && problem != self.theme_problem {

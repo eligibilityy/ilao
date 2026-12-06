@@ -1,6 +1,7 @@
 /// <reference path="./host.d.ts" />
 import type { SystemAction } from "./bindings/SystemAction";
 import type { ResultSpec } from "./bindings/ResultSpec";
+import type { SettingValue } from "./bindings/SettingValue";
 import type { Node } from "./jsx-runtime";
 import { viewHost } from "./views";
 
@@ -28,6 +29,9 @@ export type {
   TextFieldProps,
 } from "./views";
 export type { FieldValue } from "./bindings/FieldValue";
+export type { SettingKind } from "./bindings/SettingKind";
+export type { SettingSpec } from "./bindings/SettingSpec";
+export type { SettingValue } from "./bindings/SettingValue";
 
 export interface Signal {
   readonly aborted: boolean;
@@ -66,6 +70,14 @@ export function paste(text: string): void {
 /** Needs the `system` Permission. Hides the launcher, then locks, sleeps, restarts and so on. */
 export function system(action: SystemAction): void {
   __spotlight.system(action);
+}
+
+/**
+ * This Plugin's settings, as declared in its Manifest: what the user set in Settings, or each
+ * one's default. Read them when they're needed, since the user may change them at any time.
+ */
+export function settings<T extends object = Record<string, SettingValue>>(): T {
+  return JSON.parse(__spotlight.settings()) as T;
 }
 
 export interface KeyValueStore {

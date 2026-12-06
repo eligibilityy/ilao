@@ -1,12 +1,27 @@
-use std::{path::PathBuf, time::Duration};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use notify_debouncer_mini::{
     DebounceEventResult, Debouncer, new_debouncer,
     notify::{RecommendedWatcher, RecursiveMode},
 };
+use spotlight_core::protocol;
 
 // The dev command writes a Plugin's manifest and bundle one after the other.
 const QUIET_FOR: Duration = Duration::from_millis(100);
+
+/// Makes the folder if it's missing, with the published Manifest schema in it.
+pub fn set_up(folder: &Path) -> io::Result<()> {
+    fs::create_dir_all(folder)?;
+    let schema = folder.join(protocol::MANIFEST_SCHEMA_FILE_NAME);
+    if fs::read_to_string(&schema).ok().as_deref() != Some(protocol::MANIFEST_SCHEMA) {
+        fs::write(schema, protocol::MANIFEST_SCHEMA)?;
+    }
+    Ok(())
+}
 
 /// Calls `changed` after files anywhere in the plugins folder are saved.
 pub fn watch(

@@ -262,6 +262,7 @@ impl Launcher {
             self.remember(&result);
         }
         let hides = requests.iter().any(hides_launcher);
+        let moves = requests.iter().any(|r| matches!(r, Request::PushView | Request::PopView));
         if hides {
             self.leave_command_views();
         }
@@ -321,7 +322,16 @@ impl Launcher {
                 }
                 Request::PushView => effects.extend(self.push_view_of(result.source.plugin())),
                 Request::PopView => effects.extend(self.pop_view_of(result.source.plugin())),
+                Request::ChangeSetting(change) => effects.extend(self.change_setting(change)),
+                Request::OpenFolder { folder } => {
+                    effects.push(Effect::OpenFolder { folder });
+                    effects.extend(self.hide(false));
+                }
             }
+        }
+        // Settings answers at once, without sending its View again as other Plugins do.
+        if in_view && !hides && !moves && result.source.plugin() == self.settings_plugin {
+            self.show_view_again();
         }
         if remembered {
             effects.push(Effect::SaveFrecency(self.frecency.clone()));
@@ -331,5 +341,12 @@ impl Launcher {
 }
 
 fn hides_launcher(request: &Request) -> bool {
-    !matches!(request, Request::SetQuery { .. } | Request::QuitLauncher | Request::PushView | Request::PopView)
+    !matches!(
+        request,
+        Request::SetQuery { .. }
+            | Request::QuitLauncher
+            | Request::PushView
+            | Request::PopView
+            | Request::ChangeSetting(_)
+    )
 }
