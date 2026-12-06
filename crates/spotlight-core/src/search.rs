@@ -180,6 +180,7 @@ impl Launcher {
         let (mut commands, mut others): (Vec<RootResult>, Vec<RootResult>) =
             candidates.into_iter().partition(|c| matches!(c.source, Source::Command { .. }));
         commands.retain(|c| !is_recent(c));
+        others.retain(|c| !is_recent(c));
         commands.sort_by_cached_key(|c| c.row.title.to_lowercase());
         others.sort_by_cached_key(|c| (c.source.plugin(), c.row.title.to_lowercase()));
 

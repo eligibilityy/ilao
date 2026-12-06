@@ -64,6 +64,18 @@ fn recent_shows_at_most_five_picks_and_commands_skip_the_ones_already_there() {
 }
 
 #[test]
+fn apps_skip_the_ones_already_under_recent() {
+    let mut launcher = launcher_with(FakeCatalog::with(&["Paint", "Notepad"]));
+    pick(&mut launcher, "paint");
+
+    launcher.hotkey();
+
+    let shown = sections(&launcher);
+    assert_eq!(shown[0], ("Recent".into(), titles(&["Paint"])));
+    assert_eq!(shown.last().unwrap(), &("Apps".into(), titles(&["Notepad"])));
+}
+
+#[test]
 fn the_hotkey_then_enter_still_runs_the_most_recent_pick() {
     let mut launcher = launcher_with(FakeCatalog::with(&["Paint", "Notepad"]));
     pick(&mut launcher, "notepad");
