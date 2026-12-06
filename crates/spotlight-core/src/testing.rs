@@ -29,10 +29,23 @@ impl Harness {
         Self { inbox: Some(inbox), ..self }
     }
 
+    /// Takes in what Plugins send until something arrives that the launcher was waiting for. An
+    /// answer to a Root Search query it has stopped waiting on changes nothing, so it waits on.
     pub fn wait_for_answer(&mut self) {
-        let inbox = self.inbox.as_ref().expect("a Harness receiving from Plugins");
-        let input = inbox.recv_timeout(Duration::from_secs(5)).expect("a Plugin answered within 5 seconds");
-        self.send(input);
+        loop {
+            let inbox = self.inbox.as_ref().expect("a Harness receiving from Plugins");
+            let input = inbox.recv_timeout(Duration::from_secs(5)).expect("a Plugin answered within 5 seconds");
+            let stale = match &input {
+                Input::RootSearchResults { query, .. } | Input::RootSearchFailed { query, .. } => {
+                    !self.launcher.awaits_root_search(*query)
+                }
+                _ => false,
+            };
+            self.send(input);
+            if !stale {
+                return;
+            }
+        }
     }
 
     /// Takes in whatever Plugins send until something other than a Root Search answer arrives,

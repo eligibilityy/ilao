@@ -220,6 +220,11 @@ impl Launcher {
         self.plugin_results(plugin, vec![seen.result.clone()]).pop()
     }
 
+    #[cfg(feature = "testing")]
+    pub(crate) fn awaits_root_search(&self, query: QueryId) -> bool {
+        self.pending.as_ref().is_some_and(|p| p.id == query)
+    }
+
     pub(crate) fn plugin_index(&self, id: &str) -> Option<usize> {
         self.plugins.iter().position(|p| p.manifest().id == id)
     }

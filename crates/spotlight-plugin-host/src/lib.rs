@@ -223,7 +223,8 @@ pub fn desktop_plugins(desktop: Arc<dyn Desktop>) -> Vec<Box<dyn Plugin>> {
     vec![
         Box::new(builtins::windows::SwitchWindowsPlugin { desktop: desktop.clone() }),
         Box::new(builtins::windows::WindowManagementPlugin::new(desktop.clone())),
-        Box::new(builtins::windows::QuitAppsPlugin { desktop }),
+        Box::new(builtins::windows::QuitAppsPlugin { desktop: desktop.clone() }),
+        Box::new(builtins::windows::AppearancePlugin { desktop }),
     ]
 }
 

@@ -271,3 +271,24 @@ fn app_result(app: RunningApp) -> ResultSpec {
         ..ResultSpec::new(&app.process.to_string(), &app.name)
     }
 }
+
+pub struct AppearancePlugin {
+    pub desktop: Arc<dyn Desktop>,
+}
+
+impl Plugin for AppearancePlugin {
+    fn manifest(&self) -> Manifest {
+        Manifest {
+            id: "appearance".into(),
+            name: "Appearance".into(),
+            commands: vec![CommandSpec::new("toggle-dark-mode", "Toggle Dark Mode")],
+            ..Manifest::default()
+        }
+    }
+
+    fn run_command(&mut self, _run: &CommandRun) -> Answer {
+        let dark = !self.desktop.dark_mode();
+        let message = if dark { "Dark mode on" } else { "Light mode on" };
+        Answer::Now(vec![Request::SetDarkMode { dark }, Request::Hud { message: message.into() }])
+    }
+}
