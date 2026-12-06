@@ -431,11 +431,11 @@ fn follow_settings(app: &AppHandle, folder: &std::path::Path) {
         eprintln!("could not set up {}: {e}", folder.display());
     }
     let path = folder.join(settings_file::FILE_NAME);
-    dispatch(app, Input::SettingsFile(settings_file::read(&path)));
+    dispatch(app, settings_file::read(&path));
     let handle = app.clone();
-    let watcher = settings_file::watch(path, move |text| {
+    let watcher = settings_file::watch(path, move |input| {
         let app = handle.clone();
-        let _ = handle.run_on_main_thread(move || dispatch(&app, Input::SettingsFile(text)));
+        let _ = handle.run_on_main_thread(move || dispatch(&app, input));
     })
     .inspect_err(|e| eprintln!("can't apply hand edits to the settings: {e}"))
     .ok();

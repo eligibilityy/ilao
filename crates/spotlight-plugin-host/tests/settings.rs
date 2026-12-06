@@ -340,3 +340,73 @@ fn a_number_setting_that_isnt_one_is_shown_on_the_form() {
     assert_eq!(field_error(&launcher, "retentionDays").as_deref(), Some("Enter a number"));
     assert_eq!(launcher.saved_settings(), None);
 }
+
+#[test]
+fn a_settings_file_with_a_mistake_at_startup_still_gets_the_launcher_a_hotkey() {
+    let mut launcher = launcher();
+
+    launcher.settings_file(r#"{ "hotkey": "Ctrl+Spice" }"#);
+
+    assert_eq!(registered(&launcher), ["Alt+Space"]);
+    assert!(notified(&launcher).contains("settings file has a mistake"));
+}
+
+#[test]
+fn a_settings_file_that_cant_be_read_is_told_and_the_settings_are_kept() {
+    let mut launcher = launcher();
+    launcher.hotkey();
+    launcher.settings_file(r#"{ "disabled": ["spotlight/quit"] }"#);
+
+    launcher.settings_unreadable("it is locked by another app");
+
+    assert!(notified(&launcher).contains("it is locked by another app"), "{}", notified(&launcher));
+    assert_eq!(searched(&mut launcher, "quit"), Vec::<String>::new());
+}
+
+#[test]
+fn reading_back_its_own_saves_never_undoes_a_change_or_a_hand_edit() {
+    let mut launcher = launcher();
+    open_settings(&mut launcher);
+    choose(&mut launcher, "Spotlight");
+    choose(&mut launcher, "Quit Spotlight");
+    let first = launcher.saved_settings().unwrap().to_file();
+    choose(&mut launcher, "Spotlight");
+    let second = launcher.saved_settings().unwrap().to_file();
+
+    launcher.settings_file(&first);
+    launcher.settings_file(&second);
+    assert_eq!(subtitle_of(&launcher, "Spotlight"), "Disabled", "the late read of the first save changes nothing");
+
+    launcher.settings_file("{}");
+    launcher.settings_file(&second);
+    assert_eq!(subtitle_of(&launcher, "Spotlight"), "Disabled", "a hand edit back to a saved file applies");
+}
+
+#[test]
+fn a_hotkey_refused_in_settings_says_so_even_when_none_could_be_registered_at_startup() {
+    let mut launcher = launcher();
+    launcher.no_settings_file();
+    launcher.hotkey_unavailable("Alt+Space");
+    launcher.open_settings_from_tray();
+    choose(&mut launcher, "Hotkey");
+    launcher.fill("hotkey", FieldValue::text("Ctrl+Space"));
+    submit(&mut launcher);
+
+    launcher.hotkey_unavailable("Ctrl+Space");
+
+    assert_eq!(launcher.screen().toast.expect("a message").title, "Ctrl+Space is taken");
+}
+
+#[test]
+fn a_theme_named_with_capitals_by_hand_is_current_in_the_picker() {
+    let mut launcher = launcher();
+    let midnight = r##"{ "name": "Midnight", "appearance": "dark" }"##;
+    launcher.themes_folder(&[("midnight.json", midnight)]);
+    launcher.settings_file(r#"{ "theme": "Midnight" }"#);
+
+    open_settings(&mut launcher);
+
+    assert_eq!(subtitle_of(&launcher, "Theme"), "Midnight");
+    choose(&mut launcher, "Theme");
+    assert_eq!(subtitle_of(&launcher, "Midnight"), "Current");
+}

@@ -17,7 +17,7 @@ pub(crate) const COMMAND: &str = "settings";
 
 /// What the Settings Views show, kept up to date by the Launcher Core.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Catalog {
+pub(crate) struct SettingsSnapshot {
     pub settings: Settings,
     /// The hotkey in use.
     pub hotkey: String,
@@ -30,19 +30,19 @@ pub(crate) struct Catalog {
 /// The launcher's own Settings Views. They live in the Launcher Core because they change it,
 /// but speak the same protocol as any Plugin.
 pub(crate) struct SettingsPlugin {
-    catalog: Arc<Mutex<Catalog>>,
-    pages: Vec<Page>,
+    snapshot: Arc<Mutex<SettingsSnapshot>>,
+    views: Vec<OpenView>,
 }
 
-struct Page {
-    kind: PageKind,
+struct OpenView {
+    kind: ViewKind,
     // A Form's field errors, by field id, from its last save.
     errors: BTreeMap<String, String>,
 }
 
 #[derive(Clone)]
-enum PageKind {
-    Home,
+enum ViewKind {
+    Overview,
     Theme,
     Plugin(String),
     Hotkey,
@@ -58,101 +58,101 @@ const KEYWORD: &str = "keyword";
 const FOLLOW_WINDOWS: &str = "follow-windows";
 
 impl SettingsPlugin {
-    pub(crate) fn new(catalog: Arc<Mutex<Catalog>>) -> Self {
-        Self { catalog, pages: vec![Page::new(PageKind::Home)] }
+    pub(crate) fn new(snapshot: Arc<Mutex<SettingsSnapshot>>) -> Self {
+        Self { snapshot, views: vec![OpenView::new(ViewKind::Overview)] }
     }
 
-    fn top(&self) -> PageKind {
-        self.pages.last().map_or(PageKind::Home, |p| p.kind.clone())
+    fn top(&self) -> ViewKind {
+        self.views.last().map_or(ViewKind::Overview, |p| p.kind.clone())
     }
 
-    fn push(&mut self, kind: PageKind) -> Answer {
-        self.pages.push(Page::new(kind));
+    fn push(&mut self, kind: ViewKind) -> Answer {
+        self.views.push(OpenView::new(kind));
         Answer::Now(vec![Request::PushView])
     }
 
-    fn show(&self, catalog: &Catalog) -> ViewSpec {
-        let page = self.pages.last().expect("Settings always has a page");
-        match &page.kind {
-            PageKind::Home => home(catalog),
-            PageKind::Theme => themes(catalog),
-            PageKind::Plugin(id) => catalog.plugin(id).map(|m| plugin_page(catalog, m)).unwrap_or_default(),
-            PageKind::Hotkey => form(
+    fn show(&self, snapshot: &SettingsSnapshot) -> ViewSpec {
+        let view = self.views.last().expect("Settings always has a View open");
+        match &view.kind {
+            ViewKind::Overview => overview(snapshot),
+            ViewKind::Theme => themes(snapshot),
+            ViewKind::Plugin(id) => snapshot.plugin(id).map(|m| plugin_view(snapshot, m)).unwrap_or_default(),
+            ViewKind::Hotkey => form(
                 "Change Hotkey",
                 vec![FieldSpec {
                     placeholder: Some(settings::DEFAULT_HOTKEY.into()),
-                    value: Some(FieldValue::Text(catalog.hotkey.clone())),
-                    ..field("hotkey", "Hotkey", FieldKind::Text, &page.errors)
+                    value: Some(FieldValue::Text(snapshot.hotkey.clone())),
+                    ..field("hotkey", "Hotkey", FieldKind::Text, &view.errors)
                 }],
                 "Save Hotkey",
             ),
-            PageKind::Keyword { plugin, command } => {
-                let Some((manifest, command)) = catalog.command(plugin, command) else { return ViewSpec::default() };
-                let keyword = catalog.settings.keyword(&manifest.id, command).unwrap_or_default();
+            ViewKind::Keyword { plugin, command } => {
+                let Some((manifest, command)) = snapshot.command(plugin, command) else { return ViewSpec::default() };
+                let keyword = snapshot.settings.keyword(&manifest.id, command).unwrap_or_default();
                 form(
                     &format!("Keyword for {}", command.title),
                     vec![FieldSpec {
                         placeholder: Some("No Keyword".into()),
                         value: Some(FieldValue::Text(keyword)),
-                        ..field(KEYWORD, "Keyword", FieldKind::Text, &page.errors)
+                        ..field(KEYWORD, "Keyword", FieldKind::Text, &view.errors)
                     }],
                     "Save Keyword",
                 )
             }
-            PageKind::PluginSettings(id) => {
-                let Some(manifest) = catalog.plugin(id) else { return ViewSpec::default() };
-                let (values, _) = settings::plugin_values(&manifest.settings, catalog.settings.plugins.get(id));
-                let fields = manifest.settings.iter().map(|spec| setting_field(spec, &values, &page.errors)).collect();
+            ViewKind::PluginSettings(id) => {
+                let Some(manifest) = snapshot.plugin(id) else { return ViewSpec::default() };
+                let (values, _) = settings::plugin_values(&manifest.settings, snapshot.settings.plugins.get(id));
+                let fields = manifest.settings.iter().map(|spec| setting_field(spec, &values, &view.errors)).collect();
                 form(&format!("{} Settings", manifest.name), fields, "Save Settings")
             }
         }
     }
 
-    fn act(&mut self, run: &ActionRun, catalog: &Catalog) -> Answer {
+    fn act(&mut self, run: &ActionRun, snapshot: &SettingsSnapshot) -> Answer {
         let change = |change: SettingChange| Answer::Now(vec![Request::ChangeSetting(change)]);
         let toggled = |id: String| {
-            let enabled = !catalog.settings.enabled(&id);
+            let enabled = !snapshot.settings.enabled(&id);
             change(SettingChange::Enabled { id, enabled })
         };
         let (result, action) = (run.result_id.as_str(), run.action_id.as_str());
         match (self.top(), result, action) {
-            (PageKind::Home, "hotkey", _) => self.push(PageKind::Hotkey),
-            (PageKind::Home, "theme", _) => self.push(PageKind::Theme),
-            (PageKind::Home, _, OPEN) => match result.strip_prefix("plugin/") {
-                Some(id) => self.push(PageKind::Plugin(id.into())),
+            (ViewKind::Overview, "hotkey", _) => self.push(ViewKind::Hotkey),
+            (ViewKind::Overview, "theme", _) => self.push(ViewKind::Theme),
+            (ViewKind::Overview, _, OPEN) => match result.strip_prefix("plugin/") {
+                Some(id) => self.push(ViewKind::Plugin(id.into())),
                 None => Answer::Now(vec![]),
             },
-            (PageKind::Home, _, TOGGLE) => match result.strip_prefix("plugin/") {
+            (ViewKind::Overview, _, TOGGLE) => match result.strip_prefix("plugin/") {
                 Some(id) => toggled(id.into()),
                 None => Answer::Now(vec![]),
             },
-            (PageKind::Theme, FOLLOW_WINDOWS, _) => change(SettingChange::Theme(None)),
-            (PageKind::Theme, _, _) => match result.strip_prefix("theme/") {
+            (ViewKind::Theme, FOLLOW_WINDOWS, _) => change(SettingChange::Theme(None)),
+            (ViewKind::Theme, _, _) => match result.strip_prefix("theme/") {
                 Some(file) => change(SettingChange::Theme(Some(file.into()))),
                 None => Answer::Now(vec![]),
             },
-            (PageKind::Plugin(id), "plugin", _) => toggled(id),
-            (PageKind::Plugin(id), "settings", _) => self.push(PageKind::PluginSettings(id)),
-            (PageKind::Plugin(id), _, KEYWORD) => match result.strip_prefix("command/") {
-                Some(command) => self.push(PageKind::Keyword { plugin: id, command: command.into() }),
+            (ViewKind::Plugin(id), "plugin", _) => toggled(id),
+            (ViewKind::Plugin(id), "settings", _) => self.push(ViewKind::PluginSettings(id)),
+            (ViewKind::Plugin(id), _, KEYWORD) => match result.strip_prefix("command/") {
+                Some(command) => self.push(ViewKind::Keyword { plugin: id, command: command.into() }),
                 None => Answer::Now(vec![]),
             },
-            (PageKind::Plugin(id), _, TOGGLE) => match result.split_once('/') {
+            (ViewKind::Plugin(id), _, TOGGLE) => match result.split_once('/') {
                 Some((_, command)) => toggled(command_key(&id, command)),
                 None => Answer::Now(vec![]),
             },
-            (PageKind::Hotkey, FORM, SAVE) => {
+            (ViewKind::Hotkey, FORM, SAVE) => {
                 let entered = text_of(run, "hotkey");
                 self.saved_or_errors(settings::normalize_hotkey(&entered).map(SettingChange::Hotkey), "hotkey")
             }
-            (PageKind::Keyword { plugin, command }, FORM, SAVE) => {
+            (ViewKind::Keyword { plugin, command }, FORM, SAVE) => {
                 let keyword = text_of(run, KEYWORD).trim().to_string();
-                let checked = keyword_problem(catalog, &plugin, &command, &keyword)
+                let checked = keyword_problem(snapshot, &plugin, &command, &keyword)
                     .map_or(Ok(SettingChange::Keyword { command: command_key(&plugin, &command), keyword }), Err);
                 self.saved_or_errors(checked, KEYWORD)
             }
-            (PageKind::PluginSettings(id), FORM, SAVE) => {
-                let Some(manifest) = catalog.plugin(&id) else { return Answer::Now(vec![]) };
+            (ViewKind::PluginSettings(id), FORM, SAVE) => {
+                let Some(manifest) = snapshot.plugin(&id) else { return Answer::Now(vec![]) };
                 let form = run.form.clone().unwrap_or_default();
                 let mut values = SettingValues::new();
                 let mut errors = BTreeMap::new();
@@ -166,7 +166,7 @@ impl SettingsPlugin {
                         }
                     }
                 }
-                self.pages.last_mut().expect("a page").errors = errors.clone();
+                self.views.last_mut().expect("a View").errors = errors.clone();
                 if !errors.is_empty() {
                     return Answer::Now(vec![]);
                 }
@@ -181,25 +181,25 @@ impl SettingsPlugin {
 
     // A Form that saved goes back to the View beneath. One that didn't shows why.
     fn saved_or_errors(&mut self, change: Result<SettingChange, String>, field: &str) -> Answer {
-        let page = self.pages.last_mut().expect("a page");
-        page.errors.clear();
+        let view = self.views.last_mut().expect("a View");
+        view.errors.clear();
         match change {
             Ok(change) => Answer::Now(vec![Request::ChangeSetting(change), Request::PopView]),
             Err(error) => {
-                page.errors.insert(field.into(), error);
+                view.errors.insert(field.into(), error);
                 Answer::Now(vec![])
             }
         }
     }
 }
 
-impl Page {
-    fn new(kind: PageKind) -> Self {
+impl OpenView {
+    fn new(kind: ViewKind) -> Self {
         Self { kind, errors: BTreeMap::new() }
     }
 }
 
-impl Catalog {
+impl SettingsSnapshot {
     fn plugin(&self, id: &str) -> Option<&Manifest> {
         self.plugins.iter().find(|m| m.id == id)
     }
@@ -228,18 +228,18 @@ impl Plugin for SettingsPlugin {
     }
 
     fn view_results(&mut self, query: &ViewQuery) -> ViewAnswer {
-        self.pages.truncate(query.depth.max(1));
-        let catalog = self.catalog.lock().unwrap().clone();
-        ViewAnswer::Now(self.show(&catalog))
+        self.views.truncate(query.depth.max(1));
+        let snapshot = self.snapshot.lock().unwrap().clone();
+        ViewAnswer::Now(self.show(&snapshot))
     }
 
     fn close_view(&mut self, still_open: usize) {
-        self.pages.truncate(still_open.max(1));
+        self.views.truncate(still_open.max(1));
     }
 
     fn run_action(&mut self, run: &ActionRun) -> Answer {
-        let catalog = self.catalog.lock().unwrap().clone();
-        self.act(run, &catalog)
+        let snapshot = self.snapshot.lock().unwrap().clone();
+        self.act(run, &snapshot)
     }
 }
 
@@ -255,13 +255,13 @@ fn toggle(enabled: bool, what: &str) -> ActionSpec {
     ActionSpec::new(TOGGLE, &format!("{} {what}", if enabled { "Disable" } else { "Enable" }))
 }
 
-fn home(catalog: &Catalog) -> ViewSpec {
+fn overview(snapshot: &SettingsSnapshot) -> ViewSpec {
     let mut results = vec![
-        row("hotkey", "Hotkey", &catalog.hotkey, vec![ActionSpec::new(OPEN, "Change Hotkey")]),
-        row("theme", "Theme", &catalog.theme_name(), vec![ActionSpec::new(OPEN, "Choose Theme")]),
+        row("hotkey", "Hotkey", &snapshot.hotkey, vec![ActionSpec::new(OPEN, "Change Hotkey")]),
+        row("theme", "Theme", &snapshot.theme_name(), vec![ActionSpec::new(OPEN, "Choose Theme")]),
     ];
-    for manifest in &catalog.plugins {
-        let enabled = catalog.settings.enabled(&manifest.id);
+    for manifest in &snapshot.plugins {
+        let enabled = snapshot.settings.enabled(&manifest.id);
         let subtitle = if enabled { "Plugin" } else { "Plugin · Disabled" };
         let actions = vec![ActionSpec::new(OPEN, "Show Commands"), toggle(enabled, "Plugin")];
         results.push(row(&format!("plugin/{}", manifest.id), &manifest.name, subtitle, actions));
@@ -269,19 +269,19 @@ fn home(catalog: &Catalog) -> ViewSpec {
     list(results, Some("Settings".into()))
 }
 
-fn themes(catalog: &Catalog) -> ViewSpec {
-    let current = |file: Option<&str>| if catalog.settings.theme.as_deref() == file { "Current" } else { "" };
+fn themes(snapshot: &SettingsSnapshot) -> ViewSpec {
+    let current = |file: Option<&str>| if snapshot.settings.theme.as_deref() == file { "Current" } else { "" };
     let mut results =
         vec![row(FOLLOW_WINDOWS, "Follow Windows", current(None), vec![ActionSpec::new(SAVE, "Use Theme")])];
-    for (file, name) in &catalog.themes {
+    for (file, name) in &snapshot.themes {
         let actions = vec![ActionSpec::new(SAVE, "Use Theme")];
         results.push(row(&format!("theme/{file}"), name, current(Some(file)), actions));
     }
     list(results, Some("Theme".into()))
 }
 
-fn plugin_page(catalog: &Catalog, manifest: &Manifest) -> ViewSpec {
-    let settings = &catalog.settings;
+fn plugin_view(snapshot: &SettingsSnapshot, manifest: &Manifest) -> ViewSpec {
+    let settings = &snapshot.settings;
     let enabled = settings.enabled(&manifest.id);
     let mut results = vec![row(
         "plugin",
@@ -380,7 +380,7 @@ fn text_of(run: &ActionRun, field: &str) -> String {
     }
 }
 
-fn keyword_problem(catalog: &Catalog, plugin: &str, command: &str, keyword: &str) -> Option<String> {
+fn keyword_problem(snapshot: &SettingsSnapshot, plugin: &str, command: &str, keyword: &str) -> Option<String> {
     if keyword.chars().any(char::is_whitespace) {
         return Some("A Keyword is one word".into());
     }
@@ -390,9 +390,9 @@ fn keyword_problem(catalog: &Catalog, plugin: &str, command: &str, keyword: &str
     if keyword.is_empty() {
         return None;
     }
-    let others = catalog.plugins.iter().flat_map(|m| m.commands.iter().map(move |c| (m, c)));
+    let others = snapshot.plugins.iter().flat_map(|m| m.commands.iter().map(move |c| (m, c)));
     let taken = others
         .filter(|(m, c)| !(m.id == plugin && c.id == command))
-        .find(|(m, c)| catalog.settings.keyword(&m.id, c).is_some_and(|k| k.eq_ignore_ascii_case(keyword)));
+        .find(|(m, c)| snapshot.settings.keyword(&m.id, c).is_some_and(|k| k.eq_ignore_ascii_case(keyword)));
     taken.map(|(_, c)| format!("Already the Keyword for {}", c.title))
 }

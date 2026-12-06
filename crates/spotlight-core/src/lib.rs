@@ -122,6 +122,9 @@ pub enum Input {
     /// The settings file as it is now, at startup and whenever it's saved. None when there is none.
     #[serde(skip)]
     SettingsFile(Option<String>),
+    /// The settings file is there but couldn't be read.
+    #[serde(skip)]
+    SettingsUnreadable(String),
     #[serde(skip)]
     TimerFired(Timer),
     #[serde(skip)]
@@ -472,20 +475,20 @@ pub struct Launcher {
     settings: Settings,
     settings_problem: Option<String>,
     plugin_settings_problem: Option<String>,
-    last_saved_settings: Option<String>,
+    unread_saves: Vec<String>,
     delivered_settings: BTreeMap<String, SettingValues>,
     hotkey: settings::HotkeyState,
     settings_plugin: usize,
-    settings_catalog: Arc<Mutex<settings_views::Catalog>>,
+    settings_snapshot: Arc<Mutex<settings_views::SettingsSnapshot>>,
 }
 
 const EMPTY_ROOT_SEARCH_LIMIT: usize = 8;
 
 impl Launcher {
     pub fn new(mut plugins: Vec<Box<dyn Plugin>>, frecency: Frecency) -> Self {
-        let settings_catalog = Arc::new(Mutex::new(settings_views::Catalog::default()));
+        let settings_snapshot = Arc::new(Mutex::new(settings_views::SettingsSnapshot::default()));
         let settings_plugin = plugins.len();
-        plugins.push(Box::new(settings_views::SettingsPlugin::new(settings_catalog.clone())));
+        plugins.push(Box::new(settings_views::SettingsPlugin::new(settings_snapshot.clone())));
         let mut launcher = Self {
             plugins,
             visible: false,
@@ -516,11 +519,11 @@ impl Launcher {
             settings: Settings::default(),
             settings_problem: None,
             plugin_settings_problem: None,
-            last_saved_settings: None,
+            unread_saves: vec![],
             delivered_settings: BTreeMap::new(),
             hotkey: settings::HotkeyState::default(),
             settings_plugin,
-            settings_catalog,
+            settings_snapshot,
         };
         launcher.settings_changed();
         launcher
@@ -649,6 +652,7 @@ impl Launcher {
             Input::HotkeyUnavailable(hotkey) => self.hotkey_unavailable(hotkey),
             Input::HotkeyRegistered(hotkey) => self.hotkey_registered(hotkey),
             Input::SettingsFile(text) => self.settings_file_read(text),
+            Input::SettingsUnreadable(problem) => self.settings_unreadable(problem),
             Input::TimerFired(Timer::Idle(hid_at)) if !self.visible && self.hidden_at == Some(hid_at) => {
                 self.leave_command_views();
                 let mut effects = self.set_query(String::new());

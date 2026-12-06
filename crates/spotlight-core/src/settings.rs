@@ -5,13 +5,15 @@ use serde::{Deserialize, Serialize};
 use crate::{
     Effect, Launcher, Toast,
     protocol::{CommandSpec, Manifest, SettingKind, SettingSpec, SettingValue, SettingValues},
-    settings_views::{self, Catalog},
+    settings_views::{self, SettingsSnapshot},
 };
 
 pub const SCHEMA: &str = include_str!("../settings/settings.schema.json");
 pub const SCHEMA_FILE_NAME: &str = "settings.schema.json";
 
 pub const DEFAULT_HOTKEY: &str = "Alt+Space";
+
+const MOST_UNREAD_SAVES: usize = 16;
 
 /// The settings file: everything the user can change in Settings.
 #[cfg_attr(test, derive(schemars::JsonSchema))]
@@ -69,7 +71,9 @@ impl Settings {
         if !value.is_object() {
             return Err("it should hold a JSON object, in { }".into());
         }
-        let settings: Settings = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        let mut settings: Settings = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        // Theme files are found by their lowercased names.
+        settings.theme = settings.theme.map(|theme| theme.to_lowercase());
         if let Some(hotkey) = &settings.hotkey {
             normalize_hotkey(hotkey)?;
         }
@@ -241,8 +245,10 @@ struct Asked {
 impl Launcher {
     /// The settings file as it is now: None when there is none.
     pub(crate) fn settings_file_read(&mut self, text: Option<String>) -> Vec<Effect> {
-        // The launcher's own save, read back by the watcher.
-        if text.is_some() && text == self.last_saved_settings {
+        // One of the launcher's own saves, read back by the watcher. A read of an earlier save
+        // may come after a later one, and must not undo it, so the saves before it are done with too.
+        if let Some(at) = self.unread_saves.iter().position(|saved| Some(saved) == text.as_ref()) {
+            self.unread_saves.drain(..=at);
             return vec![];
         }
         let parsed = text.as_deref().map_or(Ok(Settings::default()), Settings::parse);
@@ -251,13 +257,24 @@ impl Launcher {
                 self.settings_problem = None;
                 self.adopt(settings)
             }
-            Err(problem) if self.settings_problem.as_ref() == Some(&problem) => vec![],
-            Err(problem) => {
-                let message = format!("{problem}. Spotlight keeps its current settings until it's fixed.");
-                self.settings_problem = Some(problem);
-                vec![Effect::Notify { title: "Spotlight's settings file has a mistake".into(), message }]
-            }
+            Err(problem) => self.settings_have_a_problem("Spotlight's settings file has a mistake", problem),
         }
+    }
+
+    pub(crate) fn settings_unreadable(&mut self, problem: String) -> Vec<Effect> {
+        self.settings_have_a_problem("Spotlight couldn't read its settings file", problem)
+    }
+
+    // The settings in use are kept, and the hotkey they name is still asked for, so a file
+    // broken at startup leaves the launcher one to open with.
+    fn settings_have_a_problem(&mut self, title: &str, problem: String) -> Vec<Effect> {
+        let mut effects = self.follow_hotkey_setting();
+        if self.settings_problem.as_ref() != Some(&problem) {
+            let message = format!("{problem}. Spotlight keeps its current settings until it's fixed.");
+            effects.push(Effect::Notify { title: title.into(), message });
+            self.settings_problem = Some(problem);
+        }
+        effects
     }
 
     fn adopt(&mut self, settings: Settings) -> Vec<Effect> {
@@ -280,7 +297,7 @@ impl Launcher {
         });
         let mut themes: Vec<_> = themes.collect();
         themes.sort_by_key(|(_, name)| name.to_lowercase());
-        *self.settings_catalog.lock().unwrap() = Catalog {
+        *self.settings_snapshot.lock().unwrap() = SettingsSnapshot {
             settings: self.settings.clone(),
             hotkey: self.hotkey.registered.clone().unwrap_or_else(|| self.settings.hotkey()),
             plugins: plugins.map(|p| self.plugins[p].manifest()).collect(),
@@ -335,7 +352,11 @@ impl Launcher {
 
     fn save_settings(&mut self) -> Effect {
         let text = self.settings.to_file();
-        self.last_saved_settings = Some(text.clone());
+        // Kept until read back. A watcher that misses some reads can't make the list grow for ever.
+        self.unread_saves.push(text.clone());
+        if self.unread_saves.len() > MOST_UNREAD_SAVES {
+            self.unread_saves.remove(0);
+        }
         Effect::SaveSettings { text }
     }
 
@@ -374,8 +395,11 @@ impl Launcher {
         let asked = self.hotkey.asked.take_if(|a| a.hotkey == hotkey);
         self.hotkey.refused = Some(hotkey.clone());
         match (asked, &self.hotkey.registered) {
-            (Some(Asked { in_settings_view: true, .. }), Some(current)) => {
-                let message = format!("Another app uses it, so Spotlight keeps {current}.");
+            (Some(Asked { in_settings_view: true, .. }), current) => {
+                let message = match current {
+                    Some(current) => format!("Another app uses it, so Spotlight keeps {current}."),
+                    None => "Another app uses it.".into(),
+                };
                 self.toast = Some(Toast { title: format!("{hotkey} is taken"), message });
                 vec![]
             }

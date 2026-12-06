@@ -157,6 +157,10 @@ impl Harness {
         self.send(Input::SettingsFile(None));
     }
 
+    pub fn settings_unreadable(&mut self, problem: &str) {
+        self.send(Input::SettingsUnreadable(problem.into()));
+    }
+
     pub fn hotkey_registered(&mut self, hotkey: &str) {
         self.send(Input::HotkeyRegistered(hotkey.into()));
     }

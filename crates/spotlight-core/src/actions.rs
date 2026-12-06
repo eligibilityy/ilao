@@ -262,7 +262,7 @@ impl Launcher {
             self.remember(&result);
         }
         let hides = requests.iter().any(hides_launcher);
-        let moves = requests.iter().any(|r| matches!(r, Request::PushView | Request::PopView));
+        let changes_view = requests.iter().any(|r| matches!(r, Request::PushView | Request::PopView));
         if hides {
             self.leave_command_views();
         }
@@ -330,7 +330,7 @@ impl Launcher {
             }
         }
         // Settings answers at once, without sending its View again as other Plugins do.
-        if in_view && !hides && !moves && result.source.plugin() == self.settings_plugin {
+        if in_view && !hides && !changes_view && result.source.plugin() == self.settings_plugin {
             self.show_view_again();
         }
         if remembered {

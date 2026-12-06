@@ -9,7 +9,7 @@ use notify_debouncer_mini::{
     DebounceEventResult, DebouncedEventBatch, Debouncer, new_debouncer,
     notify::{RecommendedWatcher, RecursiveMode},
 };
-use spotlight_core::settings;
+use spotlight_core::{Input, settings};
 
 pub const FILE_NAME: &str = "settings.json";
 
@@ -26,18 +26,22 @@ pub fn set_up(folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// The file's text, or None when there is none. An editor may hold the file for a moment after
+/// The file as an Input for the Launcher Core. An editor may hold the file for a moment after
 /// saving, so this retries briefly.
-pub fn read(path: &Path) -> Option<String> {
+pub fn read(path: &Path) -> Input {
+    let mut last_error = None;
     for _ in 0..10 {
         match fs::read(path) {
-            Ok(bytes) => return Some(String::from_utf8_lossy(&bytes).into_owned()),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return None,
-            Err(_) => thread::sleep(Duration::from_millis(20)),
+            Ok(bytes) => return Input::SettingsFile(Some(String::from_utf8_lossy(&bytes).into_owned())),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Input::SettingsFile(None),
+            Err(e) => {
+                last_error = Some(e);
+                thread::sleep(Duration::from_millis(20));
+            }
         }
     }
-    eprintln!("could not read {}", path.display());
-    None
+    let error = last_error.map_or_else(String::new, |e| e.to_string());
+    Input::SettingsUnreadable(format!("{}: {error}", path.display()))
 }
 
 /// Written whole and then renamed into place, so a crash never leaves half a file.
@@ -47,10 +51,10 @@ pub fn save(path: &Path, text: &str) -> io::Result<()> {
     fs::rename(&unfinished, path)
 }
 
-/// Calls `changed` with the file's text after it is saved, by the launcher or by hand.
+/// Calls `changed` with the file, read again, after it is saved by the launcher or by hand.
 pub fn watch(
     path: PathBuf,
-    changed: impl Fn(Option<String>) + Send + 'static,
+    changed: impl Fn(Input) + Send + 'static,
 ) -> notify_debouncer_mini::notify::Result<Debouncer<RecommendedWatcher>> {
     let folder = path.parent().expect("the settings file is in a folder").to_path_buf();
     let mut debouncer = new_debouncer(QUIET_FOR, move |events: DebounceEventResult| match events {
@@ -77,8 +81,8 @@ mod tests {
         fs::create_dir_all(&folder).unwrap();
         let path = folder.join(FILE_NAME);
         let (sender, received) = mpsc::channel();
-        let _watcher = watch(path.clone(), move |text| {
-            let _ = sender.send(text);
+        let _watcher = watch(path.clone(), move |input| {
+            let _ = sender.send(input);
         })
         .unwrap();
 
@@ -86,8 +90,8 @@ mod tests {
         assert!(received.recv_timeout(Duration::from_millis(500)).is_err(), "another file isn't reported");
         save(&path, r#"{ "theme": "dark" }"#).unwrap();
 
-        let text = received.recv_timeout(Duration::from_secs(1)).expect("reported within a second");
-        assert_eq!(text.as_deref(), Some(r#"{ "theme": "dark" }"#));
+        let input = received.recv_timeout(Duration::from_secs(1)).expect("reported within a second");
+        assert_eq!(input, Input::SettingsFile(Some(r#"{ "theme": "dark" }"#.into())));
         let _ = fs::remove_dir_all(&folder);
     }
 }
