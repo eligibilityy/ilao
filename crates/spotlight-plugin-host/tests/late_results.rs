@@ -153,7 +153,7 @@ fn a_slow_plugins_result_stays_in_recently_used() {
 
     launcher.hotkey();
 
-    assert_eq!(launcher.titles(), ["V"]);
+    assert_eq!(launcher.recent(), ["V"]);
 }
 
 #[test]
@@ -171,7 +171,7 @@ fn a_slow_plugins_result_stays_in_recently_used_after_a_restart() {
     let mut launcher = launcher.restart(plugins);
     launcher.hotkey();
 
-    assert_eq!(launcher.titles(), ["V"]);
+    assert_eq!(launcher.recent(), ["V"]);
 }
 
 #[test]

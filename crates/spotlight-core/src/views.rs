@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    CommandView, Effect, Form, Key, Launcher, Layout, RootResult, Source, Toast, View,
+    CommandView, Effect, Form, Key, Launcher, Layout, RootResult, Section, Source, Toast, View,
     form::FormState,
     protocol::{
         CommandMode, CommandSpec, FieldKind, FieldValue, PluginFailure, QueryId, ViewAnswer, ViewQuery, ViewSpec,
@@ -303,6 +303,17 @@ impl Launcher {
             Key::Up | Key::Left => self.selected.checked_sub(step).unwrap_or(self.selected),
             _ => (self.selected + step).min(last),
         };
+    }
+
+    pub(crate) fn sections(&self, results: usize) -> Vec<Section> {
+        if results == 0 {
+            return vec![];
+        }
+        match self.views.last() {
+            Some(view) => vec![Section::new(&view.title, 0)],
+            None if self.query.is_empty() => self.empty_sections.clone(),
+            None => vec![Section::new("Results", 0)],
+        }
     }
 
     pub(crate) fn view_screen(&self) -> View {

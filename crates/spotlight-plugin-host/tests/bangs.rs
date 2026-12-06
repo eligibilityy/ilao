@@ -129,7 +129,7 @@ fn bang_searches_are_never_remembered() {
 
     launcher.hotkey();
 
-    assert_eq!(launcher.titles(), Vec::<String>::new());
+    assert_eq!(launcher.recent(), Vec::<String>::new());
 }
 
 fn manage_bangs(launcher: &mut Harness) {

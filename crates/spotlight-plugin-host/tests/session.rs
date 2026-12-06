@@ -41,7 +41,7 @@ fn reopening_after_90_seconds_hidden_shows_an_empty_root_search() {
     let root = launcher.screen().root_search().clone();
     assert_eq!(root.query, "");
     assert_ne!(root.query_revision, revision, "the search box is told to clear");
-    assert_eq!(launcher.titles(), ["Discord"]);
+    assert_eq!(launcher.recent(), ["Discord"]);
     assert_eq!(root.selected, Some(0));
 }
 

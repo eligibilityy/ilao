@@ -262,14 +262,12 @@ fn an_app_installed_while_the_launcher_runs_shows_up_when_reopened() {
 }
 
 #[test]
-fn an_empty_root_search_shows_nothing_before_anything_is_used() {
+fn an_empty_root_search_shows_no_recent_picks_before_anything_is_used() {
     let mut launcher = launcher();
+
     launcher.hotkey();
 
-    launcher.press(Key::Enter);
-
-    assert!(launcher.titles().is_empty());
-    assert_eq!(launcher.effects(), [Effect::Show]);
+    assert!(launcher.recent().is_empty());
 }
 
 #[test]
@@ -282,12 +280,12 @@ fn an_empty_root_search_shows_recently_used_results_most_recent_first() {
     launcher.hotkey();
 
     assert_eq!(launcher.screen().root_search().query, "");
-    assert_eq!(launcher.titles(), ["Discord", "Visual Studio Code"]);
+    assert_eq!(launcher.recent(), ["Discord", "Visual Studio Code"]);
 }
 
 #[test]
-fn an_empty_root_search_shows_eight_at_most() {
-    let names: Vec<String> = (1..=9).map(|n| format!("App {n}")).collect();
+fn an_empty_root_search_shows_five_recent_picks_at_most() {
+    let names: Vec<String> = (1..=6).map(|n| format!("App {n}")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let mut launcher = launcher_with(FakeCatalog::with(&names));
     for name in &names {
@@ -297,7 +295,7 @@ fn an_empty_root_search_shows_eight_at_most() {
 
     launcher.hotkey();
 
-    assert_eq!(launcher.titles(), ["App 9", "App 8", "App 7", "App 6", "App 5", "App 4", "App 3", "App 2"]);
+    assert_eq!(launcher.recent(), ["App 6", "App 5", "App 4", "App 3", "App 2"]);
 }
 
 #[test]
@@ -360,7 +358,7 @@ fn an_uninstalled_app_drops_out_of_recently_used() {
     catalog.uninstall("Discord");
     launcher.hotkey();
 
-    assert_eq!(launcher.titles(), ["Calculator"]);
+    assert_eq!(launcher.recent(), ["Calculator"]);
 }
 
 #[test]

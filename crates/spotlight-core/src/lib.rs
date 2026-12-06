@@ -297,12 +297,27 @@ pub struct ListView {
     pub query: String,
     pub query_revision: u32,
     pub results: Vec<ResultRow>,
+    pub sections: Vec<Section>,
     pub selected: Option<usize>,
     pub primary_action: Option<String>,
     pub primary_shortcut: Shortcut,
     pub layout: Layout,
     pub detail: Option<Detail>,
     pub form: Option<Form>,
+}
+
+/// A heading drawn above the Result at `start`, until the next one.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Section {
+    pub title: String,
+    pub start: usize,
+}
+
+impl Section {
+    pub(crate) fn new(title: &str, start: usize) -> Self {
+        Self { title: title.into(), start }
+    }
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -351,6 +366,7 @@ pub struct ResultRow {
     pub subtitle: String,
     pub icon: Option<Icon>,
     pub answer: bool,
+    pub keyword: Option<String>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -403,6 +419,7 @@ pub struct Launcher {
     query: String,
     query_revision: u32,
     results: Vec<RootResult>,
+    empty_sections: Vec<Section>,
     selected: usize,
     next_query: u32,
     pending: Option<search::Pending>,
@@ -434,7 +451,7 @@ pub struct Launcher {
     settings_snapshot: Arc<Mutex<settings_views::SettingsSnapshot>>,
 }
 
-const EMPTY_ROOT_SEARCH_LIMIT: usize = 8;
+const RECENT_LIMIT: usize = 5;
 
 impl Launcher {
     pub fn new(mut plugins: Vec<Box<dyn Plugin>>, frecency: Frecency) -> Self {
@@ -447,6 +464,7 @@ impl Launcher {
             query: String::new(),
             query_revision: 0,
             results: vec![],
+            empty_sections: vec![],
             selected: 0,
             next_query: 0,
             pending: None,
@@ -704,6 +722,7 @@ impl Launcher {
         ListView {
             query: self.query.clone(),
             query_revision: self.query_revision,
+            sections: self.sections(results.len()),
             results,
             selected,
             primary_action,

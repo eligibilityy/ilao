@@ -3,6 +3,7 @@ import type { Detail } from "./Detail";
 import type { Form } from "./Form";
 import type { Layout } from "./Layout";
 import type { ResultRow } from "./ResultRow";
+import type { Section } from "./Section";
 import type { Shortcut } from "./Shortcut";
 
-export type CommandView = { title: string, query: string, queryRevision: number, results: Array<ResultRow>, selected: number | null, primaryAction: string | null, primaryShortcut: Shortcut, layout: Layout, detail: Detail | null, form: Form | null, };
+export type CommandView = { title: string, query: string, queryRevision: number, results: Array<ResultRow>, sections: Array<Section>, selected: number | null, primaryAction: string | null, primaryShortcut: Shortcut, layout: Layout, detail: Detail | null, form: Form | null, };

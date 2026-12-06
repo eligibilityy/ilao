@@ -184,6 +184,14 @@ impl Harness {
         self.screen().list().results.iter().map(|r| r.title.clone()).collect()
     }
 
+    /// The titles under the empty Root Search's "Recent" heading.
+    pub fn recent(&self) -> Vec<String> {
+        let list = self.screen().root_search().clone();
+        let Some(at) = list.sections.iter().position(|s| s.title == "Recent") else { return vec![] };
+        let end = list.sections.get(at + 1).map_or(list.results.len(), |s| s.start);
+        list.results[list.sections[at].start..end].iter().map(|r| r.title.clone()).collect()
+    }
+
     pub fn screen(&self) -> ScreenModel {
         self.launcher.screen()
     }

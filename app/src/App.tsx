@@ -142,11 +142,11 @@ export default function App() {
         <GridView ref={list} list={root} columns={root.layout.columns} send={send} />
       ) : root.layout.type === "list" && root.layout.detailPane ? (
         <div className="split">
-          <ResultList ref={list} list={root} heading={title} send={send} />
+          <ResultList ref={list} list={root} inView={title !== null} send={send} />
           <DetailView detail={root.detail} />
         </div>
       ) : (
-        <ResultList ref={list} list={root} heading={title} send={send} />
+        <ResultList ref={list} list={root} inView={title !== null} send={send} />
       )}
       <footer className="footer">
         <span className="footer-result">

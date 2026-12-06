@@ -75,7 +75,7 @@ fn an_empty_root_search_shows_the_most_frecent_first() {
 
     launcher.hotkey();
 
-    assert_eq!(launcher.titles(), ["Paint", "Paint 3D"]);
+    assert_eq!(launcher.recent(), ["Paint", "Paint 3D"]);
 }
 
 #[test]
@@ -86,7 +86,7 @@ fn quitting_is_never_remembered() {
 
     launcher.hotkey();
 
-    assert_eq!(launcher.titles(), ["Paint"]);
+    assert_eq!(launcher.recent(), ["Paint"]);
 }
 
 #[test]
@@ -98,7 +98,7 @@ fn frecency_survives_a_restart() {
     let mut launcher = launcher.restart(rust_plugins(Box::new(catalog)));
 
     launcher.hotkey();
-    assert_eq!(launcher.titles(), ["Paint 3D"]);
+    assert_eq!(launcher.recent(), ["Paint 3D"]);
     launcher.type_over("pa");
     assert_eq!(launcher.titles(), ["Paint 3D", "Paint"]);
 }
@@ -112,7 +112,7 @@ fn a_result_not_picked_for_months_is_forgotten() {
     run(&mut launcher, "paint 3d");
 
     launcher.hotkey();
-    assert_eq!(launcher.titles(), ["Paint 3D"]);
+    assert_eq!(launcher.recent(), ["Paint 3D"]);
 }
 
 struct Brushes;
@@ -160,7 +160,7 @@ fn a_result_not_picked_for_months_is_forgotten_even_if_nothing_else_is_picked() 
 
     launcher.hotkey();
 
-    assert_eq!(launcher.titles(), Vec::<String>::new());
+    assert_eq!(launcher.recent(), Vec::<String>::new());
 }
 
 #[test]

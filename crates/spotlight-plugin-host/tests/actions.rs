@@ -253,7 +253,7 @@ fn running_any_action_counts_as_picking_the_result() {
 
     launcher.hotkey();
 
-    assert_eq!(launcher.titles(), ["Discord"]);
+    assert_eq!(launcher.recent(), ["Discord"]);
 }
 
 #[test]

@@ -1,5 +1,5 @@
 use crate::{
-    EMPTY_ROOT_SEARCH_LIMIT, Effect, Launcher, PRIMARY, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Source, Timer,
+    Effect, Launcher, PRIMARY, RECENT_LIMIT, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Section, Source, Timer,
     Toast,
     protocol::{ActionSpec, PluginFailure, QueryId, Ranking, ResultSpec, RootSearchAnswer, RootSearchQuery},
     ranking,
@@ -37,7 +37,7 @@ impl Launcher {
             for &plugin in &waiting {
                 self.plugins[plugin].cancel_root_search(id);
             }
-            self.results = self.remembered_results(&candidates, &waiting);
+            self.show_sections(candidates, &waiting);
             self.settle_selection();
             return vec![];
         }
@@ -174,6 +174,34 @@ impl Launcher {
         true
     }
 
+    fn show_sections(&mut self, candidates: Vec<RootResult>, answering_later: &[usize]) {
+        let recent = self.remembered_results(&candidates, answering_later);
+        let is_recent = |c: &RootResult| recent.iter().any(|r| r.row.id == c.row.id);
+        let (mut commands, mut others): (Vec<RootResult>, Vec<RootResult>) =
+            candidates.into_iter().partition(|c| matches!(c.source, Source::Command { .. }));
+        commands.retain(|c| !is_recent(c));
+        commands.sort_by_cached_key(|c| c.row.title.to_lowercase());
+        others.sort_by_cached_key(|c| (c.source.plugin(), c.row.title.to_lowercase()));
+
+        let mut sections = vec![];
+        let mut results = vec![];
+        let mut add = |title: String, rows: Vec<RootResult>| {
+            if !rows.is_empty() {
+                sections.push(Section::new(&title, results.len()));
+                results.extend(rows);
+            }
+        };
+        add("Recent".into(), recent);
+        add("Commands".into(), commands);
+        while let Some(plugin) = others.first().map(|r| r.source.plugin()) {
+            let rest =
+                others.split_off(others.iter().position(|r| r.source.plugin() != plugin).unwrap_or(others.len()));
+            add(self.manifest_of(plugin).name, std::mem::replace(&mut others, rest));
+        }
+        self.empty_sections = sections;
+        self.results = results;
+    }
+
     fn remembered_results(&self, candidates: &[RootResult], answering_later: &[usize]) -> Vec<RootResult> {
         self.frecency
             .most_frecent(self.now)
@@ -182,7 +210,7 @@ impl Launcher {
                 let current = candidates.iter().find(|c| c.row.id == id);
                 current.cloned().or_else(|| self.as_last_seen(&id, answering_later))
             })
-            .take(EMPTY_ROOT_SEARCH_LIMIT)
+            .take(RECENT_LIMIT)
             .collect()
     }
 
@@ -218,6 +246,7 @@ impl Launcher {
                         subtitle: manifest.name.clone(),
                         icon: None,
                         answer: false,
+                        keyword: c.keyword,
                     },
                     source: Source::Command { plugin, command_id: c.id },
                     ranking: Ranking::ByTitle,
@@ -250,6 +279,7 @@ impl Launcher {
                     subtitle: manifest.name.clone(),
                     icon: None,
                     answer: false,
+                    keyword: None,
                 },
                 source: Source::Fallback { plugin, command_id: f.id },
                 ranking: Ranking::ByTitle,
@@ -272,6 +302,7 @@ impl Launcher {
                     subtitle: r.subtitle,
                     icon: r.icon,
                     answer: r.ranking == Ranking::FromQuery,
+                    keyword: None,
                 },
                 source: Source::PluginResult { plugin, result_id: r.id },
                 ranking: r.ranking,

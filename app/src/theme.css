@@ -118,6 +118,14 @@ input::placeholder {
   height: 40px;
   padding: 0 10px;
   border-radius: var(--sl-radius);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 40px;
+}
+.section:not(:first-child) {
+  margin-top: 14px;
+}
+.result .keyword {
+  margin-left: -4px;
 }
 .result.selected,
 .answer.selected,
