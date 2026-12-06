@@ -1,0 +1,8 @@
+{
+  "$schema": "../../crates/spotlight-core/plugins/manifest.schema.json",
+  "id": "emoji",
+  "name": "Emoji & Symbols",
+  "apiVersion": 1,
+  "commands": [{ "id": "search-emoji", "title": "Search Emoji & Symbols", "mode": "view", "keyword": "e" }],
+  "permissions": ["paste", "clipboard-write"]
+}

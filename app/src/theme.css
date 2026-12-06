@@ -166,6 +166,12 @@ input::placeholder {
   line-height: 24px;
   text-align: center;
 }
+.icon.emoji {
+  font-family: "Segoe UI Emoji", var(--sl-font);
+  font-size: 18px;
+  line-height: 22px;
+  text-align: center;
+}
 .icon.placeholder {
   border-radius: 6px;
   background: var(--sl-accent);
@@ -512,6 +518,8 @@ kbd {
   padding: 10px 12px;
 }
 .cell {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -536,6 +544,12 @@ kbd {
   height: 50%;
   font-size: 32px;
   line-height: normal;
+}
+.cell-content .icon.emoji {
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .cell-content .icon.image {
   width: 100%;

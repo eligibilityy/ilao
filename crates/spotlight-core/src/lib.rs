@@ -387,6 +387,7 @@ pub enum Icon {
     File { path: String },
     Image { path: String },
     Symbol { symbol: Symbol },
+    Emoji { emoji: String },
 }
 
 impl Icon {
