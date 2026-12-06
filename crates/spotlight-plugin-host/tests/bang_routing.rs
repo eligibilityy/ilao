@@ -59,6 +59,7 @@ fn search(site: &str) -> ResultSpec {
         actions: vec![ActionSpec::new("open", "Open")],
         completion: None,
         detail: None,
+        search_terms: vec![],
     }
 }
 
@@ -72,6 +73,7 @@ fn suggestion(bang: &str) -> ResultSpec {
         actions: vec![ActionSpec::new("use", "Use Bang")],
         completion: Some(format!("{bang} ")),
         detail: None,
+        search_terms: vec![],
     }
 }
 

@@ -9,6 +9,7 @@ const GLYPHS: Record<Symbol, string> = {
   copy: "",
   globe: "",
   text: "",
+  settings: "",
 };
 
 export function IconView({ icon }: { icon: Icon | null }) {

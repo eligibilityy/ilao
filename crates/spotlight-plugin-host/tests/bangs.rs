@@ -114,6 +114,7 @@ fn search_google_ends_every_root_search() {
     let mut launcher = launcher_with_builtins();
     launcher.hotkey();
     launcher.type_text("disc");
+    wait_until(&mut launcher, |l| l.titles().last().is_some_and(|t| t.starts_with("Search Google")));
     assert_eq!(launcher.titles(), ["Discord", "Search Google for disc"]);
 
     launcher.press(Key::Down);

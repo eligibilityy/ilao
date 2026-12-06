@@ -1,0 +1,8 @@
+{
+  "$schema": "../../crates/spotlight-core/plugins/manifest.schema.json",
+  "id": "windows-settings",
+  "name": "Windows Settings",
+  "apiVersion": 1,
+  "rootSearch": true,
+  "permissions": ["open"]
+}

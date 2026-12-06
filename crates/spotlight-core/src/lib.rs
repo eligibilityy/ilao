@@ -405,6 +405,7 @@ pub enum Symbol {
     Copy,
     Globe,
     Text,
+    Settings,
 }
 
 impl ScreenModel {
@@ -761,6 +762,7 @@ impl Launcher {
                     actions: result.actions.clone(),
                     completion: result.completion.clone(),
                     detail: None,
+                    search_terms: result.search_terms.clone(),
                 },
             };
             self.frecency.see(&result.row.id, seen);
@@ -808,6 +810,7 @@ struct RootResult {
     actions: Vec<ActionSpec>,
     completion: Option<String>,
     detail: Option<Detail>,
+    search_terms: Vec<String>,
 }
 
 const PRIMARY: usize = 0;

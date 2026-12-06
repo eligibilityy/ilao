@@ -32,7 +32,7 @@ pub(crate) fn action_panel_shortcut() -> Shortcut {
 
 impl OpenActionPanel {
     fn shown(&self) -> Vec<usize> {
-        ranking::matching(&self.filter, self.result.actions.iter().map(|a| a.title.as_str()))
+        ranking::matching(&self.filter, self.result.actions.iter().map(|a| (a.title.as_str(), &[][..])))
     }
 }
 

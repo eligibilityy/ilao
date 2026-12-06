@@ -46,6 +46,7 @@ impl Plugin for Notes {
             ],
             completion: None,
             detail: None,
+            search_terms: vec![],
         }])
     }
 
@@ -232,7 +233,8 @@ fn copy_path_copies_where_the_app_is_installed() {
         effects,
         [
             Effect::CopyToClipboard { text: r"C:\Program Files\Discord\Discord.exe".into() },
-            Effect::Hide { give_focus_back: true }
+            Effect::Hide { give_focus_back: true },
+            Effect::Hud { message: "Copied to Clipboard".into() },
         ]
     );
 }

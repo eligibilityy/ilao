@@ -1,12 +1,13 @@
 mod common;
 
-use common::launcher_with_builtins;
+use common::{launcher_with_builtins, wait_until};
 use spotlight_core::{Confirmation, Effect, Key, SystemAction, Target, testing::Harness};
 
 fn picked(title: &str) -> Harness {
     let mut launcher = launcher_with_builtins();
     launcher.hotkey();
     launcher.type_text(title);
+    wait_until(&mut launcher, |l| l.titles().first().map(String::as_str) == Some(title));
     let list = launcher.screen().list().clone();
     assert_eq!(list.results[list.selected.unwrap()].title, title);
     launcher.press(Key::Enter);

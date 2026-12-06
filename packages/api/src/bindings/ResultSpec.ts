@@ -4,4 +4,8 @@ import type { Icon } from "../../../../app/src/bindings/Icon";
 import type { ActionSpec } from "./ActionSpec";
 import type { Ranking } from "./Ranking";
 
-export type ResultSpec = { id: string, title: string, subtitle?: string, icon?: Icon, ranking?: Ranking, actions?: Array<ActionSpec>, completion?: string, detail?: Detail, };
+export type ResultSpec = { id: string, title: string, subtitle?: string, icon?: Icon, ranking?: Ranking, actions?: Array<ActionSpec>, completion?: string, detail?: Detail, 
+/**
+ * Other words the Result is found by besides its title, such as "wifi" for "Wi-Fi".
+ */
+searchTerms?: Array<string>, };

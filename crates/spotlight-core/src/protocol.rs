@@ -225,6 +225,10 @@ pub struct ResultSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub detail: Option<Detail>,
+    /// Other words the Result is found by besides its title, such as "wifi" for "Wi-Fi".
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
+    pub search_terms: Vec<String>,
 }
 
 impl ResultSpec {
@@ -238,6 +242,7 @@ impl ResultSpec {
             actions: vec![],
             completion: None,
             detail: None,
+            search_terms: vec![],
         }
     }
 }

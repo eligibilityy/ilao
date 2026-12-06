@@ -77,7 +77,7 @@ fn add_memo(app_data: &AppData, id: &str, store: &str) {
 fn run(launcher: &mut Harness, command: &str) {
     launcher.type_over(command);
     launcher.press(Key::Enter);
-    launcher.wait_for_answer();
+    launcher.wait_for_run_answer();
 }
 
 fn recalled(launcher: &mut Harness, id: &str) -> String {

@@ -60,7 +60,7 @@ fn say_hi(launcher: &mut Harness) {
     launcher.hotkey();
     launcher.type_text("say hi");
     launcher.press(Key::Enter);
-    launcher.wait_for_answer();
+    launcher.wait_for_run_answer();
 }
 
 #[test]
@@ -94,13 +94,13 @@ fn an_open_view_of_the_reloaded_plugin_draws_again() {
     let (mut launcher, mut reloader) = folder.load();
     launcher.hotkey();
     launcher.type_text("ls ");
-    launcher.wait_for_answer();
+    launcher.wait_for_run_answer();
     assert_eq!(launcher.titles(), ["Before"]);
 
     folder.save_bundle("lister", &lister_showing("After"));
     reload(&mut launcher, &mut reloader);
     assert_eq!(launcher.titles(), Vec::<String>::new(), "the old Results can't be acted on");
-    launcher.wait_for_answer();
+    launcher.wait_for_run_answer();
 
     assert_eq!(launcher.titles(), ["After"]);
 }
@@ -141,7 +141,7 @@ fn only_the_changed_plugin_is_reloaded() {
         launcher.hotkey();
         launcher.type_text("count up");
         launcher.press(Key::Enter);
-        launcher.wait_for_answer();
+        launcher.wait_for_run_answer();
     };
     count_up(&mut launcher);
 

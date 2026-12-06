@@ -35,6 +35,20 @@ impl Harness {
         self.send(input);
     }
 
+    /// Takes in whatever Plugins send until something other than a Root Search answer arrives,
+    /// such as a run's answer or a View's Results.
+    pub fn wait_for_run_answer(&mut self) {
+        loop {
+            let inbox = self.inbox.as_ref().expect("a Harness receiving from Plugins");
+            let input = inbox.recv_timeout(Duration::from_secs(5)).expect("a Plugin answered within 5 seconds");
+            let ran = !matches!(input, Input::RootSearchResults { .. } | Input::RootSearchFailed { .. });
+            self.send(input);
+            if ran {
+                return;
+            }
+        }
+    }
+
     pub fn restart(self, plugins: Vec<Box<dyn Plugin>>) -> Self {
         let saved = self.effects.iter().rev().find_map(|e| match e {
             Effect::SaveFrecency(frecency) => Some(frecency.clone()),

@@ -54,6 +54,7 @@ fn calculate(query: &str) -> Option<ResultSpec> {
         actions: vec![ActionSpec::new("copy", "Copy Answer").with_icon(Icon::symbol(Symbol::Copy))],
         completion: None,
         detail: None,
+        search_terms: vec![],
     })
 }
 

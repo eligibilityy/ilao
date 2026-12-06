@@ -236,8 +236,8 @@ impl Launcher {
     fn show_view_list(&mut self) {
         let view = self.views.last().expect("an open View");
         self.results = if view.filtering {
-            let titles = view.list.iter().map(|r| r.row.title.as_str());
-            ranking::matching(&self.query, titles).into_iter().map(|i| view.list[i].clone()).collect()
+            let items = view.list.iter().map(|r| (r.row.title.as_str(), r.search_terms.as_slice()));
+            ranking::matching(&self.query, items).into_iter().map(|i| view.list[i].clone()).collect()
         } else {
             view.list.clone()
         };

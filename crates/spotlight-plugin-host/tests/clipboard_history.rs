@@ -2,7 +2,7 @@ mod common;
 
 use std::{fs, path::PathBuf, time::Duration};
 
-use common::{FakeCatalog, NoFiles, START_MENU, launcher_with_builtins, plugin_inbox};
+use common::{FakeCatalog, NoFiles, START_MENU, launcher_with_builtins, plugin_inbox, wait_until};
 use spotlight_core::{ClipboardContent, Copied, Effect, Key, Shortcut, testing::Harness};
 use spotlight_plugin_host::{Folders, load_plugins};
 
@@ -218,7 +218,7 @@ fn run_command(launcher: &mut Harness, title: &str) {
         launcher.hotkey();
     }
     launcher.type_over(title);
-    assert_eq!(launcher.titles().first().map(String::as_str), Some(title));
+    wait_until(launcher, |l| l.titles().first().map(String::as_str) == Some(title));
     launcher.press(Key::Enter);
 }
 
@@ -342,7 +342,7 @@ fn clear_history_asks_first_then_removes_everything() {
     assert_eq!(launcher.titles().len(), 2);
 
     launcher.press(Key::Enter);
-    launcher.wait_for_answer();
+    launcher.wait_for_run_answer();
 
     assert_eq!(launcher.titles(), Vec::<String>::new());
     assert!(!app_data.everything_stored().contains("not really a png"));

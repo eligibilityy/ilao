@@ -253,6 +253,7 @@ impl Launcher {
                     actions: vec![ActionSpec { confirm: c.confirm, ..ActionSpec::new("run", "Run Command") }],
                     completion: None,
                     detail: None,
+                    search_terms: vec![],
                 });
             }
             if manifest.root_search {
@@ -286,6 +287,7 @@ impl Launcher {
                 actions: vec![ActionSpec::new("run", "Run Command")],
                 completion: None,
                 detail: None,
+                search_terms: vec![],
             }));
         }
         fallbacks
@@ -309,6 +311,7 @@ impl Launcher {
                 actions: r.actions,
                 completion: r.completion,
                 detail: r.detail,
+                search_terms: r.search_terms,
             })
             .collect()
     }

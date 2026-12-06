@@ -62,6 +62,7 @@ fn result(title: &str) -> ResultSpec {
         actions: vec![ActionSpec::new("open", "Open")],
         completion: None,
         detail: None,
+        search_terms: vec![],
     }
 }
 
