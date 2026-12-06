@@ -220,7 +220,10 @@ pub fn rust_plugins(catalog: Box<dyn AppCatalog>) -> Vec<Box<dyn Plugin>> {
 }
 
 pub fn desktop_plugins(desktop: Arc<dyn Desktop>) -> Vec<Box<dyn Plugin>> {
-    vec![Box::new(builtins::windows::SwitchWindowsPlugin { desktop })]
+    vec![
+        Box::new(builtins::windows::SwitchWindowsPlugin { desktop: desktop.clone() }),
+        Box::new(builtins::windows::WindowManagementPlugin::new(desktop)),
+    ]
 }
 
 #[derive(Debug, Clone, PartialEq)]

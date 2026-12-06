@@ -1,10 +1,10 @@
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use spotlight_core::{
-    Icon, Shortcut, Symbol, WindowChange,
+    Icon, Rect, Shortcut, Symbol, WindowChange,
     protocol::{
-        ActionRun, ActionSpec, Answer, CommandSpec, Manifest, Plugin, Request, ResultSpec, ViewAnswer, ViewQuery,
-        ViewSpec,
+        ActionRun, ActionSpec, Answer, CommandRun, CommandSpec, Manifest, Plugin, Request, ResultSpec, ViewAnswer,
+        ViewQuery, ViewSpec,
     },
 };
 
@@ -70,4 +70,123 @@ fn app_icon(window: &OpenWindow) -> Icon {
         Some(path) => Icon::File { path: path.clone() },
         None => Icon::symbol(Symbol::Window),
     }
+}
+
+pub struct WindowManagementPlugin {
+    pub desktop: Arc<dyn Desktop>,
+    moved: HashMap<u64, Moved>,
+}
+
+impl WindowManagementPlugin {
+    pub fn new(desktop: Arc<dyn Desktop>) -> Self {
+        Self { desktop, moved: HashMap::new() }
+    }
+}
+
+struct Moved {
+    before: Rect,
+    placed: Rect,
+}
+
+const ARRANGEMENTS: [(&str, &str); 9] = [
+    ("left-half", "Left Half"),
+    ("right-half", "Right Half"),
+    ("top-half", "Top Half"),
+    ("bottom-half", "Bottom Half"),
+    ("maximize", "Maximize"),
+    ("almost-maximize", "Almost Maximize"),
+    ("center", "Center"),
+    ("restore", "Restore"),
+    ("next-display", "Next Display"),
+];
+
+impl Plugin for WindowManagementPlugin {
+    fn manifest(&self) -> Manifest {
+        Manifest {
+            id: "window-management".into(),
+            name: "Window Management".into(),
+            commands: ARRANGEMENTS.iter().map(|(id, title)| CommandSpec::new(id, title)).collect(),
+            ..Manifest::default()
+        }
+    }
+
+    fn run_command(&mut self, run: &CommandRun) -> Answer {
+        let window = self.desktop.window_before_launcher();
+        let Some((window, frame)) = window.and_then(|w| Some((w, self.desktop.frame(w)?))) else {
+            return Answer::Now(vec![Request::Hud { message: "No window to move".into() }]);
+        };
+        let areas = self.desktop.work_areas();
+        let Some(on) = monitor_of(frame, &areas) else { return Answer::Now(vec![]) };
+        let area = areas[on];
+        let change = match run.command_id.as_str() {
+            "left-half" => WindowChange::Place(Rect::new(area.x, area.y, area.width / 2, area.height)),
+            "right-half" => {
+                let half = area.width / 2;
+                WindowChange::Place(Rect::new(area.x + half, area.y, area.width - half, area.height))
+            }
+            "top-half" => WindowChange::Place(Rect::new(area.x, area.y, area.width, area.height / 2)),
+            "bottom-half" => {
+                let half = area.height / 2;
+                WindowChange::Place(Rect::new(area.x, area.y + half, area.width, area.height - half))
+            }
+            "maximize" => WindowChange::Maximize,
+            "almost-maximize" => WindowChange::Place(centred(area, area.width * 9 / 10, area.height * 9 / 10)),
+            "center" => WindowChange::Place(centred(area, frame.width.min(area.width), frame.height.min(area.height))),
+            "restore" => match self.moved.remove(&window) {
+                Some(moved) if near(moved.placed, frame) => WindowChange::Place(moved.before),
+                _ => WindowChange::Restore,
+            },
+            "next-display" if areas.len() > 1 => {
+                WindowChange::Place(carried(frame, area, areas[(on + 1) % areas.len()]))
+            }
+            "next-display" => return Answer::Now(vec![Request::Hud { message: "No other display".into() }]),
+            _ => return Answer::Now(vec![]),
+        };
+        if let WindowChange::Place(placed) = change
+            && run.command_id != "restore"
+        {
+            let before = match self.moved.get(&window) {
+                Some(moved) if near(moved.placed, frame) => moved.before,
+                _ => frame,
+            };
+            self.moved.insert(window, Moved { before, placed });
+        }
+        Answer::Now(vec![Request::Window { window, change }])
+    }
+}
+
+const PIXELS_OFF: i32 = 2;
+
+fn near(placed: Rect, frame: Rect) -> bool {
+    let off = |a: i32, b: i32| (a - b).abs() <= PIXELS_OFF;
+    off(placed.x, frame.x)
+        && off(placed.y, frame.y)
+        && off(placed.width, frame.width)
+        && off(placed.height, frame.height)
+}
+
+fn monitor_of(frame: Rect, areas: &[Rect]) -> Option<usize> {
+    let overlap = |a: &Rect| {
+        let width = (frame.x + frame.width).min(a.x + a.width) - frame.x.max(a.x);
+        let height = (frame.y + frame.height).min(a.y + a.height) - frame.y.max(a.y);
+        i64::from(width.max(0)) * i64::from(height.max(0))
+    };
+    let best = (0..areas.len()).max_by_key(|&i| (overlap(&areas[i]), std::cmp::Reverse(i)))?;
+    Some(best)
+}
+
+fn centred(area: Rect, width: i32, height: i32) -> Rect {
+    Rect::new(area.x + (area.width - width) / 2, area.y + (area.height - height) / 2, width, height)
+}
+
+fn carried(frame: Rect, from: Rect, to: Rect) -> Rect {
+    let scale = |value: i32, from_size: i32, to_size: i32| {
+        (i64::from(value) * i64::from(to_size) / i64::from(from_size.max(1))) as i32
+    };
+    Rect::new(
+        to.x + scale(frame.x - from.x, from.width, to.width),
+        to.y + scale(frame.y - from.y, from.height, to.height),
+        scale(frame.width, from.width, to.width),
+        scale(frame.height, from.height, to.height),
+    )
 }
