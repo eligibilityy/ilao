@@ -10,10 +10,8 @@ use notify_debouncer_mini::{
 };
 use spotlight_core::protocol;
 
-// The dev command writes a Plugin's manifest and bundle one after the other.
 const QUIET_FOR: Duration = Duration::from_millis(100);
 
-/// Makes the folder if it's missing, with the published Manifest schema in it.
 pub fn set_up(folder: &Path) -> io::Result<()> {
     fs::create_dir_all(folder)?;
     let schema = folder.join(protocol::MANIFEST_SCHEMA_FILE_NAME);
@@ -23,7 +21,6 @@ pub fn set_up(folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Calls `changed` after files anywhere in the plugins folder are saved.
 pub fn watch(
     folder: PathBuf,
     mut changed: impl FnMut() + Send + 'static,

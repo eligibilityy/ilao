@@ -122,7 +122,6 @@ struct ThemeFile {
     backdrop: Option<Backdrop>,
     #[serde(default)]
     colors: FileColors,
-    // Reserved in the schema. Checked, but not applied yet.
     #[serde(rename = "fonts", default, deserialize_with = "not_null")]
     _fonts: Option<Fonts>,
     #[serde(rename = "cornerRadius", default, deserialize_with = "not_null")]
@@ -176,7 +175,6 @@ enum Layout {
     Comfortable,
 }
 
-// Without this, serde reads an explicit null as a missing key.
 fn not_null<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
     T::deserialize(d).map(Some)
 }

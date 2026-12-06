@@ -1,6 +1,5 @@
 import { Action, ActionPanel, List, definePlugin, paste, useEffect, useState } from "@spotlight/api";
 
-// Everything here changes state only after a promise settles.
 function Show() {
   const [count, setCount] = useState(0);
   const [status, setStatus] = useState("Loading");

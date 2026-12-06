@@ -28,15 +28,10 @@ pub trait Plugin: Send {
         ViewAnswer::Now(ViewSpec::default())
     }
 
-    /// The launcher left one of the Plugin's Views. `still_open` counts the Command's Views
-    /// left open beneath it: its own and those the Plugin pushed. None means it's closed.
     fn close_view(&mut self, _still_open: usize) {}
 
-    // Called only for a Plugin whose Manifest declares `clipboard-read`.
     fn clipboard_changed(&mut self, _copied: &Copied, _at: Timestamp) {}
 
-    /// The Plugin's own settings, one value for each its Manifest declares: what the user set,
-    /// or the default. Sent once the settings file is read, and again whenever they change.
     fn settings_changed(&mut self, _values: &SettingValues) {}
 }
 
@@ -49,7 +44,6 @@ pub enum Copied {
     Files { paths: Vec<String> },
 }
 
-// An image goes back from its PNG file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClipboardContent {
     Text { text: String },
@@ -63,8 +57,6 @@ pub struct ViewQuery {
     pub command_id: String,
     pub text: String,
     pub at: Timestamp,
-    /// How many of the Command's Views are open: 1 for its own, plus each the Plugin pushed.
-    /// The Plugin answers for the top one, dropping any above it the launcher didn't take.
     pub depth: usize,
 }
 
@@ -184,7 +176,6 @@ pub struct ActionRun {
     pub result_id: String,
     pub action_id: String,
     pub in_view: bool,
-    /// Every field's value, for an Action on a Form.
     pub form: Option<BTreeMap<String, FieldValue>>,
 }
 
@@ -325,12 +316,10 @@ pub enum Ranking {
 pub enum PluginFailure {
     Threw(String),
     TookTooLong(Duration),
-    /// The cap, in bytes.
     TooMuchMemory(usize),
 }
 
 impl PluginFailure {
-    /// A stopped Plugin loses its runtime. One that only threw keeps it.
     pub fn stopped(&self) -> bool {
         matches!(self, PluginFailure::TookTooLong(_) | PluginFailure::TooMuchMemory(_))
     }
@@ -352,49 +341,21 @@ fn seconds(duration: Duration) -> String {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Request {
     QuitLauncher,
-    LaunchApp {
-        id: String,
-    },
-    LaunchAppAsAdministrator {
-        id: String,
-    },
-    ShowInExplorer {
-        path: String,
-    },
-    CopyToClipboard {
-        text: String,
-    },
-    Open {
-        target: String,
-    },
-    OpenWith {
-        path: String,
-    },
-    SetQuery {
-        text: String,
-    },
-    Paste {
-        text: String,
-    },
-    System {
-        action: SystemAction,
-    },
-    PasteContent {
-        content: ClipboardContent,
-    },
-    CopyContent {
-        content: ClipboardContent,
-    },
-    /// The Plugin showed another View of its own above the open one, such as a Form.
+    LaunchApp { id: String },
+    LaunchAppAsAdministrator { id: String },
+    ShowInExplorer { path: String },
+    CopyToClipboard { text: String },
+    Open { target: String },
+    OpenWith { path: String },
+    SetQuery { text: String },
+    Paste { text: String },
+    System { action: SystemAction },
+    PasteContent { content: ClipboardContent },
+    CopyContent { content: ClipboardContent },
     PushView,
-    /// The Plugin closed its top View, going back to the one beneath.
     PopView,
-    /// Only the launcher's own Settings Views ask for this.
     ChangeSetting(crate::settings::SettingChange),
-    /// Opens one of the launcher's folders in File Explorer.
-    OpenFolder {
-        folder: AppFolder,
-    },
+    OpenFolder { folder: AppFolder },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -453,7 +414,6 @@ pub struct SettingSpec {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-// ts-rs warns that it ignores deny_unknown_fields here. serde doesn't, and that's what counts.
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum SettingKind {
     Text {
@@ -490,7 +450,6 @@ pub enum SettingValue {
     Text(String),
 }
 
-// A whole number is written as one, so a hand-edited 7 isn't saved back as 7.0.
 impl Serialize for SettingValue {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {

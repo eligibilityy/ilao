@@ -151,7 +151,6 @@ fn add_bang(launcher: &mut Harness, keyword: &str, name: &str, url: &str) {
     launcher.press_shortcut(Shortcut::ctrl("Enter"));
 }
 
-// From Manage Bangs, back to Root Search.
 fn search_with_bang(launcher: &mut Harness, query: &str) {
     launcher.press(Key::Escape);
     launcher.type_over(query);

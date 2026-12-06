@@ -8,7 +8,6 @@ use spotlight_core::{
     },
 };
 
-// Comes out of the keystroke's 16 ms budget. `9^9^9` would never finish.
 const CALCULATION_TIME_LIMIT: Duration = Duration::from_millis(5);
 
 pub struct CalculatorPlugin;
@@ -63,8 +62,6 @@ const CALCULATION_WORDS: &[&str] = &[
     "floor", "ceil", "round",
 ];
 
-// Stricter than `fend`, which reads "v" as a volt, "3d" as three days and
-// "2024-01-15" as a subtraction. An answer there would push the wanted App down.
 fn looks_like_an_expression(query: &str) -> bool {
     let has_number = query.chars().any(|c| c.is_ascii_digit());
     let has_operator = query.chars().any(|c| "+-*/^%()!".contains(c));
@@ -79,8 +76,6 @@ fn looks_like_a_date(query: &str) -> bool {
     only_digits && (parts.len() > 2 || parts[1..].iter().any(|p| p.len() > 1 && p.starts_with('0')))
 }
 
-// People mean gigabytes by "gb" and megabytes by "mb". To `fend` they are gigabits
-// and millibits.
 fn as_people_mean_it(query: &str) -> String {
     let words: Vec<String> = query
         .split_whitespace()

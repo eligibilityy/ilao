@@ -1,17 +1,9 @@
 #!/usr/bin/env bun
-// Bundles a Plugin into Spotlight's plugins folder and bundles it again on every save. The
-// running launcher notices the new bundle and reloads the Plugin.
-//
-//   bun run dev                 in a Plugin's folder (its package.json runs spotlight-dev)
-//   bun spotlight-dev <folder>  for any Plugin folder
-//
-// SPOTLIGHT_PLUGINS_FOLDER overrides where the bundle goes.
 
 import { existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
-// Tauri's app data folder for the launcher's identifier, in tauri.conf.json.
 const APP_DATA = join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "dev.spotlight.launcher");
 
 const pluginFolder = resolve(process.argv[2] ?? process.cwd());
@@ -23,14 +15,11 @@ if (!existsSync(manifestPath)) {
   process.exit(1);
 }
 
-// The launcher reads whole files only: each is written beside its place, then moved there.
 function writeWhole(path: string, text: string) {
   writeFileSync(`${path}.tmp`, text);
   renameSync(`${path}.tmp`, path);
 }
 
-// A save can't stop the loop: an editor may have the manifest away for a moment, or the
-// launcher may be reading the bundle while it's replaced.
 async function bundle(): Promise<void> {
   try {
     await bundleOnce();
@@ -63,14 +52,12 @@ async function bundleOnce(): Promise<void> {
 
   const out = join(pluginsFolder, manifest.id);
   mkdirSync(out, { recursive: true });
-  // The Manifest goes first, so a bundle using a new Command never loads with the old one.
   writeWhole(join(out, "manifest.json"), manifestText);
   writeWhole(join(out, "index.js"), await built.outputs[0].text());
   const ms = Math.round(performance.now() - started);
   console.log(`${time()} Bundled ${manifest.id} in ${ms} ms into ${out}`);
 }
 
-// The previous bundle stays in place, so the launcher keeps running the previous version.
 function fail(problem: string) {
   console.error(`${time()} Not bundled, so the previous version keeps running: ${problem}`);
 }
@@ -85,7 +72,6 @@ function time() {
   return new Date().toLocaleTimeString();
 }
 
-// Saves come in bursts, and a save during a bundle bundles again once it's done.
 let timer: ReturnType<typeof setTimeout> | undefined;
 let bundling: Promise<void> = Promise.resolve();
 function saved() {
@@ -96,7 +82,6 @@ function saved() {
 }
 
 await bundle();
-// The whole folder is watched, since editors that save by replacing a file end a watch on it.
 watch(pluginFolder, { recursive: true }, (_, file) => {
   const path = String(file ?? "").replaceAll("\\", "/");
   if (path === "manifest.json" || path.startsWith("src/")) saved();

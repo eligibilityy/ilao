@@ -80,7 +80,6 @@ fn a_rebuilt_bundle_runs_without_restarting_the_launcher() {
 const LISTER: &str = r#"{ "id": "lister", "name": "Lister", "apiVersion": 1,
     "commands": [{ "id": "list", "title": "Show List", "mode": "view", "keyword": "ls" }] }"#;
 
-// A View Plugin written without the JSX runtime, listing one Result with this title.
 fn lister_showing(title: &str) -> String {
     format!(
         r#"const view = () => JSON.stringify({{ results: [{{ id: "only", title: "{title}" }}] }});

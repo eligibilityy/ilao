@@ -24,7 +24,6 @@ pub struct Field {
     pub error: Option<String>,
 }
 
-// What the user typed is kept as the Plugin draws the Form again, such as to show an error.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct FormState {
     fields: Vec<FieldSpec>,
@@ -89,7 +88,6 @@ impl FormState {
     }
 }
 
-// A Dropdown starts on its first option, as a select box does.
 fn empty(kind: &FieldKind) -> FieldValue {
     match kind {
         FieldKind::Text | FieldKind::TextArea | FieldKind::Date => FieldValue::Text(String::new()),

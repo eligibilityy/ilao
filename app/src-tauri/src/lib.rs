@@ -1,7 +1,3 @@
-// The window is parked off-screen between uses, never hidden. A hidden WebView2 stops
-// rendering and is slow to wake (ADR-0005). A parked window keeps focus, so the Shell
-// hands focus back itself.
-
 mod frecency_file;
 mod plugins_folder;
 mod settings_file;
@@ -75,7 +71,6 @@ fn dispatch(app: &AppHandle, input: Input) {
 
 fn update(app: &AppHandle, change: impl FnOnce(&mut Launcher) -> Vec<Effect>) {
     let Some(shell) = app.try_state::<Shell>() else { return };
-    // The lock is released before calling Tauri, which may dispatch again and lock it.
     let (effects, screen) = {
         let mut launcher = shell.launcher.lock().unwrap();
         let effects = change(&mut launcher);
@@ -103,13 +98,11 @@ fn apply(app: &AppHandle, effect: Effect) {
         Effect::Show => {
             *shell.previous_app.lock().unwrap() = focus::foreground_other_than(ours);
             if shell.suspended.swap(false, Ordering::AcqRel) {
-                // Resumed before it moves home, so it never shows a blank frame.
                 resume_then(app, move_home);
             } else {
                 move_home(app);
             }
         }
-        // The page draws the reset Screen Model while parked, then asks to be suspended.
         Effect::Suspend => {
             let _ = app.emit("prepare-suspend", ());
         }
@@ -148,7 +141,6 @@ fn apply(app: &AppHandle, effect: Effect) {
             });
         }
         Effect::Notify { title, message } => notify::warn(ours, &title, &message),
-        // The dialog runs its own message loop, so it's shown after this dispatch is done.
         Effect::ChooseFiles { field, multiple } => {
             let app = app.clone();
             let _ = app.clone().run_on_main_thread(move || {
@@ -157,7 +149,6 @@ fn apply(app: &AppHandle, effect: Effect) {
             });
         }
         Effect::SetWindowLook { backdrop, appearance } => set_window_look(&w, backdrop, appearance),
-        // Answered after this dispatch is done, as the file dialog is.
         Effect::RegisterHotkey { hotkey } => {
             let app = app.clone();
             let _ = app.clone().run_on_main_thread(move || {
@@ -193,7 +184,6 @@ fn apply(app: &AppHandle, effect: Effect) {
     }
 }
 
-// The new hotkey is taken before the old one is let go, so a refused one leaves the old working.
 fn register_hotkey(app: &AppHandle, hotkey: &str) -> Result<(), String> {
     let named: Vec<&str> = hotkey.split('+').map(|part| if part == "Win" { "Super" } else { part }).collect();
     let shortcut: Shortcut = named.join("+").parse().map_err(|e| format!("{e}"))?;
@@ -215,7 +205,6 @@ fn set_window_look(w: &WebviewWindow, backdrop: Backdrop, appearance: Appearance
     let dark = appearance == Appearance::Dark;
     let _ = w.set_theme(Some(if dark { tauri::Theme::Dark } else { tauri::Theme::Light }));
     let effect = match backdrop {
-        // Plain Mica follows Windows' mode, not the window's, so name the mode.
         Backdrop::Mica if dark => Some(WindowEffect::MicaDark),
         Backdrop::Mica => Some(WindowEffect::MicaLight),
         Backdrop::Acrylic => Some(WindowEffect::Acrylic),
@@ -240,8 +229,6 @@ fn move_home(app: &AppHandle) {
     let _ = app.emit("focus-search", ());
 }
 
-// After the PC sleeps, the page is woken in the background to draw again while parked, then
-// suspended again, so the first show after waking doesn't pay for it.
 fn prewarm_after_wake(app: &AppHandle) {
     let shell = app.state::<Shell>();
     if !shell.suspended.swap(false, Ordering::AcqRel) {
@@ -284,8 +271,6 @@ fn painted(shell: tauri::State<Shell>) {
 #[tauri::command]
 fn ready_to_suspend(app: AppHandle) {
     let shell = app.state::<Shell>();
-    // Checked and marked under the launcher's lock, so a Show can't slip in between and
-    // find the page not yet marked suspended.
     {
         let launcher = shell.launcher.lock().unwrap();
         if launcher.screen().visible || shell.suspended.swap(true, Ordering::AcqRel) {
@@ -312,7 +297,6 @@ pub fn run() {
         move |apps| icons.warm(apps.iter().map(|a| a.id.clone()))
     });
     tauri::Builder::default()
-        // Tauri requires this to be the first plugin.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             dispatch(app, Input::LaunchedAgain);
         }))
@@ -396,8 +380,6 @@ pub fn run() {
             place_home(app.handle(), &w)?;
             disable_alt_menu(hwnd_of(&w));
             follow_themes(app.handle(), app_data.join(themes_folder::FOLDER_NAME));
-            // After the Themes, so a Theme the settings choose is there to find. Reading the
-            // settings also registers the hotkey they name.
             follow_settings(app.handle(), &app_data);
             follow_plugins(app.handle(), folders.plugins.clone().expect("the plugins folder"), reloader);
             prewarm(&w);
@@ -442,8 +424,6 @@ fn follow_settings(app: &AppHandle, folder: &std::path::Path) {
     app.manage(SettingsWatcher(watcher));
 }
 
-// A Plugin is reloaded on the watcher's thread, since loading runs its bundle, then handed
-// to the Launcher Core on the main thread.
 fn follow_plugins(app: &AppHandle, folder: std::path::PathBuf, mut reloader: Reloader) {
     let handle = app.clone();
     let watcher = plugins_folder::watch(folder, move || {
@@ -467,10 +447,6 @@ fn place_home(app: &AppHandle, w: &WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
-// A window that has only been composed off-screen shows about 30 ms of flat grey on
-// its first show. So the window is shown once at its real position while cloaked,
-// until the page reports it has painted, then parked. Tauri also takes focus at
-// startup, so focus is given back afterwards.
 fn prewarm(w: &WebviewWindow) {
     let ours = hwnd_of(w);
     let before = focus::foreground_other_than(ours);
@@ -487,11 +463,8 @@ fn prewarm(w: &WebviewWindow) {
         std::thread::sleep(Duration::from_millis(50));
 
         let main = w.clone();
-        // On the main thread, moves happen at once instead of being queued, so the window
-        // is parked before it is uncloaked.
         let _ = w.run_on_main_thread(move || {
             let shell = main.state::<Shell>();
-            // Held across the move, so a hotkey can't land between the check and the park.
             let launcher = shell.launcher.lock().unwrap();
             let showing = launcher.screen().visible;
             if !showing {
@@ -510,7 +483,6 @@ fn start_at_login() -> StartAtLogin {
     StartAtLogin::new("Spotlight")
 }
 
-// Debug builds never touch the start-at-login entry.
 const MANAGES_START_AT_LOGIN: bool = !cfg!(debug_assertions);
 
 fn login_command() -> Option<String> {
@@ -576,7 +548,6 @@ fn add_tray(app: &tauri::App) -> tauri::Result<()> {
                 } else {
                     turn_on_start_at_login();
                 }
-                // The menu ticks itself on click, so show what Windows actually does.
                 let _ = login.set_checked(entry.is_on());
             }
             _ => {}

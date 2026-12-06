@@ -6,7 +6,6 @@ import { mouseTarget } from "./mouse";
 const ENTER = { ctrl: false, shift: false, alt: false, key: "Enter" };
 const ESCAPE = { ctrl: false, shift: false, alt: false, key: "Esc" };
 
-// Enter and Escape reach the core from the search box, which keeps the focus.
 export function ConfirmDialog({
   confirmation,
   send,

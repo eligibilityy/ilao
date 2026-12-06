@@ -19,10 +19,8 @@ pub(crate) struct OpenView {
     filtering: bool,
     layout: Layout,
     form: Option<FormState>,
-    // Pushed by its Plugin above the Command's own View, such as a Form.
     pushed: bool,
     answered: Option<QueryId>,
-    // Gone back to from a View above, so its next answer keeps the selected Result.
     returned_to: bool,
 }
 
@@ -62,8 +60,6 @@ impl Launcher {
         Some(self.open_view(plugin, command, keyword, rest.trim_start().to_string(), String::new(), false))
     }
 
-    // The search box may still send text typed before it took in the View's empty query,
-    // such as "f r" right after "f ". The Keyword is dropped from it again.
     pub(crate) fn without_keyword(&self, text: String) -> (String, bool) {
         let keyword = self.views.last().and_then(|v| v.keyword.as_deref());
         let rest = keyword.and_then(|keyword| {
@@ -106,7 +102,6 @@ impl Launcher {
         self.set_query(query)
     }
 
-    // Going back abandons a run in progress, so a Form's late answer can't go back again.
     pub(crate) fn go_back(&mut self) -> Vec<Effect> {
         let Some(view) = self.views.pop() else { return vec![] };
         self.abandon_run();
@@ -116,7 +111,6 @@ impl Launcher {
         self.query = view.beneath.query;
         self.query_revision = self.query_revision.wrapping_add(1);
         self.selected = 0;
-        // A View beneath shows what it last showed at once, until its Plugin answers again.
         if let Some(beneath) = self.views.last_mut() {
             beneath.returned_to = true;
             self.show_view_list();
@@ -128,14 +122,12 @@ impl Launcher {
         self.search()
     }
 
-    // A Plugin's own View above its open one, such as a Form, is part of the same Command.
     pub(crate) fn push_view_of(&mut self, plugin: usize) -> Vec<Effect> {
         let Some(top) = self.views.last().filter(|v| v.plugin == plugin) else { return vec![] };
         let command = CommandSpec::new(&top.command_id, &top.title);
         self.open_view(plugin, command, None, String::new(), self.query.clone(), true)
     }
 
-    // The top View's Command has its own View open, plus each pushed above it.
     fn depth(&self) -> usize {
         1 + self.views.iter().rev().take_while(|v| v.pushed).count()
     }
@@ -148,7 +140,6 @@ impl Launcher {
     }
 
     pub(crate) fn leave_command_views(&mut self) {
-        // Closing a Command closes the Views its Plugin pushed above it.
         for view in std::mem::take(&mut self.views) {
             if !view.pushed {
                 self.plugins[view.plugin].close_view(0);
@@ -157,8 +148,6 @@ impl Launcher {
         self.view_query = None;
     }
 
-    /// Asks the open View's Plugin for it again, keeping the selected Result, as when going back
-    /// to it.
     pub(crate) fn show_view_again(&mut self) {
         if let Some(view) = self.views.last_mut() {
             view.returned_to = true;
@@ -168,7 +157,6 @@ impl Launcher {
 
     pub(crate) fn search_view(&mut self) -> Vec<Effect> {
         let Some(view) = self.views.last() else { return vec![] };
-        // A View gone back to may have changed beneath, such as by saving a Form above it.
         if view.filtering && !view.returned_to {
             self.show_view_list();
             return vec![];
@@ -184,15 +172,12 @@ impl Launcher {
         vec![]
     }
 
-    // A Plugin may send its View again for the same query, after its state changed. The
-    // selected Result then stays selected.
     pub(crate) fn view_results_arrived(&mut self, plugin_id: &str, query: QueryId, list: ViewSpec) {
         if self.answers_open_view(plugin_id, query) {
             self.view_list_arrived(query, list);
         }
     }
 
-    // The View shows nothing until the next query asks for it again.
     pub(crate) fn view_failed(&mut self, plugin_id: &str, query: QueryId, failure: &PluginFailure) {
         if self.answers_open_view(plugin_id, query) {
             let view = self.views.last_mut().expect("an open View");
@@ -203,9 +188,6 @@ impl Launcher {
         }
     }
 
-    // A stopped Plugin loses its View, so it is asked to show it again from the start. Its
-    // old Results go meanwhile, since their Actions would reach a View that's gone.
-    // Views it pushed went with its runtime, so its Command's own View is shown again.
     pub(crate) fn reopen_view_of(&mut self, plugin: usize) {
         while self.views.last().is_some_and(|v| v.plugin == plugin && v.pushed) {
             self.views.pop();
@@ -245,7 +227,6 @@ impl Launcher {
             None => view.form = None,
         }
         self.show_view_list();
-        // If the selected Result is gone (deleted, say), the one that took its place is selected.
         if let Some(id) = selected_id {
             let last = self.results.len().saturating_sub(1);
             self.selected = self.results.iter().position(|r| r.row.id == id).unwrap_or(selected_index.min(last));
@@ -297,7 +278,6 @@ impl Launcher {
         }
     }
 
-    // Clicking a FilePicker field opens the file dialog.
     pub(crate) fn field_clicked(&mut self, index: usize) -> Vec<Effect> {
         let Some(form) = self.open_form() else { return vec![] };
         form.focus(index);
@@ -312,8 +292,6 @@ impl Launcher {
         self.views.last().map_or(Layout::default(), |v| v.layout)
     }
 
-    // In a Grid, Up and Down move a whole row. Left and Right move only in a Grid, since
-    // elsewhere they move the cursor in the search box.
     pub(crate) fn move_selection(&mut self, key: Key) {
         let step = match (self.layout(), key) {
             (Layout::Grid { columns }, Key::Up | Key::Down) => usize::from(columns.max(1)),

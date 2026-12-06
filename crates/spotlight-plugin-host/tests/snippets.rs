@@ -114,7 +114,6 @@ fn in_form(launcher: &Harness) -> bool {
     launcher.screen().list().form.is_some()
 }
 
-// Goes back to the list, and waits for it to show the saved Snippet.
 fn save_form(launcher: &mut Harness, then_shown: &[&str]) {
     launcher.press_shortcut(Shortcut::ctrl("Enter"));
     wait_until(launcher, |l| !in_form(l) && l.titles() == then_shown);
@@ -188,7 +187,6 @@ fn hiding_before_a_form_opens_leaves_the_list_as_it_was() {
     launcher.press_shortcut(Shortcut::ctrl("N"));
     launcher.lose_focus();
     launcher.hotkey();
-    // The Action's answer, its View for the old query, then the list asked for on showing.
     for _ in 0..3 {
         launcher.wait_for_answer();
     }

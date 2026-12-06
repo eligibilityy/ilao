@@ -13,10 +13,8 @@ use spotlight_core::{Input, settings};
 
 pub const FILE_NAME: &str = "settings.json";
 
-// Editors save in bursts, writing a temporary file and then renaming it.
 const QUIET_FOR: Duration = Duration::from_millis(100);
 
-/// Writes the published schema beside the settings file, so an editor can check it.
 pub fn set_up(folder: &Path) -> io::Result<()> {
     fs::create_dir_all(folder)?;
     let schema = folder.join(settings::SCHEMA_FILE_NAME);
@@ -26,8 +24,6 @@ pub fn set_up(folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// The file as an Input for the Launcher Core. An editor may hold the file for a moment after
-/// saving, so this retries briefly.
 pub fn read(path: &Path) -> Input {
     let mut last_error = None;
     for _ in 0..10 {
@@ -44,23 +40,19 @@ pub fn read(path: &Path) -> Input {
     Input::SettingsUnreadable(format!("{}: {error}", path.display()))
 }
 
-/// Written whole and then renamed into place, so a crash never leaves half a file.
 pub fn save(path: &Path, text: &str) -> io::Result<()> {
     let unfinished = path.with_extension("json.new");
     fs::write(&unfinished, text)?;
     fs::rename(&unfinished, path)
 }
 
-/// Calls `changed` with the file, read again, after it is saved by the launcher or by hand.
 pub fn watch(
     path: PathBuf,
     changed: impl Fn(Input) + Send + 'static,
 ) -> notify_debouncer_mini::notify::Result<Debouncer<RecommendedWatcher>> {
     let folder = path.parent().expect("the settings file is in a folder").to_path_buf();
     let mut debouncer = new_debouncer(QUIET_FOR, move |events: DebounceEventResult| match events {
-        // The folder holds other files the launcher saves often, such as frecency.
         Ok(DebouncedEventBatch::Events(events)) if events.iter().all(|e| e.path.file_name() != path.file_name()) => {}
-        // Including a rescan, after which nothing can be assumed.
         Ok(_) => changed(read(&path)),
         Err(e) => eprintln!("watching the settings file: {e}"),
     })?;

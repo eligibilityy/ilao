@@ -240,8 +240,6 @@ impl IconShared {
     }
 }
 
-// An icon id is an App's id, `file:` and a path for a file found by File Search, or `thumb:`
-// and a path for an image a Plugin shows large, such as in a Grid.
 const FILE: &str = "file:";
 const THUMBNAIL: &str = "thumb:";
 const THUMBNAIL_PIXELS: i32 = 256;
@@ -355,8 +353,6 @@ fn icon_png(id: &str, size: i32) -> Option<Vec<u8>> {
     }
 }
 
-// A thumbnail keeps the image's shape, so it is only as big as the requested square in its
-// longer side.
 unsafe fn bgra_pixels(bitmap: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
     unsafe {
         let mut shape = BITMAP::default();
@@ -370,7 +366,7 @@ unsafe fn bgra_pixels(bitmap: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
                 biWidth: width,
-                biHeight: -height, // negative means top-down rows
+                biHeight: -height,
                 biPlanes: 1,
                 biBitCount: 32,
                 biCompression: BI_RGB.0,
@@ -392,7 +388,6 @@ fn encode_png(bgra: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
         .iter()
         .flat_map(|&[b, g, r, a]| {
             let (b, g, r, a) = (b as u32, g as u32, r as u32, a as u32);
-            // Undo premultiplication.
             let un = |c: u32| (c * 255 + a / 2).checked_div(a).map_or(0, |v| v.min(255) as u8);
             [un(r), un(g), un(b), a as u8]
         })

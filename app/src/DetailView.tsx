@@ -17,9 +17,6 @@ function decoded(href: string): string {
   }
 }
 
-// A Plugin's markdown can't add markup of its own: raw HTML shows as text. Links show as
-// text too, since following one would navigate the launcher's own page away. Images may be
-// local files, drawn through the icon protocol; anything else shows its alt text.
 const markdown = new Marked({
   gfm: true,
   renderer: {

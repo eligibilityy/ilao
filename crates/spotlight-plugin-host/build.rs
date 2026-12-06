@@ -20,7 +20,6 @@ fn main() {
     list.push_str("];\n");
     fs::write(out.join("builtin_typescript.rs"), list).unwrap();
 
-    // Plugins written only for tests, which tests read from OUT_DIR/test-plugins.
     let test_out = out.join("test-plugins");
     fs::create_dir_all(&test_out).unwrap();
     for folder in plugin_folders(&crate_dir.join("tests/plugins")) {

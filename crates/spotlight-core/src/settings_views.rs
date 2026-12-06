@@ -15,20 +15,14 @@ use crate::{
 pub(crate) const ID: &str = "spotlight-settings";
 pub(crate) const COMMAND: &str = "settings";
 
-/// What the Settings Views show, kept up to date by the Launcher Core.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct SettingsSnapshot {
     pub settings: Settings,
-    /// The hotkey in use.
     pub hotkey: String,
-    /// Every other Plugin, as its Manifest declares it.
     pub plugins: Vec<Manifest>,
-    /// Each installed Theme's file name without ".json", and its name.
     pub themes: Vec<(String, String)>,
 }
 
-/// The launcher's own Settings Views. They live in the Launcher Core because they change it,
-/// but speak the same protocol as any Plugin.
 pub(crate) struct SettingsPlugin {
     snapshot: Arc<Mutex<SettingsSnapshot>>,
     views: Vec<OpenView>,
@@ -36,7 +30,6 @@ pub(crate) struct SettingsPlugin {
 
 struct OpenView {
     kind: ViewKind,
-    // A Form's field errors, by field id, from its last save.
     errors: BTreeMap<String, String>,
 }
 
@@ -179,7 +172,6 @@ impl SettingsPlugin {
         }
     }
 
-    // A Form that saved goes back to the View beneath. One that didn't shows why.
     fn saved_or_errors(&mut self, change: Result<SettingChange, String>, field: &str) -> Answer {
         let view = self.views.last_mut().expect("a View");
         view.errors.clear();
@@ -339,7 +331,6 @@ fn field(id: &str, title: &str, kind: FieldKind, errors: &BTreeMap<String, Strin
     }
 }
 
-// A number is typed as text, and read back when the Form is saved.
 fn setting_field(spec: &SettingSpec, values: &SettingValues, errors: &BTreeMap<String, String>) -> FieldSpec {
     let value = values.get(&spec.id).cloned().unwrap_or_else(|| settings::default_of(spec));
     let (kind, placeholder) = match &spec.kind {

@@ -6,9 +6,7 @@ use windows::Win32::{
 
 type OnWake = Box<dyn Fn() + Send + Sync>;
 
-// `on_wake` runs on a system thread, not the UI thread.
 pub fn on_wake(on_wake: impl Fn() + Send + Sync + 'static) {
-    // Both live as long as the app, which never unregisters.
     let on_wake: OnWake = Box::new(on_wake);
     let context: &'static OnWake = Box::leak(Box::new(on_wake));
     let parameters: &'static mut DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS =

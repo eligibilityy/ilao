@@ -15,8 +15,6 @@ pub fn set_cloaked(ours: isize, cloaked: bool) {
     }
 }
 
-// With Alt+Space as the hotkey, the launcher can see Alt released without Alt pressed,
-// which opens the invisible system menu and swallows the next key.
 pub fn disable_alt_menu(ours: isize) {
     // SAFETY: subclasses our own window on its own thread. The procedure below only
     // drops one message and passes everything else on unchanged.
@@ -33,7 +31,6 @@ unsafe extern "system" fn drop_keyboard_menu(
     _id: usize,
     _data: usize,
 ) -> LRESULT {
-    // Windows uses the low four bits of a system command itself.
     if msg == WM_SYSCOMMAND && (wparam.0 as u32 & 0xFFF0) == SC_KEYMENU {
         return LRESULT(0);
     }

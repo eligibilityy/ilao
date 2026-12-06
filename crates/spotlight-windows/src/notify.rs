@@ -20,8 +20,6 @@ const SHOWN_FOR: Duration = Duration::from_secs(15);
 
 const APP_ICON_RESOURCE: usize = 32512;
 
-// Tauri doesn't expose its tray icon's handle, and modern notifications need an
-// installed app's AppUserModelID. So each balloon adds its own notify icon briefly.
 pub fn warn(owner: isize, title: &str, message: &str) {
     let mut data = NOTIFYICONDATAW {
         uFlags: NIF_ICON | NIF_TIP | NIF_INFO,

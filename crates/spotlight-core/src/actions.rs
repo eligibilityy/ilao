@@ -53,7 +53,6 @@ impl Launcher {
         if *shortcut == action_panel_shortcut() {
             return self.toggle_action_panel();
         }
-        // A Form's first Action submits it, and Enter belongs to its fields.
         if *shortcut == Shortcut::ctrl("Enter") {
             return self.run_acted_on(if self.in_form() { PRIMARY } else { SECONDARY });
         }
@@ -119,7 +118,6 @@ impl Launcher {
         vec![]
     }
 
-    // A Form's first Action submits it with Ctrl+Enter, since Enter belongs to its fields.
     pub(crate) fn primary_shortcut(&self) -> Shortcut {
         if self.in_form() { Shortcut::ctrl("Enter") } else { Shortcut::plain("Enter") }
     }
@@ -147,7 +145,6 @@ impl Launcher {
         Some(ActionPanel { filter: panel.filter.clone(), actions, selected })
     }
 
-    // Typing in the search box dismisses a question, since the user has moved on.
     pub(crate) fn answer_confirmation(&mut self, input: &Input) -> Option<Vec<Effect>> {
         self.confirming.as_ref()?;
         match input {
@@ -253,7 +250,6 @@ impl Launcher {
     }
 
     fn carry_out(&mut self, result: RootResult, requests: Vec<Request>) -> Vec<Effect> {
-        // Remembering Quit would make Alt+Space then Enter quit again after every restart.
         let from_query = result.ranking == Ranking::FromQuery || matches!(result.source, Source::Fallback { .. });
         let sets_query = requests.iter().any(|r| matches!(r, Request::SetQuery { .. }));
         let in_view = matches!(result.source, Source::ViewResult { .. });
@@ -266,7 +262,6 @@ impl Launcher {
         if hides {
             self.leave_command_views();
         }
-        // An Action that only changes a View's state leaves the View as the user had it.
         let mut effects = if in_view && !hides { vec![] } else { self.set_query(String::new()) };
         for request in requests {
             match request {
@@ -329,7 +324,6 @@ impl Launcher {
                 }
             }
         }
-        // Settings answers at once, without sending its View again as other Plugins do.
         if in_view && !hides && !changes_view && result.source.plugin() == self.settings_plugin {
             self.show_view_again();
         }

@@ -28,7 +28,6 @@ pub fn builtin_plugins(
     load_plugins(catalog, files, &Folders::default(), deliver).plugins
 }
 
-// Each Plugin keeps its storage in `data/<id>` and its cache in `cache/<id>`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Folders {
     pub plugins: Option<PathBuf>,
@@ -88,17 +87,14 @@ fn options_for(folders: &Folders, id: &str) -> Options {
     }
 }
 
-/// Reads Plugins again from the plugins folder when their files change.
 pub struct Reloader {
     folders: Folders,
     deliver: Deliver,
     last_read: BTreeMap<PathBuf, PluginFiles>,
-    // Every Plugin's Manifest, so a reloaded one is held to the same rules as at startup.
     manifests: Vec<Manifest>,
 }
 
 impl Reloader {
-    /// Each Plugin whose manifest or bundle changed since it was last read, loaded again.
     pub fn changed(&mut self) -> Vec<Reload> {
         let Some(root) = self.folders.plugins.clone() else { return vec![] };
         let mut reloads = vec![];
@@ -136,7 +132,6 @@ impl Reloader {
     }
 }
 
-// A Plugin folder's files as they were last read, so an unchanged Plugin isn't reloaded.
 #[derive(Debug, Clone, PartialEq)]
 struct PluginFiles {
     manifest: Result<String, String>,
@@ -149,7 +144,6 @@ impl PluginFiles {
         Self { manifest: read("manifest.json"), source: read("index.js") }
     }
 
-    // A problem names the Plugin's id when its Manifest could be read.
     fn plugin(self, name: &str) -> Result<(Manifest, String), (Option<String>, String)> {
         let manifest = self.manifest.map_err(|e| (None, format!("{name}: {e}")))?;
         let manifest: Manifest = serde_json::from_str(&manifest).map_err(|e| (None, format!("{name}: {e}")))?;
@@ -177,7 +171,6 @@ impl PluginFiles {
     }
 }
 
-// Only one Plugin may handle Bangs. One replacing itself still may.
 fn bangs_taken(loaded: &[Manifest], manifest: &Manifest) -> Option<String> {
     let holder = loaded.iter().find(|m| m.bangs && m.id != manifest.id).filter(|_| manifest.bangs)?;
     Some(format!("{} wasn't loaded, because {} already handles Bangs.", manifest.name, holder.name))
@@ -209,7 +202,6 @@ fn read_folder(
         .collect()
 }
 
-// A Plugin's id names its storage folders.
 fn is_plain_name(id: &str) -> bool {
     !id.is_empty() && !id.starts_with('.') && id.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
 }

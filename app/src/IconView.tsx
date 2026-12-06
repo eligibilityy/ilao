@@ -3,12 +3,12 @@ import type { Icon } from "./bindings/Icon";
 import type { Symbol } from "./bindings/Symbol";
 
 const GLYPHS: Record<Symbol, string> = {
-  window: "", // OpenInNewWindow
-  shield: "", // Shield
-  folder: "", // FolderOpen
-  copy: "", // Copy
-  globe: "", // Globe
-  text: "", // Document
+  window: "",
+  shield: "",
+  folder: "",
+  copy: "",
+  globe: "",
+  text: "",
 };
 
 export function IconView({ icon }: { icon: Icon | null }) {

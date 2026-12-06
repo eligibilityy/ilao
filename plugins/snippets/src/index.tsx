@@ -24,7 +24,6 @@ function matches(snippet: Snippet, search: string): boolean {
   return words.every((word) => haystack.includes(word));
 }
 
-// A fence longer than any run of backticks in the text, so the text shows exactly as written.
 function asCode(text: string): string {
   const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map((run) => run.length));
   const fence = "`".repeat(longest + 1);
@@ -35,14 +34,12 @@ function newId(): string {
   return `snippet-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-// Creates a Snippet, or edits the one given, then goes back to the list.
 function SnippetForm({
   snippet,
   name,
   onSave,
 }: {
   snippet?: Snippet;
-  /** A name to start a new Snippet with. */
   name?: string;
   onSave: (snippet: Snippet) => void;
 }) {
@@ -101,7 +98,6 @@ function SearchSnippets() {
   return (
     <List onSearchTextChange={setSearch} isShowingDetail>
       {shown.length === 0 && (
-        // With nothing to show, there's no Snippet to press Ctrl+N on, so the search starts one.
         <List.Item
           id="create"
           title="Create Snippet"

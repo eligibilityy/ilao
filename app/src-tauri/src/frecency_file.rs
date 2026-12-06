@@ -46,7 +46,6 @@ impl Saver {
     }
 }
 
-// A temporary file and a rename, so a crash mid-write leaves the old file intact.
 fn write(path: &Path, frecency: &Frecency) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;

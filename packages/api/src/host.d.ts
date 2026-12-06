@@ -1,4 +1,3 @@
-// What the Plugin Host puts in every Plugin's QuickJS runtime.
 declare const __spotlight: {
   open(target: string): void;
   copy(text: string): void;

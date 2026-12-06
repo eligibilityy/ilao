@@ -12,8 +12,6 @@ pub(crate) struct Store {
 }
 
 impl Store {
-    // A file that can't be read is renamed out of the way, so the next save doesn't destroy
-    // what may still be recovered from it.
     pub(crate) fn open(file: Option<PathBuf>) -> Self {
         let values = file.as_deref().map(read).unwrap_or_default();
         Self { file, values }
@@ -35,7 +33,6 @@ impl Store {
         }
     }
 
-    // Written whole and then renamed into place, so a crash never leaves half a file.
     fn save(&self) {
         let Some(file) = &self.file else { return };
         let written = (|| {

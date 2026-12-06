@@ -6,8 +6,6 @@ use windows::Win32::{
 
 use crate::apps::{take_string, with_com};
 
-/// Asks for files in the Windows file dialog, owned by `owner` so it stays above it. Answers
-/// the chosen paths, or none if the user cancelled.
 pub fn choose_files(owner: isize, multiple: bool) -> Vec<String> {
     match with_com(|| unsafe { show(owner, multiple) }) {
         Ok(paths) => paths,

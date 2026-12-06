@@ -49,7 +49,6 @@ pub struct TypeScriptPlugin {
     manifest: Manifest,
     worker: Option<Sender<Job>>,
     not_started: Option<(String, Deliver, Options)>,
-    // The Plugin's settings as JSON, for a worker not started yet.
     settings: String,
 }
 
@@ -82,8 +81,6 @@ impl TypeScriptPlugin {
         plugin
     }
 
-    /// Starts the Plugin now and waits until its bundle has run, so one that fails to load
-    /// is reported here instead of on its first use.
     pub fn loaded(
         manifest: Manifest,
         source: String,
@@ -174,7 +171,6 @@ impl Plugin for TypeScriptPlugin {
         self.send(Job::CloseView { still_open });
     }
 
-    // A Plugin that hasn't started isn't started for this: it gets them when it starts.
     fn settings_changed(&mut self, values: &SettingValues) {
         self.settings = serde_json::to_string(values).expect("settings are JSON");
         if let Some(worker) = &self.worker {
@@ -372,7 +368,6 @@ impl Worker {
                         outcome.and_then(|(_, json)| json.ok_or(PluginFailure::Threw("the View is missing".into())));
                     self.deliver_view(query, json);
                 }
-                // A View the Plugin pushed closes on its own, back to the one beneath.
                 Job::CloseView { still_open } => {
                     if self.view.is_some() {
                         let still_open = self.within(self.limits.run, |runtime, definition| {
@@ -456,8 +451,6 @@ impl Worker {
         self.call_for_text(f, false).map(|(requests, _)| requests)
     }
 
-    // After a View call, promises the View started without awaiting them (such as one in a
-    // useEffect) run before its View goes to the launcher, so the state they set shows with it.
     fn call_for_text<F>(&mut self, f: F, view: bool) -> Result<(Vec<Request>, Option<String>), PluginFailure>
     where
         F: for<'js> FnOnce(Object<'js>) -> rquickjs::Result<Value<'js>>,
@@ -472,7 +465,6 @@ impl Worker {
                 return Ok((std::mem::take(&mut *runtime.requests.borrow_mut()), text));
             }
             let rendered = runtime.context.with(|ctx| {
-                // Finishing a promise nothing resolves runs every pending job, then gives up.
                 if let Ok((never, _, _)) = ctx.promise() {
                     let _ = never.finish::<Value>();
                     let _ = ctx.catch();
@@ -490,8 +482,6 @@ impl Worker {
         })
     }
 
-    // A Plugin stopped for time or memory loses its runtime, and so does one that didn't load,
-    // so the next job starts afresh.
     fn within<T>(
         &mut self,
         limit: Duration,
@@ -522,8 +512,6 @@ impl Worker {
         *self.deadline.lock().unwrap() = Some(Instant::now() + limit);
     }
 
-    // A Plugin can catch running out of memory and throw something else, so the heap itself
-    // is checked too.
     fn classify(&self, failure: PluginFailure, limit: Duration, runtime: &Runtime) -> PluginFailure {
         if self.interrupted.load(Ordering::Relaxed) {
             return PluginFailure::TookTooLong(limit);

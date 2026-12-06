@@ -22,7 +22,6 @@ use windows::{
     core::{HSTRING, PCWSTR, w},
 };
 
-// Everything 1.4's window-message interface, from the Everything SDK's everything_ipc.h.
 const EVERYTHING_WINDOW: PCWSTR = w!("EVERYTHING_TASKBAR_NOTIFICATION");
 const COPYDATA_QUERY2W: usize = 18;
 const REQUEST_FULL_PATH_AND_NAME: u32 = 0x4;
@@ -52,15 +51,11 @@ impl FileIndex for Everything {
     }
 }
 
-// The person's text is grouped, with any open quote closed, so that its `|` or `"` can't
-// swallow the exclusions.
 fn everything_search(query: &str) -> String {
     let close = if query.matches('"').count() % 2 == 1 { "\"" } else { "" };
     format!("<{query}{close}> {}", SKIPPED.join(" "))
 }
 
-// No window, or a hung one, means Everything isn't there. A reply that is merely slow comes back
-// as no Results.
 fn ask_everything(search: &str, limit: usize) -> Result<Option<Vec<u8>>, IndexUnavailable> {
     // SAFETY: the reply window lives on this thread for the whole exchange and is destroyed
     // before returning. Everything reads the query only during SendMessageW, while `query`
@@ -167,9 +162,6 @@ unsafe extern "system" fn receive_reply(hwnd: HWND, msg: u32, wparam: WPARAM, lp
     }
 }
 
-// EVERYTHING_IPC_LIST2: five u32s (totitems, numitems, offset, request_flags, sort_type), then
-// numitems pairs of u32 (flags, data_offset). Each item's data, at data_offset from the start,
-// is a u32 length followed by that many UTF-16 units.
 fn read_paths(reply: &[u8]) -> Vec<String> {
     let u32_at = |at: usize| reply.get(at..at + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap()));
     let Some(count) = u32_at(4) else { return vec![] };
@@ -217,7 +209,6 @@ mod tests {
             eprintln!("skipped: Everything isn't running");
             return;
         }
-        // Not under the temp folder: AppData is skipped.
         let name = format!("spotlight-adapter-test-{}", std::process::id());
         let folder = std::path::PathBuf::from(std::env::var("USERPROFILE").unwrap()).join(&name);
         let hidden = folder.join("node_modules");

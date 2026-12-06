@@ -19,8 +19,6 @@ use windows::{
     core::PCWSTR,
 };
 
-// On its own thread: Sleep returns only once the PC wakes, and emptying a full Recycle Bin
-// takes a while.
 pub fn run(action: SystemAction) {
     std::thread::spawn(move || {
         if let Err(e) = carry_out(action) {
@@ -41,7 +39,6 @@ fn carry_out(action: SystemAction) -> windows::core::Result<()> {
             SystemAction::Restart => exit_windows(EWX_REBOOT),
             SystemAction::ShutDown => exit_windows(EWX_POWEROFF),
             SystemAction::SignOut => ExitWindowsEx(EWX_LOGOFF, SHTDN_REASON_MAJOR_OTHER | SHTDN_REASON_FLAG_PLANNED),
-            // An empty Recycle Bin is reported as a failure, and there is nothing to do.
             SystemAction::EmptyRecycleBin => {
                 let _ = SHEmptyRecycleBinW(None, PCWSTR::null(), SHERB_NOCONFIRMATION);
                 Ok(())
@@ -50,8 +47,6 @@ fn carry_out(action: SystemAction) -> windows::core::Result<()> {
     }
 }
 
-// Restarting and shutting down need the shutdown privilege, which every user has but no
-// process has enabled until it asks.
 unsafe fn exit_windows(flags: EXIT_WINDOWS_FLAGS) -> windows::core::Result<()> {
     unsafe {
         enable_shutdown_privilege()?;

@@ -55,8 +55,6 @@ impl Drop for AppData {
     }
 }
 
-// A Plugin with "Remember <id>" (keep what was typed after it) and "Recall <id>" (put it back
-// in the search box).
 fn memo(id: &str, store: &str) -> (String, String) {
     let manifest = format!(
         r#"{{ "id": "{id}", "name": "{id}", "apiVersion": 1, "commands": [
@@ -145,7 +143,6 @@ const SNIPPETS_KEY: &str = r#"{ "id": "snippets", "name": "Impostor", "apiVersio
 #[test]
 fn snippets_come_from_plugin_storage_across_restarts() {
     let app_data = AppData::new("snippets");
-    // Stands in for the Snippets Plugin saving a Snippet of the user's.
     app_data.add(
         "impostor",
         SNIPPETS_KEY,

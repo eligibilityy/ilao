@@ -12,7 +12,6 @@ import type { MetadataEntry } from "../../../app/src/bindings/MetadataEntry";
 import type { Shortcut } from "../../../app/src/bindings/Shortcut";
 import { jsx, type Component, type Element, type Node } from "./jsx-runtime";
 
-// The launcher draws these. Rendering stops at them and reads their props.
 const DRAWN = Symbol("drawn");
 type Drawn =
   | "list"
@@ -139,7 +138,6 @@ export const Form: Component<FormProps> & {
 } = Object.assign(drawn<FormProps>("form"), {
   TextField: field<TextFieldProps>(() => ({ type: "text" })),
   TextArea: field<TextFieldProps>(() => ({ type: "textArea" })),
-  // Its options are read from its children once it renders.
   Dropdown: Object.assign(
     field<DropdownProps>(() => ({ type: "dropdown", options: [] })),
     { Item: drawn<{ value: string; title: string }>("dropdown-item") },
@@ -222,7 +220,6 @@ interface EffectSlot {
   cleanup: (() => void) | void;
 }
 
-// Each View the Plugin pushed keeps its own hook state, so the one beneath is as it was left.
 interface Level {
   root: Node;
   instances: Map<string, Instance>;
@@ -319,7 +316,6 @@ function keyOf(node: Node): string | undefined {
 
 const EMPTY: ViewSpec = { results: [], filtering: true };
 
-// One open Command per Plugin, with the Views it pushed above it.
 let searchHandler: ((text: string) => void) | undefined;
 let handlers = new Map<string, (values?: FormValues) => void | Promise<void>>();
 let shown = "";
@@ -438,8 +434,6 @@ function iconOf(content: { source: string } | Icon): Icon {
   return "source" in content ? { type: "image", path: content.source } : content;
 }
 
-// Closes Views from the top until `stillOpen` are left: the launcher counts them, so a
-// View it never took (it hid before a push arrived, say) goes too. Answers whether any are left.
 function close(stillOpen = 0): boolean {
   while (levels.length > stillOpen) {
     const top = levels.pop();
@@ -456,8 +450,6 @@ function close(stillOpen = 0): boolean {
   return false;
 }
 
-// What the Plugin Drawn calls. Every call answers with the View as JSON, or null when an
-// Action left it as it was.
 export const viewHost = {
   open(component: Component<never>, text: string): string {
     close();
@@ -478,7 +470,6 @@ export const viewHost = {
     const after = flush();
     return after === before ? null : after;
   },
-  // Called once the Plugin's pending promises have run, for state they set since.
   rendered(): string | null {
     return dirty && levels.length > 0 ? flush() : null;
   },

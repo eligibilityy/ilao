@@ -29,7 +29,6 @@ fn subtitle_of(launcher: &Harness, title: &str) -> String {
     row.unwrap_or_else(|| panic!("no {title} in {:?}", launcher.titles())).subtitle
 }
 
-/// Filters the open list down to `title` and runs its primary Action.
 fn choose(launcher: &mut Harness, title: &str) {
     launcher.type_over(title);
     let at = launcher.titles().iter().position(|t| t == title);

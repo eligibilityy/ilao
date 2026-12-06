@@ -24,9 +24,6 @@ function currentTitle(screen: ScreenModel): string {
   return view.selected != null ? (view.results[view.selected]?.title ?? "") : "";
 }
 
-// Keeps the last value on screen after it goes, until its closing animation ends, so a
-// closing panel never delays the key that closed it. A value that comes back mid-close
-// opens afresh.
 function useLeaving<T>(value: T | null) {
   const [last, setLast] = useState<T | null>(value);
   const [previous, setPrevious] = useState<T | null>(value);
@@ -42,19 +39,15 @@ function useLeaving<T>(value: T | null) {
 
 export default function App() {
   const [screen, setScreen] = useState<ScreenModel | null>(null);
-  // The text box keeps its own text, so typing never waits on the core. It takes the
-  // core's query only when queryRevision changes.
   const [text, setText] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  // Counts the launcher showing, so a Form puts focus back in its field.
   const [timesShown, setTimesShown] = useState(0);
 
   useEffect(() => {
     invoke<ScreenModel>("screen").then(setScreen);
     const unlisten = [
       listen<ScreenModel>("screen", (e) => setScreen(e.payload)),
-      // Two frames, so the reset Screen Model is painted before the page is suspended.
       listen("prepare-suspend", () =>
         requestAnimationFrame(() => requestAnimationFrame(() => invoke("ready_to_suspend"))),
       ),
@@ -67,14 +60,11 @@ export default function App() {
     return () => unlisten.forEach((u) => u.then((f) => f()));
   }, []);
 
-  // Two frames, one for React's commit and one for the paint, before the Shell parks the
-  // window. See prewarm in the Shell.
   const ready = screen !== null;
   useEffect(() => {
     if (ready) requestAnimationFrame(() => requestAnimationFrame(() => invoke("painted")));
   }, [ready]);
 
-  // A layout effect, so a new Theme never shows a frame of the old one.
   const theme = screen ? JSON.stringify(screen.theme) : null;
   useLayoutEffect(() => {
     if (screen) applyTheme(screen.theme);

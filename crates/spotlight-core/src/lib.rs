@@ -31,7 +31,6 @@ use serde::{Deserialize, Serialize};
 pub use settings::Settings;
 pub use theme::{Appearance, Backdrop, Colors, Theme};
 
-// A keystroke has 16 ms to reach the screen. This leaves the rest for ranking and drawing.
 pub const ROOT_SEARCH_DEADLINE: Duration = Duration::from_millis(8);
 
 pub const KEEP_PLACE_FOR: Duration = Duration::from_secs(90);
@@ -71,7 +70,6 @@ pub enum Input {
     TrayClicked,
     #[serde(skip)]
     TraySettings,
-    // A copy marked excluded is dropped here too, in case a watcher reports one.
     #[serde(skip)]
     ClipboardChanged {
         copied: Copied,
@@ -204,73 +202,27 @@ impl Shortcut {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     Show,
-    Hide {
-        give_focus_back: bool,
-    },
-    LaunchApp {
-        id: String,
-    },
-    LaunchAppAsAdministrator {
-        id: String,
-    },
-    ShowInExplorer {
-        path: String,
-    },
-    CopyToClipboard {
-        text: String,
-    },
-    Open {
-        target: String,
-    },
-    OpenWith {
-        path: String,
-    },
-    Paste {
-        text: String,
-    },
-    System {
-        action: SystemAction,
-    },
-    PasteContent {
-        content: ClipboardContent,
-    },
-    CopyContent {
-        content: ClipboardContent,
-    },
-    // The empty Root Search is already on the Screen Model, so the page draws it before the
-    // Shell suspends it.
+    Hide { give_focus_back: bool },
+    LaunchApp { id: String },
+    LaunchAppAsAdministrator { id: String },
+    ShowInExplorer { path: String },
+    CopyToClipboard { text: String },
+    Open { target: String },
+    OpenWith { path: String },
+    Paste { text: String },
+    System { action: SystemAction },
+    PasteContent { content: ClipboardContent },
+    CopyContent { content: ClipboardContent },
     Suspend,
     Quit,
-    Notify {
-        title: String,
-        message: String,
-    },
-    /// Opens the file dialog for a FilePicker field. The launcher stays open meanwhile.
-    ChooseFiles {
-        field: String,
-        multiple: bool,
-    },
-    StartTimer {
-        timer: Timer,
-        after: Duration,
-    },
+    Notify { title: String, message: String },
+    ChooseFiles { field: String, multiple: bool },
+    StartTimer { timer: Timer, after: Duration },
     SaveFrecency(Frecency),
-    SetWindowLook {
-        backdrop: Backdrop,
-        appearance: Appearance,
-    },
-    /// Use this hotkey in place of the one in use, if any, and answer with
-    /// `Input::HotkeyRegistered` or `Input::HotkeyUnavailable`.
-    RegisterHotkey {
-        hotkey: String,
-    },
-    SaveSettings {
-        text: String,
-    },
-    /// Opens the folder in File Explorer, making it first if it's missing.
-    OpenFolder {
-        folder: AppFolder,
-    },
+    SetWindowLook { backdrop: Backdrop, appearance: Appearance },
+    RegisterHotkey { hotkey: String },
+    SaveSettings { text: String },
+    OpenFolder { folder: AppFolder },
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -532,7 +484,6 @@ impl Launcher {
     pub fn handle(&mut self, input: Input, now: Timestamp) -> Vec<Effect> {
         self.now = now;
         if let Input::Key(_) | Input::Shortcut(_) = input {
-            // A key acts on what the query will show, not on what slow Plugins left on screen.
             self.stop_waiting();
         }
         if let Input::Key(_) | Input::Shortcut(_) | Input::PointedAt(_) | Input::Clicked(_) | Input::RightClicked(_) =
@@ -553,7 +504,6 @@ impl Launcher {
             return effects;
         }
         match input {
-            // The file dialog is the launcher's to close: hiding would leave it over nothing.
             Input::Hotkey if self.choosing_files => vec![],
             Input::Hotkey if self.visible => self.hide(true),
             Input::Hotkey => self.show(),
@@ -611,7 +561,6 @@ impl Launcher {
                 self.move_selection(key);
                 vec![]
             }
-            // The file dialog takes focus from the launcher while the user picks.
             Input::FocusLost if self.choosing_files => vec![],
             Input::FocusLost if self.visible => self.hide(true),
             Input::FocusLost => vec![],
@@ -620,7 +569,6 @@ impl Launcher {
             Input::ClipboardChanged { excluded: true, .. } => vec![],
             Input::ClipboardChanged { copied, .. } => {
                 for plugin in 0..self.plugins.len() {
-                    // A disabled Plugin's Manifest declares nothing to search, but keeps its Permissions.
                     let manifest = self.plugins[plugin].manifest();
                     let reads = manifest.permissions.contains(&protocol::Permission::ClipboardRead);
                     if reads && self.settings.enabled(&manifest.id) {

@@ -70,8 +70,6 @@ impl StartAtLogin {
         }
     }
 
-    // Windows' Startup page marks an entry off under StartupApproved instead of deleting
-    // it. An odd first byte means off: 2 is on, 3 is off.
     fn switched_off_in_windows(&self) -> bool {
         let mut flags = [0u8; 12];
         let mut size = flags.len() as u32;

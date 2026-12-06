@@ -169,7 +169,6 @@ impl Harness {
         self.send(Input::TraySettings);
     }
 
-    /// The settings file as the launcher last saved it.
     pub fn saved_settings(&self) -> Option<Settings> {
         self.effects.iter().rev().find_map(|e| match e {
             Effect::SaveSettings { text } => Some(Settings::parse(text).expect("saved settings read back")),
@@ -198,8 +197,6 @@ impl Harness {
         self.record(effects);
     }
 
-    // Timers are the Harness's to run, as they are the Shell's, so effects() lists only what
-    // the user would see happen.
     fn send(&mut self, input: Input) {
         let effects = self.launcher.handle(input, START.plus(self.now));
         self.record(effects);

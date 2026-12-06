@@ -6,8 +6,6 @@ import { formKeyInput } from "./keys";
 
 type Send = (input: Input) => void;
 
-// Each field keeps its own text as the user types, and tells the core what it now holds.
-// Which field has focus is the core's to say: Tab and Shift+Tab go through it.
 export function FormView({ form, active, send }: { form: Form; active: boolean; send: Send }) {
   const fields = useRef<(HTMLElement | null)[]>([]);
 
@@ -40,8 +38,6 @@ export function FormView({ form, active, send }: { form: Form; active: boolean; 
   );
 }
 
-// Typing never waits on the core. The field takes the core's value only while the user
-// isn't typing in it, such as when the Plugin draws the Form afresh.
 function useText(value: Field["value"]) {
   const [text, setText] = useState(String(value));
   const element = useRef<HTMLElement | null>(null);
@@ -138,8 +134,6 @@ function Control({
     case "filePicker": {
       const paths = Array.isArray(field.value) ? field.value : [];
       return (
-        // A mouse click reaches the core through the row. Space or Enter on the button
-        // click it with no mouse, so that's sent here.
         <button
           ref={focusable}
           {...common}

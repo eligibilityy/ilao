@@ -22,8 +22,6 @@ pub fn copy_text(ours: isize, text: &str) -> windows::core::Result<()> {
     put(ours, vec![(CF_UNICODETEXT, text_bytes(text))])
 }
 
-// An image goes on as a DIB, which every app reads, and as PNG, which keeps transparency
-// for the apps that read it.
 pub fn copy_content(ours: isize, content: &ClipboardContent) -> windows::core::Result<()> {
     let formats = match content {
         ClipboardContent::Text { text } => vec![(CF_UNICODETEXT, text_bytes(text))],
@@ -39,10 +37,7 @@ pub fn copy_content(ours: isize, content: &ClipboardContent) -> windows::core::R
     put(ours, formats)
 }
 
-// Clipboard managers open the clipboard briefly after every copy, so a busy clipboard
-// is retried. Windows may refuse contents if no window owns the clipboard.
 fn put(ours: isize, formats: Vec<(u32, Vec<u8>)>) -> windows::core::Result<()> {
-    // Prepared first, so a failure leaves the old contents alone.
     let mut blocks = vec![];
     for (format, bytes) in formats {
         match block(&bytes) {
@@ -109,7 +104,7 @@ fn block(bytes: &[u8]) -> windows::core::Result<HGLOBAL> {
             return Err(error);
         }
         std::ptr::copy_nonoverlapping(bytes.as_ptr(), target, bytes.len());
-        let _ = GlobalUnlock(block); // reports failure when the lock count reaches 0
+        let _ = GlobalUnlock(block);
         Ok(block)
     }
 }
@@ -123,12 +118,10 @@ pub(crate) fn bytes_of<T: Copy>(plain: &T) -> Vec<u8> {
     unsafe { std::slice::from_raw_parts((&raw const *plain).cast::<u8>(), size_of::<T>()) }.to_vec()
 }
 
-// UTF-16 ending in 0.
 fn text_bytes(text: &str) -> Vec<u8> {
     text.encode_utf16().chain(std::iter::once(0)).flat_map(u16::to_le_bytes).collect()
 }
 
-// A DROPFILES header, then each path in UTF-16 ending in 0, then one more 0.
 fn drop_files(paths: &[String]) -> Vec<u8> {
     let header = DROPFILES { pFiles: size_of::<DROPFILES>() as u32, fWide: true.into(), ..Default::default() };
     let mut bytes = bytes_of(&header);
@@ -139,7 +132,6 @@ fn drop_files(paths: &[String]) -> Vec<u8> {
     bytes
 }
 
-// A bottom-up 32-bit DIB: the header, then rows of blue, green, red, alpha.
 pub(crate) fn dib_of_png(png: &[u8]) -> Option<Vec<u8>> {
     let (width, height, rgba) = decode_png(png)?;
     let header = BITMAPINFOHEADER {

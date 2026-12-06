@@ -1,6 +1,3 @@
-// Suspending the page while the launcher sits hidden frees much of WebView2's memory. A
-// suspended page must be made invisible first, and visible again after resuming.
-
 use webview2_com::{
     Microsoft::Web::WebView2::Win32::{ICoreWebView2_3, ICoreWebView2Controller},
     TrySuspendCompletedHandler,

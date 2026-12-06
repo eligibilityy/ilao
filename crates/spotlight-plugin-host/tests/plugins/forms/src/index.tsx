@@ -1,6 +1,5 @@
 import { Action, ActionPanel, Form, copy, definePlugin, useState } from "@spotlight/api";
 
-// Every kind of field, sending what was entered to the clipboard.
 function Survey() {
   return (
     <Form
@@ -24,7 +23,6 @@ function Survey() {
   );
 }
 
-// A Form that checks what was entered before sending it.
 function SignUp() {
   const [emailError, setEmailError] = useState<string>();
   return (

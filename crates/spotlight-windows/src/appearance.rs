@@ -52,8 +52,6 @@ pub fn watch(changed: impl Fn(bool) + Send + 'static) {
         };
         let mut dark = None;
         loop {
-            // Armed before reading, so a change between the read and the wait is never missed.
-            // Any value under the key signals, so the mode itself is compared below.
             // SAFETY: `key` is open and `signal` is a valid event.
             let armed = unsafe { RegNotifyChangeKeyValue(key, false, REG_NOTIFY_CHANGE_LAST_SET, Some(signal), true) };
             if armed != ERROR_SUCCESS {

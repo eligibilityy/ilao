@@ -12,8 +12,6 @@ use spotlight_plugin_host::{
 const GREEK: &str = r#"{ "id": "greek", "name": "Greek", "apiVersion": 1,
     "commands": [{ "id": "browse", "title": "Browse Greek", "mode": "view", "keyword": "greek" }] }"#;
 
-// Speaks the View protocol directly, the way @spotlight/api's runtime does. Its one Action
-// adds a letter at the top and sends the View again.
 const LETTERS: &str = r#"
     let letters = ["Alpha", "Beta", "Gamma"];
     const list = () => JSON.stringify({

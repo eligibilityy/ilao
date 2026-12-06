@@ -48,7 +48,6 @@ const BANGS: Bang[] = [
   { bang: "npm", name: "npm", home: "https://www.npmjs.com", search: "https://www.npmjs.com/search?q={query}" },
 ];
 
-// The user's own Bangs. One with the same Bang as a built-in one takes its place.
 interface CustomBang {
   bang: string;
   name: string;
@@ -61,7 +60,6 @@ function customBangs(): CustomBang[] {
   return storage.get<CustomBang[]>(CUSTOM) ?? [];
 }
 
-// A custom Bang with nothing after it opens its site's front page.
 function siteOf(search: string): string {
   return /^[a-z][a-z0-9+.-]*:\/\/[^/?#]+/i.exec(search)?.[0] ?? search.replace("{query}", "");
 }
@@ -115,7 +113,6 @@ function search(typed: string, query: string): ResultSpec[] {
 const NEW = { ctrl: true, shift: false, alt: false, key: "N" };
 const REMOVE = { ctrl: true, shift: true, alt: false, key: "X" };
 
-// Adds a Bang of the user's own, or edits the one given, then goes back to the list.
 function BangForm({ editing, onSave }: { editing?: CustomBang; onSave: (bang: CustomBang) => void }) {
   const [errors, setErrors] = useState<Partial<Record<keyof CustomBang, string>>>({});
   return (
@@ -163,8 +160,6 @@ function BangForm({ editing, onSave }: { editing?: CustomBang; onSave: (bang: Cu
   );
 }
 
-// Every Bang, the user's own first. Only those can be edited or removed. Add Bang comes third
-// on each, since the first two Actions are Enter's and Ctrl+Enter's and take no shortcut.
 function ManageBangs() {
   const [custom, setCustom] = useState(customBangs);
   const save = (next: CustomBang[]) => {

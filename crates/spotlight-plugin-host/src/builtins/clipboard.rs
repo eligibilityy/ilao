@@ -60,8 +60,6 @@ pub struct ClipboardHistoryPlugin {
 
 const RETENTION_DAYS: &str = "retentionDays";
 
-// Without a data folder (as in tests) images still need a file the Shell can paste and draw,
-// so they go to a scratch folder that is removed with the Plugin.
 enum Folder {
     Data(PathBuf),
     Scratch(PathBuf),
@@ -107,8 +105,6 @@ impl ClipboardHistoryPlugin {
         plugin
     }
 
-    // Pasting an image from history puts it back on the clipboard, and the watcher reports
-    // it as a new copy. Matching the bytes moves the kept image up instead of saving it twice.
     fn kept_image(&self, png: &[u8], width: u32, height: u32) -> Option<usize> {
         self.entries.iter().position(|e| match &e.stored {
             Stored::Image { file, width: w, height: h } => {
@@ -159,7 +155,6 @@ impl ClipboardHistoryPlugin {
         ViewSpec { results, layout: Layout::List { detail_pane: true }, ..ViewSpec::default() }
     }
 
-    // Sent again for the open View's query, so it shows the change without the user typing.
     fn refresh_open_view(&self) {
         if let Some(query) = &self.open_view {
             (self.deliver)(Input::ViewResults { plugin: ID.into(), query: query.id, list: self.view(&query.text) });
@@ -291,14 +286,12 @@ impl Plugin for ClipboardHistoryPlugin {
             }
         };
         self.next_id += 1;
-        // Copying the same thing again moves it to the top rather than repeating it.
         self.entries.retain(|e| e.stored != stored);
         self.entries.insert(0, Entry { id, copied_at: at, stored });
         self.save();
         self.refresh_open_view();
     }
 
-    // The launcher checked the value against the bounds the Manifest gives.
     fn settings_changed(&mut self, values: &SettingValues) {
         if let Some(SettingValue::Number(days)) = values.get(RETENTION_DAYS) {
             self.retention = DAY.mul_f64(*days);
@@ -336,7 +329,6 @@ impl Plugin for ClipboardHistoryPlugin {
     }
 }
 
-// Images have no words to match, so a search leaves them out.
 fn matches(stored: &Stored, words: &[String]) -> bool {
     let haystack = match stored {
         Stored::Text { text } => text.to_lowercase(),
@@ -355,7 +347,6 @@ fn file_name(path: &str) -> &str {
     path.rsplit(['\\', '/']).next().unwrap_or(path)
 }
 
-// A fence longer than any run of backticks in the text, so the text shows exactly as copied.
 fn as_code(text: &str) -> String {
     let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0).max(2);
     let fence = "`".repeat(longest + 1);

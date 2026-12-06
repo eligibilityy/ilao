@@ -34,7 +34,6 @@ pub fn take_focus(ours: isize) {
     }
 }
 
-// Cloaked windows are skipped because Store apps keep invisible ones around.
 pub fn next_app_window(ours: isize) -> Option<isize> {
     unsafe {
         let mut h = GetTopWindow(None).ok()?;

@@ -32,7 +32,6 @@ thread_local! {
     static ON_COPY: RefCell<Option<OnCopy>> = const { RefCell::new(None) };
 }
 
-// `on_copy` runs on the watcher's own thread.
 pub fn watch(on_copy: impl Fn(Copied) + Send + 'static) {
     thread::Builder::new()
         .name("clipboard watcher".into())
@@ -96,7 +95,6 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
 }
 
 fn read(window: HWND) -> Option<Copied> {
-    // The app that just copied may still hold the clipboard for a moment.
     let mut attempts_left = 5;
     // SAFETY: plain Win32 call; closed again below.
     while unsafe { OpenClipboard(Some(window)) }.is_err() {
@@ -114,8 +112,6 @@ fn read(window: HWND) -> Option<Copied> {
     copied
 }
 
-// The formats password managers and other apps set to keep content out of clipboard
-// history (Windows' own included).
 fn excluded() -> bool {
     // SAFETY: plain Win32 calls on the open clipboard, with static strings.
     unsafe {
@@ -171,7 +167,6 @@ fn image() -> Option<Copied> {
     with_bytes(CF_DIB, png_of_dib).flatten()
 }
 
-// Reads 24- and 32-bit DIBs, which is what screenshots and apps copying images give.
 fn png_of_dib(dib: &[u8]) -> Option<Copied> {
     let header_size = size_of::<BITMAPINFOHEADER>();
     if dib.len() < header_size {
@@ -189,8 +184,6 @@ fn png_of_dib(dib: &[u8]) -> Option<Copied> {
     {
         return None;
     }
-    // The masks sit right after the 40-byte header, whether they follow it or belong to a
-    // larger header. Only the usual BGRA order is read; others are rare enough to skip.
     if compression == BI_BITFIELDS.0 {
         let masks = dib.get(header_size..header_size + 12)?;
         if bits != 32 || masks != [0, 0, 0xFF, 0, 0, 0xFF, 0, 0, 0xFF, 0, 0, 0] {
@@ -200,19 +193,16 @@ fn png_of_dib(dib: &[u8]) -> Option<Copied> {
     let masks = if compression == BI_BITFIELDS.0 && header.biSize as usize == header_size { 12 } else { 0 };
     let offset = header.biSize as usize + masks + header.biClrUsed as usize * 4;
     let (width, rows) = (width as usize, height.unsigned_abs() as usize);
-    // Checked, as a panic here would abort the app from inside the window procedure.
     let stride = width.checked_mul(bits)?.div_ceil(32) * 4;
     let pixels = dib.get(offset..offset.checked_add(stride.checked_mul(rows)?)?)?;
     let mut rgba = Vec::with_capacity(width * rows * 4);
     for row in 0..rows {
-        // A positive height means the rows run bottom-up.
         let source = if height > 0 { rows - 1 - row } else { row };
         let line = &pixels[source * stride..source * stride + width * bits / 8];
         for p in line.chunks_exact(bits / 8) {
             rgba.extend([p[2], p[1], p[0], if bits == 32 { p[3] } else { 255 }]);
         }
     }
-    // Many apps leave alpha at 0 in 32-bit DIBs, meaning opaque.
     if bits == 32 && rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 0) {
         rgba.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[3] = 255);
     }

@@ -42,37 +42,22 @@ pub struct Settings {
     pub plugins: BTreeMap<String, SettingValues>,
 }
 
-/// A change made in the Settings Views.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SettingChange {
     Hotkey(String),
-    /// None follows Windows' light or dark mode.
     Theme(Option<String>),
-    /// A Plugin's id, or "<plugin id>/<command id>".
-    Enabled {
-        id: String,
-        enabled: bool,
-    },
-    /// "<plugin id>/<command id>". An empty Keyword takes the Command's away.
-    Keyword {
-        command: String,
-        keyword: String,
-    },
-    PluginSettings {
-        plugin: String,
-        values: SettingValues,
-    },
+    Enabled { id: String, enabled: bool },
+    Keyword { command: String, keyword: String },
+    PluginSettings { plugin: String, values: SettingValues },
 }
 
 impl Settings {
     pub fn parse(text: &str) -> Result<Settings, String> {
-        // serde would read an empty array as settings with nothing set.
         let value: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
         if !value.is_object() {
             return Err("it should hold a JSON object, in { }".into());
         }
         let mut settings: Settings = serde_json::from_str(text).map_err(|e| e.to_string())?;
-        // Theme files are found by their lowercased names.
         settings.theme = settings.theme.map(|theme| theme.to_lowercase());
         if let Some(hotkey) = &settings.hotkey {
             normalize_hotkey(hotkey)?;
@@ -93,7 +78,6 @@ impl Settings {
         !self.disabled.contains(id)
     }
 
-    /// The Keyword that opens a Command, after the user's own.
     pub fn keyword(&self, plugin_id: &str, command: &CommandSpec) -> Option<String> {
         match self.keywords.get(&command_key(plugin_id, &command.id)) {
             Some(keyword) if keyword.is_empty() => None,
@@ -127,7 +111,6 @@ const NAMED_KEYS: &[&str] = &[
     "Right",
 ];
 
-/// Writes a hotkey the one way the launcher shows it, such as "Ctrl+Shift+K".
 pub fn normalize_hotkey(text: &str) -> Result<String, String> {
     let wrong = || format!("\"{text}\" isn't a hotkey: use modifiers and a key, such as Alt+Space or Ctrl+Shift+K");
     let mut modifiers = [false; 4];
@@ -169,8 +152,6 @@ fn key_name(part: &str) -> Option<String> {
     NAMED_KEYS.iter().find(named).map(|k| k.to_string())
 }
 
-/// One value for each of a Plugin's settings: the one given, if it fits, or the default.
-/// A value that doesn't fit is described in the problems.
 pub fn plugin_values(specs: &[SettingSpec], given: Option<&SettingValues>) -> (SettingValues, Vec<String>) {
     let mut values = BTreeMap::new();
     let mut problems = vec![];
@@ -200,7 +181,6 @@ pub fn default_of(spec: &SettingSpec) -> SettingValue {
     spec.default.as_ref().and_then(|d| fits(&spec.kind, d).ok()).unwrap_or(empty)
 }
 
-/// Why a value doesn't fit a setting, such as "should be at least 1".
 pub fn fits(kind: &SettingKind, value: &SettingValue) -> Result<SettingValue, String> {
     match (kind, value) {
         (SettingKind::Text { .. }, SettingValue::Text(_))
@@ -227,12 +207,10 @@ pub fn shown(value: &SettingValue) -> String {
     serde_json::to_string(value).expect("a setting value is JSON")
 }
 
-// What the Launcher Core knows about the hotkey: the one Windows gave it, and one it asked for.
 #[derive(Debug, Default)]
 pub(crate) struct HotkeyState {
     registered: Option<String>,
     asked: Option<Asked>,
-    // Not asked for again until the settings name another, so one taken hotkey is told once.
     refused: Option<String>,
 }
 
@@ -243,10 +221,7 @@ struct Asked {
 }
 
 impl Launcher {
-    /// The settings file as it is now: None when there is none.
     pub(crate) fn settings_file_read(&mut self, text: Option<String>) -> Vec<Effect> {
-        // One of the launcher's own saves, read back by the watcher. A read of an earlier save
-        // may come after a later one, and must not undo it, so the saves before it are done with too.
         if let Some(at) = self.unread_saves.iter().position(|saved| Some(saved) == text.as_ref()) {
             self.unread_saves.drain(..=at);
             return vec![];
@@ -265,8 +240,6 @@ impl Launcher {
         self.settings_have_a_problem("Spotlight couldn't read its settings file", problem)
     }
 
-    // The settings in use are kept, and the hotkey they name is still asked for, so a file
-    // broken at startup leaves the launcher one to open with.
     fn settings_have_a_problem(&mut self, title: &str, problem: String) -> Vec<Effect> {
         let mut effects = self.follow_hotkey_setting();
         if self.settings_problem.as_ref() != Some(&problem) {
@@ -286,7 +259,6 @@ impl Launcher {
         effects
     }
 
-    /// Tells the Settings Views what changed, and shows them again if they're open.
     pub(crate) fn settings_changed(&mut self) {
         let plugins = (0..self.plugins.len()).filter(|&p| p != self.settings_plugin);
         let themes = self.theme_files.iter().filter_map(|(file, text)| {
@@ -335,7 +307,6 @@ impl Launcher {
                 }
             }
             SettingChange::PluginSettings { plugin, mut values } => {
-                // Only what differs from a default is kept, so a Plugin's new default reaches the user.
                 let specs = self.plugin_index(&plugin).map(|p| self.plugins[p].manifest().settings).unwrap_or_default();
                 values.retain(|id, value| specs.iter().find(|s| s.id == *id).is_none_or(|s| default_of(s) != *value));
                 if values.is_empty() {
@@ -352,7 +323,6 @@ impl Launcher {
 
     fn save_settings(&mut self) -> Effect {
         let text = self.settings.to_file();
-        // Kept until read back. A watcher that misses some reads can't make the list grow for ever.
         self.unread_saves.push(text.clone());
         if self.unread_saves.len() > MOST_UNREAD_SAVES {
             self.unread_saves.remove(0);
@@ -411,7 +381,6 @@ impl Launcher {
         }
     }
 
-    /// Sends each Plugin its own settings when they differ from what it last had.
     pub(crate) fn send_plugin_settings(&mut self) -> Vec<Effect> {
         let mut problems = vec![];
         for plugin in 0..self.plugins.len() {
@@ -437,7 +406,6 @@ impl Launcher {
             .collect()
     }
 
-    /// A Plugin as the settings leave it: without what's disabled, and with the user's Keywords.
     pub(crate) fn manifest_of(&self, plugin: usize) -> Manifest {
         let manifest = self.plugins[plugin].manifest();
         let settings = &self.settings;

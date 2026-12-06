@@ -1,17 +1,11 @@
 use crate::{Effect, Launcher, protocol::Plugin};
 
-/// A Plugin read again from the plugins folder, such as after the dev command rebuilt it.
 pub enum Reload {
     Loaded(Box<dyn Plugin>),
-    /// `plugin` is the id of the Plugin it would have replaced, when the Manifest could be read.
-    Failed {
-        plugin: Option<String>,
-        problem: String,
-    },
+    Failed { plugin: Option<String>, problem: String },
 }
 
 impl Launcher {
-    /// A loaded Plugin replaces the one with its id, or joins the others if it is new.
     pub fn reload(&mut self, reload: Reload, now: crate::Timestamp) -> Vec<Effect> {
         self.now = now;
         match reload {
@@ -24,12 +18,10 @@ impl Launcher {
                     }
                     Some(index) => {
                         self.plugins[index] = plugin;
-                        // The new Plugin has no View open, so it is asked to show it from the start.
                         self.reopen_view_of(index);
                     }
                     None => self.plugins.push(plugin),
                 }
-                // The new Plugin hasn't had its settings yet.
                 self.delivered_settings.remove(&id);
                 let effects = self.send_plugin_settings();
                 self.settings_changed();

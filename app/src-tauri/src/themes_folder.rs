@@ -14,7 +14,6 @@ use spotlight_core::theme;
 
 pub const FOLDER_NAME: &str = "themes";
 
-// Editors save in bursts, writing a temporary file and then renaming it.
 const QUIET_FOR: Duration = Duration::from_millis(100);
 
 pub fn set_up(folder: &Path) -> io::Result<()> {
@@ -47,7 +46,6 @@ pub fn read(folder: &Path) -> BTreeMap<String, String> {
     themes
 }
 
-// An editor may hold the file for a moment after saving, so this retries briefly.
 fn read_file(path: &Path) -> Option<String> {
     for _ in 0..10 {
         match fs::read(path) {
