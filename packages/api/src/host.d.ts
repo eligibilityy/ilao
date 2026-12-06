@@ -3,6 +3,7 @@ declare const __spotlight: {
   copy(text: string): void;
   setQuery(text: string): void;
   paste(text: string): void;
+  hud(message: string): void;
   system(action: string): void;
   pushView(): void;
   popView(): void;

@@ -1,0 +1,55 @@
+@import "./base.css";
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family: var(--sl-font);
+  font-size: var(--sl-font-size);
+  user-select: none;
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hud {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  padding: 9px 16px;
+  border: 1px solid var(--sl-border);
+  border-radius: 999px;
+  background: var(--sl-surface);
+  box-shadow: 0 4px 16px var(--sl-shadow);
+  color: var(--sl-text);
+  opacity: 0;
+  transform: translateY(6px) scale(0.98);
+  transition:
+    opacity var(--sl-duration-slow) var(--sl-ease-in-out),
+    transform var(--sl-duration-slow) var(--sl-ease-in-out);
+}
+.hud.shown {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--sl-duration-base) var(--sl-ease-out),
+    transform var(--sl-duration-base) var(--sl-ease-out);
+}
+.hud-icon {
+  font-family: var(--sl-icon-font);
+  color: var(--sl-accent);
+}
+.hud-icon::before {
+  content: "\E73E";
+}
+.hud-message {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -67,6 +67,14 @@ export function paste(text: string): void {
   __spotlight.paste(text);
 }
 
+/**
+ * Hides the launcher, then shows a small message near the bottom of the screen for a moment,
+ * such as "Copied to Clipboard". Copying shows that one on its own; calling this replaces it.
+ */
+export function hud(message: string): void {
+  __spotlight.hud(message);
+}
+
 /** Needs the `system` Permission. Hides the launcher, then locks, sleeps, restarts and so on. */
 export function system(action: SystemAction): void {
   __spotlight.system(action);

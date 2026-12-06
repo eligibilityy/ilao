@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-hud-painted"
+description = "Enables the hud_painted command without any pre-configured scope."
+commands.allow = ["hud_painted"]
+
+[[permission]]
+identifier = "deny-hud-painted"
+description = "Denies the hud_painted command without any pre-configured scope."
+commands.deny = ["hud_painted"]

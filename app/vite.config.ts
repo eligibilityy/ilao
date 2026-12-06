@@ -8,6 +8,11 @@ export default defineConfig(() => ({
   plugins: [react()],
 
   clearScreen: false,
+  build: {
+    rollupOptions: {
+      input: { main: "index.html", hud: "hud.html" },
+    },
+  },
   server: {
     port: 1420,
     strictPort: true,

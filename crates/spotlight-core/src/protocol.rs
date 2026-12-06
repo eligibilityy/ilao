@@ -356,6 +356,7 @@ pub enum Request {
     PopView,
     ChangeSetting(crate::settings::SettingChange),
     OpenFolder { folder: AppFolder },
+    Hud { message: String },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

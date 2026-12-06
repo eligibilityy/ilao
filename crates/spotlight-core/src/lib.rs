@@ -223,6 +223,7 @@ pub enum Effect {
     RegisterHotkey { hotkey: String },
     SaveSettings { text: String },
     OpenFolder { folder: AppFolder },
+    Hud { message: String },
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -236,6 +237,15 @@ pub struct ScreenModel {
     pub action_panel_shortcut: Shortcut,
     pub toast: Option<Toast>,
     pub confirmation: Option<Confirmation>,
+    pub theme: Theme,
+}
+
+/// What the Shell's HUD window draws for an `Effect::Hud`. A newer `id` replaces an older one.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Hud {
+    pub id: u32,
+    pub message: String,
     pub theme: Theme,
 }
 
@@ -696,6 +706,10 @@ impl Launcher {
             effects.push(Effect::SetWindowLook { backdrop: look.0, appearance: look.1 });
         }
         effects
+    }
+
+    pub fn theme(&self) -> &Theme {
+        &self.theme
     }
 
     pub fn screen(&self) -> ScreenModel {

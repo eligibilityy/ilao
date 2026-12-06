@@ -597,6 +597,7 @@ fn install_api(
     )?;
     api.set("setQuery", Function::new(ctx.clone(), ask(None, |text| Request::SetQuery { text }))?)?;
     api.set("paste", Function::new(ctx.clone(), ask(Some(Permission::Paste), |text| Request::Paste { text }))?)?;
+    api.set("hud", Function::new(ctx.clone(), ask(None, |message| Request::Hud { message }))?)?;
     let (system_requests, may_use_system) = (requests.clone(), permissions.contains(&Permission::System));
     api.set(
         "system",

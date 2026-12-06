@@ -8,13 +8,13 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
     },
     time::{Duration, Instant},
 };
 
 use spotlight_core::{
-    AppFolder, Appearance, Backdrop, ClipboardContent, Effect, Input, Launcher, ScreenModel, Timestamp,
+    AppFolder, Appearance, Backdrop, ClipboardContent, Effect, Hud, Input, Launcher, ScreenModel, Timestamp,
 };
 use spotlight_plugin_host::{Folders, Loaded, Reloader, load_plugins, typescript::Deliver};
 use spotlight_windows::{
@@ -23,7 +23,7 @@ use spotlight_windows::{
     clipboard, clipboard_watcher, dialog, files, focus, notify, paste, power,
     startup::StartAtLogin,
     system,
-    window::{disable_alt_menu, set_cloaked},
+    window::{disable_alt_menu, set_cloaked, show_on_top_without_focus},
 };
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
@@ -35,6 +35,8 @@ use tauri::{
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 const PARKED: PhysicalPosition<i32> = PhysicalPosition { x: -32000, y: -32000 };
+
+const HUD_ABOVE_TASKBAR: i32 = 64;
 
 const START_AT_LOGIN_SET_UP: &str = "start-at-login-set-up";
 
@@ -51,6 +53,8 @@ struct Shell {
     previous_app: Mutex<Option<isize>>,
     painted: AtomicBool,
     suspended: AtomicBool,
+    hud_painted: AtomicBool,
+    latest_hud: AtomicU32,
     hotkey: Mutex<Option<Shortcut>>,
     settings_file: PathBuf,
     themes_folder: PathBuf,
@@ -59,6 +63,10 @@ struct Shell {
 
 fn main_window(app: &AppHandle) -> WebviewWindow {
     app.get_webview_window("main").expect("main window exists")
+}
+
+fn hud_window(app: &AppHandle) -> WebviewWindow {
+    app.get_webview_window("hud").expect("HUD window exists")
 }
 
 fn hwnd_of(w: &WebviewWindow) -> isize {
@@ -177,6 +185,14 @@ fn apply(app: &AppHandle, effect: Effect) {
                 Err(e) => eprintln!("could not set up {}: {e}", path.display()),
             }
         }
+        Effect::Hud { message } => {
+            let id = shell.latest_hud.fetch_add(1, Ordering::AcqRel) + 1;
+            let theme = shell.launcher.lock().unwrap().theme().clone();
+            let _ = app.emit_to("hud", "hud", Hud { id, message, theme });
+            if let Some(at) = hud_position(app) {
+                show_on_top_without_focus(hwnd_of(&hud_window(app)), at.x, at.y);
+            }
+        }
         Effect::Quit => {
             give_focus_back(&shell, ours);
             app.exit(0);
@@ -285,6 +301,48 @@ fn ready_to_suspend(app: AppHandle) {
 }
 
 #[tauri::command]
+fn hud_painted(shell: tauri::State<Shell>) {
+    shell.hud_painted.store(true, Ordering::Release);
+}
+
+#[tauri::command]
+fn hud_done(app: AppHandle, id: u32) {
+    if app.state::<Shell>().latest_hud.load(Ordering::Acquire) == id {
+        show_on_top_without_focus(hwnd_of(&hud_window(&app)), PARKED.x, PARKED.y);
+    }
+}
+
+fn hud_position(app: &AppHandle) -> Option<PhysicalPosition<i32>> {
+    let size = hud_window(app).outer_size().ok()?;
+    let area = *app.primary_monitor().ok()??.work_area();
+    let x = area.position.x + (area.size.width as i32 - size.width as i32) / 2;
+    let y = area.position.y + area.size.height as i32 - size.height as i32 - HUD_ABOVE_TASKBAR;
+    Some(PhysicalPosition::new(x, y))
+}
+
+fn prewarm_hud(app: &AppHandle) {
+    let hud = hud_window(app);
+    let ours = hwnd_of(&hud);
+    let _ = hud.set_ignore_cursor_events(true);
+    set_cloaked(ours, true);
+    let at = hud_position(app).unwrap_or(PhysicalPosition::new(0, 0));
+    show_on_top_without_focus(ours, at.x, at.y);
+
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let started = Instant::now();
+        while !app.state::<Shell>().hud_painted.load(Ordering::Acquire) && started.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        let _ = app.run_on_main_thread(move || {
+            show_on_top_without_focus(ours, PARKED.x, PARKED.y);
+            set_cloaked(ours, false);
+        });
+    });
+}
+
+#[tauri::command]
 fn input(app: AppHandle, input: Input) {
     dispatch(&app, input);
 }
@@ -326,7 +384,7 @@ pub fn run() {
                 }),
             );
         })
-        .invoke_handler(tauri::generate_handler![screen, input, painted, ready_to_suspend])
+        .invoke_handler(tauri::generate_handler![screen, input, painted, ready_to_suspend, hud_painted, hud_done])
         .on_window_event(|window, event| {
             if let WindowEvent::Focused(false) = event {
                 dispatch(window.app_handle(), Input::FocusLost);
@@ -357,6 +415,8 @@ pub fn run() {
                 previous_app: Mutex::new(None),
                 painted: AtomicBool::new(false),
                 suspended: AtomicBool::new(false),
+                hud_painted: AtomicBool::new(false),
+                latest_hud: AtomicU32::new(0),
                 hotkey: Mutex::new(None),
                 settings_file: app_data.join(settings_file::FILE_NAME),
                 themes_folder: app_data.join(themes_folder::FOLDER_NAME),
@@ -383,6 +443,7 @@ pub fn run() {
             follow_settings(app.handle(), &app_data);
             follow_plugins(app.handle(), folders.plugins.clone().expect("the plugins folder"), reloader);
             prewarm(&w);
+            prewarm_hud(app.handle());
             set_up_start_at_login(&app_data.join(START_AT_LOGIN_SET_UP));
             add_tray(app)?;
             Ok(())

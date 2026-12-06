@@ -1,32 +1,4 @@
-:root {
-  --sl-radius: 8px;
-  /* Motion. Anything that moves uses only these. They aren't part of a Theme. */
-  --sl-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --sl-ease-out-back: cubic-bezier(0.34, 1.56, 0.64, 1); /* slight overshoot, for rare small things */
-  --sl-ease-in-out: cubic-bezier(0.45, 0, 0.55, 1);
-  --sl-duration-fast: 100ms;
-  --sl-duration-base: 150ms;
-  --sl-duration-slow: 200ms;
-  --sl-duration-slower: 300ms;
-  --sl-duration-loading-in: 700ms; /* so a search that ends just after it shows is only a glimmer */
-  --sl-duration-sweep: 1.5s;
-  --sl-hover-in: 100ms; /* hover arrives quickly... */
-  --sl-hover-out: 200ms; /* ...and leaves slowly, so passing over things doesn't flicker */
-  --sl-font: "ABC Areal", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --sl-icon-font: "Segoe Fluent Icons", "Segoe MDL2 Assets";
-  --sl-font-size: 14px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
+@import "./base.css";
 
 html,
 body,

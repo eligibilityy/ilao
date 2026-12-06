@@ -4,6 +4,8 @@ fn main() {
         "input",
         "painted",
         "ready_to_suspend",
+        "hud_painted",
+        "hud_done",
     ])))
     .expect("failed to run tauri-build");
 }

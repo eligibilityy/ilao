@@ -262,6 +262,9 @@ impl Launcher {
         if hides {
             self.leave_command_views();
         }
+        let copies =
+            requests.iter().any(|r| matches!(r, Request::CopyToClipboard { .. } | Request::CopyContent { .. }));
+        let mut hud = copies.then(|| COPIED.to_string());
         let mut effects = if in_view && !hides { vec![] } else { self.set_query(String::new()) };
         for request in requests {
             match request {
@@ -322,8 +325,15 @@ impl Launcher {
                     effects.push(Effect::OpenFolder { folder });
                     effects.extend(self.hide(false));
                 }
+                Request::Hud { message } => {
+                    if self.visible {
+                        effects.extend(self.hide(true));
+                    }
+                    hud = Some(message);
+                }
             }
         }
+        effects.extend(hud.map(|message| Effect::Hud { message }));
         if in_view && !hides && !changes_view && result.source.plugin() == self.settings_plugin {
             self.show_view_again();
         }
@@ -333,6 +343,8 @@ impl Launcher {
         effects
     }
 }
+
+const COPIED: &str = "Copied to Clipboard";
 
 fn hides_launcher(request: &Request) -> bool {
     !matches!(

@@ -3,7 +3,9 @@ use windows::Win32::{
     Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute},
     UI::{
         Shell::{DefSubclassProc, SetWindowSubclass},
-        WindowsAndMessaging::{SC_KEYMENU, WM_SYSCOMMAND},
+        WindowsAndMessaging::{
+            HWND_TOPMOST, SC_KEYMENU, SWP_NOACTIVATE, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowPos, WM_SYSCOMMAND,
+        },
     },
 };
 
@@ -12,6 +14,22 @@ pub fn set_cloaked(ours: isize, cloaked: bool) {
     // SAFETY: plain Win32 call with a 4-byte value; a stale handle just makes it fail.
     unsafe {
         let _ = DwmSetWindowAttribute(HWND(ours as *mut _), DWMWA_CLOAK, &value as *const i32 as *const _, 4);
+    }
+}
+
+/// Shows the window on top of every other at `x`, `y` without taking focus from the window in front.
+pub fn show_on_top_without_focus(ours: isize, x: i32, y: i32) {
+    // SAFETY: plain Win32 call on our own window; a stale handle just makes it fail.
+    unsafe {
+        let _ = SetWindowPos(
+            HWND(ours as *mut _),
+            Some(HWND_TOPMOST),
+            x,
+            y,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+        );
     }
 }
 

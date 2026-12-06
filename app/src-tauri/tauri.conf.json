@@ -24,6 +24,22 @@
         "resizable": false,
         "shadow": true,
         "focus": false
+      },
+      {
+        "label": "hud",
+        "title": "Spotlight HUD",
+        "url": "hud.html",
+        "width": 480,
+        "height": 72,
+        "decorations": false,
+        "transparent": true,
+        "visible": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false,
+        "focus": false,
+        "focusable": false
       }
     ],
     "security": {
