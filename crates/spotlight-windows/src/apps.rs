@@ -16,7 +16,6 @@ use windows::{
             BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject,
             GetDIBits, GetObjectW, HBITMAP, HGDIOBJ,
         },
-        Storage::EnhancedStorage::{PKEY_Link_Arguments, PKEY_Link_TargetParsingPath},
         System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize},
         UI::{
             Shell::{
@@ -337,20 +336,12 @@ fn read_start_menu() -> windows::core::Result<Vec<Found>> {
                 continue;
             };
             if is_real_app(&name, &id) {
-                let (target, arguments) = program(&item);
+                let (target, arguments) =
+                    item.cast::<IShellItem2>().map(|item| shortcuts::link_target(&item)).unwrap_or_default();
                 found.push(Found { place: Place::AllApps, aumid: Some(id.clone()), name, id, target, arguments });
             }
         }
         Ok(found)
-    }
-}
-
-unsafe fn program(item: &IShellItem) -> (Option<String>, String) {
-    unsafe {
-        let Ok(item) = item.cast::<IShellItem2>() else { return (None, String::new()) };
-        let read = |key| item.GetString(key).ok().and_then(|raw| take_string(raw));
-        let target = read(&PKEY_Link_TargetParsingPath).filter(|p| is_file_path(p));
-        (target, read(&PKEY_Link_Arguments).unwrap_or_default())
     }
 }
 

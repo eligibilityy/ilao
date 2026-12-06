@@ -3,6 +3,7 @@ use std::{collections::HashMap, path::Path};
 use spotlight_plugin_host::App;
 use windows::{
     Win32::{
+        Foundation::PROPERTYKEY,
         Storage::EnhancedStorage::{PKEY_AppUserModel_ID, PKEY_Link_Arguments, PKEY_Link_TargetParsingPath},
         UI::Shell::{IShellItem2, SHCreateItemFromParsingName},
     },
@@ -36,12 +37,14 @@ pub(super) fn merge(mut found: Vec<Found>) -> Merged {
     for f in &mut found {
         if let Some(id) = opened_through_explorer(f) {
             f.aumid = Some(id);
+            f.target = None;
+            f.arguments.clear();
         }
     }
     found.sort_by_key(|f| f.place);
     let mut kept: Vec<Found> = vec![];
     for f in found {
-        if !kept.iter().any(|k| same_program(k, &f)) {
+        if !kept.iter().any(|k| same_app(k, &f)) {
             kept.push(f);
         }
     }
@@ -75,22 +78,29 @@ pub(super) fn read_folder(folder: &Path, place: Place) -> Vec<Found> {
 }
 
 fn read_shortcut(file: &Path, place: Place) -> Option<Found> {
-    // SAFETY: COM calls on a thread with COM initialised; every returned string is
-    // freed by `take_string`.
-    let (aumid, target, arguments) = unsafe {
-        let item: IShellItem2 = SHCreateItemFromParsingName(&HSTRING::from(file.as_os_str()), None).ok()?;
-        let read = |key| item.GetString(key).ok().and_then(|raw| super::take_string(raw)).filter(|s| !s.is_empty());
-        (read(&PKEY_AppUserModel_ID), read(&PKEY_Link_TargetParsingPath), read(&PKEY_Link_Arguments))
-    };
-    let target = target.filter(|t| super::is_file_path(t) && Path::new(t).exists())?;
+    // SAFETY: plain COM call on a thread with COM initialised, with a valid string.
+    let item: IShellItem2 = unsafe { SHCreateItemFromParsingName(&HSTRING::from(file.as_os_str()), None) }.ok()?;
+    let aumid = read_string(&item, &PKEY_AppUserModel_ID).filter(|s| !s.is_empty());
+    let (target, arguments) = link_target(&item);
+    let target = target.filter(|t| Path::new(t).exists())?;
     Some(Found {
         place,
         name: file.file_stem()?.to_string_lossy().into_owned(),
-        id: format!("file:{}", file.display()),
+        id: format!("{}{}", super::FILE, file.display()),
         aumid,
         target: Some(target),
-        arguments: arguments.unwrap_or_default(),
+        arguments,
     })
+}
+
+pub(super) fn link_target(item: &IShellItem2) -> (Option<String>, String) {
+    let target = read_string(item, &PKEY_Link_TargetParsingPath).filter(|p| super::is_file_path(p));
+    (target, read_string(item, &PKEY_Link_Arguments).unwrap_or_default())
+}
+
+fn read_string(item: &IShellItem2, key: &PROPERTYKEY) -> Option<String> {
+    // SAFETY: plain COM call on a thread with COM initialised; the string is freed by `take_string`.
+    unsafe { item.GetString(key).ok().and_then(|raw| super::take_string(raw)) }
 }
 
 fn opened_through_explorer(f: &Found) -> Option<String> {
@@ -104,7 +114,7 @@ fn opened_through_explorer(f: &Found) -> Option<String> {
     Some(id.to_string())
 }
 
-fn same_program(a: &Found, b: &Found) -> bool {
+fn same_app(a: &Found, b: &Found) -> bool {
     match (&a.aumid, &b.aumid) {
         (Some(x), Some(y)) if x.eq_ignore_ascii_case(y) => true,
         (Some(_), Some(_)) if a.place != Place::AllApps && b.place != Place::AllApps => false,
@@ -117,7 +127,10 @@ fn same_program(a: &Found, b: &Found) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{
+        super::{CATALOG_READ, icon_png, listed_apps, with_com},
+        *,
+    };
 
     fn all_apps(name: &str, id: &str, target: Option<&str>) -> Found {
         Found {
@@ -229,6 +242,22 @@ mod tests {
     }
 
     #[test]
+    fn a_store_app_known_only_by_its_explorer_shortcut_has_no_program_path() {
+        let found = vec![shortcut(
+            Place::Desktop,
+            r"C:\Desktop\Calculator.lnk",
+            None,
+            r"C:\Windows\explorer.exe",
+            r"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        )];
+
+        let apps = merge(found).apps;
+
+        assert_eq!(listed(&apps), [("Calculator", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App")]);
+        assert_eq!(apps[0].path, None);
+    }
+
+    #[test]
     fn shortcuts_to_uninstallers_documents_web_pages_or_nothing_are_left_out() {
         let mut no_target = shortcut(Place::TaskbarPin, r"C:\Pins\Gone.lnk", None, "", "");
         no_target.target = None;
@@ -252,7 +281,7 @@ mod tests {
             },
             core::{HSTRING, Interface},
         };
-        super::super::with_com(|| {
+        with_com(|| {
             // SAFETY: COM calls on a thread with COM initialised; every string outlives its call.
             unsafe {
                 let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
@@ -277,7 +306,7 @@ mod tests {
         write_shortcut(&folder.join("Nested").join("Deeper.lnk"), notepad, "", "Spotlight.Test.Deeper");
         std::fs::write(folder.join("notes.txt"), "not a shortcut").unwrap();
 
-        let found = super::super::with_com(|| Ok(read_folder(&folder, Place::Desktop))).unwrap();
+        let found = with_com(|| Ok(read_folder(&folder, Place::Desktop))).unwrap();
         let _ = std::fs::remove_dir_all(&folder);
 
         let [found] = found.as_slice() else { panic!("expected one shortcut, got {found:?}") };
@@ -295,12 +324,12 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         write_shortcut(&folder.join("Pinned Pad.lnk"), r"C:\Windows\System32\notepad.exe", "", "Spotlight.Test.Pinned");
 
-        let _no_other_read = super::super::CATALOG_READ.lock().unwrap_or_else(|e| e.into_inner());
-        let png = super::super::with_com(|| {
-            let apps = super::super::listed_apps(read_folder(&folder, Place::TaskbarPin));
+        let _no_other_read = CATALOG_READ.lock().unwrap_or_else(|e| e.into_inner());
+        let png = with_com(|| {
+            let apps = listed_apps(read_folder(&folder, Place::TaskbarPin));
             let pinned = apps.iter().find(|a| a.name == "Pinned Pad").expect("the pin is listed");
             assert_eq!(pinned.id, "Spotlight.Test.Pinned");
-            Ok(super::super::icon_png(&pinned.id, 32))
+            Ok(icon_png(&pinned.id, 32))
         })
         .unwrap();
         let _ = std::fs::remove_dir_all(&folder);
