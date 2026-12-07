@@ -53,7 +53,7 @@ function Row({ row, selected, ...mouse }: { row: ResultRow; selected: boolean } 
   }
   return (
     <div className={selected ? "result selected" : "result"} {...mouse}>
-      {row.icon ? <IconView icon={row.icon} tile /> : <span className="icon placeholder" />}
+      <IconView icon={row.icon} tile />
       <span className="title">{row.title}</span>
       <span className="subtitle">{row.subtitle}</span>
       {row.keyword && <kbd className="keyword">{row.keyword}</kbd>}

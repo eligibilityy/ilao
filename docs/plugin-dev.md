@@ -44,6 +44,16 @@ The values are kept in Spotlight's settings file (`%APPDATA%\dev.spotlight.launc
 
 ## Icons
 
+A Plugin's Manifest may give it an `icon` and a `color` (`#rgb` or `#rrggbb`), and each Command and Fallback Command its own `icon`:
+
+```json
+"icon": { "type": "symbol", "symbol": "power" },
+"color": "#e5484d",
+"commands": [{ "id": "lock-screen", "title": "Lock Screen", "icon": { "type": "symbol", "symbol": "lock" } }]
+```
+
+A Command or Result without an icon shows its Plugin's; a Plugin without one shows the first letter of its name. Symbols without a colour of their own are drawn on the Plugin's colour, and a Plugin without a `color` gets one picked from its id. A Manifest icon may also be an `emoji`, a `brand`, or an `image` file in the Plugin's own folder (`{ "type": "image", "path": "icon.png" }`). An unknown symbol, a colour that isn't hex, or an image outside the folder stops the Plugin from loading.
+
 A Result or Action may have an `icon`: an `app`, a `file`, an `image`, an `emoji`, or a `symbol` from Spotlight's own list (`Symbol` in `@spotlight/api`, drawn from [Lucide](https://lucide.dev)). A symbol may carry a `color`, written `#rgb` or `#rrggbb`. In a list it's drawn white on a rounded tile of that colour; in the Action Panel it tints the glyph:
 
 ```ts

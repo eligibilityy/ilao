@@ -3,12 +3,15 @@
   "id": "system",
   "name": "System",
   "apiVersion": 1,
+  "icon": { "type": "symbol", "symbol": "power" },
+  "color": "#e5484d",
   "commands": [
-    { "id": "lock-screen", "title": "Lock Screen" },
-    { "id": "sleep", "title": "Sleep" },
+    { "id": "lock-screen", "title": "Lock Screen", "icon": { "type": "symbol", "symbol": "lock" } },
+    { "id": "sleep", "title": "Sleep", "icon": { "type": "symbol", "symbol": "moon" } },
     {
       "id": "restart",
       "title": "Restart",
+      "icon": { "type": "symbol", "symbol": "refresh" },
       "confirm": {
         "title": "Restart your PC?",
         "message": "Unsaved work in open apps may be lost.",
@@ -36,6 +39,7 @@
     {
       "id": "empty-recycle-bin",
       "title": "Empty Recycle Bin",
+      "icon": { "type": "symbol", "symbol": "trash" },
       "confirm": {
         "title": "Empty the Recycle Bin?",
         "message": "Its files will be deleted for good.",

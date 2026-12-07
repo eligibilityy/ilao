@@ -22,6 +22,7 @@ impl Plugin for CalculatorPlugin {
             permissions: vec![Permission::ClipboardWrite],
             ..Manifest::default()
         }
+        .looking(Symbol::Calculator, "#636e7b")
     }
 
     fn root_search(&mut self, query: &RootSearchQuery) -> RootSearchAnswer {

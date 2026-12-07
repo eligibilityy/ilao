@@ -203,9 +203,13 @@ input::placeholder {
   line-height: 22px;
   text-align: center;
 }
-.icon.placeholder {
-  border-radius: 6px;
-  background: var(--sl-accent);
+.icon.letter {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+.footer-result .icon.letter {
+  font-size: 10px;
 }
 
 .footer {

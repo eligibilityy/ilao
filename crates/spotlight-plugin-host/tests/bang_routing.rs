@@ -31,7 +31,11 @@ impl Plugin for Bangs {
             id: "bangs".into(),
             name: "Bangs".into(),
             bangs: true,
-            fallbacks: vec![FallbackSpec { id: "google".into(), title: "Search Google for {query}".into() }],
+            fallbacks: vec![FallbackSpec {
+                id: "google".into(),
+                title: "Search Google for {query}".into(),
+                icon: None,
+            }],
             ..Manifest::default()
         }
     }

@@ -17,7 +17,11 @@ impl Plugin for WebSearch {
         Manifest {
             id: "web".into(),
             name: "Web Search".into(),
-            fallbacks: vec![FallbackSpec { id: "search".into(), title: "Search the Web for {query}".into() }],
+            fallbacks: vec![FallbackSpec {
+                id: "search".into(),
+                title: "Search the Web for {query}".into(),
+                icon: None,
+            }],
             ..Manifest::default()
         }
     }

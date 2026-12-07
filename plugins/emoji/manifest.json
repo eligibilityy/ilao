@@ -3,6 +3,8 @@
   "id": "emoji",
   "name": "Emoji & Symbols",
   "apiVersion": 1,
+  "icon": { "type": "symbol", "symbol": "smile" },
+  "color": "#f5a524",
   "commands": [{ "id": "search-emoji", "title": "Search Emoji & Symbols", "mode": "view", "keyword": "e" }],
   "permissions": ["paste", "clipboard-write"]
 }

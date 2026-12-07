@@ -1,5 +1,5 @@
 use spotlight_core::{
-    AppFolder,
+    AppFolder, Symbol,
     protocol::{Answer, CommandRun, CommandSpec, Manifest, Plugin, Request},
 };
 
@@ -11,12 +11,13 @@ impl Plugin for LauncherPlugin {
             id: "spotlight".into(),
             name: "Spotlight".into(),
             commands: vec![
-                CommandSpec::new("quit", "Quit Spotlight"),
-                CommandSpec::new("open-themes-folder", "Open Themes Folder"),
-                CommandSpec::new("open-plugins-folder", "Open Plugins Folder"),
+                CommandSpec::new("quit", "Quit Spotlight").with_icon(Symbol::Power),
+                CommandSpec::new("open-themes-folder", "Open Themes Folder").with_icon(Symbol::Folder),
+                CommandSpec::new("open-plugins-folder", "Open Plugins Folder").with_icon(Symbol::Folder),
             ],
             ..Manifest::default()
         }
+        .looking(Symbol::Search, "#5b8def")
     }
 
     fn run_command(&mut self, run: &CommandRun) -> Answer {

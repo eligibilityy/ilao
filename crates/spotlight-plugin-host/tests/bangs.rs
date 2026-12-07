@@ -238,6 +238,6 @@ fn a_bang_of_your_own_keeps_the_globe_even_when_it_reuses_a_built_in_name() {
 
     search_with_bang(&mut launcher, "!yt lofi");
 
-    let globe = Icon::symbol(Symbol::Globe);
+    let globe = Icon::Symbol { symbol: Symbol::Globe, color: Some("#0b7285".parse().unwrap()) };
     assert_eq!(launcher.screen().root_search().results[0].icon, Some(globe));
 }

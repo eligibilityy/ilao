@@ -19,6 +19,18 @@
       "type": "boolean",
       "default": false
     },
+    "color": {
+      "description": "The tile its symbols are drawn on. Without one, a colour is picked from the Plugin's id.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Color"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "commands": {
       "type": "array",
       "items": {
@@ -30,6 +42,18 @@
       "items": {
         "$ref": "#/$defs/FallbackSpec"
       }
+    },
+    "icon": {
+      "description": "Shown for its Commands that have no icon of their own, and for its Results that have none.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Icon"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "id": {
       "type": "string"
@@ -62,6 +86,10 @@
     "apiVersion"
   ],
   "$defs": {
+    "Color": {
+      "description": "A colour written `#rgb` or `#rrggbb`.",
+      "type": "string"
+    },
     "CommandMode": {
       "type": "string",
       "enum": [
@@ -77,6 +105,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Confirmation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "icon": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Icon"
             },
             {
               "type": "null"
@@ -149,6 +188,17 @@
     "FallbackSpec": {
       "type": "object",
       "properties": {
+        "icon": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Icon"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "id": {
           "type": "string"
         },
@@ -160,6 +210,142 @@
       "required": [
         "id",
         "title"
+      ]
+    },
+    "Icon": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "app"
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "file"
+            }
+          },
+          "required": [
+            "type",
+            "path"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "image"
+            }
+          },
+          "required": [
+            "type",
+            "path"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "color": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Color"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "symbol": {
+              "$ref": "#/$defs/Symbol"
+            },
+            "type": {
+              "type": "string",
+              "const": "symbol"
+            }
+          },
+          "required": [
+            "type",
+            "symbol"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "emoji": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "emoji"
+            }
+          },
+          "required": [
+            "type",
+            "emoji"
+          ]
+        },
+        {
+          "description": "A one-colour logo: SVG path data in a 24×24 box, drawn white on a tile of `color`.",
+          "type": "object",
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/Color"
+            },
+            "path": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "brand"
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "color"
+          ]
+        },
+        {
+          "description": "A letter on a tile of `color`, for a Plugin with no icon of its own.",
+          "type": "object",
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/Color"
+            },
+            "letter": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "letter"
+            }
+          },
+          "required": [
+            "type",
+            "letter",
+            "color"
+          ]
+        }
       ]
     },
     "Permission": {
@@ -313,6 +499,37 @@
         {
           "type": "string"
         }
+      ]
+    },
+    "Symbol": {
+      "type": "string",
+      "enum": [
+        "window",
+        "shield",
+        "folder",
+        "copy",
+        "globe",
+        "text",
+        "settings",
+        "clipboard",
+        "search",
+        "power",
+        "moon",
+        "sun",
+        "lock",
+        "trash",
+        "refresh",
+        "smile",
+        "quote",
+        "calculator",
+        "file",
+        "image",
+        "plus",
+        "pencil",
+        "externalLink",
+        "check",
+        "close",
+        "info"
       ]
     }
   }

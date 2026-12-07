@@ -7,13 +7,13 @@ pub mod typescript;
 use std::{
     collections::BTreeMap,
     fs,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::Arc,
 };
 
 pub use spotlight_core::Rect;
 use spotlight_core::{
-    Reload,
+    Icon, Reload,
     protocol::{Manifest, Plugin},
 };
 use typescript::{Deliver, Options, TypeScriptPlugin};
@@ -115,7 +115,7 @@ impl Reloader {
     }
 
     fn reload(&mut self, folder: &Path, files: PluginFiles) -> Reload {
-        let (manifest, source) = match files.plugin(&folder_name(folder)) {
+        let (manifest, source) = match files.plugin(folder) {
             Ok(plugin) => plugin,
             Err((plugin, problem)) => return Reload::Failed { plugin, problem },
         };
@@ -149,7 +149,8 @@ impl PluginFiles {
         Self { manifest: read("manifest.json"), source: read("index.js") }
     }
 
-    fn plugin(self, name: &str) -> Result<(Manifest, String), (Option<String>, String)> {
+    fn plugin(self, folder: &Path) -> Result<(Manifest, String), (Option<String>, String)> {
+        let name = folder_name(folder);
         let manifest = self.manifest.map_err(|e| (None, format!("{name}: {e}")))?;
         let manifest: Manifest = serde_json::from_str(&manifest).map_err(|e| (None, format!("{name}: {e}")))?;
         let id = Some(manifest.id.clone());
@@ -171,6 +172,7 @@ impl PluginFiles {
                 ),
             ));
         }
+        let manifest = with_images_in(manifest, folder).map_err(|e| (id.clone(), format!("{name}: {e}")))?;
         let source = self.source.map_err(|e| (id, format!("{name}: {e}")))?;
         Ok((manifest, source))
     }
@@ -202,9 +204,23 @@ fn read_folder(
         .filter_map(|folder| {
             let files = PluginFiles::read(&folder);
             last_read.insert(folder.clone(), files.clone());
-            files.plugin(&folder_name(&folder)).map_err(|(_, problem)| problems.push(problem)).ok()
+            files.plugin(&folder).map_err(|(_, problem)| problems.push(problem)).ok()
         })
         .collect()
+}
+
+fn with_images_in(mut manifest: Manifest, folder: &Path) -> Result<Manifest, String> {
+    let icons = manifest.icon.iter_mut().chain(manifest.commands.iter_mut().filter_map(|c| c.icon.as_mut()));
+    for icon in icons.chain(manifest.fallbacks.iter_mut().filter_map(|f| f.icon.as_mut())) {
+        if let Icon::Image { path } = icon {
+            let inside = Path::new(path.as_str()).components().all(|c| matches!(c, Component::Normal(_)));
+            if !inside {
+                return Err(format!("its icon \"{path}\" has to be a file in its own folder."));
+            }
+            *path = folder.join(path.as_str()).display().to_string();
+        }
+    }
+    Ok(manifest)
 }
 
 fn is_plain_name(id: &str) -> bool {

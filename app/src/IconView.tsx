@@ -30,6 +30,12 @@ export function IconView({ icon, tile = false }: { icon: Icon | null; tile?: boo
           </svg>
         </span>
       );
+    case "letter":
+      return (
+        <span className="icon tile letter" style={{ background: icon.color, color: inkOn(icon.color) }}>
+          {icon.letter}
+        </span>
+      );
     case "emoji":
       return <span className="icon emoji">{icon.emoji}</span>;
   }

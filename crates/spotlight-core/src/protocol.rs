@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 pub const MANIFEST_SCHEMA: &str = include_str!("../plugins/manifest.schema.json");
 pub const MANIFEST_SCHEMA_FILE_NAME: &str = "manifest.schema.json";
 
-use crate::{Detail, Icon, Layout, Shortcut, Timestamp};
+use crate::{Color, Detail, Icon, Layout, Shortcut, Symbol, Timestamp};
 
 pub trait Plugin: Send {
     fn manifest(&self) -> Manifest;
@@ -412,6 +412,14 @@ pub struct Manifest {
     pub id: String,
     pub name: String,
     pub api_version: u32,
+    /// Shown for its Commands that have no icon of their own, and for its Results that have none.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub icon: Option<Icon>,
+    /// The tile its symbols are drawn on. Without one, a colour is picked from the Plugin's id.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub color: Option<Color>,
     #[serde(default)]
     #[cfg_attr(test, ts(as = "Option<Vec<CommandSpec>>", optional))]
     pub commands: Vec<CommandSpec>,
@@ -431,6 +439,12 @@ pub struct Manifest {
     #[serde(default)]
     #[cfg_attr(test, ts(as = "Option<Vec<SettingSpec>>", optional))]
     pub settings: Vec<SettingSpec>,
+}
+
+impl Manifest {
+    pub fn looking(self, symbol: Symbol, color: &str) -> Self {
+        Self { icon: Some(Icon::symbol(symbol)), color: Some(color.parse().expect("a valid colour")), ..self }
+    }
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
@@ -521,15 +535,22 @@ pub struct CommandSpec {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub confirm: Option<Confirmation>,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub icon: Option<Icon>,
 }
 
 impl CommandSpec {
     pub fn new(id: &str, title: &str) -> Self {
-        Self { id: id.into(), title: title.into(), mode: CommandMode::NoView, keyword: None, confirm: None }
+        Self { id: id.into(), title: title.into(), mode: CommandMode::NoView, keyword: None, confirm: None, icon: None }
     }
 
     pub fn view(self, keyword: &str) -> Self {
         Self { mode: CommandMode::View, keyword: Some(keyword.into()), ..self }
+    }
+
+    pub fn with_icon(self, symbol: Symbol) -> Self {
+        Self { icon: Some(Icon::symbol(symbol)), ..self }
     }
 }
 
@@ -550,6 +571,9 @@ pub enum CommandMode {
 pub struct FallbackSpec {
     pub id: String,
     pub title: String,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub icon: Option<Icon>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]

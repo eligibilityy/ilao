@@ -1,6 +1,7 @@
 mod actions;
 mod form;
 mod frecency;
+mod icons;
 mod mouse;
 pub mod protocol;
 mod ranking;
@@ -382,6 +383,7 @@ pub struct ResultRow {
     pub keyword: Option<String>,
 }
 
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -409,6 +411,11 @@ pub enum Icon {
         path: String,
         color: Color,
     },
+    /// A letter on a tile of `color`, for a Plugin with no icon of its own.
+    Letter {
+        letter: String,
+        color: Color,
+    },
 }
 
 impl Icon {
@@ -418,6 +425,7 @@ impl Icon {
 }
 
 /// A colour written `#rgb` or `#rrggbb`.
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, type = "string"))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -450,6 +458,7 @@ impl From<Color> for String {
     }
 }
 
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -3,6 +3,8 @@
   "id": "snippets",
   "name": "Snippets",
   "apiVersion": 1,
+  "icon": { "type": "symbol", "symbol": "quote" },
+  "color": "#e2770b",
   "commands": [{ "id": "search-snippets", "title": "Search Snippets", "mode": "view", "keyword": "snip" }],
   "permissions": ["paste", "clipboard-write"]
 }

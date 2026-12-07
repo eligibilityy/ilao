@@ -143,3 +143,56 @@ fn a_broken_manifest_is_reported() {
     assert_eq!(problems.len(), 1);
     assert!(problems[0].starts_with("broken: "), "{problems:?}");
 }
+
+fn manifest_with_icon(icon: &str) -> String {
+    format!(
+        r#"{{ "id": "greeter", "name": "Greeter", "apiVersion": 1, "icon": {icon},
+            "commands": [{{ "id": "hi", "title": "Say Hi" }}] }}"#
+    )
+}
+
+fn command_icon(launcher: &Harness) -> Option<spotlight_core::Icon> {
+    let list = launcher.screen().root_search().clone();
+    list.results.into_iter().find(|r| r.title == "Say Hi").and_then(|r| r.icon)
+}
+
+#[test]
+fn a_manifest_naming_an_unknown_symbol_or_a_bad_colour_is_reported_and_not_loaded() {
+    for (test, icon) in [
+        ("unknown-symbol", r#"{ "type": "symbol", "symbol": "clipbaord" }"#),
+        ("bad-colour", r#"{ "type": "symbol", "symbol": "clipboard", "color": "purple" }"#),
+    ] {
+        let folder = Folder::new(test);
+        folder.add("greeter", &manifest_with_icon(icon), "export default { commands: { hi: () => {} } };");
+        let (launcher, problems) = folder.load();
+
+        assert_eq!(problems.len(), 1, "{test}: {problems:?}");
+        assert!(problems[0].starts_with("greeter: "), "{problems:?}");
+        assert_eq!(command_icon(&launcher), None, "{test}");
+    }
+}
+
+#[test]
+fn an_image_icon_is_found_in_the_plugins_own_folder() {
+    let folder = Folder::new("image-icon");
+    folder.add("greeter", &manifest_with_icon(r#"{ "type": "image", "path": "icon.png" }"#), "export default {};");
+    let (launcher, problems) = folder.load();
+
+    assert_eq!(problems, Vec::<String>::new());
+    let path = folder.0.join("greeter").join("icon.png").display().to_string();
+    assert_eq!(command_icon(&launcher), Some(spotlight_core::Icon::Image { path }));
+}
+
+#[test]
+fn an_image_icon_outside_the_plugins_folder_is_reported_and_not_loaded() {
+    for (test, path) in [("dot-dot", "../elsewhere.png"), ("absolute", "C:/Windows/win.ini")] {
+        let folder = Folder::new(test);
+        let icon = format!(r#"{{ "type": "image", "path": "{path}" }}"#);
+        folder.add("greeter", &manifest_with_icon(&icon), "export default {};");
+        let (launcher, problems) = folder.load();
+
+        assert_eq!(problems.len(), 1, "{test}: {problems:?}");
+        assert!(problems[0].contains("folder"), "{problems:?}");
+        assert_eq!(command_icon(&launcher), None, "{test}");
+    }
+}

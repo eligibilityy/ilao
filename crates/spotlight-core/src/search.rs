@@ -1,6 +1,6 @@
 use crate::{
     Effect, Launcher, PRIMARY, RECENT_LIMIT, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Section, Source, Timer,
-    Toast,
+    Toast, icons,
     protocol::{ActionSpec, PluginFailure, QueryId, Ranking, ResultSpec, RootSearchAnswer, RootSearchQuery},
     ranking,
 };
@@ -244,13 +244,13 @@ impl Launcher {
         let mut waiting = vec![];
         for plugin in 0..self.plugins.len() {
             let manifest = self.manifest_of(plugin);
-            for c in manifest.commands {
+            for c in manifest.commands.clone() {
                 candidates.push(RootResult {
                     row: ResultRow {
                         id: result_id(&manifest.id, &c.id),
                         title: c.title,
                         subtitle: manifest.name.clone(),
-                        icon: None,
+                        icon: Some(icons::icon_for(&manifest, c.icon)),
                         answer: false,
                         keyword: c.keyword,
                     },
@@ -279,12 +279,12 @@ impl Launcher {
         let mut fallbacks = vec![];
         for plugin in 0..self.plugins.len() {
             let manifest = self.manifest_of(plugin);
-            fallbacks.extend(manifest.fallbacks.into_iter().map(|f| RootResult {
+            fallbacks.extend(manifest.fallbacks.clone().into_iter().map(|f| RootResult {
                 row: ResultRow {
                     id: result_id(&manifest.id, &f.id),
                     title: f.title.replace("{query}", &self.query),
                     subtitle: manifest.name.clone(),
-                    icon: None,
+                    icon: Some(icons::icon_for(&manifest, f.icon)),
                     answer: false,
                     keyword: None,
                 },
@@ -300,7 +300,8 @@ impl Launcher {
     }
 
     pub(crate) fn plugin_results(&self, plugin: usize, results: Vec<ResultSpec>) -> Vec<RootResult> {
-        let plugin_id = self.plugins[plugin].manifest().id;
+        let manifest = self.plugins[plugin].manifest();
+        let plugin_id = manifest.id.clone();
         results
             .into_iter()
             .map(|r| RootResult {
@@ -308,7 +309,7 @@ impl Launcher {
                     id: result_id(&plugin_id, &r.id),
                     title: r.title,
                     subtitle: r.subtitle,
-                    icon: r.icon,
+                    icon: Some(icons::icon_for(&manifest, r.icon)),
                     answer: r.answer,
                     keyword: None,
                 },

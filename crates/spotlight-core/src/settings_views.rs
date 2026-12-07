@@ -4,7 +4,7 @@ use std::{
 };
 
 use crate::{
-    Layout,
+    Layout, Symbol,
     protocol::{
         ActionRun, ActionSpec, Answer, CommandMode, CommandSpec, FieldKind, FieldSpec, FieldValue, Manifest, Plugin,
         Request, ResultSpec, SettingKind, SettingSpec, SettingValue, SettingValues, ViewAnswer, ViewQuery, ViewSpec,
@@ -217,6 +217,7 @@ impl Plugin for SettingsPlugin {
             commands: vec![CommandSpec { mode: CommandMode::View, ..CommandSpec::new(COMMAND, "Open Settings") }],
             ..Manifest::default()
         }
+        .looking(Symbol::Settings, "#5b8def")
     }
 
     fn view_results(&mut self, query: &ViewQuery) -> ViewAnswer {
