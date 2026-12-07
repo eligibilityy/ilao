@@ -1,7 +1,7 @@
 mod common;
 
 use common::{FakeCatalog, FakeDesktop, START_MENU, plugin_inbox, wait_until};
-use spotlight_core::{Copied, Key, Layout, Shortcut, Target, View, protocol::FieldValue, testing::Harness};
+use spotlight_core::{Accessory, Copied, Key, Layout, Shortcut, Target, View, protocol::FieldValue, testing::Harness};
 use spotlight_plugin_host::{FileIndex, FoundFile, IndexUnavailable, builtin_plugins};
 
 struct SomeFiles;
@@ -183,7 +183,9 @@ fn enabling_a_disabled_plugin_has_an_icon() {
 fn the_keyword_form_has_an_icon_on_its_action() {
     let mut launcher = in_settings(&["Clipboard History"]);
     let rows = launcher.screen().list().results.clone();
-    let command = rows.iter().position(|r| r.subtitle.starts_with("Keyword:")).expect("a Command with a Keyword");
+    let has_keyword =
+        |r: &&spotlight_core::ResultRow| r.accessories.iter().any(|a| matches!(a, Accessory::Keys { .. }));
+    let command = rows.iter().position(|r| has_keyword(&r)).expect("a Command with a Keyword");
     launcher.click(Target::Result(command));
     launcher.press_shortcut(Shortcut::ctrl("K"));
     launcher.type_text("Change Keyword");

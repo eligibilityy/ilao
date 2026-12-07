@@ -233,6 +233,10 @@ pub struct ResultSpec {
     #[serde(default)]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub answer: bool,
+    /// The heading of a View's Result, drawn above it wherever it differs from the one before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub section: Option<String>,
     /// Drawn at the right of a list row, before its Keyword and where it comes from.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(as = "Option<Vec<Accessory>>", optional))]
@@ -252,6 +256,7 @@ impl ResultSpec {
             detail: None,
             search_terms: vec![],
             answer: false,
+            section: None,
             accessories: vec![],
         }
     }
@@ -371,6 +376,7 @@ pub enum Request {
     PopView,
     ChangeSetting(crate::settings::SettingChange),
     OpenFolder { folder: AppFolder },
+    OpenSettingsFile,
     Hud { message: String },
     Window { window: u64, change: WindowChange },
     EndProcess { process: u32 },

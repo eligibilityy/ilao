@@ -269,6 +269,7 @@ impl Launcher {
                     completion: None,
                     detail: None,
                     search_terms: vec![],
+                    section: None,
                 });
             }
             if manifest.root_search {
@@ -305,6 +306,7 @@ impl Launcher {
                 completion: None,
                 detail: None,
                 search_terms: vec![],
+                section: None,
             }));
         }
         fallbacks
@@ -332,6 +334,7 @@ impl Launcher {
                 completion: r.completion,
                 detail: r.detail,
                 search_terms: r.search_terms,
+                section: r.section,
             })
             .collect()
     }

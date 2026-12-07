@@ -330,6 +330,10 @@ impl Launcher {
                     effects.push(Effect::OpenFolder { folder });
                     effects.extend(self.hide(false));
                 }
+                Request::OpenSettingsFile => {
+                    effects.push(Effect::OpenSettingsFile);
+                    effects.extend(self.hide(false));
+                }
                 Request::Hud { message } => {
                     effects.extend(self.hide_once(true));
                     hud = Some(message);

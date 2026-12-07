@@ -195,6 +195,7 @@ impl spotlight_core::protocol::Plugin for ShyPlugin {
             search_terms: vec![],
             answer: false,
             accessories: vec![],
+            section: None,
         }])
     }
 }

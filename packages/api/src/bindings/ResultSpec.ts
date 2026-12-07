@@ -15,6 +15,10 @@ searchTerms?: Array<string>,
  */
 answer?: boolean, 
 /**
+ * The heading of a View's Result, drawn above it wherever it differs from the one before.
+ */
+section?: string, 
+/**
  * Drawn at the right of a list row, before its Keyword and where it comes from.
  */
 accessories?: Array<Accessory>, };

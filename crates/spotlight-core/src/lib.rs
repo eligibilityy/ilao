@@ -204,31 +204,83 @@ impl Shortcut {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     Show,
-    Hide { give_focus_back: bool },
-    LaunchApp { id: String },
-    LaunchAppAsAdministrator { id: String },
-    ShowInExplorer { path: String },
-    CopyToClipboard { text: String },
-    Open { target: String },
-    OpenWith { path: String },
-    Paste { text: String },
-    System { action: SystemAction },
-    PasteContent { content: ClipboardContent },
-    CopyContent { content: ClipboardContent },
+    Hide {
+        give_focus_back: bool,
+    },
+    LaunchApp {
+        id: String,
+    },
+    LaunchAppAsAdministrator {
+        id: String,
+    },
+    ShowInExplorer {
+        path: String,
+    },
+    CopyToClipboard {
+        text: String,
+    },
+    Open {
+        target: String,
+    },
+    OpenWith {
+        path: String,
+    },
+    Paste {
+        text: String,
+    },
+    System {
+        action: SystemAction,
+    },
+    PasteContent {
+        content: ClipboardContent,
+    },
+    CopyContent {
+        content: ClipboardContent,
+    },
     Suspend,
     Quit,
-    Notify { title: String, message: String },
-    ChooseFiles { field: String, multiple: bool },
-    StartTimer { timer: Timer, after: Duration },
+    Notify {
+        title: String,
+        message: String,
+    },
+    ChooseFiles {
+        field: String,
+        multiple: bool,
+    },
+    StartTimer {
+        timer: Timer,
+        after: Duration,
+    },
     SaveFrecency(Frecency),
-    SetWindowLook { backdrop: Backdrop, appearance: Appearance },
-    RegisterHotkey { hotkey: String },
-    SaveSettings { text: String },
-    OpenFolder { folder: AppFolder },
-    Hud { message: String },
-    Window { window: u64, change: WindowChange },
-    EndProcess { process: u32 },
-    SetDarkMode { dark: bool },
+    SetWindowLook {
+        backdrop: Backdrop,
+        appearance: Appearance,
+    },
+    RegisterHotkey {
+        hotkey: String,
+    },
+    SaveSettings {
+        text: String,
+    },
+    OpenFolder {
+        folder: AppFolder,
+    },
+    /// Opens the settings file in the app Windows uses for it, writing an empty one first if
+    /// there is none.
+    OpenSettingsFile,
+    Hud {
+        message: String,
+    },
+    Window {
+        window: u64,
+        change: WindowChange,
+    },
+    EndProcess {
+        process: u32,
+    },
+    SetDarkMode {
+        dark: bool,
+    },
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -900,6 +952,7 @@ impl Launcher {
                     detail: None,
                     search_terms: result.search_terms.clone(),
                     answer: result.row.answer,
+                    section: None,
                     accessories: result.row.accessories.clone(),
                 },
             };
@@ -959,6 +1012,7 @@ struct RootResult {
     completion: Option<String>,
     detail: Option<Detail>,
     search_terms: Vec<String>,
+    section: Option<String>,
 }
 
 const PRIMARY: usize = 0;

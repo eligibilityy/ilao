@@ -4,11 +4,13 @@ use std::{
 };
 
 use crate::{
-    Layout, Symbol,
+    Accessory, Detail, Icon, Layout, MetadataEntry, Symbol, icons,
     protocol::{
-        ActionRun, ActionSpec, Answer, CommandMode, CommandSpec, FieldKind, FieldSpec, FieldValue, Manifest, Plugin,
-        Request, ResultSpec, SettingKind, SettingSpec, SettingValue, SettingValues, ViewAnswer, ViewQuery, ViewSpec,
+        ActionRun, ActionSpec, Answer, AppFolder, CommandMode, CommandSpec, FallbackSpec, FieldKind, FieldSpec,
+        FieldValue, Manifest, Permission, Plugin, Request, ResultSpec, SettingKind, SettingSpec, SettingValue,
+        SettingValues, ViewAnswer, ViewQuery, ViewSpec,
     },
+    ranking,
     settings::{self, SettingChange, Settings, command_key},
 };
 
@@ -48,7 +50,13 @@ const SAVE: &str = "save";
 const OPEN: &str = "open";
 const TOGGLE: &str = "toggle";
 const KEYWORD: &str = "keyword";
+const USE_THEME: &str = "use-theme";
 const FOLLOW_WINDOWS: &str = "follow-windows";
+const HOTKEY: &str = "hotkey";
+const THEME: &str = "theme";
+const SETTINGS_FILE: &str = "settings-file";
+const PLUGINS_FOLDER: &str = "plugins-folder";
+const THEMES_FOLDER: &str = "themes-folder";
 
 impl SettingsPlugin {
     pub(crate) fn new(snapshot: Arc<Mutex<SettingsSnapshot>>) -> Self {
@@ -64,10 +72,10 @@ impl SettingsPlugin {
         Answer::Now(vec![Request::PushView])
     }
 
-    fn show(&self, snapshot: &SettingsSnapshot) -> ViewSpec {
+    fn show(&self, snapshot: &SettingsSnapshot, query: &str) -> ViewSpec {
         let view = self.views.last().expect("Settings always has a View open");
         match &view.kind {
-            ViewKind::Overview => overview(snapshot),
+            ViewKind::Overview => overview(snapshot, query),
             ViewKind::Theme => themes(snapshot),
             ViewKind::Plugin(id) => snapshot.plugin(id).map(|m| plugin_view(snapshot, m)).unwrap_or_default(),
             ViewKind::Hotkey => form(
@@ -107,44 +115,46 @@ impl SettingsPlugin {
             let enabled = !snapshot.settings.enabled(&id);
             change(SettingChange::Enabled { id, enabled })
         };
-        let (result, action) = (run.result_id.as_str(), run.action_id.as_str());
-        match (self.top(), result, action) {
-            (ViewKind::Overview, "hotkey", _) => self.push(ViewKind::Hotkey),
-            (ViewKind::Overview, "theme", _) => self.push(ViewKind::Theme),
-            (ViewKind::Overview, _, OPEN) => match result.strip_prefix("plugin/") {
-                Some(id) => self.push(ViewKind::Plugin(id.into())),
-                None => Answer::Now(vec![]),
-            },
-            (ViewKind::Overview, _, TOGGLE) => match result.strip_prefix("plugin/") {
-                Some(id) => toggled(id.into()),
-                None => Answer::Now(vec![]),
-            },
-            (ViewKind::Theme, FOLLOW_WINDOWS, _) => change(SettingChange::Theme(None)),
-            (ViewKind::Theme, _, _) => match result.strip_prefix("theme/") {
-                Some(file) => change(SettingChange::Theme(Some(file.into()))),
-                None => Answer::Now(vec![]),
-            },
-            (ViewKind::Plugin(id), "plugin", _) => toggled(id),
-            (ViewKind::Plugin(id), "settings", _) => self.push(ViewKind::PluginSettings(id)),
-            (ViewKind::Plugin(id), _, KEYWORD) => match result.strip_prefix("command/") {
-                Some(command) => self.push(ViewKind::Keyword { plugin: id, command: command.into() }),
-                None => Answer::Now(vec![]),
-            },
-            (ViewKind::Plugin(id), _, TOGGLE) => match result.split_once('/') {
-                Some((_, command)) => toggled(command_key(&id, command)),
-                None => Answer::Now(vec![]),
-            },
-            (ViewKind::Hotkey, FORM, SAVE) => {
+        let result = run.result_id.as_str();
+        match (run.action_id.as_str(), RowId::parse(result)) {
+            (SAVE, _) if result == FORM => self.save_form(run, snapshot),
+            (USE_THEME, _) if result == FOLLOW_WINDOWS => change(SettingChange::Theme(None)),
+            (USE_THEME, Some(RowId::Theme(file))) => change(SettingChange::Theme(Some(file.into()))),
+            (OPEN, _) if result == HOTKEY => self.push(ViewKind::Hotkey),
+            (OPEN, _) if result == THEME => self.push(ViewKind::Theme),
+            (OPEN, _) if result == SETTINGS_FILE => Answer::Now(vec![Request::OpenSettingsFile]),
+            (OPEN, _) if result == PLUGINS_FOLDER => {
+                Answer::Now(vec![Request::OpenFolder { folder: AppFolder::Plugins }])
+            }
+            (OPEN, _) if result == THEMES_FOLDER => {
+                Answer::Now(vec![Request::OpenFolder { folder: AppFolder::Themes }])
+            }
+            (OPEN, Some(RowId::Plugin(id))) => self.push(ViewKind::Plugin(id.into())),
+            (OPEN, Some(RowId::PluginSettings(id))) => self.push(ViewKind::PluginSettings(id.into())),
+            (TOGGLE, Some(RowId::Plugin(id))) => toggled(id.into()),
+            (TOGGLE, Some(RowId::Command(plugin, command) | RowId::Fallback(plugin, command))) => {
+                toggled(command_key(plugin, command))
+            }
+            (KEYWORD, Some(RowId::Command(plugin, command))) => {
+                self.push(ViewKind::Keyword { plugin: plugin.into(), command: command.into() })
+            }
+            _ => Answer::Now(vec![]),
+        }
+    }
+
+    fn save_form(&mut self, run: &ActionRun, snapshot: &SettingsSnapshot) -> Answer {
+        match self.top() {
+            ViewKind::Hotkey => {
                 let entered = text_of(run, "hotkey");
                 self.saved_or_errors(settings::normalize_hotkey(&entered).map(SettingChange::Hotkey), "hotkey")
             }
-            (ViewKind::Keyword { plugin, command }, FORM, SAVE) => {
+            ViewKind::Keyword { plugin, command } => {
                 let keyword = text_of(run, KEYWORD).trim().to_string();
                 let checked = keyword_problem(snapshot, &plugin, &command, &keyword)
                     .map_or(Ok(SettingChange::Keyword { command: command_key(&plugin, &command), keyword }), Err);
                 self.saved_or_errors(checked, KEYWORD)
             }
-            (ViewKind::PluginSettings(id), FORM, SAVE) => {
+            ViewKind::PluginSettings(id) => {
                 let Some(manifest) = snapshot.plugin(&id) else { return Answer::Now(vec![]) };
                 let form = run.form.clone().unwrap_or_default();
                 let mut values = SettingValues::new();
@@ -168,7 +178,7 @@ impl SettingsPlugin {
                     Request::PopView,
                 ])
             }
-            _ => Answer::Now(vec![]),
+            ViewKind::Overview | ViewKind::Theme | ViewKind::Plugin(_) => Answer::Now(vec![]),
         }
     }
 
@@ -223,7 +233,7 @@ impl Plugin for SettingsPlugin {
     fn view_results(&mut self, query: &ViewQuery) -> ViewAnswer {
         self.views.truncate(query.depth.max(1));
         let snapshot = self.snapshot.lock().unwrap().clone();
-        ViewAnswer::Now(self.show(&snapshot))
+        ViewAnswer::Now(self.show(&snapshot, &query.text))
     }
 
     fn close_view(&mut self, still_open: usize) {
@@ -236,12 +246,73 @@ impl Plugin for SettingsPlugin {
     }
 }
 
-fn row(id: &str, title: &str, subtitle: &str, actions: Vec<ActionSpec>) -> ResultSpec {
-    ResultSpec { subtitle: subtitle.into(), actions, ..ResultSpec::new(id, title) }
+enum RowId<'a> {
+    Plugin(&'a str),
+    PluginSettings(&'a str),
+    Command(&'a str, &'a str),
+    Fallback(&'a str, &'a str),
+    Theme(&'a str),
 }
 
-fn list(results: Vec<ResultSpec>, title: Option<String>) -> ViewSpec {
-    ViewSpec { results, filtering: true, title, ..ViewSpec::default() }
+impl<'a> RowId<'a> {
+    fn parse(id: &'a str) -> Option<Self> {
+        let (kind, rest) = id.split_once('/')?;
+        let pair = || rest.split_once('/');
+        Some(match kind {
+            "plugin" => Self::Plugin(rest),
+            "settings" => Self::PluginSettings(rest),
+            "command" => pair().map(|(p, c)| Self::Command(p, c))?,
+            "fallback" => pair().map(|(p, f)| Self::Fallback(p, f))?,
+            "theme" => Self::Theme(rest),
+            _ => return None,
+        })
+    }
+}
+
+struct Row {
+    spec: ResultSpec,
+}
+
+impl Row {
+    fn new(id: &str, title: &str, actions: Vec<ActionSpec>) -> Self {
+        Self { spec: ResultSpec { actions, ..ResultSpec::new(id, title) } }
+    }
+
+    fn icon(mut self, icon: Icon) -> Self {
+        self.spec.icon = Some(icon);
+        self
+    }
+
+    fn subtitle(mut self, subtitle: &str) -> Self {
+        self.spec.subtitle = subtitle.into();
+        self
+    }
+
+    fn accessories(mut self, accessories: Vec<Accessory>) -> Self {
+        self.spec.accessories = accessories;
+        self
+    }
+
+    fn detail(mut self, markdown: &str, metadata: Vec<(&str, String)>) -> Self {
+        let metadata = metadata.into_iter().map(|(label, text)| MetadataEntry { label: label.into(), text }).collect();
+        self.spec.detail = Some(Detail { markdown: markdown.into(), metadata });
+        self
+    }
+
+    fn section(mut self, section: &str) -> ResultSpec {
+        self.spec.section = Some(section.into());
+        self.spec
+    }
+}
+
+fn list(results: Vec<ResultSpec>, title: &str, filtering: bool) -> ViewSpec {
+    ViewSpec {
+        results,
+        filtering,
+        layout: Layout::List { detail_pane: true },
+        title: Some(title.into()),
+        ..ViewSpec::default()
+    }
 }
 
 fn toggle(enabled: bool, what: &str) -> ActionSpec {
@@ -249,81 +320,186 @@ fn toggle(enabled: bool, what: &str) -> ActionSpec {
     ActionSpec::new(TOGGLE, &format!("{verb} {what}")).with_icon(symbol)
 }
 
-fn overview(snapshot: &SettingsSnapshot) -> ViewSpec {
-    let mut results = vec![
-        row(
-            "hotkey",
-            "Hotkey",
-            &snapshot.hotkey,
-            vec![ActionSpec::new(OPEN, "Change Hotkey").with_icon(Symbol::Keyboard)],
-        ),
-        row(
-            "theme",
-            "Theme",
-            &snapshot.theme_name(),
-            vec![ActionSpec::new(OPEN, "Choose Theme").with_icon(Symbol::Palette)],
-        ),
-    ];
-    for manifest in &snapshot.plugins {
-        let enabled = snapshot.settings.enabled(&manifest.id);
-        let subtitle = if enabled { "Plugin" } else { "Plugin · Disabled" };
-        let actions = vec![ActionSpec::new(OPEN, "Show Commands").with_icon(Symbol::List), toggle(enabled, "Plugin")];
-        results.push(row(&format!("plugin/{}", manifest.id), &manifest.name, subtitle, actions));
+fn on_or_off(on: bool) -> String {
+    if on { "On" } else { "Off" }.into()
+}
+
+fn general_rows(snapshot: &SettingsSnapshot) -> Vec<Row> {
+    let hotkey_keys = snapshot.hotkey.split('+').map(String::from).collect();
+    vec![
+        Row::new(HOTKEY, "Hotkey", vec![ActionSpec::new(OPEN, "Change Hotkey").with_icon(Symbol::Keyboard)])
+            .icon(Icon::symbol(Symbol::Keyboard))
+            .accessories(vec![Accessory::Keys { keys: hotkey_keys }])
+            .detail("Opens Spotlight from anywhere in Windows.", vec![]),
+        Row::new(THEME, "Theme", vec![ActionSpec::new(OPEN, "Choose Theme").with_icon(Symbol::Palette)])
+            .icon(Icon::symbol(Symbol::Palette))
+            .accessories(vec![Accessory::Text { text: snapshot.theme_name() }])
+            .detail("How Spotlight looks. Follow Windows to switch between light and dark with it.", vec![]),
+    ]
+}
+
+fn advanced_rows() -> Vec<Row> {
+    let open = |title: &str, symbol| vec![ActionSpec::new(OPEN, title).with_icon(symbol)];
+    vec![
+        Row::new(SETTINGS_FILE, "Open Settings File", open("Open Settings File", Symbol::File))
+            .icon(Icon::symbol(Symbol::File))
+            .detail("Opens the file these settings are kept in, to change them by hand.", vec![]),
+        Row::new(PLUGINS_FOLDER, "Open Plugins Folder", open("Open Plugins Folder", Symbol::Folder))
+            .icon(Icon::symbol(Symbol::Folder))
+            .detail("Opens the folder installed Plugins live in.", vec![]),
+        Row::new(THEMES_FOLDER, "Open Themes Folder", open("Open Themes Folder", Symbol::Folder))
+            .icon(Icon::symbol(Symbol::Folder))
+            .detail("Opens the folder Theme files live in.", vec![]),
+    ]
+}
+
+fn plugin_row(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Row {
+    let enabled = snapshot.settings.enabled(&manifest.id);
+    let mut accessories = vec![];
+    match manifest.commands.len() {
+        0 => {}
+        1 => accessories.push(Accessory::Text { text: "1 Command".into() }),
+        n => accessories.push(Accessory::Text { text: format!("{n} Commands") }),
     }
-    list(results, Some("Settings".into()))
+    accessories.push(Accessory::State { on: enabled });
+    let titles = |titles: Vec<String>| titles.join(", ");
+    let mut metadata = vec![];
+    if !manifest.commands.is_empty() {
+        metadata.push(("Commands", titles(manifest.commands.iter().map(|c| c.title.clone()).collect())));
+    }
+    if !manifest.fallbacks.is_empty() {
+        metadata.push(("Fallback Commands", titles(manifest.fallbacks.iter().map(fallback_title).collect())));
+    }
+    if !manifest.permissions.is_empty() {
+        metadata
+            .push(("Permissions", titles(manifest.permissions.iter().map(|p| permission_title(*p).into()).collect())));
+    }
+    if manifest.root_search {
+        metadata.push(("Root Search", "Adds Results".into()));
+    }
+    let actions = vec![ActionSpec::new(OPEN, "Show Commands").with_icon(Symbol::List), toggle(enabled, "Plugin")];
+    Row::new(&format!("plugin/{}", manifest.id), &manifest.name, actions)
+        .icon(icons::icon_for(manifest, None))
+        .accessories(accessories)
+        .detail(manifest.description.as_deref().unwrap_or_default(), metadata)
+}
+
+fn command_row(snapshot: &SettingsSnapshot, manifest: &Manifest, command: &CommandSpec) -> Row {
+    let settings = &snapshot.settings;
+    let on = settings.enabled(&command_key(&manifest.id, &command.id));
+    let mut accessories = vec![];
+    let mut metadata = vec![("Plugin", manifest.name.clone())];
+    let mut actions = vec![toggle(on, "Command")];
+    if command.mode == CommandMode::View {
+        let keyword = settings.keyword(&manifest.id, command);
+        if let Some(keyword) = &keyword {
+            accessories.push(Accessory::Keys { keys: vec![keyword.clone()] });
+        }
+        metadata.push(("Keyword", keyword.unwrap_or_else(|| "None".into())));
+        actions.push(ActionSpec::new(KEYWORD, "Change Keyword").with_icon(Symbol::Type));
+    }
+    accessories.push(Accessory::State { on });
+    metadata.push(("Status", on_or_off(on)));
+    Row::new(&format!("command/{}/{}", manifest.id, command.id), &command.title, actions)
+        .icon(icons::icon_for(manifest, command.icon.clone()))
+        .accessories(accessories)
+        .detail(command.description.as_deref().unwrap_or_default(), metadata)
+}
+
+fn fallback_row(snapshot: &SettingsSnapshot, manifest: &Manifest, fallback: &FallbackSpec) -> Row {
+    let on = snapshot.settings.enabled(&command_key(&manifest.id, &fallback.id));
+    Row::new(
+        &format!("fallback/{}/{}", manifest.id, fallback.id),
+        &fallback_title(fallback),
+        vec![toggle(on, "Command")],
+    )
+    .icon(icons::icon_for(manifest, fallback.icon.clone()))
+    .accessories(vec![Accessory::State { on }])
+    .detail(
+        "Offered at the bottom of Root Search for whatever you typed.",
+        vec![("Plugin", manifest.name.clone()), ("Status", on_or_off(on))],
+    )
+}
+
+fn fallback_title(fallback: &FallbackSpec) -> String {
+    fallback.title.replace("{query}", "…")
+}
+
+fn permission_title(permission: Permission) -> &'static str {
+    match permission {
+        Permission::Network => "Use the internet",
+        Permission::ClipboardRead => "Read the clipboard",
+        Permission::ClipboardWrite => "Copy to the clipboard",
+        Permission::Paste => "Paste into apps",
+        Permission::Open => "Open files and links",
+        Permission::RunProcess => "Run programs",
+        Permission::System => "Lock, sleep, restart and shut down",
+    }
+}
+
+fn overview(snapshot: &SettingsSnapshot, query: &str) -> ViewSpec {
+    if query.trim().is_empty() {
+        let general = general_rows(snapshot).into_iter().map(|r| r.section("General"));
+        let plugins = snapshot.plugins.iter().map(|m| plugin_row(snapshot, m).section("Plugins"));
+        let advanced = advanced_rows().into_iter().map(|r| r.section("Advanced"));
+        return list(general.chain(plugins).chain(advanced).collect(), "Settings", false);
+    }
+    let mut rows: Vec<Row> = general_rows(snapshot);
+    rows.extend(advanced_rows());
+    rows.extend(snapshot.plugins.iter().map(|m| plugin_row(snapshot, m)));
+    for manifest in &snapshot.plugins {
+        let commands = manifest.commands.iter().map(|c| command_row(snapshot, manifest, c));
+        let fallbacks = manifest.fallbacks.iter().map(|f| fallback_row(snapshot, manifest, f));
+        rows.extend(commands.chain(fallbacks).map(|r| r.subtitle(&manifest.name)));
+    }
+    let specs: Vec<ResultSpec> = rows.into_iter().map(|r| r.spec).collect();
+    let found = ranking::ranked(query, specs.iter().map(|r| (r.title.as_str(), r.search_terms.as_slice())));
+    list(found.into_iter().map(|i| specs[i].clone()).collect(), "Settings", false)
 }
 
 fn themes(snapshot: &SettingsSnapshot) -> ViewSpec {
-    let current = |file: Option<&str>| if snapshot.settings.theme.as_deref() == file { "Current" } else { "" };
-    let mut results = vec![row(FOLLOW_WINDOWS, "Follow Windows", current(None), vec![use_theme()])];
+    let current = |file: Option<&str>| {
+        let current = snapshot.settings.theme.as_deref() == file;
+        if current { vec![Accessory::Tag { text: "Current".into(), color: None }] } else { vec![] }
+    };
+    let mut results = vec![
+        Row::new(FOLLOW_WINDOWS, "Follow Windows", vec![use_theme()])
+            .accessories(current(None))
+            .detail("Uses the Light or Dark Theme to match Windows.", vec![])
+            .spec,
+    ];
     for (file, name) in &snapshot.themes {
-        let actions = vec![use_theme()];
-        results.push(row(&format!("theme/{file}"), name, current(Some(file)), actions));
+        let row = Row::new(&format!("theme/{file}"), name, vec![use_theme()])
+            .accessories(current(Some(file)))
+            .detail("", vec![("File", format!("{file}.json"))]);
+        results.push(row.spec);
     }
-    list(results, Some("Theme".into()))
+    list(results, "Theme", true)
 }
 
 fn plugin_view(snapshot: &SettingsSnapshot, manifest: &Manifest) -> ViewSpec {
-    let settings = &snapshot.settings;
-    let enabled = settings.enabled(&manifest.id);
-    let mut results = vec![row(
-        "plugin",
-        &manifest.name,
-        if enabled { "Enabled" } else { "Disabled" },
-        vec![toggle(enabled, "Plugin")],
-    )];
+    let enabled = snapshot.settings.enabled(&manifest.id);
+    let own = Row::new(&format!("plugin/{}", manifest.id), &manifest.name, vec![toggle(enabled, "Plugin")])
+        .icon(icons::icon_for(manifest, None))
+        .accessories(vec![Accessory::State { on: enabled }])
+        .detail(manifest.description.as_deref().unwrap_or_default(), vec![("Status", on_or_off(enabled))]);
+    let mut results = vec![own.spec];
     if !manifest.settings.is_empty() {
         let title = format!("{} Settings", manifest.name);
-        results.push(row(
-            "settings",
+        let row = Row::new(
+            &format!("settings/{}", manifest.id),
             &title,
-            "",
             vec![ActionSpec::new(OPEN, "Edit Settings").with_icon(Symbol::Settings)],
-        ));
+        )
+        .icon(Icon::symbol(Symbol::Settings))
+        .detail(&format!("Change how {} works.", manifest.name), vec![]);
+        results.push(row.spec);
     }
-    for command in &manifest.commands {
-        let on = settings.enabled(&command_key(&manifest.id, &command.id));
-        let mut about = vec![];
-        let mut actions = vec![toggle(on, "Command")];
-        if command.mode == CommandMode::View {
-            about.push(match settings.keyword(&manifest.id, command) {
-                Some(keyword) => format!("Keyword: {keyword}"),
-                None => "No Keyword".into(),
-            });
-            actions.push(ActionSpec::new(KEYWORD, "Change Keyword").with_icon(Symbol::Type));
-        }
-        if !on {
-            about.push("Disabled".into());
-        }
-        results.push(row(&format!("command/{}", command.id), &command.title, &about.join(" · "), actions));
-    }
-    for fallback in &manifest.fallbacks {
-        let on = settings.enabled(&command_key(&manifest.id, &fallback.id));
-        let subtitle = if on { "Fallback Command" } else { "Fallback Command · Disabled" };
-        let title = fallback.title.replace("{query}", "…");
-        results.push(row(&format!("fallback/{}", fallback.id), &title, subtitle, vec![toggle(on, "Command")]));
-    }
-    list(results, Some(manifest.name.clone()))
+    results.extend(manifest.commands.iter().map(|c| command_row(snapshot, manifest, c).spec));
+    results.extend(
+        manifest.fallbacks.iter().map(|f| fallback_row(snapshot, manifest, f).subtitle("Fallback Command").spec),
+    );
+    list(results, &manifest.name, true)
 }
 
 fn form(title: &str, fields: Vec<FieldSpec>, save: &str) -> ViewSpec {
@@ -408,5 +584,5 @@ fn keyword_problem(snapshot: &SettingsSnapshot, plugin: &str, command: &str, key
 }
 
 fn use_theme() -> ActionSpec {
-    ActionSpec::new(SAVE, "Use Theme").with_icon(Symbol::Check)
+    ActionSpec::new(USE_THEME, "Use Theme").with_icon(Symbol::Check)
 }

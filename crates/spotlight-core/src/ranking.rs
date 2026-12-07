@@ -31,7 +31,7 @@ pub(crate) fn rank(query: &str, results: Vec<RootResult>, frecency: &Frecency, n
         .into_iter()
         .filter_map(|r| {
             let score = best_score(&pattern, &mut matcher, &mut buf, &r.row.title, &r.search_terms)?;
-            let step = step_of(&typed, &squashed, &r, frecency.queries(&r.row.id, now));
+            let step = step_of(&typed, &squashed, &r.row.title, &r.search_terms, frecency.queries(&r.row.id, now));
             if step == Step::Fuzzy
                 && !closely_matches(&pattern, &mut matcher, &mut buf, &typed, &r.row.title, &r.search_terms)
             {
@@ -56,8 +56,31 @@ pub(crate) fn rank(query: &str, results: Vec<RootResult>, frecency: &Frecency, n
     from_query
 }
 
-fn step_of(typed: &str, squashed: &str, result: &RootResult, remembered: &[String]) -> Step {
-    let title = &result.row.title;
+/// The indexes of the items that match, best first, as Root Search ranks them but without
+/// Frecency. Items that match equally keep their order.
+pub(crate) fn ranked<'a>(query: &str, items: impl IntoIterator<Item = (&'a str, &'a [String])>) -> Vec<usize> {
+    let pattern = Pattern::parse(query, CaseMatching::Ignore, Normalization::Smart);
+    let mut matcher = Matcher::new(Config::DEFAULT);
+    let mut buf = vec![];
+    let typed = frecency::normalized(query);
+    let squashed: String = typed.chars().filter(|c| !c.is_whitespace()).collect();
+    let mut scored: Vec<(Step, u32, usize)> = items
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, (title, terms))| {
+            let score = best_score(&pattern, &mut matcher, &mut buf, title, terms)?;
+            let step = step_of(&typed, &squashed, title, terms, &[]);
+            if step == Step::Fuzzy && !closely_matches(&pattern, &mut matcher, &mut buf, &typed, title, terms) {
+                return None;
+            }
+            Some((step, if step == Step::Fuzzy { score } else { 0 }, index))
+        })
+        .collect();
+    scored.sort_by(|(sa, a, _), (sb, b, _)| sa.cmp(sb).then(b.cmp(a)));
+    scored.into_iter().map(|(_, _, index)| index).collect()
+}
+
+fn step_of(typed: &str, squashed: &str, title: &str, terms: &[String], remembered: &[String]) -> Step {
     if remembered.iter().any(|q| q == typed) {
         Step::RememberedQuery
     } else if frecency::normalized(title) == typed {
@@ -66,7 +89,7 @@ fn step_of(typed: &str, squashed: &str, result: &RootResult, remembered: &[Strin
         Step::StartOfRememberedQuery
     } else if squashed.chars().count() >= 2 && initials(title).starts_with(squashed) {
         Step::Initials
-    } else if std::iter::once(title).chain(&result.search_terms).any(|text| starts_a_word(text, typed)) {
+    } else if std::iter::once(title).chain(terms.iter().map(String::as_str)).any(|text| starts_a_word(text, typed)) {
         Step::WordStart
     } else {
         Step::Fuzzy

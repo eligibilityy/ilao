@@ -66,6 +66,7 @@ fn search(site: &str) -> ResultSpec {
         search_terms: vec![],
         answer: false,
         accessories: vec![],
+        section: None,
     }
 }
 
@@ -82,6 +83,7 @@ fn suggestion(bang: &str) -> ResultSpec {
         search_terms: vec![],
         answer: false,
         accessories: vec![],
+        section: None,
     }
 }
 

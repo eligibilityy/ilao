@@ -310,6 +310,16 @@ impl Launcher {
             return vec![];
         }
         match self.views.last() {
+            Some(_) if self.results.iter().any(|r| r.section.is_some()) => {
+                let mut sections: Vec<Section> = vec![];
+                for (at, result) in self.results.iter().enumerate() {
+                    let title = result.section.as_deref().unwrap_or_default();
+                    if sections.last().is_none_or(|s| s.title != title) {
+                        sections.push(Section::new(title, at));
+                    }
+                }
+                sections
+            }
             Some(view) => vec![Section::new(&view.title, 0)],
             None if self.query.is_empty() => self.empty_sections.clone(),
             None => vec![Section::new("Results", 0)],

@@ -187,6 +187,14 @@ fn apply(app: &AppHandle, effect: Effect) {
                 Err(e) => eprintln!("could not set up {}: {e}", path.display()),
             }
         }
+        Effect::OpenSettingsFile => {
+            let path = &shell.settings_file;
+            let starter = format!("{{ \"$schema\": \"./{}\" }}\n", spotlight_core::settings::SCHEMA_FILE_NAME);
+            match if path.exists() { Ok(()) } else { settings_file::save(path, &starter) } {
+                Ok(()) => apps::open(path.display().to_string()),
+                Err(e) => eprintln!("could not write {}: {e}", path.display()),
+            }
+        }
         Effect::Hud { message } => {
             let id = shell.latest_hud.fetch_add(1, Ordering::AcqRel) + 1;
             let theme = shell.launcher.lock().unwrap().theme().clone();

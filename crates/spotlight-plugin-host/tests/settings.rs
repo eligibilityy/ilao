@@ -2,7 +2,7 @@ mod common;
 
 use common::{FakeCatalog, START_MENU, launcher, launcher_with_builtins, plugin_inbox, run, wait_until};
 use spotlight_core::{
-    Appearance, Effect, Key, Shortcut, View,
+    Accessory, Appearance, Effect, Icon, Key, Layout, MetadataEntry, Shortcut, Symbol, View,
     protocol::{FieldValue, Manifest, SettingValue},
     testing::Harness,
     theme,
@@ -23,10 +23,12 @@ fn view_title(launcher: &Harness) -> String {
     }
 }
 
-fn subtitle_of(launcher: &Harness, title: &str) -> String {
-    let screen = launcher.screen();
-    let row = screen.list().results.iter().find(|r| r.title == title).cloned();
-    row.unwrap_or_else(|| panic!("no {title} in {:?}", launcher.titles())).subtitle
+fn is_on(launcher: &Harness, title: &str) -> bool {
+    accessories_of(launcher, title).contains(&Accessory::State { on: true })
+}
+
+fn is_current(launcher: &Harness, title: &str) -> bool {
+    accessories_of(launcher, title).contains(&Accessory::Tag { text: "Current".into(), color: None })
 }
 
 fn choose(launcher: &mut Harness, title: &str) {
@@ -76,20 +78,6 @@ fn searched(launcher: &mut Harness, query: &str) -> Vec<String> {
 }
 
 #[test]
-fn open_settings_shows_the_hotkey_the_theme_and_each_plugin() {
-    let mut launcher = launcher();
-    launcher.no_settings_file();
-    launcher.hotkey_registered("Alt+Space");
-
-    open_settings(&mut launcher);
-
-    assert_eq!(view_title(&launcher), "Settings");
-    assert_eq!(launcher.titles(), ["Hotkey", "Theme", "Spotlight", "Apps", "Calculator"]);
-    assert_eq!(subtitle_of(&launcher, "Hotkey"), "Alt+Space");
-    assert_eq!(subtitle_of(&launcher, "Theme"), "Follow Windows");
-}
-
-#[test]
 fn the_tray_menus_settings_item_opens_settings() {
     let mut launcher = launcher();
 
@@ -109,7 +97,7 @@ fn disabling_a_command_in_settings_removes_it_from_root_search() {
 
     choose(&mut launcher, "Quit Spotlight");
 
-    assert_eq!(subtitle_of(&launcher, "Quit Spotlight"), "Disabled");
+    assert!(!is_on(&launcher, "Quit Spotlight"));
     assert!(launcher.saved_settings().unwrap().disabled.contains("spotlight/quit"));
     assert_eq!(searched(&mut launcher, "quit"), Vec::<String>::new());
 }
@@ -122,7 +110,7 @@ fn disabling_a_plugin_removes_its_results_from_root_search() {
 
     launcher.press_shortcut(Shortcut::ctrl("Enter"));
 
-    assert_eq!(subtitle_of(&launcher, "Calculator"), "Plugin · Disabled");
+    assert!(!is_on(&launcher, "Calculator"));
     assert_eq!(searched(&mut launcher, "2+2"), Vec::<String>::new());
 }
 
@@ -170,7 +158,7 @@ fn a_keyword_set_in_settings_is_saved_and_one_in_use_is_refused() {
     open_settings(&mut launcher);
     choose(&mut launcher, "Clipboard History");
     let rows = launcher.screen().list().results.clone();
-    let command = rows.iter().position(|r| r.subtitle == "Keyword: clip").expect("the Command's row");
+    let command = rows.iter().position(|r| r.accessories.contains(&keys(&["clip"]))).expect("the Command's row");
     for _ in 0..command {
         launcher.press(Key::Down);
     }
@@ -212,7 +200,7 @@ fn changing_the_hotkey_registers_it_and_saves_it_once_windows_gives_it() {
 
     assert_eq!(launcher.saved_settings().unwrap().hotkey.as_deref(), Some("Ctrl+Shift+K"));
     assert_eq!(view_title(&launcher), "Settings");
-    assert_eq!(subtitle_of(&launcher, "Hotkey"), "Ctrl+Shift+K");
+    assert_eq!(accessories_of(&launcher, "Hotkey"), [keys(&["Ctrl", "Shift", "K"])]);
 }
 
 #[test]
@@ -228,7 +216,7 @@ fn a_hotkey_another_app_uses_is_rejected_with_a_message() {
     assert_eq!(toast.title, "Ctrl+Space is taken");
     assert_eq!(toast.message, "Another app uses it, so Spotlight keeps Alt+Space.");
     assert_eq!(launcher.saved_settings(), None);
-    assert_eq!(subtitle_of(&launcher, "Hotkey"), "Alt+Space");
+    assert_eq!(accessories_of(&launcher, "Hotkey"), [keys(&["Alt", "Space"])]);
 }
 
 #[test]
@@ -266,13 +254,13 @@ fn the_theme_picker_lists_the_installed_themes_and_switches_at_once() {
     open_settings(&mut launcher);
     choose(&mut launcher, "Theme");
     assert_eq!(launcher.titles(), ["Follow Windows", "Dark", "Light", "Midnight"]);
-    assert_eq!(subtitle_of(&launcher, "Follow Windows"), "Current");
+    assert!(is_current(&launcher, "Follow Windows"));
 
     choose(&mut launcher, "Midnight");
 
     assert_eq!(launcher.screen().theme.colors.accent, "#ff3366");
     assert_eq!(launcher.saved_settings().unwrap().theme.as_deref(), Some("midnight"));
-    assert_eq!(subtitle_of(&launcher, "Midnight"), "Current");
+    assert!(is_current(&launcher, "Midnight"));
 }
 
 fn with_greeter() -> Harness {
@@ -374,11 +362,11 @@ fn reading_back_its_own_saves_never_undoes_a_change_or_a_hand_edit() {
 
     launcher.settings_file(&first);
     launcher.settings_file(&second);
-    assert_eq!(subtitle_of(&launcher, "Spotlight"), "Disabled", "the late read of the first save changes nothing");
+    assert!(!is_on(&launcher, "Spotlight"), "the late read of the first save changes nothing");
 
     launcher.settings_file("{}");
     launcher.settings_file(&second);
-    assert_eq!(subtitle_of(&launcher, "Spotlight"), "Disabled", "a hand edit back to a saved file applies");
+    assert!(!is_on(&launcher, "Spotlight"), "a hand edit back to a saved file applies");
 }
 
 #[test]
@@ -405,7 +393,173 @@ fn a_theme_named_with_capitals_by_hand_is_current_in_the_picker() {
 
     open_settings(&mut launcher);
 
-    assert_eq!(subtitle_of(&launcher, "Theme"), "Midnight");
+    assert_eq!(accessories_of(&launcher, "Theme"), [text("Midnight")]);
     choose(&mut launcher, "Theme");
-    assert_eq!(subtitle_of(&launcher, "Midnight"), "Current");
+    assert!(is_current(&launcher, "Midnight"));
+}
+
+fn sections(launcher: &Harness) -> Vec<(String, usize)> {
+    launcher.screen().list().sections.iter().map(|s| (s.title.clone(), s.start)).collect()
+}
+
+fn row_of(launcher: &Harness, title: &str) -> spotlight_core::ResultRow {
+    let screen = launcher.screen();
+    let row = screen.list().results.iter().find(|r| r.title == title).cloned();
+    row.unwrap_or_else(|| panic!("no {title} in {:?}", launcher.titles()))
+}
+
+fn accessories_of(launcher: &Harness, title: &str) -> Vec<Accessory> {
+    row_of(launcher, title).accessories
+}
+
+fn select(launcher: &mut Harness, title: &str) {
+    let at = launcher.titles().iter().position(|t| t == title);
+    let at = at.unwrap_or_else(|| panic!("no {title} in {:?}", launcher.titles()));
+    launcher.click(spotlight_core::Target::Result(at));
+}
+
+fn metadata(launcher: &Harness) -> Vec<(String, String)> {
+    let detail = launcher.screen().list().detail.clone().expect("a detail pane");
+    detail.metadata.into_iter().map(|MetadataEntry { label, text }| (label, text)).collect()
+}
+
+fn keys(keys: &[&str]) -> Accessory {
+    Accessory::Keys { keys: keys.iter().map(|k| k.to_string()).collect() }
+}
+
+fn text(text: &str) -> Accessory {
+    Accessory::Text { text: text.into() }
+}
+
+#[test]
+fn settings_is_in_general_plugins_and_advanced_sections() {
+    let mut launcher = launcher();
+    launcher.no_settings_file();
+    launcher.hotkey_registered("Alt+Space");
+
+    open_settings(&mut launcher);
+
+    assert_eq!(
+        launcher.titles(),
+        [
+            "Hotkey",
+            "Theme",
+            "Spotlight",
+            "Apps",
+            "Calculator",
+            "Open Settings File",
+            "Open Plugins Folder",
+            "Open Themes Folder"
+        ]
+    );
+    assert_eq!(sections(&launcher), [("General".into(), 0), ("Plugins".into(), 2), ("Advanced".into(), 5)]);
+    assert_eq!(accessories_of(&launcher, "Hotkey"), [keys(&["Alt", "Space"])]);
+    assert_eq!(accessories_of(&launcher, "Theme"), [text("Follow Windows")]);
+}
+
+#[test]
+fn a_plugin_row_shows_its_own_icon_how_many_commands_it_has_and_whether_it_is_on() {
+    let mut launcher = launcher();
+    open_settings(&mut launcher);
+
+    let spotlight = row_of(&launcher, "Spotlight");
+    assert_eq!(spotlight.icon, Some(Icon::Symbol { symbol: Symbol::Search, color: Some("#5b8def".parse().unwrap()) }));
+    assert_eq!(spotlight.accessories, [text("3 Commands"), Accessory::State { on: true }]);
+    assert_eq!(accessories_of(&launcher, "Calculator"), [Accessory::State { on: true }]);
+
+    select(&mut launcher, "Calculator");
+    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+
+    assert_eq!(accessories_of(&launcher, "Calculator"), [Accessory::State { on: false }]);
+}
+
+#[test]
+fn the_advanced_rows_open_the_settings_file_and_the_folders() {
+    let mut launcher = launcher();
+    open_settings(&mut launcher);
+
+    for (title, opened) in [
+        ("Open Settings File", Effect::OpenSettingsFile),
+        ("Open Plugins Folder", Effect::OpenFolder { folder: spotlight_core::AppFolder::Plugins }),
+        ("Open Themes Folder", Effect::OpenFolder { folder: spotlight_core::AppFolder::Themes }),
+    ] {
+        select(&mut launcher, title);
+        launcher.press(Key::Enter);
+        assert!(launcher.effects().contains(&opened), "{title}: {:?}", launcher.effects());
+        open_settings(&mut launcher);
+    }
+}
+
+#[test]
+fn typing_in_settings_finds_any_command_and_enter_turns_it_off() {
+    let mut launcher = launcher();
+    open_settings(&mut launcher);
+
+    launcher.type_over("quit");
+
+    assert_eq!(launcher.titles(), ["Quit Spotlight"]);
+    assert_eq!(row_of(&launcher, "Quit Spotlight").subtitle, "Spotlight");
+    launcher.press(Key::Enter);
+    assert!(launcher.saved_settings().unwrap().disabled.contains("spotlight/quit"));
+    assert_eq!(accessories_of(&launcher, "Quit Spotlight"), [Accessory::State { on: false }]);
+}
+
+#[test]
+fn searching_settings_ranks_by_title_and_breaks_ties_general_then_plugins_then_commands() {
+    let mut launcher = launcher();
+    open_settings(&mut launcher);
+
+    launcher.type_over("theme");
+
+    let rows = launcher.screen().list().results.clone();
+    let found: Vec<(&str, &str)> = rows.iter().map(|r| (r.title.as_str(), r.subtitle.as_str())).collect();
+    assert_eq!(found, [("Theme", ""), ("Open Themes Folder", ""), ("Open Themes Folder", "Spotlight")]);
+}
+
+#[test]
+fn settings_shows_what_the_selected_plugin_or_command_is_beside_the_list() {
+    let mut launcher = launcher_with_builtins();
+    open_settings(&mut launcher);
+    assert_eq!(launcher.screen().list().layout, Layout::List { detail_pane: true });
+
+    select(&mut launcher, "Clipboard History");
+    let detail = launcher.screen().list().detail.clone().expect("a detail pane");
+    assert_eq!(detail.markdown, "Keeps what you copy, so you can paste it again later.");
+    assert_eq!(
+        metadata(&launcher),
+        [
+            ("Commands".into(), "Clipboard History, Pause Clipboard History".into()),
+            ("Permissions".into(), "Read the clipboard, Copy to the clipboard, Paste into apps".into()),
+        ]
+    );
+
+    launcher.press(Key::Enter);
+    select(&mut launcher, "Clipboard History");
+    assert_eq!(
+        metadata(&launcher),
+        [("Status".into(), "On".into())],
+        "the Plugin's own row says only whether it is on"
+    );
+    select(&mut launcher, "Pause Clipboard History");
+    assert_eq!(metadata(&launcher), [("Plugin".into(), "Clipboard History".into()), ("Status".into(), "On".into())]);
+}
+
+#[test]
+fn a_view_commands_row_shows_its_keyword_and_whether_it_is_on() {
+    let mut launcher = launcher_with_builtins();
+    open_settings(&mut launcher);
+    choose(&mut launcher, "Clipboard History");
+
+    let command = launcher.screen().list().results[2].clone();
+    assert_eq!(command.title, "Clipboard History");
+    assert_eq!(command.accessories, [keys(&["clip"]), Accessory::State { on: true }]);
+    launcher.click(spotlight_core::Target::Result(2));
+    assert_eq!(
+        metadata(&launcher),
+        [
+            ("Plugin".into(), "Clipboard History".into()),
+            ("Keyword".into(), "clip".into()),
+            ("Status".into(), "On".into())
+        ]
+    );
 }
