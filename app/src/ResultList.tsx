@@ -51,9 +51,13 @@ function Row({ row, selected, ...mouse }: { row: ResultRow; selected: boolean } 
     <div className={selected ? "result selected" : "result"} {...mouse}>
       <IconView icon={row.icon} tile />
       <span className="title">{row.title}</span>
-      {row.source && <span className="source">{row.source}</span>}
       {row.subtitle && <span className="subtitle">{row.subtitle}</span>}
-      {row.keyword && <kbd className="keyword">{row.keyword}</kbd>}
+      {(row.keyword || row.source) && (
+        <span className="accessories">
+          {row.keyword && <kbd>{row.keyword}</kbd>}
+          {row.source && <span className="source">{row.source}</span>}
+        </span>
+      )}
     </div>
   );
 }
