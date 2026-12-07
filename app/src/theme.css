@@ -143,6 +143,9 @@ input::placeholder {
   font-size: 24px;
   line-height: 30px;
 }
+.result .icon.letter {
+  font-size: 16px;
+}
 .lines {
   display: flex;
   flex-direction: column;
@@ -171,7 +174,7 @@ input::placeholder {
   display: none;
 }
 .source {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--sl-text-secondary);
 }
 .empty {
@@ -520,6 +523,9 @@ kbd {
 .split .result .icon.emoji {
   font-size: 18px;
   line-height: 22px;
+}
+.split .result .icon.letter {
+  font-size: 13px;
 }
 .split .subtitle,
 .split .source {
