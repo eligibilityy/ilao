@@ -93,3 +93,27 @@ fn any_typescript_plugin_can_show_a_hud_without_a_permission() {
     assert_eq!(launcher.screen().toast, None);
     assert_eq!(huds(&launcher), ["Hello"]);
 }
+
+fn copy_from_view(query: &str) -> Harness {
+    let mut launcher = common::launcher_with_builtins();
+    launcher.hotkey();
+    launcher.type_over(query);
+    launcher.wait_for_answer();
+    launcher.press_shortcut(spotlight_core::Shortcut::ctrl("Enter"));
+    launcher.wait_for_run_answer();
+    launcher
+}
+
+#[test]
+fn copying_an_emoji_says_copied_to_clipboard() {
+    let launcher = copy_from_view("e smile");
+
+    assert_eq!(huds(&launcher), ["Copied to Clipboard"]);
+}
+
+#[test]
+fn copying_a_snippet_says_copied_to_clipboard() {
+    let launcher = copy_from_view("snip shrug");
+
+    assert_eq!(huds(&launcher), ["Copied to Clipboard"]);
+}
