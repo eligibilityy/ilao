@@ -52,7 +52,10 @@ fn recent_shows_at_most_five_picks_and_commands_skip_the_ones_already_there() {
 
     let shown = sections(&launcher);
     assert_eq!(shown[0], ("Recent".into(), titles(&["A5", "A4", "A3", "A2", "A1"])));
-    assert_eq!(shown[1], ("Commands".into(), titles(COMMANDS)));
+    assert_eq!(
+        shown[1],
+        ("Commands".into(), titles(&["Open Themes Folder", "Open Plugins Folder", "Open Settings", "Quit Spotlight"]))
+    );
 
     launcher.hotkey();
     pick(&mut launcher, "open themes folder");

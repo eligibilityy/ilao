@@ -2,8 +2,12 @@ mod common;
 
 use std::time::Duration;
 
-use common::{FakeCatalog, launcher_with, run};
-use spotlight_core::{Key, testing::Harness};
+use common::{FakeCatalog, launcher_plus, launcher_with, run};
+use spotlight_core::{
+    Key,
+    protocol::{CommandSpec, Manifest, Plugin},
+    testing::Harness,
+};
 use spotlight_plugin_host::rust_plugins;
 
 fn search(launcher: &mut Harness, query: &str) -> Vec<String> {
@@ -29,6 +33,9 @@ fn pick(launcher: &mut Harness, query: &str, title: &str) {
         launcher.press(Key::Down);
     }
     launcher.press(Key::Enter);
+    if launcher.screen().visible {
+        launcher.hotkey();
+    }
 }
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -101,4 +108,52 @@ fn a_remembered_query_is_forgotten_with_its_rows_use() {
     launcher.advance(90 * DAY);
 
     assert_eq!(search(&mut launcher, "paint"), ["Paint", "Paint 3D"]);
+}
+
+struct Commands(&'static str, &'static [&'static str]);
+
+impl Plugin for Commands {
+    fn manifest(&self) -> Manifest {
+        Manifest {
+            id: self.0.to_lowercase(),
+            name: self.0.into(),
+            commands: self.1.iter().map(|title| CommandSpec::new(&title.to_lowercase(), title)).collect(),
+            ..Manifest::default()
+        }
+    }
+}
+
+fn listed_commands(launcher: &mut Harness, of: &[&str]) -> Vec<String> {
+    launcher.hotkey();
+    let list = launcher.screen().root_search().clone();
+    launcher.hotkey();
+    let at = list.sections.iter().position(|s| s.title == "Commands").expect("a Commands section");
+    let end = list.sections.get(at + 1).map_or(list.results.len(), |s| s.start);
+    list.results[list.sections[at].start..end]
+        .iter()
+        .map(|r| r.title.clone())
+        .filter(|t| of.contains(&t.as_str()))
+        .collect()
+}
+
+#[test]
+fn with_nothing_typed_commands_are_grouped_by_plugin_in_order_of_plugin_name() {
+    let mut launcher =
+        launcher_plus(vec![Box::new(Commands("Zebra", &["Alpha", "Beta"])), Box::new(Commands("Aardvark", &["Zulu"]))]);
+
+    assert_eq!(listed_commands(&mut launcher, &["Alpha", "Beta", "Zulu"]), ["Zulu", "Alpha", "Beta"]);
+}
+
+#[test]
+fn with_nothing_typed_a_plugins_used_commands_come_first() {
+    const FILLERS: [&str; 5] = ["Filler One", "Filler Two", "Filler Three", "Filler Four", "Filler Five"];
+    let mut launcher =
+        launcher_plus(vec![Box::new(Commands("Zebra", &["Alpha", "Beta"])), Box::new(Commands("Filler", &FILLERS))]);
+    for filler in FILLERS {
+        pick(&mut launcher, filler, filler);
+        pick(&mut launcher, filler, filler);
+    }
+    pick(&mut launcher, "beta", "Beta");
+
+    assert_eq!(listed_commands(&mut launcher, &["Alpha", "Beta"]), ["Beta", "Alpha"]);
 }

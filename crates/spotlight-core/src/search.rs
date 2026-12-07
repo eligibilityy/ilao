@@ -181,7 +181,14 @@ impl Launcher {
             candidates.into_iter().partition(|c| matches!(c.source, Source::Command { .. }));
         commands.retain(|c| !is_recent(c));
         others.retain(|c| !is_recent(c));
-        commands.sort_by_cached_key(|c| c.row.title.to_lowercase());
+        let names: Vec<String> = self.plugins.iter().map(|p| p.manifest().name.to_lowercase()).collect();
+        let used = |c: &RootResult| self.frecency.score(&c.row.id, self.now);
+        commands.sort_by(|a, b| {
+            names[a.source.plugin()]
+                .cmp(&names[b.source.plugin()])
+                .then(used(b).total_cmp(&used(a)))
+                .then(a.row.title.to_lowercase().cmp(&b.row.title.to_lowercase()))
+        });
         others.sort_by_cached_key(|c| (c.source.plugin(), c.row.title.to_lowercase()));
 
         let mut sections = vec![];
