@@ -42,6 +42,7 @@ enum ViewKind {
     Plugin(String),
     Hotkey,
     Keyword { plugin: String, command: String },
+    CommandHotkey { plugin: String, command: String },
     PluginSettings(String),
 }
 
@@ -51,6 +52,8 @@ const OPEN: &str = "open";
 const TOGGLE: &str = "toggle";
 const KEYWORD: &str = "keyword";
 const USE_THEME: &str = "use-theme";
+const SET_HOTKEY: &str = "set-hotkey";
+const REMOVE_HOTKEY: &str = "remove-hotkey";
 const FOLLOW_WINDOWS: &str = "follow-windows";
 const HOTKEY: &str = "hotkey";
 const THEME: &str = "theme";
@@ -100,6 +103,18 @@ impl SettingsPlugin {
                     "Save Keyword",
                 )
             }
+            ViewKind::CommandHotkey { plugin, command } => {
+                let Some((manifest, command)) = snapshot.command(plugin, command) else { return ViewSpec::default() };
+                let hotkey = snapshot.settings.hotkeys.get(&command_key(&manifest.id, &command.id));
+                form(
+                    &format!("Hotkey for {}", command.title),
+                    vec![FieldSpec {
+                        value: Some(FieldValue::Text(hotkey.cloned().unwrap_or_default())),
+                        ..field("hotkey", "Hotkey", FieldKind::Hotkey, &view.errors)
+                    }],
+                    "Save Hotkey",
+                )
+            }
             ViewKind::PluginSettings(id) => {
                 let Some(manifest) = snapshot.plugin(id) else { return ViewSpec::default() };
                 let (values, _) = settings::plugin_values(&manifest.settings, snapshot.settings.plugins.get(id));
@@ -138,6 +153,12 @@ impl SettingsPlugin {
             (KEYWORD, Some(RowId::Command(plugin, command))) => {
                 self.push(ViewKind::Keyword { plugin: plugin.into(), command: command.into() })
             }
+            (SET_HOTKEY, Some(RowId::Command(plugin, command))) => {
+                self.push(ViewKind::CommandHotkey { plugin: plugin.into(), command: command.into() })
+            }
+            (REMOVE_HOTKEY, Some(RowId::Command(plugin, command))) => {
+                change(SettingChange::CommandHotkey { command: command_key(plugin, command), hotkey: None })
+            }
             _ => Answer::Now(vec![]),
         }
     }
@@ -146,13 +167,26 @@ impl SettingsPlugin {
         match self.top() {
             ViewKind::Hotkey => {
                 let entered = text_of(run, "hotkey");
-                self.saved_or_errors(settings::normalize_hotkey(&entered).map(SettingChange::Hotkey), "hotkey")
+                let checked = settings::normalize_hotkey(&entered)
+                    .and_then(|hotkey| hotkey_problem(snapshot, None, &hotkey).map_or(Ok(hotkey), Err));
+                self.saved_or_errors(checked.map(SettingChange::Hotkey), "hotkey")
             }
             ViewKind::Keyword { plugin, command } => {
                 let keyword = text_of(run, KEYWORD).trim().to_string();
                 let checked = keyword_problem(snapshot, &plugin, &command, &keyword)
                     .map_or(Ok(SettingChange::Keyword { command: command_key(&plugin, &command), keyword }), Err);
                 self.saved_or_errors(checked, KEYWORD)
+            }
+            ViewKind::CommandHotkey { plugin, command } => {
+                let entered = text_of(run, "hotkey");
+                let key = command_key(&plugin, &command);
+                let checked = match entered.trim() {
+                    "" => Ok(None),
+                    entered => settings::normalize_hotkey(entered)
+                        .and_then(|hotkey| hotkey_problem(snapshot, Some(&key), &hotkey).map_or(Ok(Some(hotkey)), Err)),
+                };
+                let change = checked.map(|hotkey| SettingChange::CommandHotkey { command: key, hotkey });
+                self.saved_or_errors(change, "hotkey")
             }
             ViewKind::PluginSettings(id) => {
                 let Some(manifest) = snapshot.plugin(&id) else { return Answer::Now(vec![]) };
@@ -386,10 +420,15 @@ fn plugin_row(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Row {
 
 fn command_row(snapshot: &SettingsSnapshot, manifest: &Manifest, command: &CommandSpec) -> Row {
     let settings = &snapshot.settings;
-    let on = settings.enabled(&command_key(&manifest.id, &command.id));
+    let key = command_key(&manifest.id, &command.id);
+    let on = settings.enabled(&key) && settings.enabled(&manifest.id);
+    let hotkey = settings.hotkeys.get(&key);
     let mut accessories = vec![];
     let mut metadata = vec![("Plugin", manifest.name.clone())];
-    let mut actions = vec![toggle(on, "Command")];
+    let mut actions = vec![
+        toggle(settings.enabled(&key), "Command"),
+        ActionSpec::new(SET_HOTKEY, "Set Hotkey").with_icon(Symbol::Keyboard),
+    ];
     if command.mode == CommandMode::View {
         let keyword = settings.keyword(&manifest.id, command);
         if let Some(keyword) = &keyword {
@@ -398,8 +437,16 @@ fn command_row(snapshot: &SettingsSnapshot, manifest: &Manifest, command: &Comma
         metadata.push(("Keyword", keyword.unwrap_or_else(|| "None".into())));
         actions.push(ActionSpec::new(KEYWORD, "Change Keyword").with_icon(Symbol::Type));
     }
-    accessories.push(Accessory::State { on });
-    metadata.push(("Status", on_or_off(on)));
+    if let Some(hotkey) = hotkey {
+        accessories.push(match on {
+            true => Accessory::Keys { keys: hotkey.split('+').map(String::from).collect() },
+            false => Accessory::Text { text: hotkey.clone() },
+        });
+        actions.push(ActionSpec::new(REMOVE_HOTKEY, "Remove Hotkey").with_icon(Symbol::CircleX));
+    }
+    metadata.push(("Hotkey", hotkey.cloned().unwrap_or_else(|| "None".into())));
+    accessories.push(Accessory::State { on: settings.enabled(&key) });
+    metadata.push(("Status", on_or_off(settings.enabled(&key))));
     Row::new(&format!("command/{}/{}", manifest.id, command.id), &command.title, actions)
         .icon(icons::icon_for(manifest, command.icon.clone()))
         .accessories(accessories)
@@ -581,6 +628,20 @@ fn keyword_problem(snapshot: &SettingsSnapshot, plugin: &str, command: &str, key
         .filter(|(m, c)| !(m.id == plugin && c.id == command))
         .find(|(m, c)| snapshot.settings.keyword(&m.id, c).is_some_and(|k| k.eq_ignore_ascii_case(keyword)));
     taken.map(|(_, c)| format!("Already the Keyword for {}", c.title))
+}
+
+/// Why `hotkey` can't be the Hotkey for `command` (None: the launcher's own), when Spotlight
+/// already uses it for something else.
+fn hotkey_problem(snapshot: &SettingsSnapshot, command: Option<&str>, hotkey: &str) -> Option<String> {
+    if command.is_some() && snapshot.hotkey == hotkey {
+        return Some("Already Spotlight's Hotkey".into());
+    }
+    let (other, _) = snapshot.settings.hotkeys.iter().find(|(key, theirs)| {
+        Some(key.as_str()) != command && settings::normalize_hotkey(theirs).is_ok_and(|theirs| theirs == hotkey)
+    })?;
+    let (plugin, id) = other.split_once('/')?;
+    let title = snapshot.command(plugin, id).map_or(other.clone(), |(_, c)| c.title.clone());
+    Some(format!("Already the Hotkey for {title}"))
 }
 
 fn use_theme() -> ActionSpec {

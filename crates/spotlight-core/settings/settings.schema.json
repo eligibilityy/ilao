@@ -25,6 +25,13 @@
         "null"
       ]
     },
+    "hotkeys": {
+      "description": "Hotkeys that run a Command from anywhere in Windows, by \"<plugin id>/<command id>\".",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
     "keywords": {
       "description": "Keywords used in place of a Command's own, by \"<plugin id>/<command id>\". An empty\nKeyword takes the Command's away.",
       "type": "object",

@@ -21,6 +21,7 @@ pub(crate) struct Running {
 pub(crate) struct Confirming {
     result: RootResult,
     index: usize,
+    by_hotkey: bool,
 }
 
 pub(crate) struct OpenActionPanel {
@@ -152,12 +153,12 @@ impl Launcher {
         self.confirming.as_ref()?;
         match input {
             Input::Key(Key::Enter) | Input::Clicked(Target::Confirm) => {
-                let Confirming { result, index } = self.confirming.take()?;
+                let Confirming { result, index, .. } = self.confirming.take()?;
                 Some(self.run_confirmed(result, index))
             }
             Input::Key(Key::Escape) | Input::Clicked(Target::Cancel | Target::Elsewhere) => {
-                self.confirming = None;
-                Some(vec![])
+                let by_hotkey = self.confirming.take().is_some_and(|c| c.by_hotkey);
+                Some(if by_hotkey { self.hide(true) } else { vec![] })
             }
             input if input.is_key() || input.is_click() => Some(vec![]),
             Input::QueryChanged(_) => {
@@ -177,10 +178,18 @@ impl Launcher {
         let Some(action) = result.actions.get(index) else { return vec![] };
         self.action_panel = None;
         if action.confirm.is_some() {
-            self.confirming = Some(Confirming { result, index });
+            self.confirming = Some(Confirming { result, index, by_hotkey: false });
             return vec![];
         }
         self.run_confirmed(result, index)
+    }
+
+    pub(crate) fn run_by_hotkey(&mut self, result: RootResult, index: usize) -> Vec<Effect> {
+        let effects = self.run_action(result, index);
+        if let Some(confirming) = self.confirming.as_mut() {
+            confirming.by_hotkey = true;
+        }
+        effects
     }
 
     fn run_confirmed(&mut self, result: RootResult, index: usize) -> Vec<Effect> {

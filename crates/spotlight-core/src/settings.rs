@@ -37,6 +37,9 @@ pub struct Settings {
     /// Keyword takes the Command's away.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub keywords: BTreeMap<String, String>,
+    /// Hotkeys that run a Command from anywhere in Windows, by "<plugin id>/<command id>".
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub hotkeys: BTreeMap<String, String>,
     /// Each Plugin's own settings, by the Plugin's id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub plugins: BTreeMap<String, SettingValues>,
@@ -48,6 +51,7 @@ pub enum SettingChange {
     Theme(Option<String>),
     Enabled { id: String, enabled: bool },
     Keyword { command: String, keyword: String },
+    CommandHotkey { command: String, hotkey: Option<String> },
     PluginSettings { plugin: String, values: SettingValues },
 }
 
@@ -59,7 +63,7 @@ impl Settings {
         }
         let mut settings: Settings = serde_json::from_str(text).map_err(|e| e.to_string())?;
         settings.theme = settings.theme.map(|theme| theme.to_lowercase());
-        if let Some(hotkey) = &settings.hotkey {
+        for hotkey in settings.hotkey.iter().chain(settings.hotkeys.values()) {
             normalize_hotkey(hotkey)?;
         }
         Ok(settings)
@@ -262,6 +266,7 @@ impl Launcher {
         self.settings = settings;
         let mut effects = self.retheme();
         effects.extend(self.follow_hotkey_setting());
+        effects.extend(self.follow_command_hotkeys());
         effects.extend(self.send_plugin_settings());
         self.settings_changed();
         effects
@@ -314,6 +319,12 @@ impl Launcher {
                     settings.keywords.insert(command, keyword);
                 }
             }
+            SettingChange::CommandHotkey { command, hotkey: Some(hotkey) } => {
+                return self.set_command_hotkey(command, hotkey);
+            }
+            SettingChange::CommandHotkey { command, hotkey: None } => {
+                settings.hotkeys.remove(&command);
+            }
             SettingChange::PluginSettings { plugin, mut values } => {
                 let specs = self.plugin_index(&plugin).map(|p| self.plugins[p].manifest().settings).unwrap_or_default();
                 values.retain(|id, value| specs.iter().find(|s| s.id == *id).is_none_or(|s| default_of(s) != *value));
@@ -324,6 +335,10 @@ impl Launcher {
                 }
             }
         }
+        self.save_changed_settings(settings)
+    }
+
+    pub(crate) fn save_changed_settings(&mut self, settings: Settings) -> Vec<Effect> {
         let mut effects = self.adopt(settings);
         effects.push(self.save_settings());
         effects
@@ -338,7 +353,7 @@ impl Launcher {
         Effect::SaveSettings { text }
     }
 
-    fn command_spec(&self, key: &str) -> Option<CommandSpec> {
+    pub(crate) fn command_spec(&self, key: &str) -> Option<CommandSpec> {
         let (plugin, command) = key.split_once('/')?;
         let manifest = self.plugins[self.plugin_index(plugin)?].manifest();
         manifest.commands.into_iter().find(|c| c.id == command)

@@ -186,6 +186,18 @@ impl Harness {
         self.send(Input::HotkeyRegistered(hotkey.into()));
     }
 
+    pub fn command_hotkey_registered(&mut self, hotkey: &str) {
+        self.send(Input::CommandHotkeyRegistered(hotkey.into()));
+    }
+
+    pub fn command_hotkey_unavailable(&mut self, hotkey: &str) {
+        self.send(Input::CommandHotkeyUnavailable(hotkey.into()));
+    }
+
+    pub fn press_command_hotkey(&mut self, hotkey: &str) {
+        self.send(Input::CommandHotkeyPressed(hotkey.into()));
+    }
+
     pub fn open_settings_from_tray(&mut self) {
         self.send(Input::TraySettings);
     }

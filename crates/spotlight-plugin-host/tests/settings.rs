@@ -163,7 +163,9 @@ fn a_keyword_set_in_settings_is_saved_and_one_in_use_is_refused() {
         launcher.press(Key::Down);
     }
 
-    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+    launcher.type_text("Change Keyword");
+    launcher.press(Key::Enter);
     assert_eq!(view_title(&launcher), "Keyword for Clipboard History");
     launcher.fill("keyword", FieldValue::text("f"));
     submit(&mut launcher);
@@ -584,7 +586,14 @@ fn settings_shows_what_the_selected_plugin_or_command_is_beside_the_list() {
         "the Plugin's own row says only whether it is on"
     );
     select(&mut launcher, "Pause Clipboard History");
-    assert_eq!(metadata(&launcher), [("Plugin".into(), "Clipboard History".into()), ("Status".into(), "On".into())]);
+    assert_eq!(
+        metadata(&launcher),
+        [
+            ("Plugin".into(), "Clipboard History".into()),
+            ("Hotkey".into(), "None".into()),
+            ("Status".into(), "On".into())
+        ]
+    );
 }
 
 #[test]
@@ -602,6 +611,7 @@ fn a_view_commands_row_shows_its_keyword_and_whether_it_is_on() {
         [
             ("Plugin".into(), "Clipboard History".into()),
             ("Keyword".into(), "clip".into()),
+            ("Hotkey".into(), "None".into()),
             ("Status".into(), "On".into())
         ]
     );

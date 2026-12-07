@@ -5,6 +5,7 @@ mod themes_folder;
 mod webview;
 
 use std::{
+    collections::BTreeMap,
     path::PathBuf,
     sync::{
         Arc, Mutex,
@@ -58,6 +59,7 @@ struct Shell {
     hud_painted: AtomicBool,
     latest_hud: AtomicU32,
     hotkey: Mutex<Option<Shortcut>>,
+    command_hotkeys: Mutex<BTreeMap<String, Shortcut>>,
     settings_file: PathBuf,
     themes_folder: PathBuf,
     plugins_folder: PathBuf,
@@ -172,6 +174,30 @@ fn apply(app: &AppHandle, effect: Effect) {
                 dispatch(&app, input);
             });
         }
+        Effect::RegisterCommandHotkey { hotkey } => {
+            let app = app.clone();
+            let _ = app.clone().run_on_main_thread(move || {
+                let input = match register_command_hotkey(&app, &hotkey) {
+                    Ok(()) => Input::CommandHotkeyRegistered(hotkey),
+                    Err(e) => {
+                        eprintln!("could not register {hotkey}: {e}");
+                        Input::CommandHotkeyUnavailable(hotkey)
+                    }
+                };
+                dispatch(&app, input);
+            });
+        }
+        Effect::UnregisterCommandHotkey { hotkey } => {
+            let app = app.clone();
+            let _ = app.clone().run_on_main_thread(move || {
+                let held = app.state::<Shell>().command_hotkeys.lock().unwrap().remove(&hotkey);
+                if let Some(shortcut) = held
+                    && let Err(e) = app.global_shortcut().unregister(shortcut)
+                {
+                    eprintln!("could not let go of {hotkey}: {e}");
+                }
+            });
+        }
         Effect::SaveSettings { text } => {
             if let Err(e) = settings_file::save(&shell.settings_file, &text) {
                 eprintln!("could not save {}: {e}", shell.settings_file.display());
@@ -215,9 +241,42 @@ fn apply(app: &AppHandle, effect: Effect) {
     }
 }
 
-fn register_hotkey(app: &AppHandle, hotkey: &str) -> Result<(), String> {
+fn shortcut_of(hotkey: &str) -> Result<Shortcut, String> {
     let named: Vec<&str> = hotkey.split('+').map(|part| if part == "Win" { "Super" } else { part }).collect();
-    let shortcut: Shortcut = named.join("+").parse().map_err(|e| format!("{e}"))?;
+    named.join("+").parse().map_err(|e| format!("{e}"))
+}
+
+fn register_command_hotkey(app: &AppHandle, hotkey: &str) -> Result<(), String> {
+    let shortcut = shortcut_of(hotkey)?;
+    let shell = app.state::<Shell>();
+    let mut held = shell.command_hotkeys.lock().unwrap();
+    if held.get(hotkey) == Some(&shortcut) {
+        return Ok(());
+    }
+    if *shell.hotkey.lock().unwrap() == Some(shortcut) || held.values().any(|s| *s == shortcut) {
+        return Err("Spotlight already uses it".into());
+    }
+    app.global_shortcut().register(shortcut).map_err(|e| e.to_string())?;
+    held.insert(hotkey.into(), shortcut);
+    Ok(())
+}
+
+fn hotkey_pressed(app: &AppHandle, shortcut: &Shortcut) {
+    let shell = app.state::<Shell>();
+    if *shell.hotkey.lock().unwrap() == Some(*shortcut) {
+        return dispatch(app, Input::Hotkey);
+    }
+    let held = shell.command_hotkeys.lock().unwrap();
+    let Some(hotkey) = held.iter().find(|(_, s)| *s == shortcut).map(|(h, _)| h.clone()) else { return };
+    drop(held);
+    if let Some(window) = focus::foreground_other_than(hwnd_of(&main_window(app))) {
+        *shell.previous_app.lock().unwrap() = Some(window);
+    }
+    dispatch(app, Input::CommandHotkeyPressed(hotkey));
+}
+
+fn register_hotkey(app: &AppHandle, hotkey: &str) -> Result<(), String> {
+    let shortcut = shortcut_of(hotkey)?;
     let shell = app.state::<Shell>();
     let mut current = shell.hotkey.lock().unwrap();
     if *current == Some(shortcut) {
@@ -375,9 +434,9 @@ pub fn run() {
         }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
+                .with_handler(|app, shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
-                        dispatch(app, Input::Hotkey);
+                        hotkey_pressed(app, shortcut);
                     }
                 })
                 .build(),
@@ -436,6 +495,7 @@ pub fn run() {
                 hud_painted: AtomicBool::new(false),
                 latest_hud: AtomicU32::new(0),
                 hotkey: Mutex::new(None),
+                command_hotkeys: Mutex::new(BTreeMap::new()),
                 settings_file: app_data.join(settings_file::FILE_NAME),
                 themes_folder: app_data.join(themes_folder::FOLDER_NAME),
                 plugins_folder,

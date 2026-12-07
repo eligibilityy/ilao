@@ -28,6 +28,10 @@ impl OpenView {
     pub(crate) fn plugin(&self) -> usize {
         self.plugin
     }
+
+    pub(crate) fn command_id(&self) -> &str {
+        &self.command_id
+    }
 }
 
 struct Beneath {

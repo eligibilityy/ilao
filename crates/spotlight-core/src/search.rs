@@ -1,7 +1,10 @@
 use crate::{
     Effect, Launcher, PRIMARY, RECENT_LIMIT, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Section, Source, Symbol,
     Timer, Toast, icons,
-    protocol::{ActionSpec, PluginFailure, QueryId, Ranking, ResultSpec, RootSearchAnswer, RootSearchQuery},
+    protocol::{
+        ActionSpec, CommandSpec, Manifest, PluginFailure, QueryId, Ranking, ResultSpec, RootSearchAnswer,
+        RootSearchQuery,
+    },
     ranking,
 };
 
@@ -252,25 +255,7 @@ impl Launcher {
         for plugin in 0..self.plugins.len() {
             let manifest = self.manifest_of(plugin);
             for c in manifest.commands.clone() {
-                candidates.push(RootResult {
-                    row: ResultRow {
-                        id: result_id(&manifest.id, &c.id),
-                        title: c.title,
-                        subtitle: manifest.name.clone(),
-                        icon: Some(icons::icon_for(&manifest, c.icon)),
-                        answer: false,
-                        keyword: c.keyword,
-                        accessories: vec![],
-                        source: None,
-                    },
-                    source: Source::Command { plugin, command_id: c.id },
-                    ranking: Ranking::ByTitle,
-                    actions: vec![ActionSpec { confirm: c.confirm, ..run_command() }],
-                    completion: None,
-                    detail: None,
-                    search_terms: vec![],
-                    section: None,
-                });
+                candidates.push(self.command_result(plugin, &manifest, c));
             }
             if manifest.root_search {
                 match self.plugins[plugin].root_search(&query) {
@@ -280,6 +265,28 @@ impl Launcher {
             }
         }
         (candidates, waiting)
+    }
+
+    pub(crate) fn command_result(&self, plugin: usize, manifest: &Manifest, c: CommandSpec) -> RootResult {
+        RootResult {
+            row: ResultRow {
+                id: result_id(&manifest.id, &c.id),
+                title: c.title,
+                subtitle: manifest.name.clone(),
+                icon: Some(icons::icon_for(manifest, c.icon)),
+                answer: false,
+                keyword: c.keyword,
+                accessories: vec![],
+                source: None,
+            },
+            source: Source::Command { plugin, command_id: c.id },
+            ranking: Ranking::ByTitle,
+            actions: vec![ActionSpec { confirm: c.confirm, ..run_command() }],
+            completion: None,
+            detail: None,
+            search_terms: vec![],
+            section: None,
+        }
     }
 
     fn fallbacks(&self) -> Vec<RootResult> {

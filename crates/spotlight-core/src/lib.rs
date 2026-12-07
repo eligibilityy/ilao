@@ -1,4 +1,5 @@
 mod actions;
+mod command_hotkeys;
 mod form;
 mod frecency;
 mod icons;
@@ -118,6 +119,15 @@ pub enum Input {
     /// Windows gave the launcher this hotkey, as an `Effect::RegisterHotkey` asked.
     #[serde(skip)]
     HotkeyRegistered(String),
+    /// Windows gave the launcher a Command's Hotkey, as an `Effect::RegisterCommandHotkey` asked.
+    #[serde(skip)]
+    CommandHotkeyRegistered(String),
+    /// Another app holds a Command's Hotkey.
+    #[serde(skip)]
+    CommandHotkeyUnavailable(String),
+    /// A Command's Hotkey was pressed, anywhere in Windows.
+    #[serde(skip)]
+    CommandHotkeyPressed(String),
     /// The settings file as it is now, at startup and whenever it's saved. None when there is none.
     #[serde(skip)]
     SettingsFile(Option<String>),
@@ -261,6 +271,13 @@ pub enum Effect {
     },
     SaveSettings {
         text: String,
+    },
+    /// Asks Windows for a Command's Hotkey, keeping the ones already held.
+    RegisterCommandHotkey {
+        hotkey: String,
+    },
+    UnregisterCommandHotkey {
+        hotkey: String,
     },
     OpenFolder {
         folder: AppFolder,
@@ -640,6 +657,7 @@ pub struct Launcher {
     unread_saves: Vec<String>,
     delivered_settings: BTreeMap<String, SettingValues>,
     hotkey: settings::HotkeyState,
+    command_hotkeys: command_hotkeys::CommandHotkeys,
     settings_plugin: usize,
     settings_snapshot: Arc<Mutex<settings_views::SettingsSnapshot>>,
 }
@@ -686,6 +704,7 @@ impl Launcher {
             unread_saves: vec![],
             delivered_settings: BTreeMap::new(),
             hotkey: settings::HotkeyState::default(),
+            command_hotkeys: command_hotkeys::CommandHotkeys::default(),
             settings_plugin,
             settings_snapshot,
         };
@@ -803,6 +822,9 @@ impl Launcher {
             }
             Input::HotkeyUnavailable(hotkey) => self.hotkey_unavailable(hotkey),
             Input::HotkeyRegistered(hotkey) => self.hotkey_registered(hotkey),
+            Input::CommandHotkeyRegistered(hotkey) => self.command_hotkey_registered(hotkey),
+            Input::CommandHotkeyUnavailable(hotkey) => self.command_hotkey_unavailable(hotkey),
+            Input::CommandHotkeyPressed(hotkey) => self.command_hotkey_pressed(&hotkey),
             Input::SettingsFile(text) => self.settings_file_read(text),
             Input::SettingsUnreadable(problem) => self.settings_unreadable(problem),
             Input::TimerFired(Timer::Idle(hid_at)) if !self.visible && self.hidden_at == Some(hid_at) => {
