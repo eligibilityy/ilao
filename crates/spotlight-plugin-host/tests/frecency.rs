@@ -132,14 +132,14 @@ impl Plugin for Brushes {
 fn commands_and_apps_rank_by_frecency_alike() {
     let mut launcher = launcher_plus(vec![Box::new(Brushes)]);
     let top_subtitle = |launcher: &mut Harness| search_rows(launcher, "voice")[0].subtitle.clone();
-    assert_eq!(top_subtitle(&mut launcher), "App");
-
-    pick_where(&mut launcher, "voice", |row| row.subtitle == "Brushes");
     assert_eq!(top_subtitle(&mut launcher), "Brushes");
 
     pick_where(&mut launcher, "voice", |row| row.subtitle == "App");
-    pick_where(&mut launcher, "voice", |row| row.subtitle == "App");
     assert_eq!(top_subtitle(&mut launcher), "App");
+
+    pick_where(&mut launcher, "voice", |row| row.subtitle == "Brushes");
+    pick_where(&mut launcher, "voice", |row| row.subtitle == "Brushes");
+    assert_eq!(top_subtitle(&mut launcher), "Brushes");
 }
 
 #[test]

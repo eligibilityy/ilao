@@ -37,7 +37,7 @@ pub(crate) fn rank(query: &str, results: Vec<RootResult>, frecency: &Frecency, n
     scored.sort_by(|(sa, a, ra), (sb, b, rb)| {
         sa.cmp(sb)
             .then(b.total_cmp(a))
-            .then(is_command(ra).cmp(&is_command(rb)))
+            .then(is_command(rb).cmp(&is_command(ra)))
             .then(ra.row.title.len().cmp(&rb.row.title.len()))
             .then(ra.row.title.cmp(&rb.row.title))
     });

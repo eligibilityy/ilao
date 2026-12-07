@@ -229,7 +229,7 @@ fn commands_and_apps_appear_together() {
 
     launcher.type_text("qu");
 
-    assert_eq!(launcher.titles(), ["Quick Assist", "Quit Spotlight"]);
+    assert_eq!(launcher.titles(), ["Quit Spotlight", "Quick Assist"]);
 }
 
 #[test]

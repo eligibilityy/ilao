@@ -21,7 +21,7 @@ fn reopening_soon_keeps_the_selected_result_even_when_the_list_changes() {
 
     let root = launcher.screen().root_search().clone();
     assert_eq!(root.query, "vsc");
-    assert_eq!(launcher.titles()[2], "VSC");
+    assert_eq!(launcher.titles()[0], "VSC");
     assert_eq!(root.results[root.selected.unwrap()].title, "VSCodium");
 }
 
