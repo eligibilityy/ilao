@@ -139,19 +139,13 @@ input::placeholder {
   width: 22px;
   height: 22px;
 }
-.result .title {
-  min-width: 4em;
-}
 .title {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.result .icon.letter {
-  font-size: 12px;
-}
 .subtitle {
-  flex: 0 100 auto;
+  flex: 1 1 0;
   min-width: 0;
   margin-left: -4px;
   font-size: 13px;
@@ -160,7 +154,7 @@ input::placeholder {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.accessories {
+.result .accessories {
   flex: none;
   display: flex;
   align-items: center;
@@ -168,7 +162,7 @@ input::placeholder {
   margin-left: auto;
   padding-left: 12px;
 }
-.source {
+.result .source {
   font-size: 13px;
   color: var(--sl-text-secondary);
 }
@@ -261,6 +255,9 @@ input::placeholder {
   font-size: 13px;
   font-weight: 700;
   line-height: 1;
+}
+.result .icon.letter {
+  font-size: 12px;
 }
 .footer-result .icon.letter {
   font-size: 10px;
@@ -508,7 +505,8 @@ kbd {
   border-right: 1px solid var(--sl-border);
 }
 .split .subtitle,
-.split .source {
+.split .source,
+.split .accessories:not(:has(.keyword)) {
   display: none;
 }
 .detail {

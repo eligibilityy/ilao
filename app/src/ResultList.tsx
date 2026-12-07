@@ -54,7 +54,7 @@ function Row({ row, selected, ...mouse }: { row: ResultRow; selected: boolean } 
       {row.subtitle && <span className="subtitle">{row.subtitle}</span>}
       {(row.keyword || row.source) && (
         <span className="accessories">
-          {row.keyword && <kbd>{row.keyword}</kbd>}
+          {row.keyword && <kbd className="keyword">{row.keyword}</kbd>}
           {row.source && <span className="source">{row.source}</span>}
         </span>
       )}
