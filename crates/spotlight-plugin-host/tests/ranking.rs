@@ -82,12 +82,12 @@ fn starting_a_query_you_used_before_beats_another_rows_initials() {
 
 #[test]
 fn rows_remembered_for_the_same_query_are_ordered_by_use() {
-    let mut launcher = launcher_with(FakeCatalog::with(&["Notepad", "Notes"]));
+    let mut launcher = launcher_with(FakeCatalog::with(&["No", "Notepad", "Notes"]));
     pick(&mut launcher, "no", "Notes");
     pick(&mut launcher, "no", "Notepad");
     pick(&mut launcher, "no", "Notepad");
 
-    assert_eq!(search(&mut launcher, "no")[..2], ["Notepad", "Notes"]);
+    assert_eq!(search(&mut launcher, "no")[..3], ["Notepad", "Notes", "No"]);
 }
 
 #[test]
@@ -173,4 +173,19 @@ fn close_fuzzy_matches_are_still_shown() {
     assert_eq!(search(&mut launcher, "disc"), ["Disk Cleanup"]);
     assert_eq!(search(&mut launcher, "ps"), ["PowerShell 7"]);
     assert_eq!(search(&mut launcher, "gcm"), ["Git CMD"]);
+}
+
+#[test]
+fn a_title_with_a_combining_accent_is_judged_by_its_own_letters() {
+    let mut launcher = launcher_with(FakeCatalog::with(&["Cafe\u{301} Bar"]));
+
+    assert_eq!(search(&mut launcher, "cbar"), ["Cafe\u{301} Bar"]);
+}
+
+#[test]
+fn a_capital_inside_a_word_starts_a_word() {
+    let mut launcher = launcher_with(FakeCatalog::with(&["PowerShell", "Seashell Lamp"]));
+    run_times(&mut launcher, "seashell", 10);
+
+    assert_eq!(search(&mut launcher, "shell"), ["PowerShell", "Seashell Lamp"]);
 }

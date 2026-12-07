@@ -32,7 +32,8 @@ pub(crate) fn rank(query: &str, results: Vec<RootResult>, frecency: &Frecency, n
         .filter_map(|r| {
             let score = best_score(&pattern, &mut matcher, &mut buf, &r.row.title, &r.search_terms)?;
             let step = step_of(&typed, &squashed, &r, frecency.queries(&r.row.id, now));
-            if step == Step::Fuzzy && !closely_matches(&pattern, &mut matcher, &mut buf, &r.row.title, &r.search_terms)
+            if step == Step::Fuzzy
+                && !closely_matches(&pattern, &mut matcher, &mut buf, &typed, &r.row.title, &r.search_terms)
             {
                 return None;
             }
@@ -48,38 +49,40 @@ pub(crate) fn rank(query: &str, results: Vec<RootResult>, frecency: &Frecency, n
         sa.cmp(sb)
             .then(b.total_cmp(a))
             .then(is_command(rb).cmp(&is_command(ra)))
-            .then(ra.row.title.len().cmp(&rb.row.title.len()))
-            .then(ra.row.title.cmp(&rb.row.title))
+            .then(ra.row.title.chars().count().cmp(&rb.row.title.chars().count()))
+            .then(ra.row.title.to_lowercase().cmp(&rb.row.title.to_lowercase()))
     });
     from_query.extend(scored.into_iter().map(|(_, _, r)| r));
     from_query
 }
 
 fn step_of(typed: &str, squashed: &str, result: &RootResult, remembered: &[String]) -> Step {
-    let title = result.row.title.to_lowercase();
+    let title = &result.row.title;
     if remembered.iter().any(|q| q == typed) {
         Step::RememberedQuery
-    } else if title == typed {
+    } else if frecency::normalized(title) == typed {
         Step::ExactTitle
     } else if remembered.iter().any(|q| q.starts_with(typed)) {
         Step::StartOfRememberedQuery
-    } else if squashed.chars().count() >= 2 && initials(&title).starts_with(squashed) {
+    } else if squashed.chars().count() >= 2 && initials(title).starts_with(squashed) {
         Step::Initials
-    } else if starts_a_word(&title, typed)
-        || result.search_terms.iter().any(|t| starts_a_word(&t.to_lowercase(), typed))
-    {
+    } else if std::iter::once(title).chain(&result.search_terms).any(|text| starts_a_word(text, typed)) {
         Step::WordStart
     } else {
         Step::Fuzzy
     }
 }
 
+fn is_word_start(previous: Option<char>, c: char) -> bool {
+    c.is_alphanumeric() && previous.is_none_or(|p| !p.is_alphanumeric() || (c.is_uppercase() && p.is_lowercase()))
+}
+
 fn starts_a_word(text: &str, typed: &str) -> bool {
-    let mut previous: Option<char> = None;
+    let mut previous = None;
     text.char_indices().any(|(at, c)| {
-        let starts = previous.is_none_or(|p| !p.is_alphanumeric()) && c.is_alphanumeric();
+        let starts = is_word_start(previous, c);
         previous = Some(c);
-        starts && text[at..].starts_with(typed)
+        starts && text[at..].to_lowercase().starts_with(typed)
     })
 }
 
@@ -87,32 +90,30 @@ fn closely_matches(
     pattern: &Pattern,
     matcher: &mut Matcher,
     buf: &mut Vec<char>,
+    typed: &str,
     title: &str,
     terms: &[String],
 ) -> bool {
     std::iter::once(title).chain(terms.iter().map(String::as_str)).any(|text| {
+        if text.to_lowercase().contains(typed) {
+            return true;
+        }
+        let haystack = Utf32Str::new(text, buf);
         let mut indices = vec![];
-        if pattern.indices(Utf32Str::new(text, buf), matcher, &mut indices).is_none() {
+        if pattern.indices(haystack, matcher, &mut indices).is_none() {
             return false;
         }
         indices.sort_unstable();
         indices.dedup();
-        in_word_runs(text, &indices)
+        in_word_runs(haystack, &indices)
     })
 }
 
-fn in_word_runs(text: &str, indices: &[u32]) -> bool {
-    let chars: Vec<char> = text.chars().collect();
-    let starts_a_word = |at: usize| {
-        at == 0 || !chars[at - 1].is_alphanumeric() || (chars[at].is_uppercase() && chars[at - 1].is_lowercase())
-    };
-    let runs: Vec<usize> = indices
-        .iter()
-        .enumerate()
-        .filter(|&(k, &at)| k == 0 || indices[k - 1] + 1 != at)
-        .map(|(_, &at)| at as usize)
-        .collect();
-    runs.len() == 1 || runs.into_iter().all(starts_a_word)
+fn in_word_runs(haystack: Utf32Str, indices: &[u32]) -> bool {
+    let runs: Vec<u32> =
+        indices.iter().enumerate().filter(|&(k, &at)| k == 0 || indices[k - 1] + 1 != at).map(|(_, &at)| at).collect();
+    runs.len() == 1
+        || runs.into_iter().all(|at| is_word_start(at.checked_sub(1).map(|p| haystack.get(p)), haystack.get(at)))
 }
 
 fn is_command(result: &RootResult) -> bool {

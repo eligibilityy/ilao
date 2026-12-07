@@ -37,7 +37,7 @@ Something the user can do to a **Result**, such as Open, Copy or Reveal in Explo
 _Avoid_: Command (that is a different thing), operation
 
 **Root Search**:
-The **View** the hotkey opens: one search box that matches **Commands** by name, shows **Results** that some **Plugins** add to it, and ends with **Fallback Commands**. With nothing typed, it shows the five **Results** and **Commands** with the highest **Frecency** under Recent, then every **Command** grouped by **Plugin**, then every **App**. Once something is typed, an exact title or a query the user typed before when picking a row ranks first.
+The **View** the hotkey opens: one search box that matches **Commands** by name, shows **Results** that some **Plugins** add to it, and ends with **Fallback Commands**. With nothing typed, it shows the five **Results** and **Commands** with the highest **Frecency** under Recent, then every **Command** grouped by **Plugin**, then every **App**. Once something is typed, a row the user picked before after typing the same text ranks first, then a row whose title is exactly what was typed.
 _Avoid_: Main search, home, global search
 
 **Frecency**:
