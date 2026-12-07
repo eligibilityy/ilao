@@ -62,8 +62,8 @@ pub enum Input {
         field: String,
         value: FieldValue,
     },
-    PointedAt(Target),
     Clicked(Target),
+    DoubleClicked(Target),
     RightClicked(Target),
     FocusLost,
     TrayQuit,
@@ -607,8 +607,11 @@ impl Launcher {
         if let Input::Key(_) | Input::Shortcut(_) = input {
             self.stop_waiting();
         }
-        if let Input::Key(_) | Input::Shortcut(_) | Input::PointedAt(_) | Input::Clicked(_) | Input::RightClicked(_) =
-            input
+        if let Input::Key(_)
+        | Input::Shortcut(_)
+        | Input::Clicked(_)
+        | Input::DoubleClicked(_)
+        | Input::RightClicked(_) = input
         {
             self.reselect = None;
         }
@@ -617,6 +620,7 @@ impl Launcher {
         | Input::QueryChanged(_)
         | Input::ActionFilterChanged(_)
         | Input::Clicked(_)
+        | Input::DoubleClicked(_)
         | Input::RightClicked(_) = input
         {
             self.toast = None;
@@ -643,10 +647,7 @@ impl Launcher {
                 self.search()
             }
             Input::Key(key) if self.action_panel.is_some() => self.action_panel_key(key),
-            Input::PointedAt(target) => {
-                self.pointed_at(target);
-                vec![]
-            }
+            Input::DoubleClicked(target) => self.double_clicked(target),
             Input::Clicked(target) => self.clicked(target),
             Input::RightClicked(target) => self.right_clicked(target),
             Input::ActionFilterChanged(text) => {

@@ -24,11 +24,7 @@ export function ResultList({
         return (
           <Fragment key={r.id}>
             {section && <h2 className="section">{section.title}</h2>}
-            <Row
-              row={r}
-              selected={i === list.selected}
-              {...mouseTarget({ type: "result", index: i }, send, i === list.selected)}
-            />
+            <Row row={r} selected={i === list.selected} {...mouseTarget({ type: "result", index: i }, send)} />
           </Fragment>
         );
       })}

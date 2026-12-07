@@ -159,9 +159,11 @@ impl Launcher {
                 self.confirming = None;
                 Some(vec![])
             }
-            Input::Key(_) | Input::Shortcut(_) | Input::Clicked(_) | Input::RightClicked(_) | Input::PointedAt(_) => {
-                Some(vec![])
-            }
+            Input::Key(_)
+            | Input::Shortcut(_)
+            | Input::Clicked(_)
+            | Input::RightClicked(_)
+            | Input::DoubleClicked(_) => Some(vec![]),
             Input::QueryChanged(_) => {
                 self.confirming = None;
                 None

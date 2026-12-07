@@ -104,6 +104,36 @@ input::placeholder {
 .action.selected {
   background: var(--sl-selection);
 }
+.result,
+.action,
+.cell {
+  position: relative;
+  isolation: isolate;
+}
+.result::before,
+.action::before,
+.cell::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--sl-selection) 45%, transparent);
+  opacity: 0;
+  transition: opacity var(--sl-hover-out) var(--sl-ease-out);
+  pointer-events: none;
+}
+.result:hover::before,
+.action:hover::before,
+.cell:hover::before {
+  opacity: 1;
+  transition-duration: var(--sl-hover-in);
+}
+.result.selected::before,
+.action.selected::before,
+.cell.selected::before {
+  display: none;
+}
 .result .icon {
   width: 22px;
   height: 22px;

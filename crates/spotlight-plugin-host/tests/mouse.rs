@@ -25,19 +25,20 @@ fn panel_open(launcher: &Harness) -> bool {
 }
 
 #[test]
-fn pointing_at_a_result_selects_it() {
-    let mut launcher = open_with_two_results();
-
-    launcher.point_at(Target::Result(1));
-
-    assert_eq!(selected(&launcher), Some(1));
-}
-
-#[test]
-fn clicking_a_result_runs_its_primary_action() {
+fn clicking_a_result_selects_it_and_runs_nothing() {
     let mut launcher = open_with_two_results();
 
     launcher.click(Target::Result(1));
+
+    assert_eq!(selected(&launcher), Some(1));
+    assert_eq!(launched(&launcher), Vec::<String>::new());
+}
+
+#[test]
+fn double_clicking_a_result_runs_its_primary_action() {
+    let mut launcher = open_with_two_results();
+
+    launcher.double_click(Target::Result(1));
 
     assert_eq!(launched(&launcher), ["visual-studio-code---insiders.app"]);
 }
@@ -50,18 +51,19 @@ fn right_clicking_a_result_opens_its_action_panel() {
 
     assert_eq!(selected(&launcher), Some(1));
     assert!(panel_open(&launcher));
-    launcher.click(Target::Action(0));
+    launcher.double_click(Target::Action(0));
     assert_eq!(launched(&launcher), ["visual-studio-code---insiders.app"]);
 }
 
 #[test]
-fn pointing_at_an_action_selects_it_and_clicking_one_runs_it() {
+fn clicking_an_action_selects_it_and_double_clicking_one_runs_it() {
     let mut launcher = open_with_two_results();
     launcher.click(Target::ActionsButton);
 
-    launcher.point_at(Target::Action(3));
-    assert_eq!(launcher.screen().action_panel.unwrap().selected, Some(3));
     launcher.click(Target::Action(3));
+    assert_eq!(launcher.screen().action_panel.unwrap().selected, Some(3));
+    assert!(!launcher.effects().iter().any(|e| matches!(e, Effect::CopyToClipboard { .. })));
+    launcher.double_click(Target::Action(3));
 
     let copied = launcher.effects().iter().any(|e| matches!(e, Effect::CopyToClipboard { .. }));
     assert!(copied, "Copy Path ran");
@@ -83,8 +85,7 @@ fn while_the_action_panel_is_open_the_results_behind_it_only_close_it() {
     let mut launcher = open_with_two_results();
     launcher.click(Target::ActionsButton);
 
-    launcher.point_at(Target::Result(1));
-    launcher.click(Target::Result(1));
+    launcher.double_click(Target::Result(1));
 
     assert_eq!(selected(&launcher), Some(0));
     assert!(!panel_open(&launcher));
@@ -109,7 +110,8 @@ fn rows_that_are_not_there_are_ignored() {
     let mut launcher = open_with_two_results();
 
     launcher.click(Target::Result(99));
-    launcher.point_at(Target::Action(0));
+    launcher.double_click(Target::Result(99));
+    launcher.click(Target::Action(0));
 
     assert_eq!(selected(&launcher), Some(0));
     assert_eq!(launched(&launcher), Vec::<String>::new());

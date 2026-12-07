@@ -21,7 +21,7 @@ export function GridView({
         <div
           key={r.id}
           className={i === list.selected ? "cell selected" : "cell"}
-          {...mouseTarget({ type: "result", index: i }, send, i === list.selected)}
+          {...mouseTarget({ type: "result", index: i }, send)}
         >
           <div className="cell-content">
             <IconView icon={r.icon} />

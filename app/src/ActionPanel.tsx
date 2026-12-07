@@ -39,7 +39,7 @@ export function ActionPanel({
           <li
             key={a.id}
             className={i === panel.selected ? "action selected" : "action"}
-            {...mouseTarget({ type: "action", index: i }, send, i === panel.selected)}
+            {...mouseTarget({ type: "action", index: i }, send)}
           >
             <IconView icon={a.icon} />
             <span className="title">{a.title}</span>

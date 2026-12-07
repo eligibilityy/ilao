@@ -24,7 +24,7 @@ fn quit_apps() -> Harness {
 
 fn select(launcher: &mut Harness, title: &str) {
     let at = launcher.titles().iter().position(|t| t == title).expect("listed");
-    launcher.point_at(Target::Result(at));
+    launcher.click(Target::Result(at));
 }
 
 fn closed(launcher: &Harness) -> Vec<u64> {

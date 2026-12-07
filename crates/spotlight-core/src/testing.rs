@@ -133,12 +133,12 @@ impl Harness {
         self.send(Input::Shortcut(shortcut));
     }
 
-    pub fn point_at(&mut self, target: Target) {
-        self.send(Input::PointedAt(target));
-    }
-
     pub fn click(&mut self, target: Target) {
         self.send(Input::Clicked(target));
+    }
+
+    pub fn double_click(&mut self, target: Target) {
+        self.send(Input::DoubleClicked(target));
     }
 
     pub fn right_click(&mut self, target: Target) {
