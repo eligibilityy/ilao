@@ -1,3 +1,10 @@
+@font-face {
+  font-family: "Allo";
+  src: url("allo-font/fonts/webfonts/AlloVariableFriendly.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
+
 :root {
   --sl-radius: 8px;
   /* Motion. Anything that moves uses only these. They aren't part of a Theme. */
@@ -12,7 +19,7 @@
   --sl-duration-sweep: 1.5s;
   --sl-hover-in: 100ms; /* hover arrives quickly... */
   --sl-hover-out: 200ms; /* ...and leaves slowly, so passing over things doesn't flicker */
-  --sl-font: "ABC Areal", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --sl-font: "Allo", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --sl-icon-font: "Segoe Fluent Icons", "Segoe MDL2 Assets";
   --sl-font-size: 14px;
 }
