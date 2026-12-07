@@ -52,9 +52,14 @@ impl Plugin for FileSearchPlugin {
         Manifest {
             id: ID.into(),
             name: "File Search".into(),
-            commands: vec![CommandSpec::new(SEARCH_FILES, "Search Files").view("f")],
+            commands: vec![
+                CommandSpec::new(SEARCH_FILES, "Search Files")
+                    .view("f")
+                    .described("Finds files by name with Windows Search."),
+            ],
             ..Manifest::default()
         }
+        .described("Searches the files on this PC.")
         .with_icon_and_color(Symbol::File, "#3e63dd")
     }
 

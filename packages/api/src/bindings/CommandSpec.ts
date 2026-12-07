@@ -3,7 +3,11 @@ import type { Icon } from "../../../../app/src/bindings/Icon";
 import type { CommandMode } from "./CommandMode";
 import type { Confirmation } from "./Confirmation";
 
-export type CommandSpec = { id: string, title: string, mode?: CommandMode, keyword?: string, 
+export type CommandSpec = { id: string, title: string, 
+/**
+ * One short sentence saying what the Command does, shown in Settings.
+ */
+description?: string, mode?: CommandMode, keyword?: string, 
 /**
  * Asked before a no-view Command runs, for one that can't be undone.
  */

@@ -3,8 +3,15 @@
   "id": "emoji",
   "name": "Emoji & Symbols",
   "apiVersion": 1,
+  "description": "Finds emoji and symbols by name, to paste or copy them.",
   "icon": { "type": "symbol", "symbol": "smile" },
   "color": "#f5a524",
-  "commands": [{ "id": "search-emoji", "title": "Search Emoji & Symbols", "mode": "view", "keyword": "e" }],
+  "commands": [{
+      "id": "search-emoji",
+      "title": "Search Emoji & Symbols",
+      "description": "Finds an emoji or symbol by name.",
+      "mode": "view",
+      "keyword": "e"
+    }],
   "permissions": ["paste", "clipboard-write"]
 }

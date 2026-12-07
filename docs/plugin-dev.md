@@ -2,6 +2,13 @@
 
 A Plugin is a folder with a `manifest.json` (see `crates/spotlight-core/plugins/manifest.schema.json`) and its TypeScript under `src/index.tsx` or `src/index.ts`, written against `@spotlight/api`.
 
+Give the Plugin and each of its Commands a `description`: one short sentence saying what it does, shown in Settings beside them.
+
+```json
+"description": "Keeps text you type often, ready to paste.",
+"commands": [{ "id": "search-snippets", "title": "Search Snippets", "description": "Lists your Snippets, to paste one or add your own." }]
+```
+
 ## The dev command
 
 With Spotlight running, in the Plugin's folder:

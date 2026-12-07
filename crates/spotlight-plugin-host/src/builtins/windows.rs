@@ -23,9 +23,14 @@ impl Plugin for SwitchWindowsPlugin {
         Manifest {
             id: "switch-windows".into(),
             name: "Switch Windows".into(),
-            commands: vec![CommandSpec::new("switch-windows", "Switch Windows").view("w")],
+            commands: vec![
+                CommandSpec::new("switch-windows", "Switch Windows")
+                    .view("w")
+                    .described("Lists the open windows, to bring one to the front."),
+            ],
             ..Manifest::default()
         }
+        .described("Jumps to any open window.")
         .with_icon_and_color(Symbol::Window, "#12a594")
     }
 
@@ -90,16 +95,21 @@ struct Moved {
     placed: Rect,
 }
 
-const ARRANGEMENTS: [(&str, &str, Symbol); 9] = [
-    ("left-half", "Left Half", Symbol::WindowLeftHalf),
-    ("right-half", "Right Half", Symbol::WindowRightHalf),
-    ("top-half", "Top Half", Symbol::WindowTopHalf),
-    ("bottom-half", "Bottom Half", Symbol::WindowBottomHalf),
-    ("maximize", "Maximize", Symbol::WindowMaximize),
-    ("almost-maximize", "Almost Maximize", Symbol::WindowAlmostMaximize),
-    ("center", "Center", Symbol::WindowCenter),
-    ("restore", "Restore", Symbol::WindowRestore),
-    ("next-display", "Next Display", Symbol::WindowNextDisplay),
+const ARRANGEMENTS: [(&str, &str, Symbol, &str); 9] = [
+    ("left-half", "Left Half", Symbol::WindowLeftHalf, "Fills the left half of the screen with the window."),
+    ("right-half", "Right Half", Symbol::WindowRightHalf, "Fills the right half of the screen with the window."),
+    ("top-half", "Top Half", Symbol::WindowTopHalf, "Fills the top half of the screen with the window."),
+    ("bottom-half", "Bottom Half", Symbol::WindowBottomHalf, "Fills the bottom half of the screen with the window."),
+    ("maximize", "Maximize", Symbol::WindowMaximize, "Fills the screen with the window."),
+    (
+        "almost-maximize",
+        "Almost Maximize",
+        Symbol::WindowAlmostMaximize,
+        "Fills the screen but for a margin around it.",
+    ),
+    ("center", "Center", Symbol::WindowCenter, "Moves the window to the middle of the screen."),
+    ("restore", "Restore", Symbol::WindowRestore, "Puts the window back where it was before Spotlight moved it."),
+    ("next-display", "Next Display", Symbol::WindowNextDisplay, "Moves the window to the next screen."),
 ];
 
 impl Plugin for WindowManagementPlugin {
@@ -109,10 +119,13 @@ impl Plugin for WindowManagementPlugin {
             name: "Window Management".into(),
             commands: ARRANGEMENTS
                 .iter()
-                .map(|(id, title, symbol)| CommandSpec::new(id, title).with_icon(*symbol))
+                .map(|(id, title, symbol, description)| {
+                    CommandSpec::new(id, title).with_icon(*symbol).described(description)
+                })
                 .collect(),
             ..Manifest::default()
         }
+        .described("Moves and resizes the window you were in before opening Spotlight.")
         .with_icon_and_color(Symbol::Window, "#30a46c")
     }
 
@@ -230,9 +243,13 @@ impl Plugin for QuitAppsPlugin {
         Manifest {
             id: "quit-apps".into(),
             name: "Quit Apps".into(),
-            commands: vec![CommandSpec { mode: CommandMode::View, ..CommandSpec::new("quit-apps", "Quit Apps") }],
+            commands: vec![CommandSpec {
+                mode: CommandMode::View,
+                ..CommandSpec::new("quit-apps", "Quit Apps").described("Lists the running apps, to quit one or more.")
+            }],
             ..Manifest::default()
         }
+        .described("Quits running apps without hunting for their windows.")
         .with_icon_and_color(Symbol::Close, "#d6409f")
     }
 
@@ -281,9 +298,14 @@ impl Plugin for AppearancePlugin {
         Manifest {
             id: "appearance".into(),
             name: "Appearance".into(),
-            commands: vec![CommandSpec::new("toggle-dark-mode", "Toggle Dark Mode").with_icon(Symbol::Sun)],
+            commands: vec![
+                CommandSpec::new("toggle-dark-mode", "Toggle Dark Mode")
+                    .with_icon(Symbol::Sun)
+                    .described("Switches Windows between light and dark mode."),
+            ],
             ..Manifest::default()
         }
+        .described("Changes how Windows looks.")
         .with_icon_and_color(Symbol::Moon, "#454f5b")
     }
 

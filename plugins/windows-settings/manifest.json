@@ -3,6 +3,7 @@
   "id": "windows-settings",
   "name": "Windows Settings",
   "apiVersion": 1,
+  "description": "Finds pages of Windows Settings, such as Display or Wi-Fi.",
   "icon": { "type": "symbol", "symbol": "settings" },
   "color": "#0078d4",
   "rootSearch": true,

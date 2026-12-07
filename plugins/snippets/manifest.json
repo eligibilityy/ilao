@@ -3,8 +3,15 @@
   "id": "snippets",
   "name": "Snippets",
   "apiVersion": 1,
+  "description": "Keeps text you type often, ready to paste.",
   "icon": { "type": "symbol", "symbol": "quote" },
   "color": "#e2770b",
-  "commands": [{ "id": "search-snippets", "title": "Search Snippets", "mode": "view", "keyword": "snip" }],
+  "commands": [{
+      "id": "search-snippets",
+      "title": "Search Snippets",
+      "description": "Lists your Snippets, to paste one or add your own.",
+      "mode": "view",
+      "keyword": "snip"
+    }],
   "permissions": ["paste", "clipboard-write"]
 }

@@ -11,12 +11,19 @@ impl Plugin for LauncherPlugin {
             id: "spotlight".into(),
             name: "Spotlight".into(),
             commands: vec![
-                CommandSpec::new("quit", "Quit Spotlight").with_icon(Symbol::Power),
-                CommandSpec::new("open-themes-folder", "Open Themes Folder").with_icon(Symbol::Folder),
-                CommandSpec::new("open-plugins-folder", "Open Plugins Folder").with_icon(Symbol::Folder),
+                CommandSpec::new("quit", "Quit Spotlight")
+                    .with_icon(Symbol::Power)
+                    .described("Closes Spotlight until you start it again."),
+                CommandSpec::new("open-themes-folder", "Open Themes Folder")
+                    .with_icon(Symbol::Folder)
+                    .described("Shows the folder your Theme files live in."),
+                CommandSpec::new("open-plugins-folder", "Open Plugins Folder")
+                    .with_icon(Symbol::Folder)
+                    .described("Shows the folder installed Plugins live in."),
             ],
             ..Manifest::default()
         }
+        .described("Spotlight's own Commands.")
         .with_icon_and_color(Symbol::Search, "#5b8def")
     }
 

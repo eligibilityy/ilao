@@ -8,6 +8,10 @@ import type { SettingSpec } from "./SettingSpec";
 
 export type Manifest = { $schema?: string, id: string, name: string, apiVersion: number, 
 /**
+ * One short sentence saying what the Plugin does, shown in Settings.
+ */
+description?: string, 
+/**
  * Shown for its Commands that have no icon of their own, and for its Results that have none.
  */
 icon?: Icon, 

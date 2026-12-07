@@ -417,6 +417,10 @@ pub struct Manifest {
     pub id: String,
     pub name: String,
     pub api_version: u32,
+    /// One short sentence saying what the Plugin does, shown in Settings.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub description: Option<String>,
     /// Shown for its Commands that have no icon of their own, and for its Results that have none.
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
@@ -447,6 +451,10 @@ pub struct Manifest {
 }
 
 impl Manifest {
+    pub fn described(self, description: &str) -> Self {
+        Self { description: Some(description.into()), ..self }
+    }
+
     pub fn with_icon_and_color(self, symbol: Symbol, color: &str) -> Self {
         Self { icon: Some(Icon::symbol(symbol)), color: Some(color.parse().expect("a valid colour")), ..self }
     }
@@ -530,6 +538,10 @@ impl SettingValue {
 pub struct CommandSpec {
     pub id: String,
     pub title: String,
+    /// One short sentence saying what the Command does, shown in Settings.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub description: Option<String>,
     #[serde(default)]
     #[cfg_attr(test, ts(as = "Option<CommandMode>", optional))]
     pub mode: CommandMode,
@@ -547,7 +559,19 @@ pub struct CommandSpec {
 
 impl CommandSpec {
     pub fn new(id: &str, title: &str) -> Self {
-        Self { id: id.into(), title: title.into(), mode: CommandMode::NoView, keyword: None, confirm: None, icon: None }
+        Self {
+            id: id.into(),
+            title: title.into(),
+            description: None,
+            mode: CommandMode::NoView,
+            keyword: None,
+            confirm: None,
+            icon: None,
+        }
+    }
+
+    pub fn described(self, description: &str) -> Self {
+        Self { description: Some(description.into()), ..self }
     }
 
     pub fn view(self, keyword: &str) -> Self {

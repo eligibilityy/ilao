@@ -3,10 +3,17 @@
   "id": "bangs",
   "name": "Bangs",
   "apiVersion": 1,
+  "description": "Sends a search to a website when you type ! and a short name, such as !yt lofi.",
   "icon": { "type": "symbol", "symbol": "globe" },
   "color": "#0b7285",
   "bangs": true,
-  "commands": [{ "id": "manage-bangs", "title": "Manage Bangs", "mode": "view", "keyword": "bangs" }],
+  "commands": [{
+      "id": "manage-bangs",
+      "title": "Manage Bangs",
+      "description": "Lists every Bang, to add your own or change one.",
+      "mode": "view",
+      "keyword": "bangs"
+    }],
   "fallbacks": [
     {
       "id": "search-google",

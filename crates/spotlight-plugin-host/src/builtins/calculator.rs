@@ -22,6 +22,7 @@ impl Plugin for CalculatorPlugin {
             permissions: vec![Permission::ClipboardWrite],
             ..Manifest::default()
         }
+        .described("Answers sums, unit conversions and other calculations as you type them.")
         .with_icon_and_color(Symbol::Calculator, "#636e7b")
     }
 

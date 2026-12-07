@@ -229,11 +229,14 @@ impl Plugin for ClipboardHistoryPlugin {
             id: ID.into(),
             name: "Clipboard History".into(),
             commands: vec![
-                CommandSpec::new(COMMAND, "Clipboard History").view("clip"),
+                CommandSpec::new(COMMAND, "Clipboard History")
+                    .view("clip")
+                    .described("Lists what you copied, to copy or paste it again."),
                 CommandSpec::new(
                     PAUSE_COMMAND,
                     if self.paused { "Resume Clipboard History" } else { "Pause Clipboard History" },
-                ),
+                )
+                .described("Stops or starts keeping what you copy."),
             ],
             permissions: vec![Permission::ClipboardRead, Permission::ClipboardWrite, Permission::Paste],
             settings: vec![SettingSpec {
@@ -244,6 +247,7 @@ impl Plugin for ClipboardHistoryPlugin {
             }],
             ..Manifest::default()
         }
+        .described("Keeps what you copy, so you can paste it again later.")
         .with_icon_and_color(Symbol::Clipboard, "#8e4ec6")
     }
 

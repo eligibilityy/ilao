@@ -37,6 +37,14 @@
         "$ref": "#/$defs/CommandSpec"
       }
     },
+    "description": {
+      "description": "One short sentence saying what the Plugin does, shown in Settings.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
     "fallbacks": {
       "type": "array",
       "items": {
@@ -109,6 +117,14 @@
             {
               "type": "null"
             }
+          ],
+          "default": null
+        },
+        "description": {
+          "description": "One short sentence saying what the Command does, shown in Settings.",
+          "type": [
+            "string",
+            "null"
           ],
           "default": null
         },
