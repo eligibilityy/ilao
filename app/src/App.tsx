@@ -161,7 +161,7 @@ export default function App() {
           )}
           {!screen.toast && current && !current.answer && !root.form && (
             <>
-              <IconView icon={current.icon} />
+              <IconView icon={current.icon} tile />
               {current.title}
             </>
           )}

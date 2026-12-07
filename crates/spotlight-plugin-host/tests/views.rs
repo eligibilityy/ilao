@@ -3,7 +3,7 @@ mod common;
 use std::time::Duration;
 
 use common::{FakeCatalog, START_MENU, plugin_inbox};
-use spotlight_core::{Key, Toast, View, protocol::Manifest, testing::Harness};
+use spotlight_core::{Icon, Key, Symbol, Toast, View, protocol::Manifest, testing::Harness};
 use spotlight_plugin_host::{
     rust_plugins,
     typescript::{Limits, TypeScriptPlugin},
@@ -110,4 +110,38 @@ fn a_view_whose_plugin_was_stopped_opens_again_and_keeps_working() {
     launcher.press(Key::Enter);
     launcher.wait_for_answer();
     assert_eq!(launcher.screen().toast, stopped);
+}
+
+fn launcher_showing_icon(icon: &str) -> Harness {
+    launcher_running(&format!(
+        r#"export default {{ commands: {{ browse: null }}, __view: {{
+            open: () => JSON.stringify({{ results: [{{ id: "a", title: "Alpha", icon: {icon} }}], filtering: true }}),
+            close: () => {{}} }} }};"#
+    ))
+}
+
+#[test]
+fn a_row_shows_a_symbol_on_a_tile_of_the_colour_its_plugin_chose() {
+    let launcher = launcher_showing_icon(r##"{ type: "symbol", symbol: "clipboard", color: "#8e4ec6" }"##);
+
+    let icon = Icon::Symbol { symbol: Symbol::Clipboard, color: Some("#8e4ec6".parse().unwrap()) };
+    assert_eq!(launcher.screen().list().results[0].icon, Some(icon));
+}
+
+#[test]
+fn a_view_naming_a_symbol_that_does_not_exist_fails_and_says_which() {
+    let launcher = launcher_showing_icon(r#"{ type: "symbol", symbol: "clipbaord" }"#);
+
+    let toast = launcher.screen().toast.clone().expect("a toast");
+    assert_eq!(toast.title, "Greek failed");
+    assert!(toast.message.contains("clipbaord"), "{}", toast.message);
+}
+
+#[test]
+fn a_view_with_a_colour_that_is_not_hex_fails_and_says_how_to_write_one() {
+    let launcher = launcher_showing_icon(r#"{ type: "symbol", symbol: "clipboard", color: "purple" }"#);
+
+    let toast = launcher.screen().toast.clone().expect("a toast");
+    assert_eq!(toast.title, "Greek failed");
+    assert!(toast.message.contains("#rrggbb"), "{}", toast.message);
 }

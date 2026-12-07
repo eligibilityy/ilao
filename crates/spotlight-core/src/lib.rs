@@ -386,16 +386,62 @@ pub struct ResultRow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Icon {
-    App { id: String },
-    File { path: String },
-    Image { path: String },
-    Symbol { symbol: Symbol },
-    Emoji { emoji: String },
+    App {
+        id: String,
+    },
+    File {
+        path: String,
+    },
+    Image {
+        path: String,
+    },
+    Symbol {
+        symbol: Symbol,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        color: Option<Color>,
+    },
+    Emoji {
+        emoji: String,
+    },
 }
 
 impl Icon {
     pub fn symbol(symbol: Symbol) -> Self {
-        Icon::Symbol { symbol }
+        Icon::Symbol { symbol, color: None }
+    }
+}
+
+/// A colour written `#rgb` or `#rrggbb`.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, type = "string"))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Color(String);
+
+impl std::str::FromStr for Color {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let digits = text.strip_prefix('#').unwrap_or_default();
+        if matches!(digits.len(), 3 | 6) && digits.chars().all(|c| c.is_ascii_hexdigit()) {
+            Ok(Color(text.to_ascii_lowercase()))
+        } else {
+            Err(format!("\"{text}\" isn't a colour; write it as #rgb or #rrggbb"))
+        }
+    }
+}
+
+impl TryFrom<String> for Color {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        text.parse()
+    }
+}
+
+impl From<Color> for String {
+    fn from(color: Color) -> Self {
+        color.0
     }
 }
 
@@ -406,10 +452,49 @@ pub enum Symbol {
     Window,
     Shield,
     Folder,
+    FolderOpen,
     Copy,
     Globe,
     Text,
     Settings,
+    Clipboard,
+    Search,
+    Power,
+    Moon,
+    Sun,
+    Lock,
+    Trash,
+    Refresh,
+    Smile,
+    Quote,
+    Calculator,
+    File,
+    Image,
+    Monitor,
+    Wifi,
+    Bluetooth,
+    Volume,
+    Keyboard,
+    Palette,
+    Star,
+    Link,
+    Terminal,
+    Info,
+    Plus,
+    Pencil,
+    Eye,
+    ExternalLink,
+    Download,
+    User,
+    Bell,
+    Clock,
+    Calendar,
+    Mail,
+    Music,
+    Play,
+    Check,
+    Close,
+    Hash,
 }
 
 impl ScreenModel {

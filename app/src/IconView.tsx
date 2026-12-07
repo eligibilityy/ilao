@@ -1,18 +1,8 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import type { Icon } from "./bindings/Icon";
-import type { Symbol } from "./bindings/Symbol";
+import { SYMBOLS } from "./symbols";
 
-const GLYPHS: Record<Symbol, string> = {
-  window: "",
-  shield: "",
-  folder: "",
-  copy: "",
-  globe: "",
-  text: "",
-  settings: "",
-};
-
-export function IconView({ icon }: { icon: Icon | null }) {
+export function IconView({ icon, tile = false }: { icon: Icon | null; tile?: boolean }) {
   if (!icon) return <span className="icon none" />;
   switch (icon.type) {
     case "app":
@@ -22,7 +12,13 @@ export function IconView({ icon }: { icon: Icon | null }) {
     case "image":
       return <img className="icon image" src={convertFileSrc(`thumb:${icon.path}`, "icon")} alt="" loading="lazy" />;
     case "symbol":
-      return <span className="icon symbol">{GLYPHS[icon.symbol]}</span>;
+      return (
+        <span
+          className={tile ? "icon symbol tile" : "icon symbol"}
+          style={icon.color ? (tile ? { background: icon.color } : { color: icon.color }) : undefined}
+          dangerouslySetInnerHTML={{ __html: SYMBOLS[icon.symbol] }}
+        />
+      );
     case "emoji":
       return <span className="icon emoji">{icon.emoji}</span>;
   }
