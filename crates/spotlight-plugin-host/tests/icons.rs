@@ -150,3 +150,31 @@ fn every_built_in_command_has_an_icon_of_its_own_plugins_choosing() {
         .collect();
     assert_eq!(lettered, Vec::<&str>::new());
 }
+
+#[test]
+fn each_window_management_command_pictures_the_part_of_the_screen_it_fills() {
+    let mut launcher = common::launcher_with_builtins();
+    launcher.hotkey();
+    let list = launcher.screen().root_search().clone();
+    let symbol_of = |title: &str| match list.results.iter().find(|r| r.title == title).and_then(|r| r.icon.clone()) {
+        Some(Icon::Symbol { symbol, .. }) => symbol,
+        other => panic!("{title}: {other:?}"),
+    };
+
+    assert_eq!(symbol_of("Left Half"), Symbol::WindowLeftHalf);
+    assert_eq!(symbol_of("Maximize"), Symbol::WindowMaximize);
+    assert_eq!(symbol_of("Next Display"), Symbol::WindowNextDisplay);
+    let titles = [
+        "Left Half",
+        "Right Half",
+        "Top Half",
+        "Bottom Half",
+        "Maximize",
+        "Almost Maximize",
+        "Center",
+        "Restore",
+        "Next Display",
+    ];
+    let symbols: Vec<Symbol> = titles.iter().map(|t| symbol_of(t)).collect();
+    assert!(symbols.iter().enumerate().all(|(i, s)| !symbols[..i].contains(s)), "{symbols:?}");
+}

@@ -90,16 +90,16 @@ struct Moved {
     placed: Rect,
 }
 
-const ARRANGEMENTS: [(&str, &str); 9] = [
-    ("left-half", "Left Half"),
-    ("right-half", "Right Half"),
-    ("top-half", "Top Half"),
-    ("bottom-half", "Bottom Half"),
-    ("maximize", "Maximize"),
-    ("almost-maximize", "Almost Maximize"),
-    ("center", "Center"),
-    ("restore", "Restore"),
-    ("next-display", "Next Display"),
+const ARRANGEMENTS: [(&str, &str, Symbol); 9] = [
+    ("left-half", "Left Half", Symbol::WindowLeftHalf),
+    ("right-half", "Right Half", Symbol::WindowRightHalf),
+    ("top-half", "Top Half", Symbol::WindowTopHalf),
+    ("bottom-half", "Bottom Half", Symbol::WindowBottomHalf),
+    ("maximize", "Maximize", Symbol::WindowMaximize),
+    ("almost-maximize", "Almost Maximize", Symbol::WindowAlmostMaximize),
+    ("center", "Center", Symbol::WindowCenter),
+    ("restore", "Restore", Symbol::WindowRestore),
+    ("next-display", "Next Display", Symbol::WindowNextDisplay),
 ];
 
 impl Plugin for WindowManagementPlugin {
@@ -107,7 +107,10 @@ impl Plugin for WindowManagementPlugin {
         Manifest {
             id: "window-management".into(),
             name: "Window Management".into(),
-            commands: ARRANGEMENTS.iter().map(|(id, title)| CommandSpec::new(id, title)).collect(),
+            commands: ARRANGEMENTS
+                .iter()
+                .map(|(id, title, symbol)| CommandSpec::new(id, title).with_icon(*symbol))
+                .collect(),
             ..Manifest::default()
         }
         .with_icon_and_color(Symbol::Window, "#30a46c")

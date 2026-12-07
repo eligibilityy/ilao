@@ -489,6 +489,15 @@ pub enum Symbol {
     Check,
     Close,
     Info,
+    WindowLeftHalf,
+    WindowRightHalf,
+    WindowTopHalf,
+    WindowBottomHalf,
+    WindowMaximize,
+    WindowAlmostMaximize,
+    WindowCenter,
+    WindowRestore,
+    WindowNextDisplay,
 }
 
 impl ScreenModel {

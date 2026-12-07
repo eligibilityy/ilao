@@ -529,7 +529,16 @@
         "externalLink",
         "check",
         "close",
-        "info"
+        "info",
+        "windowLeftHalf",
+        "windowRightHalf",
+        "windowTopHalf",
+        "windowBottomHalf",
+        "windowMaximize",
+        "windowAlmostMaximize",
+        "windowCenter",
+        "windowRestore",
+        "windowNextDisplay"
       ]
     }
   }

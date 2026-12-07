@@ -25,6 +25,7 @@ import checkSvg from "lucide-static/icons/check.svg?raw";
 import closeSvg from "lucide-static/icons/x.svg?raw";
 import infoSvg from "lucide-static/icons/info.svg?raw";
 import type { Symbol } from "./bindings/Symbol";
+import { WINDOW_SYMBOLS } from "./windowSymbols";
 
 export const SYMBOLS: Record<Symbol, string> = {
   window: windowSvg,
@@ -53,4 +54,5 @@ export const SYMBOLS: Record<Symbol, string> = {
   check: checkSvg,
   close: closeSvg,
   info: infoSvg,
+  ...WINDOW_SYMBOLS,
 };
