@@ -2,4 +2,4 @@
 import type { Color } from "./Color";
 import type { Symbol } from "./Symbol";
 
-export type Icon = { "type": "app", id: string, } | { "type": "file", path: string, } | { "type": "image", path: string, } | { "type": "symbol", symbol: Symbol, color?: Color, } | { "type": "emoji", emoji: string, };
+export type Icon = { "type": "app", id: string, } | { "type": "file", path: string, } | { "type": "image", path: string, } | { "type": "symbol", symbol: Symbol, color?: Color, } | { "type": "emoji", emoji: string, } | { "type": "brand", path: string, color: Color, };

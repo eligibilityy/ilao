@@ -50,4 +50,13 @@ A Result or Action may have an `icon`: an `app`, a `file`, an `image`, an `emoji
 { type: "symbol", symbol: "clipboard", color: "#8e4ec6" }
 ```
 
+A `brand` icon is a one-colour logo: its SVG `path` (24×24) and its `color`, drawn white on a tile of that colour. The Bangs Plugin takes its logos from [simple-icons](https://simpleicons.org), importing only the ones it uses:
+
+```ts
+import { siYoutube } from "simple-icons";
+const icon = { type: "brand", path: siYoutube.path, color: `#${siYoutube.hex}` };
+```
+
+Logos are trademarks: use one only for the service it names.
+
 A symbol that isn't on the list, or a colour that isn't hex, makes the View fail with a toast naming it.

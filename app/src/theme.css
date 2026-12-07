@@ -184,6 +184,10 @@ input::placeholder {
   height: 62%;
   stroke-width: 2.25;
 }
+.icon.tile.brand svg {
+  width: 56%;
+  height: 56%;
+}
 .icon.emoji {
   font-family: "Segoe UI Emoji", var(--sl-font);
   font-size: 18px;

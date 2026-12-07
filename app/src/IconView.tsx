@@ -19,6 +19,14 @@ export function IconView({ icon, tile = false }: { icon: Icon | null; tile?: boo
           dangerouslySetInnerHTML={{ __html: SYMBOLS[icon.symbol] }}
         />
       );
+    case "brand":
+      return (
+        <span className="icon tile brand" style={{ background: icon.color }}>
+          <svg viewBox="0 0 24 24" fill="#fff">
+            <path d={icon.path} />
+          </svg>
+        </span>
+      );
     case "emoji":
       return <span className="icon emoji">{icon.emoji}</span>;
   }

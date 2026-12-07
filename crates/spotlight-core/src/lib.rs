@@ -404,6 +404,11 @@ pub enum Icon {
     Emoji {
         emoji: String,
     },
+    /// A one-colour logo: SVG path data in a 24×24 box, drawn white on a tile of `color`.
+    Brand {
+        path: String,
+        color: Color,
+    },
 }
 
 impl Icon {

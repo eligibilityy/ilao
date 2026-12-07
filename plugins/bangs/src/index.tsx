@@ -10,8 +10,21 @@ import {
   setQuery,
   storage,
   useState,
+  type Icon,
   type ResultSpec,
 } from "@spotlight/api";
+import {
+  siDuckduckgo,
+  siGithub,
+  siGoogle,
+  siGooglemaps,
+  siImdb,
+  siNpm,
+  siReddit,
+  siWikipedia,
+  siYoutube,
+  type SimpleIcon,
+} from "simple-icons";
 
 interface Bang {
   bang: string;
@@ -69,7 +82,25 @@ function allBangs(): Bang[] {
   return [...custom, ...BANGS.filter((b) => !custom.some((c) => c.bang === b.bang))];
 }
 
-const GLOBE = { type: "symbol", symbol: "globe" } as const;
+const GLOBE: Icon = { type: "symbol", symbol: "globe" };
+
+const LOGOS: Record<string, SimpleIcon> = {
+  g: siGoogle,
+  ddg: siDuckduckgo,
+  yt: siYoutube,
+  gh: siGithub,
+  w: siWikipedia,
+  r: siReddit,
+  maps: siGooglemaps,
+  imdb: siImdb,
+  npm: siNpm,
+};
+
+function iconOf(bang: CustomBang): Icon {
+  const builtIn = BANGS.find((b) => b.bang === bang.bang && b.search === bang.search);
+  const logo = builtIn && LOGOS[builtIn.bang];
+  return logo ? { type: "brand", path: logo.path, color: `#${logo.hex}` } : GLOBE;
+}
 
 const SUGGESTION = "suggest:";
 
@@ -82,7 +113,7 @@ function suggestions(typed: string): ResultSpec[] {
     id: SUGGESTION + b.bang,
     title: b.name,
     subtitle: `!${b.bang}`,
-    icon: GLOBE,
+    icon: iconOf(b),
     ranking: "fromQuery",
     actions: [{ id: "use", title: "Use Bang" }],
     completion: `!${b.bang} `,
@@ -100,7 +131,7 @@ function search(typed: string, query: string): ResultSpec[] {
       id: target,
       title: query ? `Search ${bang.name} for ${query}` : `Open ${bang.name}`,
       subtitle: target,
-      icon: GLOBE,
+      icon: iconOf(bang),
       ranking: "fromQuery",
       actions: [
         { id: "open", title: "Open" },
@@ -178,7 +209,7 @@ function ManageBangs() {
           key={`custom:${bang.bang}`}
           title={bang.name}
           subtitle={`!${bang.bang}`}
-          icon={GLOBE}
+          icon={iconOf(bang)}
           actions={
             <ActionPanel>
               <Action.Push title="Edit Bang" target={<BangForm editing={bang} onSave={saveOne(bang)} />} />
@@ -199,7 +230,7 @@ function ManageBangs() {
           key={`built-in:${bang.bang}`}
           title={bang.name}
           subtitle={`!${bang.bang}`}
-          icon={GLOBE}
+          icon={iconOf(bang)}
           actions={
             <ActionPanel>
               <Action title="Open Site" onAction={() => open(bang.home)} />

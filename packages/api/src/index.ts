@@ -12,6 +12,9 @@ export type { CommandSpec } from "./bindings/CommandSpec";
 export type { FallbackSpec } from "./bindings/FallbackSpec";
 export type { Permission } from "./bindings/Permission";
 export type { ResultSpec };
+export type { Icon } from "../../../app/src/bindings/Icon";
+export type { Symbol } from "../../../app/src/bindings/Symbol";
+export type { Color } from "../../../app/src/bindings/Color";
 export type { Component, Element, Node } from "./jsx-runtime";
 export { Action, ActionPanel, Detail, Form, Grid, List, pop, push, useEffect, useState } from "./views";
 export type {

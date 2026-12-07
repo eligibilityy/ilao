@@ -7,6 +7,7 @@
     "dev": "spotlight-dev"
   },
   "dependencies": {
-    "@spotlight/api": "workspace:*"
+    "@spotlight/api": "workspace:*",
+    "simple-icons": "16.40.0"
   }
 }

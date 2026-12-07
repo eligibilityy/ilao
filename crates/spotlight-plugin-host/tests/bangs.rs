@@ -1,7 +1,7 @@
 mod common;
 
 use common::{launcher_with_builtins, wait_until};
-use spotlight_core::{Effect, Key, Shortcut, protocol::FieldValue, testing::Harness};
+use spotlight_core::{Effect, Icon, Key, Shortcut, Symbol, protocol::FieldValue, testing::Harness};
 
 fn type_bang(query: &str) -> Harness {
     let mut launcher = launcher_with_builtins();
@@ -212,4 +212,32 @@ fn bang_suggestions_are_ordinary_rows_not_answers() {
     let rows = launcher.screen().root_search().results.clone();
     assert!(!rows.is_empty());
     assert!(rows.iter().all(|r| !r.answer), "{:?}", rows.iter().map(|r| &r.title).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_bang_shows_its_sites_logo_on_a_tile_of_the_brand_colour() {
+    let launcher = type_bang("!yt");
+
+    let rows = launcher.screen().root_search().results.clone();
+    let youtube = rows.iter().find(|r| r.title == "YouTube").expect("a YouTube row");
+    match &youtube.icon {
+        Some(Icon::Brand { path, color }) => {
+            assert!(path.starts_with('M'), "{path}");
+            assert_eq!(*color, "#ff0000".parse().unwrap());
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_bang_of_your_own_keeps_the_globe_even_when_it_reuses_a_built_in_name() {
+    let mut launcher = launcher_with_builtins();
+    manage_bangs(&mut launcher);
+    add_bang(&mut launcher, "yt", "My Tube", "https://tube.example/?q={query}");
+    wait_until(&mut launcher, |l| !in_form(l) && l.titles().contains(&"My Tube".to_string()));
+
+    search_with_bang(&mut launcher, "!yt lofi");
+
+    let globe = Icon::symbol(Symbol::Globe);
+    assert_eq!(launcher.screen().root_search().results[0].icon, Some(globe));
 }
