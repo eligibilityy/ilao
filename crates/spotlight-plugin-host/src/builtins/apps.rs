@@ -15,7 +15,7 @@ pub struct AppsPlugin {
 impl Plugin for AppsPlugin {
     fn manifest(&self) -> Manifest {
         Manifest { id: "apps".into(), name: "Apps".into(), commands: vec![], root_search: true, ..Manifest::default() }
-            .looking(Symbol::Window, "#0090ff")
+            .with_icon_and_color(Symbol::Window, "#0090ff")
     }
 
     fn root_search(&mut self, _query: &RootSearchQuery) -> RootSearchAnswer {

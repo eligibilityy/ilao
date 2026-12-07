@@ -212,12 +212,19 @@ fn read_folder(
 fn with_images_in(mut manifest: Manifest, folder: &Path) -> Result<Manifest, String> {
     let icons = manifest.icon.iter_mut().chain(manifest.commands.iter_mut().filter_map(|c| c.icon.as_mut()));
     for icon in icons.chain(manifest.fallbacks.iter_mut().filter_map(|f| f.icon.as_mut())) {
-        if let Icon::Image { path } = icon {
-            let inside = Path::new(path.as_str()).components().all(|c| matches!(c, Component::Normal(_)));
-            if !inside {
-                return Err(format!("its icon \"{path}\" has to be a file in its own folder."));
+        match icon {
+            Icon::Image { path } => {
+                let parts = Path::new(path.as_str()).components();
+                let inside = !path.is_empty() && parts.into_iter().all(|c| matches!(c, Component::Normal(_)));
+                if !inside {
+                    return Err(format!("its icon \"{path}\" has to be a file in its own folder."));
+                }
+                *path = folder.join(path.as_str()).display().to_string();
             }
-            *path = folder.join(path.as_str()).display().to_string();
+            Icon::Symbol { .. } | Icon::Emoji { .. } | Icon::Brand { .. } => {}
+            Icon::App { .. } | Icon::File { .. } | Icon::Letter { .. } => {
+                return Err("its icons can be a symbol, an emoji, a brand, or an image in its own folder.".into());
+            }
         }
     }
     Ok(manifest)

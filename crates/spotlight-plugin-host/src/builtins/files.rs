@@ -55,7 +55,7 @@ impl Plugin for FileSearchPlugin {
             commands: vec![CommandSpec::new(SEARCH_FILES, "Search Files").view("f")],
             ..Manifest::default()
         }
-        .looking(Symbol::File, "#3e63dd")
+        .with_icon_and_color(Symbol::File, "#3e63dd")
     }
 
     fn view_results(&mut self, query: &ViewQuery) -> ViewAnswer {

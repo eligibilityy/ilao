@@ -442,7 +442,7 @@ pub struct Manifest {
 }
 
 impl Manifest {
-    pub fn looking(self, symbol: Symbol, color: &str) -> Self {
+    pub fn with_icon_and_color(self, symbol: Symbol, color: &str) -> Self {
         Self { icon: Some(Icon::symbol(symbol)), color: Some(color.parse().expect("a valid colour")), ..self }
     }
 }

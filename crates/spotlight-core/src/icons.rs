@@ -16,7 +16,8 @@ pub(crate) fn icon_for(manifest: &Manifest, own: Option<Icon>) -> Icon {
         Some(Icon::Symbol { symbol, color: None }) => Icon::Symbol { symbol, color: Some(color) },
         Some(icon) => icon,
         None => {
-            let letter = manifest.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
+            let first = manifest.name.chars().chain(manifest.id.chars()).next();
+            let letter = first.map(|c| c.to_uppercase().collect()).unwrap_or_default();
             Icon::Letter { letter, color }
         }
     }

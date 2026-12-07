@@ -217,7 +217,7 @@ impl Plugin for SettingsPlugin {
             commands: vec![CommandSpec { mode: CommandMode::View, ..CommandSpec::new(COMMAND, "Open Settings") }],
             ..Manifest::default()
         }
-        .looking(Symbol::Settings, "#5b8def")
+        .with_icon_and_color(Symbol::Settings, "#5b8def")
     }
 
     fn view_results(&mut self, query: &ViewQuery) -> ViewAnswer {

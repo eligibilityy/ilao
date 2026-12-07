@@ -242,7 +242,7 @@ impl Plugin for ClipboardHistoryPlugin {
             }],
             ..Manifest::default()
         }
-        .looking(Symbol::Clipboard, "#8e4ec6")
+        .with_icon_and_color(Symbol::Clipboard, "#8e4ec6")
     }
 
     fn run_command(&mut self, run: &CommandRun) -> Answer {

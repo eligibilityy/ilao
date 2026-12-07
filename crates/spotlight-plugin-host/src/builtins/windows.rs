@@ -26,7 +26,7 @@ impl Plugin for SwitchWindowsPlugin {
             commands: vec![CommandSpec::new("switch-windows", "Switch Windows").view("w")],
             ..Manifest::default()
         }
-        .looking(Symbol::Window, "#12a594")
+        .with_icon_and_color(Symbol::Window, "#12a594")
     }
 
     fn view_results(&mut self, _query: &ViewQuery) -> ViewAnswer {
@@ -110,7 +110,7 @@ impl Plugin for WindowManagementPlugin {
             commands: ARRANGEMENTS.iter().map(|(id, title)| CommandSpec::new(id, title)).collect(),
             ..Manifest::default()
         }
-        .looking(Symbol::Window, "#30a46c")
+        .with_icon_and_color(Symbol::Window, "#30a46c")
     }
 
     fn run_command(&mut self, run: &CommandRun) -> Answer {
@@ -230,7 +230,7 @@ impl Plugin for QuitAppsPlugin {
             commands: vec![CommandSpec { mode: CommandMode::View, ..CommandSpec::new("quit-apps", "Quit Apps") }],
             ..Manifest::default()
         }
-        .looking(Symbol::Close, "#d6409f")
+        .with_icon_and_color(Symbol::Close, "#d6409f")
     }
 
     fn view_results(&mut self, _query: &ViewQuery) -> ViewAnswer {
@@ -281,7 +281,7 @@ impl Plugin for AppearancePlugin {
             commands: vec![CommandSpec::new("toggle-dark-mode", "Toggle Dark Mode").with_icon(Symbol::Sun)],
             ..Manifest::default()
         }
-        .looking(Symbol::Moon, "#454f5b")
+        .with_icon_and_color(Symbol::Moon, "#454f5b")
     }
 
     fn run_command(&mut self, _run: &CommandRun) -> Answer {

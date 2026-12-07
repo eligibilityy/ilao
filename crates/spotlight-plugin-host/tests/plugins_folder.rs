@@ -184,11 +184,16 @@ fn an_image_icon_is_found_in_the_plugins_own_folder() {
 }
 
 #[test]
-fn an_image_icon_outside_the_plugins_folder_is_reported_and_not_loaded() {
-    for (test, path) in [("dot-dot", "../elsewhere.png"), ("absolute", "C:/Windows/win.ini")] {
+fn an_icon_outside_the_plugins_folder_is_reported_and_not_loaded() {
+    for (test, icon) in [
+        ("dot-dot", r#"{ "type": "image", "path": "../elsewhere.png" }"#),
+        ("absolute", r#"{ "type": "image", "path": "C:/Windows/win.ini" }"#),
+        ("empty", r#"{ "type": "image", "path": "" }"#),
+        ("file", r#"{ "type": "file", "path": "C:/Windows/win.ini" }"#),
+        ("app", r#"{ "type": "app", "id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App" }"#),
+    ] {
         let folder = Folder::new(test);
-        let icon = format!(r#"{{ "type": "image", "path": "{path}" }}"#);
-        folder.add("greeter", &manifest_with_icon(&icon), "export default {};");
+        folder.add("greeter", &manifest_with_icon(icon), "export default {};");
         let (launcher, problems) = folder.load();
 
         assert_eq!(problems.len(), 1, "{test}: {problems:?}");

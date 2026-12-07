@@ -17,7 +17,7 @@ impl Plugin for LauncherPlugin {
             ],
             ..Manifest::default()
         }
-        .looking(Symbol::Search, "#5b8def")
+        .with_icon_and_color(Symbol::Search, "#5b8def")
     }
 
     fn run_command(&mut self, run: &CommandRun) -> Answer {
