@@ -32,6 +32,10 @@ _Avoid_: Page, panel, window
 One row in a list **View**, such as an app, a file or a calculation.
 _Avoid_: Item, entry, hit
 
+**Accessory**:
+A small piece of information at the right of a **Result**, such as its **Keyword**, where it comes from, whether it is on, or a **Hotkey** drawn as key caps.
+_Avoid_: Badge, decoration
+
 **Action**:
 Something the user can do to a **Result**, such as Open, Copy or Reveal in Explorer. A **Result**'s first **Action** is its primary **Action**, run by Enter; its second is its secondary **Action**, run by Ctrl+Enter.
 _Avoid_: Command (that is a different thing), operation
@@ -51,6 +55,10 @@ _Avoid_: Default action, catch-all
 **Keyword**:
 A short word typed at the start of **Root Search** that jumps straight to a **Command**, such as `clip` for clipboard history.
 _Avoid_: Alias, trigger, prefix
+
+**Hotkey**:
+A key combination that works anywhere in Windows. The launcher has one, which opens **Root Search**, and any **Command** may have its own, which runs it or opens its **View** without going through **Root Search**.
+_Avoid_: Shortcut (the keys for an **Action** inside the launcher), keybinding
 
 **Bang**:
 A `!`-prefixed shortcut in **Root Search** that sends the rest of the query to a URL, such as `!yt lofi` searching YouTube. It is distinct from a **Keyword**, which opens a **Command**.
@@ -83,6 +91,10 @@ _Avoid_: Context menu, action menu
 **Theme**:
 A set of design tokens, plus a choice among named layout variants, that restyles every **View**.
 _Avoid_: Skin, style
+
+**Settings**:
+The **Views** inside the launcher where the user changes the launcher's **Hotkey**, the **Theme**, which **Plugins** and **Commands** are on, **Keywords**, **Commands**' **Hotkeys** and each **Plugin**'s own values.
+_Avoid_: Settings page, preferences, settings window
 
 ### Inside the launcher
 
