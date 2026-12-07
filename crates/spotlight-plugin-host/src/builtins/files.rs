@@ -90,7 +90,9 @@ fn file_result(file: FoundFile) -> ResultSpec {
             ActionSpec::new(COPY_PATH, "Copy Path")
                 .with_icon(Icon::symbol(Symbol::Copy))
                 .with_shortcut(Shortcut::ctrl_shift("C")),
-            ActionSpec::new(OPEN_WITH, "Open With…").with_shortcut(Shortcut::ctrl_shift("O")),
+            ActionSpec::new(OPEN_WITH, "Open With…")
+                .with_icon(Icon::symbol(Symbol::ExternalLink))
+                .with_shortcut(Shortcut::ctrl_shift("O")),
         ],
         ..ResultSpec::new(&file.path, name)
     }

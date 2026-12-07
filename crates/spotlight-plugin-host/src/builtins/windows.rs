@@ -59,8 +59,10 @@ fn window_result(window: OpenWindow) -> ResultSpec {
         subtitle: window.app.clone(),
         actions: vec![
             ActionSpec::new(SWITCH, "Switch to Window").with_icon(Icon::symbol(Symbol::Window)),
-            ActionSpec::new(CLOSE, "Close Window"),
-            ActionSpec::new(QUIT_APP, "Quit App").with_shortcut(Shortcut::ctrl_shift("Q")),
+            ActionSpec::new(CLOSE, "Close Window").with_icon(Icon::symbol(Symbol::Close)),
+            ActionSpec::new(QUIT_APP, "Quit App")
+                .with_icon(Icon::symbol(Symbol::CircleX))
+                .with_shortcut(Shortcut::ctrl_shift("Q")),
         ],
         search_terms: vec![window.app],
         ..ResultSpec::new(&window.id.to_string(), &window.title)
@@ -262,12 +264,12 @@ fn app_result(app: RunningApp) -> ResultSpec {
             message: Some("Anything unsaved in it will be lost.".into()),
             confirm_title: "Force Quit".into(),
         }),
-        ..ActionSpec::new(FORCE_QUIT, "Force Quit")
+        ..ActionSpec::new(FORCE_QUIT, "Force Quit").with_icon(Icon::symbol(Symbol::OctagonX))
     };
     ResultSpec {
         subtitle: if count == 1 { "1 window".into() } else { format!("{count} windows") },
         icon: Some(app_icon(&app.exe)),
-        actions: vec![ActionSpec::new(QUIT, "Quit App"), force_quit],
+        actions: vec![ActionSpec::new(QUIT, "Quit App").with_icon(Icon::symbol(Symbol::CircleX)), force_quit],
         ..ResultSpec::new(&app.process.to_string(), &app.name)
     }
 }

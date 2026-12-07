@@ -203,16 +203,18 @@ impl ClipboardHistoryPlugin {
         ResultSpec {
             icon: Some(icon),
             actions: vec![
-                ActionSpec::new(PASTE, "Paste"),
-                ActionSpec::new(COPY, "Copy to Clipboard"),
-                ActionSpec::new(DELETE, "Delete from History").with_shortcut(Shortcut::ctrl_shift("X")),
+                ActionSpec::new(PASTE, "Paste").with_icon(Icon::symbol(Symbol::ClipboardPaste)),
+                ActionSpec::new(COPY, "Copy to Clipboard").with_icon(Icon::symbol(Symbol::Copy)),
+                ActionSpec::new(DELETE, "Delete from History")
+                    .with_icon(Icon::symbol(Symbol::Trash))
+                    .with_shortcut(Shortcut::ctrl_shift("X")),
                 ActionSpec {
                     confirm: Some(Confirmation {
                         title: "Clear Clipboard History?".into(),
                         message: Some("Everything you've copied is removed from the history.".into()),
                         confirm_title: "Clear".into(),
                     }),
-                    ..ActionSpec::new(CLEAR, "Clear History")
+                    ..ActionSpec::new(CLEAR, "Clear History").with_icon(Icon::symbol(Symbol::ListX))
                 },
             ],
             detail: Some(detail),

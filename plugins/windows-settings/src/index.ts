@@ -81,7 +81,7 @@ function result(page: SettingsPage): ResultSpec {
     title: page.title,
     subtitle: "Settings",
     icon: { type: "symbol", symbol: "settings" },
-    actions: [{ id: OPEN, title: "Open Settings Page" }],
+    actions: [{ id: OPEN, title: "Open Settings Page", icon: { type: "symbol", symbol: "externalLink" } }],
     searchTerms: page.searchTerms,
   };
 }

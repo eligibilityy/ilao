@@ -142,7 +142,7 @@ function suggestions(typed: string): ResultSpec[] {
     subtitle: `!${b.bang}`,
     icon: iconOf(b),
     ranking: "fromQuery",
-    actions: [{ id: "use", title: "Use Bang" }],
+    actions: [{ id: "use", title: "Use Bang", icon: { type: "symbol", symbol: "arrowRight" } }],
     completion: `!${b.bang} `,
   }));
 }
@@ -161,8 +161,8 @@ function search(typed: string, query: string): ResultSpec[] {
       icon: iconOf(bang),
       ranking: "fromQuery",
       actions: [
-        { id: "open", title: "Open" },
-        { id: "copy-url", title: "Copy URL" },
+        { id: "open", title: "Open", icon: { type: "symbol", symbol: "externalLink" } },
+        { id: "copy-url", title: "Copy URL", icon: { type: "symbol", symbol: "link" } },
       ],
     },
   ];
@@ -226,7 +226,7 @@ function ManageBangs() {
   };
   const saveOne = (editing: CustomBang | undefined) => (bang: CustomBang) =>
     save(editing ? custom.map((c) => (c.bang === editing.bang ? bang : c)) : [...custom, bang]);
-  const add = <Action.Push title="Add Bang" shortcut={NEW} target={<BangForm onSave={saveOne(undefined)} />} />;
+  const add = <Action.Push title="Add Bang" icon={{ type: "symbol", symbol: "plus" }} shortcut={NEW} target={<BangForm onSave={saveOne(undefined)} />} />;
   const builtIn = BANGS.filter((b) => !custom.some((c) => c.bang === b.bang));
 
   return (
@@ -239,11 +239,12 @@ function ManageBangs() {
           icon={iconOf(bang)}
           actions={
             <ActionPanel>
-              <Action.Push title="Edit Bang" target={<BangForm editing={bang} onSave={saveOne(bang)} />} />
-              <Action title="Copy URL" onAction={() => copy(bang.search)} />
+              <Action.Push title="Edit Bang" icon={{ type: "symbol", symbol: "pencil" }} target={<BangForm editing={bang} onSave={saveOne(bang)} />} />
+              <Action title="Copy URL" icon={{ type: "symbol", symbol: "link" }} onAction={() => copy(bang.search)} />
               {add}
               <Action
                 title="Remove Bang"
+                icon={{ type: "symbol", symbol: "trash" }}
                 shortcut={REMOVE}
                 confirm={{ title: `Remove !${bang.bang}?`, confirmTitle: "Remove" }}
                 onAction={() => save(custom.filter((c) => c.bang !== bang.bang))}
@@ -260,8 +261,8 @@ function ManageBangs() {
           icon={iconOf(bang)}
           actions={
             <ActionPanel>
-              <Action title="Open Site" onAction={() => open(bang.home)} />
-              <Action title="Copy URL" onAction={() => copy(bang.search)} />
+              <Action title="Open Site" icon={{ type: "symbol", symbol: "globe" }} onAction={() => open(bang.home)} />
+              <Action title="Copy URL" icon={{ type: "symbol", symbol: "link" }} onAction={() => copy(bang.search)} />
               {add}
             </ActionPanel>
           }

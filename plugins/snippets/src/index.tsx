@@ -103,7 +103,11 @@ function SearchSnippets() {
           title="Create Snippet"
           actions={
             <ActionPanel>
-              <Action.Push title="Create Snippet" target={<SnippetForm name={search.trim()} onSave={saveOne} />} />
+              <Action.Push
+                title="Create Snippet"
+                icon={{ type: "symbol", symbol: "plus" }}
+                target={<SnippetForm name={search.trim()} onSave={saveOne} />}
+              />
             </ActionPanel>
           }
         />
@@ -120,16 +124,19 @@ function SearchSnippets() {
                 <Action.CopyToClipboard content={snippet.text} />
                 <Action.Push
                   title="Create Snippet"
+                  icon={{ type: "symbol", symbol: "plus" }}
                   shortcut={{ ctrl: true, shift: false, alt: false, key: "N" }}
                   target={<SnippetForm onSave={saveOne} />}
                 />
                 <Action.Push
                   title="Edit Snippet"
+                  icon={{ type: "symbol", symbol: "pencil" }}
                   shortcut={{ ctrl: true, shift: false, alt: false, key: "E" }}
                   target={<SnippetForm snippet={snippet} onSave={saveOne} />}
                 />
                 <Action
                   title="Delete Snippet"
+                  icon={{ type: "symbol", symbol: "trash" }}
                   shortcut={{ ctrl: true, shift: true, alt: false, key: "X" }}
                   confirm={{ title: `Delete "${snippet.name}"?`, confirmTitle: "Delete" }}
                   onAction={() => save(snippets.filter((s) => s.id !== snippet.id))}

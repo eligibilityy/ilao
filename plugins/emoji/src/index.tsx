@@ -56,6 +56,7 @@ function SearchEmoji() {
             <ActionPanel>
               <Action
                 title="Paste Emoji"
+                icon={{ type: "symbol", symbol: "clipboardPaste" }}
                 onAction={() => {
                   used(e.emoji);
                   paste(e.emoji);
@@ -63,6 +64,7 @@ function SearchEmoji() {
               />
               <Action
                 title="Copy Emoji"
+                icon={{ type: "symbol", symbol: "copy" }}
                 onAction={() => {
                   used(e.emoji);
                   copy(e.emoji);

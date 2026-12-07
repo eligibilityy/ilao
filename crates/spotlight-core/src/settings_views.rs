@@ -4,7 +4,7 @@ use std::{
 };
 
 use crate::{
-    Layout, Symbol,
+    Icon, Layout, Symbol,
     protocol::{
         ActionRun, ActionSpec, Answer, CommandMode, CommandSpec, FieldKind, FieldSpec, FieldValue, Manifest, Plugin,
         Request, ResultSpec, SettingKind, SettingSpec, SettingValue, SettingValues, ViewAnswer, ViewQuery, ViewSpec,
@@ -245,18 +245,32 @@ fn list(results: Vec<ResultSpec>, title: Option<String>) -> ViewSpec {
 }
 
 fn toggle(enabled: bool, what: &str) -> ActionSpec {
-    ActionSpec::new(TOGGLE, &format!("{} {what}", if enabled { "Disable" } else { "Enable" }))
+    let (verb, symbol) = if enabled { ("Disable", Symbol::ToggleLeft) } else { ("Enable", Symbol::ToggleRight) };
+    ActionSpec::new(TOGGLE, &format!("{verb} {what}")).with_icon(Icon::symbol(symbol))
 }
 
 fn overview(snapshot: &SettingsSnapshot) -> ViewSpec {
     let mut results = vec![
-        row("hotkey", "Hotkey", &snapshot.hotkey, vec![ActionSpec::new(OPEN, "Change Hotkey")]),
-        row("theme", "Theme", &snapshot.theme_name(), vec![ActionSpec::new(OPEN, "Choose Theme")]),
+        row(
+            "hotkey",
+            "Hotkey",
+            &snapshot.hotkey,
+            vec![ActionSpec::new(OPEN, "Change Hotkey").with_icon(Icon::symbol(Symbol::Keyboard))],
+        ),
+        row(
+            "theme",
+            "Theme",
+            &snapshot.theme_name(),
+            vec![ActionSpec::new(OPEN, "Choose Theme").with_icon(Icon::symbol(Symbol::Palette))],
+        ),
     ];
     for manifest in &snapshot.plugins {
         let enabled = snapshot.settings.enabled(&manifest.id);
         let subtitle = if enabled { "Plugin" } else { "Plugin · Disabled" };
-        let actions = vec![ActionSpec::new(OPEN, "Show Commands"), toggle(enabled, "Plugin")];
+        let actions = vec![
+            ActionSpec::new(OPEN, "Show Commands").with_icon(Icon::symbol(Symbol::List)),
+            toggle(enabled, "Plugin"),
+        ];
         results.push(row(&format!("plugin/{}", manifest.id), &manifest.name, subtitle, actions));
     }
     list(results, Some("Settings".into()))
@@ -264,10 +278,9 @@ fn overview(snapshot: &SettingsSnapshot) -> ViewSpec {
 
 fn themes(snapshot: &SettingsSnapshot) -> ViewSpec {
     let current = |file: Option<&str>| if snapshot.settings.theme.as_deref() == file { "Current" } else { "" };
-    let mut results =
-        vec![row(FOLLOW_WINDOWS, "Follow Windows", current(None), vec![ActionSpec::new(SAVE, "Use Theme")])];
+    let mut results = vec![row(FOLLOW_WINDOWS, "Follow Windows", current(None), vec![use_theme()])];
     for (file, name) in &snapshot.themes {
-        let actions = vec![ActionSpec::new(SAVE, "Use Theme")];
+        let actions = vec![use_theme()];
         results.push(row(&format!("theme/{file}"), name, current(Some(file)), actions));
     }
     list(results, Some("Theme".into()))
@@ -284,7 +297,12 @@ fn plugin_view(snapshot: &SettingsSnapshot, manifest: &Manifest) -> ViewSpec {
     )];
     if !manifest.settings.is_empty() {
         let title = format!("{} Settings", manifest.name);
-        results.push(row("settings", &title, "", vec![ActionSpec::new(OPEN, "Edit Settings")]));
+        results.push(row(
+            "settings",
+            &title,
+            "",
+            vec![ActionSpec::new(OPEN, "Edit Settings").with_icon(Icon::symbol(Symbol::Settings))],
+        ));
     }
     for command in &manifest.commands {
         let on = settings.enabled(&command_key(&manifest.id, &command.id));
@@ -295,7 +313,7 @@ fn plugin_view(snapshot: &SettingsSnapshot, manifest: &Manifest) -> ViewSpec {
                 Some(keyword) => format!("Keyword: {keyword}"),
                 None => "No Keyword".into(),
             });
-            actions.push(ActionSpec::new(KEYWORD, "Change Keyword"));
+            actions.push(ActionSpec::new(KEYWORD, "Change Keyword").with_icon(Icon::symbol(Symbol::Type)));
         }
         if !on {
             about.push("Disabled".into());
@@ -313,7 +331,10 @@ fn plugin_view(snapshot: &SettingsSnapshot, manifest: &Manifest) -> ViewSpec {
 
 fn form(title: &str, fields: Vec<FieldSpec>, save: &str) -> ViewSpec {
     ViewSpec {
-        results: vec![ResultSpec { actions: vec![ActionSpec::new(SAVE, save)], ..ResultSpec::new(FORM, title) }],
+        results: vec![ResultSpec {
+            actions: vec![ActionSpec::new(SAVE, save).with_icon(Icon::symbol(Symbol::Check))],
+            ..ResultSpec::new(FORM, title)
+        }],
         layout: Layout::Form,
         title: Some(title.into()),
         form: Some(fields),
@@ -387,4 +408,8 @@ fn keyword_problem(snapshot: &SettingsSnapshot, plugin: &str, command: &str, key
         .filter(|(m, c)| !(m.id == plugin && c.id == command))
         .find(|(m, c)| snapshot.settings.keyword(&m.id, c).is_some_and(|k| k.eq_ignore_ascii_case(keyword)));
     taken.map(|(_, c)| format!("Already the Keyword for {}", c.title))
+}
+
+fn use_theme() -> ActionSpec {
+    ActionSpec::new(SAVE, "Use Theme").with_icon(Icon::symbol(Symbol::Check))
 }

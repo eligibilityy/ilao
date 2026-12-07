@@ -1,6 +1,6 @@
 use crate::{
-    Effect, Launcher, PRIMARY, RECENT_LIMIT, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Section, Source, Timer,
-    Toast, icons,
+    Effect, Icon, Launcher, PRIMARY, RECENT_LIMIT, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Section, Source,
+    Symbol, Timer, Toast, icons,
     protocol::{ActionSpec, PluginFailure, QueryId, Ranking, ResultSpec, RootSearchAnswer, RootSearchQuery},
     ranking,
 };
@@ -264,7 +264,7 @@ impl Launcher {
                     },
                     source: Source::Command { plugin, command_id: c.id },
                     ranking: Ranking::ByTitle,
-                    actions: vec![ActionSpec { confirm: c.confirm, ..ActionSpec::new("run", "Run Command") }],
+                    actions: vec![ActionSpec { confirm: c.confirm, ..run_command() }],
                     completion: None,
                     detail: None,
                     search_terms: vec![],
@@ -299,7 +299,7 @@ impl Launcher {
                 },
                 source: Source::Fallback { plugin, command_id: f.id },
                 ranking: Ranking::ByTitle,
-                actions: vec![ActionSpec::new("run", "Run Command")],
+                actions: vec![run_command()],
                 completion: None,
                 detail: None,
                 search_terms: vec![],
@@ -332,6 +332,10 @@ impl Launcher {
             })
             .collect()
     }
+}
+
+fn run_command() -> ActionSpec {
+    ActionSpec::new("run", "Run Command").with_icon(Icon::symbol(Symbol::Play))
 }
 
 pub(crate) fn result_id(plugin_id: &str, id_in_plugin: &str) -> String {

@@ -10,6 +10,7 @@ import type { Detail as DetailSpec } from "../../../app/src/bindings/Detail";
 import type { Icon } from "../../../app/src/bindings/Icon";
 import type { MetadataEntry } from "../../../app/src/bindings/MetadataEntry";
 import type { Shortcut } from "../../../app/src/bindings/Shortcut";
+import type { Symbol } from "../../../app/src/bindings/Symbol";
 import { jsx, type Component, type Element, type Node } from "./jsx-runtime";
 
 const DRAWN = Symbol("drawn");
@@ -186,17 +187,21 @@ export const Action: Component<ActionProps> & {
   SubmitForm: Component<SubmitFormProps>;
   Push: Component<PushProps>;
 } = Object.assign(drawn<ActionProps>("action"), {
-  SubmitForm: ({ title = "Submit", onSubmit, ...rest }: SubmitFormProps) =>
-    jsx(Action as Component<never>, { title, ...rest, onAction: onSubmit }),
+  SubmitForm: ({ title = "Submit", icon = symbol("check"), onSubmit, ...rest }: SubmitFormProps) =>
+    jsx(Action as Component<never>, { title, icon, ...rest, onAction: onSubmit }),
   Push: ({ target, ...rest }: PushProps) =>
     jsx(Action as Component<never>, { ...rest, onAction: () => push(target) }),
   /** Needs the `paste` Permission. Pastes into the app the user was in before opening the launcher. */
-  Paste: ({ content, title = "Paste", ...rest }: ContentActionProps) =>
-    jsx(Action as Component<never>, { title, ...rest, onAction: () => __spotlight.paste(content) }),
+  Paste: ({ content, title = "Paste", icon = symbol("clipboardPaste"), ...rest }: ContentActionProps) =>
+    jsx(Action as Component<never>, { title, icon, ...rest, onAction: () => __spotlight.paste(content) }),
   /** Needs the `clipboard-write` Permission. */
-  CopyToClipboard: ({ content, title = "Copy to Clipboard", ...rest }: ContentActionProps) =>
-    jsx(Action as Component<never>, { title, ...rest, onAction: () => __spotlight.copy(content) }),
+  CopyToClipboard: ({ content, title = "Copy to Clipboard", icon = symbol("copy"), ...rest }: ContentActionProps) =>
+    jsx(Action as Component<never>, { title, icon, ...rest, onAction: () => __spotlight.copy(content) }),
 });
+
+function symbol(symbol: Symbol): Icon {
+  return { type: "symbol", symbol };
+}
 
 interface Rendered {
   drawn: Drawn;

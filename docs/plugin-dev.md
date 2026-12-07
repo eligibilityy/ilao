@@ -60,6 +60,8 @@ A Result or Action may have an `icon`: an `app`, a `file`, an `image`, an `emoji
 { type: "symbol", symbol: "clipboard", color: "#8e4ec6" }
 ```
 
+Give every Action an icon; the built-in Plugins all do. `Action.Paste`, `Action.CopyToClipboard` and `Action.SubmitForm` bring their own (`clipboardPaste`, `copy` and `check`), which an `icon` prop replaces.
+
 A `brand` icon is a one-colour logo: its SVG `path` (24×24) and its `color`, drawn white on a tile of that colour. The Bangs Plugin takes its logos from [simple-icons](https://simpleicons.org), importing only the ones it uses:
 
 ```ts

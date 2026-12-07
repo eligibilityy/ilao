@@ -24,6 +24,19 @@ import externalLinkSvg from "lucide-static/icons/external-link.svg?raw";
 import checkSvg from "lucide-static/icons/check.svg?raw";
 import closeSvg from "lucide-static/icons/x.svg?raw";
 import infoSvg from "lucide-static/icons/info.svg?raw";
+import playSvg from "lucide-static/icons/play.svg?raw";
+import keyboardSvg from "lucide-static/icons/keyboard.svg?raw";
+import paletteSvg from "lucide-static/icons/palette.svg?raw";
+import listSvg from "lucide-static/icons/list.svg?raw";
+import toggleLeftSvg from "lucide-static/icons/toggle-left.svg?raw";
+import toggleRightSvg from "lucide-static/icons/toggle-right.svg?raw";
+import typeSvg from "lucide-static/icons/type.svg?raw";
+import clipboardPasteSvg from "lucide-static/icons/clipboard-paste.svg?raw";
+import listXSvg from "lucide-static/icons/list-x.svg?raw";
+import circleXSvg from "lucide-static/icons/circle-x.svg?raw";
+import octagonXSvg from "lucide-static/icons/octagon-x.svg?raw";
+import arrowRightSvg from "lucide-static/icons/arrow-right.svg?raw";
+import linkSvg from "lucide-static/icons/link.svg?raw";
 import type { Symbol } from "./bindings/Symbol";
 import { WINDOW_SYMBOLS } from "./windowSymbols";
 
@@ -54,5 +67,18 @@ export const SYMBOLS: Record<Symbol, string> = {
   check: checkSvg,
   close: closeSvg,
   info: infoSvg,
+  play: playSvg,
+  keyboard: keyboardSvg,
+  palette: paletteSvg,
+  list: listSvg,
+  toggleLeft: toggleLeftSvg,
+  toggleRight: toggleRightSvg,
+  type: typeSvg,
+  clipboardPaste: clipboardPasteSvg,
+  listX: listXSvg,
+  circleX: circleXSvg,
+  octagonX: octagonXSvg,
+  arrowRight: arrowRightSvg,
+  link: linkSvg,
   ...WINDOW_SYMBOLS,
 };
