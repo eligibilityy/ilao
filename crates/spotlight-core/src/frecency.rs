@@ -10,6 +10,8 @@ pub struct Frecency {
     scores: HashMap<String, DecayingScore>,
     #[serde(default)]
     seen: HashMap<String, Seen>,
+    #[serde(default)]
+    queries: HashMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -32,6 +34,8 @@ const MAX_BOOST: f64 = 0.25;
 
 const HALF_BOOST_AT: f64 = 5.0;
 
+const QUERIES_KEPT: usize = 5;
+
 impl DecayingScore {
     fn score_at(&self, now: Timestamp) -> f64 {
         let age = now.since(self.at);
@@ -40,11 +44,28 @@ impl DecayingScore {
 }
 
 impl Frecency {
-    pub(crate) fn pick(&mut self, id: &str, now: Timestamp) {
+    pub(crate) fn pick(&mut self, id: &str, query: &str, now: Timestamp) {
         let score = self.score(id, now) + 1.0;
         self.scores.retain(|_, p| p.score_at(now) >= FORGET_BELOW);
         self.scores.insert(id.to_owned(), DecayingScore { score, at: now });
         self.seen.retain(|id, _| self.scores.contains_key(id));
+        self.queries.retain(|id, _| self.scores.contains_key(id));
+        let query = normalized(query);
+        if !query.is_empty() {
+            let queries = self.queries.entry(id.to_owned()).or_default();
+            queries.retain(|q| *q != query);
+            queries.push(query);
+            if queries.len() > QUERIES_KEPT {
+                queries.remove(0);
+            }
+        }
+    }
+
+    pub(crate) fn queries(&self, id: &str, now: Timestamp) -> &[String] {
+        if self.score(id, now) < FORGET_BELOW {
+            return &[];
+        }
+        self.queries.get(id).map_or(&[], Vec::as_slice)
     }
 
     pub(crate) fn see(&mut self, id: &str, seen: Seen) {
@@ -74,4 +95,8 @@ impl Frecency {
         let score = self.score(id, now);
         MAX_BOOST * score / (score + HALF_BOOST_AT)
     }
+}
+
+pub(crate) fn normalized(query: &str) -> String {
+    query.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
 }

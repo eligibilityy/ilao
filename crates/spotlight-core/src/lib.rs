@@ -841,7 +841,7 @@ impl Launcher {
     }
 
     fn remember(&mut self, result: &RootResult) {
-        self.frecency.pick(&result.row.id, self.now);
+        self.frecency.pick(&result.row.id, &self.query, self.now);
         if let Source::PluginResult { plugin, result_id } = &result.source {
             let seen = frecency::Seen {
                 plugin: self.plugins[*plugin].manifest().id,

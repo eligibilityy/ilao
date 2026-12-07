@@ -173,14 +173,3 @@ fn a_favorite_does_not_beat_a_much_better_match() {
 
     assert_eq!(search(&mut launcher, "paint")[0], "Paint");
 }
-
-#[test]
-fn a_favorite_does_not_beat_typing_another_apps_initials() {
-    let mut launcher = launcher_with(FakeCatalog::with(&["Visual Studio Code", "VSCodium"]));
-    for _ in 0..30 {
-        run(&mut launcher, "vscodium");
-        launcher.advance(DAY);
-    }
-
-    assert_eq!(search(&mut launcher, "vsc")[0], "Visual Studio Code");
-}

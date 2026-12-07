@@ -3,11 +3,17 @@ use nucleo_matcher::{
     pattern::{CaseMatching, Normalization, Pattern},
 };
 
-use crate::{RootResult, Source, Timestamp, frecency::Frecency, protocol::Ranking};
+use crate::{
+    RootResult, Source, Timestamp,
+    frecency::{self, Frecency},
+    protocol::Ranking,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Step {
+    RememberedQuery,
     ExactTitle,
+    StartOfRememberedQuery,
     Initials,
     WordStart,
     Fuzzy,
@@ -19,13 +25,13 @@ pub(crate) fn rank(query: &str, results: Vec<RootResult>, frecency: &Frecency, n
     let pattern = Pattern::parse(query, CaseMatching::Ignore, Normalization::Smart);
     let mut matcher = Matcher::new(Config::DEFAULT);
     let mut buf = vec![];
-    let typed = query.trim().to_lowercase();
+    let typed = frecency::normalized(query);
     let squashed: String = typed.chars().filter(|c| !c.is_whitespace()).collect();
     let mut scored: Vec<(Step, f64, RootResult)> = results
         .into_iter()
         .filter_map(|r| {
             let score = best_score(&pattern, &mut matcher, &mut buf, &r.row.title, &r.search_terms)?;
-            let step = step_of(&typed, &squashed, &r);
+            let step = step_of(&typed, &squashed, &r, frecency.queries(&r.row.id, now));
             let used = frecency.score(&r.row.id, now);
             let weight = match step {
                 Step::Fuzzy => f64::from(score) * (1.0 + frecency.boost(&r.row.id, now)),
@@ -45,10 +51,14 @@ pub(crate) fn rank(query: &str, results: Vec<RootResult>, frecency: &Frecency, n
     from_query
 }
 
-fn step_of(typed: &str, squashed: &str, result: &RootResult) -> Step {
+fn step_of(typed: &str, squashed: &str, result: &RootResult, remembered: &[String]) -> Step {
     let title = result.row.title.to_lowercase();
-    if title == typed {
+    if remembered.iter().any(|q| q == typed) {
+        Step::RememberedQuery
+    } else if title == typed {
         Step::ExactTitle
+    } else if remembered.iter().any(|q| q.starts_with(typed)) {
+        Step::StartOfRememberedQuery
     } else if squashed.chars().count() >= 2 && initials(&title).starts_with(squashed) {
         Step::Initials
     } else if starts_a_word(&title, typed)
