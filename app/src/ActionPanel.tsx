@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ActionPanel as Panel } from "./bindings/ActionPanel";
 import type { Input } from "./bindings/Input";
 import type { Shortcut } from "./bindings/Shortcut";
@@ -22,7 +22,7 @@ export function ActionPanel({
   const [text, setText] = useState("");
   const list = useRef<HTMLUListElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (panel.selected != null) list.current?.children[panel.selected]?.scrollIntoView({ block: "nearest" });
   }, [panel.selected, panel.actions]);
 

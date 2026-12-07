@@ -78,7 +78,7 @@ export default function App() {
   }, [revision]);
 
   const selected = screen?.view.selected;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const row = list.current?.querySelector(".selected");
     row?.scrollIntoView({ block: "nearest" });
     const heading = row?.previousElementSibling;
