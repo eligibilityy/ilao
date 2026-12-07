@@ -51,14 +51,34 @@ input::placeholder {
   font-size: 16px;
   color: var(--sl-text-secondary);
 }
-.view-title {
+.back {
   flex: none;
-  padding: 3px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: -6px;
+  padding: 0;
+  border: none;
   border-radius: 6px;
-  background: var(--sl-surface);
-  border: 1px solid var(--sl-border);
-  font-size: 13px;
+  background: var(--sl-key-cap);
+  color: var(--sl-text-secondary);
+  cursor: default;
+}
+.back:hover {
+  color: var(--sl-text);
+}
+.back svg {
+  width: 16px;
+  height: 16px;
+}
+.view-title {
+  flex: 1;
+  font-size: 19px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .search {
   flex: 1;
@@ -730,10 +750,6 @@ kbd {
 .dialog-button.destructive kbd {
   background: rgb(255 255 255 / 0.2);
   color: #fff;
-}
-
-.search-spacer {
-  flex: 1;
 }
 
 .form {

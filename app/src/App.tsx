@@ -13,6 +13,7 @@ import { ResultList } from "./ResultList";
 import { keyInput } from "./keys";
 import { mouseTarget } from "./mouse";
 import { applyTheme } from "./theme";
+import backSvg from "lucide-static/icons/arrow-left.svg?raw";
 import "./theme.css";
 
 function send(input: Input) {
@@ -111,15 +112,24 @@ export default function App() {
       }}
     >
       <header className="search-bar">
-        <span className="search-glyph">{""}</span>
-        {title && <span className="view-title">{title}</span>}
+        {title ? (
+          <button
+            className="back"
+            aria-label="Back"
+            tabIndex={-1}
+            {...mouseTarget({ type: "back" }, send)}
+            dangerouslySetInnerHTML={{ __html: backSvg }}
+          />
+        ) : (
+          <span className="search-glyph">{""}</span>
+        )}
         {root.form ? (
-          <span className="search-spacer" />
+          <span className="view-title">{title}</span>
         ) : (
           <input
             ref={search}
             className="search"
-            placeholder={title ? "Search..." : "Search apps, commands and more..."}
+            placeholder={title ?? "Search apps, commands and more..."}
             spellCheck={false}
             autoFocus
             value={text}

@@ -150,6 +150,7 @@ pub enum Target {
     Confirm,
     Cancel,
     Field(usize),
+    Back,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

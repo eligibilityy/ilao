@@ -1,7 +1,7 @@
 mod common;
 
-use common::launcher;
-use spotlight_core::{Effect, Target, testing::Harness};
+use common::{launcher, launcher_with_builtins, run};
+use spotlight_core::{Effect, Shortcut, Target, View, testing::Harness};
 
 fn open_with_two_results() -> Harness {
     let mut launcher = launcher();
@@ -137,4 +137,39 @@ fn right_clicking_an_action_selects_it_and_keeps_the_panel_open() {
     launcher.right_click(Target::Action(2));
 
     assert_eq!(launcher.screen().action_panel.unwrap().selected, Some(2));
+}
+
+fn view_title(launcher: &Harness) -> String {
+    match launcher.screen().view {
+        View::Command(view) => view.title,
+        View::RootSearch(_) => "Root Search".into(),
+    }
+}
+
+#[test]
+fn clicking_the_back_arrow_goes_back_one_view() {
+    let mut launcher = launcher_with_builtins();
+    run(&mut launcher, "Open Settings");
+    launcher.type_over("Theme");
+    launcher.press(spotlight_core::Key::Enter);
+    assert_eq!(view_title(&launcher), "Theme");
+
+    launcher.click(Target::Back);
+    assert_eq!(view_title(&launcher), "Settings");
+
+    launcher.click(Target::Back);
+    assert_eq!(view_title(&launcher), "Root Search");
+    assert!(launcher.screen().visible);
+}
+
+#[test]
+fn with_the_action_panel_open_the_back_arrow_only_closes_it() {
+    let mut launcher = launcher_with_builtins();
+    run(&mut launcher, "Open Settings");
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+
+    launcher.click(Target::Back);
+
+    assert!(!panel_open(&launcher));
+    assert_eq!(view_title(&launcher), "Settings");
 }
