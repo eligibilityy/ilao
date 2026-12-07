@@ -31,34 +31,74 @@ interface Bang {
   name: string;
   home: string;
   search: string;
+  logo?: SimpleIcon;
 }
 
 const BANGS: Bang[] = [
-  { bang: "g", name: "Google", home: "https://www.google.com", search: "https://www.google.com/search?q={query}" },
-  { bang: "ddg", name: "DuckDuckGo", home: "https://duckduckgo.com", search: "https://duckduckgo.com/?q={query}" },
+  {
+    bang: "g",
+    name: "Google",
+    home: "https://www.google.com",
+    search: "https://www.google.com/search?q={query}",
+    logo: siGoogle,
+  },
+  {
+    bang: "ddg",
+    name: "DuckDuckGo",
+    home: "https://duckduckgo.com",
+    search: "https://duckduckgo.com/?q={query}",
+    logo: siDuckduckgo,
+  },
   {
     bang: "yt",
     name: "YouTube",
     home: "https://www.youtube.com",
     search: "https://www.youtube.com/results?search_query={query}",
+    logo: siYoutube,
   },
-  { bang: "gh", name: "GitHub", home: "https://github.com", search: "https://github.com/search?q={query}" },
+  {
+    bang: "gh",
+    name: "GitHub",
+    home: "https://github.com",
+    search: "https://github.com/search?q={query}",
+    logo: siGithub,
+  },
   {
     bang: "w",
     name: "Wikipedia",
     home: "https://en.wikipedia.org",
     search: "https://en.wikipedia.org/wiki/Special:Search?search={query}",
+    logo: siWikipedia,
   },
-  { bang: "r", name: "Reddit", home: "https://www.reddit.com", search: "https://www.reddit.com/search/?q={query}" },
+  {
+    bang: "r",
+    name: "Reddit",
+    home: "https://www.reddit.com",
+    search: "https://www.reddit.com/search/?q={query}",
+    logo: siReddit,
+  },
   { bang: "a", name: "Amazon", home: "https://www.amazon.com", search: "https://www.amazon.com/s?k={query}" },
   {
     bang: "maps",
     name: "Google Maps",
     home: "https://www.google.com/maps",
     search: "https://www.google.com/maps/search/{query}",
+    logo: siGooglemaps,
   },
-  { bang: "imdb", name: "IMDb", home: "https://www.imdb.com", search: "https://www.imdb.com/find/?q={query}" },
-  { bang: "npm", name: "npm", home: "https://www.npmjs.com", search: "https://www.npmjs.com/search?q={query}" },
+  {
+    bang: "imdb",
+    name: "IMDb",
+    home: "https://www.imdb.com",
+    search: "https://www.imdb.com/find/?q={query}",
+    logo: siImdb,
+  },
+  {
+    bang: "npm",
+    name: "npm",
+    home: "https://www.npmjs.com",
+    search: "https://www.npmjs.com/search?q={query}",
+    logo: siNpm,
+  },
 ];
 
 interface CustomBang {
@@ -84,21 +124,8 @@ function allBangs(): Bang[] {
 
 const GLOBE: Icon = { type: "symbol", symbol: "globe" };
 
-const LOGOS: Record<string, SimpleIcon> = {
-  g: siGoogle,
-  ddg: siDuckduckgo,
-  yt: siYoutube,
-  gh: siGithub,
-  w: siWikipedia,
-  r: siReddit,
-  maps: siGooglemaps,
-  imdb: siImdb,
-  npm: siNpm,
-};
-
-function iconOf(bang: CustomBang): Icon {
-  const builtIn = BANGS.find((b) => b.bang === bang.bang && b.search === bang.search);
-  const logo = builtIn && LOGOS[builtIn.bang];
+function iconOf(bang: Pick<Bang, "bang" | "search">): Icon {
+  const logo = BANGS.find((b) => b.bang === bang.bang && b.search === bang.search)?.logo;
   return logo ? { type: "brand", path: logo.path, color: `#${logo.hex}` } : GLOBE;
 }
 

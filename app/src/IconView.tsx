@@ -21,8 +21,11 @@ export function IconView({ icon, tile = false }: { icon: Icon | null; tile?: boo
       );
     case "brand":
       return (
-        <span className="icon tile brand" style={{ background: icon.color }}>
-          <svg viewBox="0 0 24 24" fill="#fff">
+        <span
+          className={tile ? "icon tile brand" : "icon brand"}
+          style={tile ? { background: icon.color, color: inkOn(icon.color) } : { color: icon.color }}
+        >
+          <svg viewBox="0 0 24 24" fill="currentColor">
             <path d={icon.path} />
           </svg>
         </span>
@@ -30,4 +33,10 @@ export function IconView({ icon, tile = false }: { icon: Icon | null; tile?: boo
     case "emoji":
       return <span className="icon emoji">{icon.emoji}</span>;
   }
+}
+
+function inkOn(color: string): string {
+  const hex = color.length === 4 ? [...color.slice(1)].map((c) => c + c).join("") : color.slice(1);
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6 ? "rgb(0 0 0 / 0.85)" : "#fff";
 }

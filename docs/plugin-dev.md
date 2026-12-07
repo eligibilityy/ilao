@@ -57,6 +57,10 @@ import { siYoutube } from "simple-icons";
 const icon = { type: "brand", path: siYoutube.path, color: `#${siYoutube.hex}` };
 ```
 
-Logos are trademarks: use one only for the service it names.
+Logos are trademarks: use one only for the service it names. A logo on a light colour, such as IMDb's yellow, is drawn dark instead of white.
+
+## Answers
+
+A Result with `answer: true` is drawn large, as the answer to what was typed, the way the calculator shows `= 4`. Give it `ranking: "fromQuery"` too, so it stays where the Plugin put it.
 
 A symbol that isn't on the list, or a colour that isn't hex, makes the View fail with a toast naming it.
