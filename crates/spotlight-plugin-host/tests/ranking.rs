@@ -157,3 +157,20 @@ fn with_nothing_typed_a_plugins_used_commands_come_first() {
 
     assert_eq!(listed_commands(&mut launcher, &["Alpha", "Beta"]), ["Beta", "Alpha"]);
 }
+
+#[test]
+fn a_query_whose_letters_are_scattered_through_a_title_does_not_show_it() {
+    let mut launcher = launcher_with(FakeCatalog::with(&["Computer Management", "Windows Terminal"]));
+
+    assert_eq!(search(&mut launcher, "term"), ["Windows Terminal"]);
+}
+
+#[test]
+fn close_fuzzy_matches_are_still_shown() {
+    let mut launcher = launcher_with(FakeCatalog::with(&["OneNote", "Disk Cleanup", "PowerShell 7", "Git CMD"]));
+
+    assert_eq!(search(&mut launcher, "note"), ["OneNote"]);
+    assert_eq!(search(&mut launcher, "disc"), ["Disk Cleanup"]);
+    assert_eq!(search(&mut launcher, "ps"), ["PowerShell 7"]);
+    assert_eq!(search(&mut launcher, "gcm"), ["Git CMD"]);
+}

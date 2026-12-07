@@ -32,6 +32,10 @@ pub(crate) fn rank(query: &str, results: Vec<RootResult>, frecency: &Frecency, n
         .filter_map(|r| {
             let score = best_score(&pattern, &mut matcher, &mut buf, &r.row.title, &r.search_terms)?;
             let step = step_of(&typed, &squashed, &r, frecency.queries(&r.row.id, now));
+            if step == Step::Fuzzy && !closely_matches(&pattern, &mut matcher, &mut buf, &r.row.title, &r.search_terms)
+            {
+                return None;
+            }
             let used = frecency.score(&r.row.id, now);
             let weight = match step {
                 Step::Fuzzy => f64::from(score) * (1.0 + frecency.boost(&r.row.id, now)),
@@ -77,6 +81,38 @@ fn starts_a_word(text: &str, typed: &str) -> bool {
         previous = Some(c);
         starts && text[at..].starts_with(typed)
     })
+}
+
+fn closely_matches(
+    pattern: &Pattern,
+    matcher: &mut Matcher,
+    buf: &mut Vec<char>,
+    title: &str,
+    terms: &[String],
+) -> bool {
+    std::iter::once(title).chain(terms.iter().map(String::as_str)).any(|text| {
+        let mut indices = vec![];
+        if pattern.indices(Utf32Str::new(text, buf), matcher, &mut indices).is_none() {
+            return false;
+        }
+        indices.sort_unstable();
+        indices.dedup();
+        in_word_runs(text, &indices)
+    })
+}
+
+fn in_word_runs(text: &str, indices: &[u32]) -> bool {
+    let chars: Vec<char> = text.chars().collect();
+    let starts_a_word = |at: usize| {
+        at == 0 || !chars[at - 1].is_alphanumeric() || (chars[at].is_uppercase() && chars[at - 1].is_lowercase())
+    };
+    let runs: Vec<usize> = indices
+        .iter()
+        .enumerate()
+        .filter(|&(k, &at)| k == 0 || indices[k - 1] + 1 != at)
+        .map(|(_, &at)| at as usize)
+        .collect();
+    runs.len() == 1 || runs.into_iter().all(starts_a_word)
 }
 
 fn is_command(result: &RootResult) -> bool {
