@@ -221,6 +221,13 @@ input::placeholder {
   line-height: 16px;
   font-size: 12px;
 }
+.footer-result .icon.tile svg {
+  width: 72%;
+  height: 72%;
+}
+.action .icon.symbol {
+  padding: 1px;
+}
 .toast {
   animation: toast-in var(--sl-duration-base) var(--sl-ease-out);
   display: flex;

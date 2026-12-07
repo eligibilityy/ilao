@@ -41,3 +41,13 @@ const { greeting } = settings<{ greeting: string; days: number }>();
 ```
 
 The values are kept in Spotlight's settings file (`%APPDATA%\dev.spotlight.launcher\settings.json`, schema beside it) under `plugins.<id>`. A hand-edited value that doesn't fit its setting is reported, and the default is used instead.
+
+## Icons
+
+A Result or Action may have an `icon`: an `app`, a `file`, an `image`, an `emoji`, or a `symbol` from Spotlight's own list (`Symbol` in `@spotlight/api`, drawn from [Lucide](https://lucide.dev)). A symbol may carry a `color`, written `#rgb` or `#rrggbb`. In a list it's drawn white on a rounded tile of that colour; in the Action Panel it tints the glyph:
+
+```ts
+{ type: "symbol", symbol: "clipboard", color: "#8e4ec6" }
+```
+
+A symbol that isn't on the list, or a colour that isn't hex, makes the View fail with a toast naming it.
