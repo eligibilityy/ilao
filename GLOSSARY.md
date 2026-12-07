@@ -13,7 +13,7 @@ A capability a **Plugin** declares up front, such as network, clipboard or a fil
 _Avoid_: Scope, entitlement, capability
 
 **Manifest**:
-What a **Plugin** declares up front, before any of its code runs: its **Commands**, **Keywords**, **Fallback Commands**, **Permissions**, whether it adds **Results** to **Root Search** or handles **Bangs**, and the API version it targets.
+What a **Plugin** declares up front, before any of its code runs: its name, icon and colour, its **Commands** (each may have its own icon), **Keywords**, **Fallback Commands**, **Permissions**, whether it adds **Results** to **Root Search** or handles **Bangs**, and the API version it targets.
 _Avoid_: Config, package info
 
 **Built-in Plugin**:
