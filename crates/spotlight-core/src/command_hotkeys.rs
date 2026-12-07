@@ -22,8 +22,6 @@ impl CommandHotkeys {
 }
 
 impl Launcher {
-    /// The Hotkey each Command that is on should have, by Hotkey: the first Command to claim
-    /// one keeps it, and none takes the launcher's own.
     fn wanted_command_hotkeys(&self) -> BTreeMap<String, String> {
         let launcher_hotkey = self.settings.hotkey();
         let mut wanted = BTreeMap::new();
@@ -68,6 +66,11 @@ impl Launcher {
         if self.command_hotkeys.command_with(&hotkey) == Some(command.as_str()) {
             return vec![];
         }
+        if !self.command_is_on(&command) {
+            let mut settings = self.settings.clone();
+            settings.hotkeys.insert(command, hotkey);
+            return self.save_changed_settings(settings);
+        }
         self.command_hotkeys.refused.remove(&hotkey);
         self.command_hotkeys.asked.insert(hotkey.clone(), Asked { command, in_settings_view: true });
         vec![Effect::RegisterCommandHotkey { hotkey }]
@@ -77,6 +80,9 @@ impl Launcher {
         let Some(asked) = self.command_hotkeys.asked.remove(&hotkey) else {
             return vec![Effect::UnregisterCommandHotkey { hotkey }];
         };
+        if !asked.in_settings_view && self.wanted_command_hotkeys().get(&hotkey) != Some(&asked.command) {
+            return vec![Effect::UnregisterCommandHotkey { hotkey }];
+        }
         self.command_hotkeys.registered.insert(hotkey.clone(), asked.command.clone());
         if !asked.in_settings_view {
             return vec![];
@@ -127,8 +133,7 @@ impl Launcher {
     }
 
     fn open_command_by_hotkey(&mut self, plugin: usize, command: crate::protocol::CommandSpec) -> Vec<Effect> {
-        let showing =
-            self.views.len() == 1 && self.views[0].plugin() == plugin && self.views[0].command_id() == command.id;
+        let showing = self.views.first().is_some_and(|v| v.plugin() == plugin && v.command_id() == command.id);
         if self.visible && showing {
             return self.hide(true);
         }

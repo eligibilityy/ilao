@@ -56,8 +56,6 @@ pub(crate) fn rank(query: &str, results: Vec<RootResult>, frecency: &Frecency, n
     from_query
 }
 
-/// The indexes of the items that match, best first, as Root Search ranks them but without
-/// Frecency. Items that match equally keep their order.
 pub(crate) fn ranked<'a>(query: &str, items: impl IntoIterator<Item = (&'a str, &'a [String])>) -> Vec<usize> {
     let pattern = Pattern::parse(query, CaseMatching::Ignore, Normalization::Smart);
     let mut matcher = Matcher::new(Config::DEFAULT);

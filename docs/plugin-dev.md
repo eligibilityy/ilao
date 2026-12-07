@@ -101,7 +101,7 @@ Grid cells don't show them. A tag colour that isn't hex makes the View fail with
 `Form.HotkeyField` records a key combination instead of taking typed text: focused, it shows the chord pressed as key caps, and its value is the chord written like `Ctrl+Shift+K`. Backspace clears it; Tab, Esc and Ctrl+Enter keep their usual meaning in the Form. It only records: registering the combination with Windows is up to Spotlight's own Settings.
 
 ```tsx
-<Form.HotkeyField id="shortcut" title="Shortcut" />
+<Form.HotkeyField id="hotkey" title="Hotkey" />
 ```
 
 ## Answers

@@ -23,7 +23,8 @@ impl Launcher {
                     None => self.plugins.push(plugin),
                 }
                 self.delivered_settings.remove(&id);
-                let effects = self.send_plugin_settings();
+                let mut effects = self.send_plugin_settings();
+                effects.extend(self.follow_command_hotkeys());
                 self.settings_changed();
                 effects
             }

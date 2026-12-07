@@ -172,9 +172,7 @@ impl SettingsPlugin {
     fn save_form(&mut self, run: &ActionRun, snapshot: &SettingsSnapshot) -> Answer {
         match self.top() {
             ViewKind::Hotkey => {
-                let entered = text_of(run, "hotkey");
-                let checked = settings::normalize_hotkey(&entered)
-                    .and_then(|hotkey| hotkey_problem(snapshot, None, &hotkey).map_or(Ok(hotkey), Err));
+                let checked = checked_hotkey(snapshot, None, &text_of(run, "hotkey"));
                 self.saved_or_errors(checked.map(SettingChange::Hotkey), "hotkey")
             }
             ViewKind::Keyword { plugin, command } => {
@@ -188,8 +186,7 @@ impl SettingsPlugin {
                 let key = command_key(&plugin, &command);
                 let checked = match entered.trim() {
                     "" => Ok(None),
-                    entered => settings::normalize_hotkey(entered)
-                        .and_then(|hotkey| hotkey_problem(snapshot, Some(&key), &hotkey).map_or(Ok(Some(hotkey)), Err)),
+                    entered => checked_hotkey(snapshot, Some(&key), entered).map(Some),
                 };
                 let change = checked.map(|hotkey| SettingChange::CommandHotkey { command: key, hotkey });
                 self.saved_or_errors(change, "hotkey")
@@ -472,7 +469,7 @@ fn command_row(snapshot: &SettingsSnapshot, manifest: &Manifest, command: &Comma
     }
     metadata.push(("Hotkey", hotkey.cloned().unwrap_or_else(|| "None".into())));
     accessories.push(Accessory::State { on: settings.enabled(&key) });
-    metadata.push(("Status", on_or_off(settings.enabled(&key))));
+    metadata.push(("Status", on_or_off(on)));
     Row::new(&format!("command/{}/{}", manifest.id, command.id), &command.title, actions)
         .icon(icons::icon_for(manifest, command.icon.clone()))
         .accessories(accessories)
@@ -656,8 +653,11 @@ fn keyword_problem(snapshot: &SettingsSnapshot, plugin: &str, command: &str, key
     taken.map(|(_, c)| format!("Already the Keyword for {}", c.title))
 }
 
-/// Why `hotkey` can't be the Hotkey for `command` (None: the launcher's own), when Spotlight
-/// already uses it for something else.
+fn checked_hotkey(snapshot: &SettingsSnapshot, command: Option<&str>, entered: &str) -> Result<String, String> {
+    let hotkey = settings::normalize_hotkey(entered)?;
+    hotkey_problem(snapshot, command, &hotkey).map_or(Ok(hotkey), Err)
+}
+
 fn hotkey_problem(snapshot: &SettingsSnapshot, command: Option<&str>, hotkey: &str) -> Option<String> {
     if command.is_some() && snapshot.hotkey == hotkey {
         return Some("Already Spotlight's Hotkey".into());

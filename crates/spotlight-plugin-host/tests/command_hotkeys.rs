@@ -239,3 +239,18 @@ fn the_launchers_own_hotkey_cant_be_one_a_command_has() {
 
     assert_eq!(field_error(&launcher).as_deref(), Some("Already the Hotkey for Clipboard History"));
 }
+
+#[test]
+fn a_hotkey_set_for_a_command_that_is_off_is_saved_without_asking_windows() {
+    let mut launcher = launcher_with_hotkeys(&[]);
+    clipboard_command_in_settings(&mut launcher);
+    launcher.press(Key::Enter);
+    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+    assert_eq!(view_title(&launcher), "Hotkey for Clipboard History");
+
+    launcher.fill("hotkey", FieldValue::text("Ctrl+Alt+V"));
+    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+
+    assert_eq!(saved_hotkey(&launcher, CLIPBOARD).as_deref(), Some("Ctrl+Alt+V"));
+    assert_eq!(asked_for(&launcher), Vec::<String>::new());
+}

@@ -217,93 +217,35 @@ impl Shortcut {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     Show,
-    Hide {
-        give_focus_back: bool,
-    },
-    LaunchApp {
-        id: String,
-    },
-    LaunchAppAsAdministrator {
-        id: String,
-    },
-    ShowInExplorer {
-        path: String,
-    },
-    CopyToClipboard {
-        text: String,
-    },
-    Open {
-        target: String,
-    },
-    OpenWith {
-        path: String,
-    },
-    Paste {
-        text: String,
-    },
-    System {
-        action: SystemAction,
-    },
-    PasteContent {
-        content: ClipboardContent,
-    },
-    CopyContent {
-        content: ClipboardContent,
-    },
+    Hide { give_focus_back: bool },
+    LaunchApp { id: String },
+    LaunchAppAsAdministrator { id: String },
+    ShowInExplorer { path: String },
+    CopyToClipboard { text: String },
+    Open { target: String },
+    OpenWith { path: String },
+    Paste { text: String },
+    System { action: SystemAction },
+    PasteContent { content: ClipboardContent },
+    CopyContent { content: ClipboardContent },
     Suspend,
     Quit,
-    Notify {
-        title: String,
-        message: String,
-    },
-    ChooseFiles {
-        field: String,
-        multiple: bool,
-    },
-    StartTimer {
-        timer: Timer,
-        after: Duration,
-    },
+    Notify { title: String, message: String },
+    ChooseFiles { field: String, multiple: bool },
+    StartTimer { timer: Timer, after: Duration },
     SaveFrecency(Frecency),
-    SetWindowLook {
-        backdrop: Backdrop,
-        appearance: Appearance,
-    },
-    RegisterHotkey {
-        hotkey: String,
-    },
-    SaveSettings {
-        text: String,
-    },
-    /// Asks Windows for a Command's Hotkey, keeping the ones already held.
-    RegisterCommandHotkey {
-        hotkey: String,
-    },
-    UnregisterCommandHotkey {
-        hotkey: String,
-    },
-    SetStartAtLogin {
-        on: bool,
-    },
-    OpenFolder {
-        folder: AppFolder,
-    },
-    /// Opens the settings file in the app Windows uses for it, writing an empty one first if
-    /// there is none.
+    SetWindowLook { backdrop: Backdrop, appearance: Appearance },
+    RegisterHotkey { hotkey: String },
+    SaveSettings { text: String },
+    RegisterCommandHotkey { hotkey: String },
+    UnregisterCommandHotkey { hotkey: String },
+    SetStartAtLogin { on: bool },
+    OpenFolder { folder: AppFolder },
     OpenSettingsFile,
-    Hud {
-        message: String,
-    },
-    Window {
-        window: u64,
-        change: WindowChange,
-    },
-    EndProcess {
-        process: u32,
-    },
-    SetDarkMode {
-        dark: bool,
-    },
+    Hud { message: String },
+    Window { window: u64, change: WindowChange },
+    EndProcess { process: u32 },
+    SetDarkMode { dark: bool },
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -400,7 +342,6 @@ pub struct ListView {
 pub enum StartAtLogin {
     On,
     Off,
-    /// A build that isn't installed, such as a dev build, never starts at login.
     #[default]
     NotInstalled,
 }

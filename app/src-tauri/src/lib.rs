@@ -266,9 +266,6 @@ fn register_command_hotkey(app: &AppHandle, hotkey: &str) -> Result<(), String> 
     if held.get(hotkey) == Some(&shortcut) {
         return Ok(());
     }
-    if *shell.hotkey.lock().unwrap() == Some(shortcut) || held.values().any(|s| *s == shortcut) {
-        return Err("Spotlight already uses it".into());
-    }
     app.global_shortcut().register(shortcut).map_err(|e| e.to_string())?;
     held.insert(hotkey.into(), shortcut);
     Ok(())

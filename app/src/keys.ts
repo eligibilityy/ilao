@@ -63,7 +63,6 @@ const HOTKEY_KEYS: Record<string, string> = {
   ArrowRight: "Right",
 };
 
-/** The chord a hotkey field records: "" to clear it, null to ignore the key, undefined to leave it to the Form. */
 export function hotkeyChord(e: KeyboardEvent): string | null | undefined {
   if (e.isComposing) return null;
   const bare = !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey;
