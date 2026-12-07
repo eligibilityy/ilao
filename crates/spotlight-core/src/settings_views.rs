@@ -4,7 +4,7 @@ use std::{
 };
 
 use crate::{
-    Accessory, Detail, Icon, Layout, MetadataEntry, Symbol, icons,
+    Accessory, Detail, Icon, Layout, MetadataEntry, StartAtLogin, Symbol, icons,
     protocol::{
         ActionRun, ActionSpec, Answer, AppFolder, CommandMode, CommandSpec, FallbackSpec, FieldKind, FieldSpec,
         FieldValue, Manifest, Permission, Plugin, Request, ResultSpec, SettingKind, SettingSpec, SettingValue,
@@ -23,6 +23,7 @@ pub(crate) struct SettingsSnapshot {
     pub hotkey: String,
     pub plugins: Vec<Manifest>,
     pub themes: Vec<(String, String)>,
+    pub start_at_login: StartAtLogin,
 }
 
 pub(crate) struct SettingsPlugin {
@@ -57,6 +58,7 @@ const REMOVE_HOTKEY: &str = "remove-hotkey";
 const FOLLOW_WINDOWS: &str = "follow-windows";
 const HOTKEY: &str = "hotkey";
 const THEME: &str = "theme";
+const START_AT_LOGIN: &str = "start-at-login";
 const SETTINGS_FILE: &str = "settings-file";
 const PLUGINS_FOLDER: &str = "plugins-folder";
 const THEMES_FOLDER: &str = "themes-folder";
@@ -137,6 +139,10 @@ impl SettingsPlugin {
             (USE_THEME, Some(RowId::Theme(file))) => change(SettingChange::Theme(Some(file.into()))),
             (OPEN, _) if result == HOTKEY => self.push(ViewKind::Hotkey),
             (OPEN, _) if result == THEME => self.push(ViewKind::Theme),
+            (TOGGLE, _) if result == START_AT_LOGIN => match snapshot.start_at_login {
+                StartAtLogin::NotInstalled => Answer::Now(vec![]),
+                state => change(SettingChange::StartAtLogin(state != StartAtLogin::On)),
+            },
             (OPEN, _) if result == SETTINGS_FILE => Answer::Now(vec![Request::OpenSettingsFile]),
             (OPEN, _) if result == PLUGINS_FOLDER => {
                 Answer::Now(vec![Request::OpenFolder { folder: AppFolder::Plugins }])
@@ -369,7 +375,27 @@ fn general_rows(snapshot: &SettingsSnapshot) -> Vec<Row> {
             .icon(Icon::symbol(Symbol::Palette))
             .accessories(vec![Accessory::Text { text: snapshot.theme_name() }])
             .detail("How Spotlight looks. Follow Windows to switch between light and dark with it.", vec![]),
+        start_at_login_row(snapshot.start_at_login),
     ]
+}
+
+fn start_at_login_row(state: StartAtLogin) -> Row {
+    let on = state == StartAtLogin::On;
+    let action = match on {
+        true => ActionSpec::new(TOGGLE, "Turn Off Start at Login").with_icon(Symbol::ToggleLeft),
+        false => ActionSpec::new(TOGGLE, "Turn On Start at Login").with_icon(Symbol::ToggleRight),
+    };
+    let row = Row::new(START_AT_LOGIN, "Start at Login", vec![action])
+        .icon(Icon::symbol(Symbol::Power))
+        .accessories(vec![Accessory::State { on }])
+        .detail(
+            "Starts Spotlight when you sign in to Windows. Windows' Startup apps page switches the same thing.",
+            vec![],
+        );
+    match state {
+        StartAtLogin::NotInstalled => row.subtitle("Only in installed builds"),
+        _ => row,
+    }
 }
 
 fn advanced_rows() -> Vec<Row> {

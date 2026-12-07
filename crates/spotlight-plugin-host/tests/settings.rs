@@ -2,7 +2,7 @@ mod common;
 
 use common::{FakeCatalog, START_MENU, launcher, launcher_with_builtins, plugin_inbox, run, wait_until};
 use spotlight_core::{
-    Accessory, Appearance, Effect, Icon, Key, Layout, MetadataEntry, Shortcut, Symbol, View,
+    Accessory, Appearance, Effect, Icon, Key, Layout, MetadataEntry, Shortcut, StartAtLogin, Symbol, View,
     protocol::{FieldKind, FieldValue, Manifest, SettingValue},
     testing::Harness,
     theme,
@@ -489,6 +489,7 @@ fn settings_is_in_general_plugins_and_advanced_sections() {
         [
             "Hotkey",
             "Theme",
+            "Start at Login",
             "Spotlight",
             "Apps",
             "Calculator",
@@ -497,7 +498,7 @@ fn settings_is_in_general_plugins_and_advanced_sections() {
             "Open Themes Folder"
         ]
     );
-    assert_eq!(sections(&launcher), [("General".into(), 0), ("Plugins".into(), 2), ("Advanced".into(), 5)]);
+    assert_eq!(sections(&launcher), [("General".into(), 0), ("Plugins".into(), 3), ("Advanced".into(), 6)]);
     assert_eq!(accessories_of(&launcher, "Hotkey"), [keys(&["Alt", "Space"])]);
     assert_eq!(accessories_of(&launcher, "Theme"), [text("Follow Windows")]);
 }
@@ -615,4 +616,43 @@ fn a_view_commands_row_shows_its_keyword_and_whether_it_is_on() {
             ("Status".into(), "On".into())
         ]
     );
+}
+
+fn start_at_login_asked(launcher: &Harness) -> Vec<bool> {
+    let asked = launcher.effects().iter().filter_map(|e| match e {
+        Effect::SetStartAtLogin { on } => Some(*on),
+        _ => None,
+    });
+    asked.collect()
+}
+
+#[test]
+fn start_at_login_shows_what_windows_will_do_and_enter_switches_it() {
+    let mut launcher = launcher();
+    launcher.start_at_login(StartAtLogin::On);
+    open_settings(&mut launcher);
+    assert_eq!(accessories_of(&launcher, "Start at Login"), [Accessory::State { on: true }]);
+
+    select(&mut launcher, "Start at Login");
+    launcher.press(Key::Enter);
+    assert_eq!(start_at_login_asked(&launcher), [false]);
+
+    launcher.start_at_login(StartAtLogin::Off);
+    assert_eq!(accessories_of(&launcher, "Start at Login"), [Accessory::State { on: false }]);
+    launcher.press(Key::Enter);
+    assert_eq!(start_at_login_asked(&launcher), [false, true]);
+}
+
+#[test]
+fn start_at_login_is_only_for_installed_builds() {
+    let mut launcher = launcher();
+    launcher.start_at_login(StartAtLogin::NotInstalled);
+    open_settings(&mut launcher);
+
+    let row = row_of(&launcher, "Start at Login");
+    assert_eq!(row.subtitle, "Only in installed builds");
+    assert_eq!(row.accessories, [Accessory::State { on: false }]);
+    select(&mut launcher, "Start at Login");
+    launcher.press(Key::Enter);
+    assert_eq!(start_at_login_asked(&launcher), Vec::<bool>::new());
 }

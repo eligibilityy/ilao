@@ -128,6 +128,9 @@ pub enum Input {
     /// A Command's Hotkey was pressed, anywhere in Windows.
     #[serde(skip)]
     CommandHotkeyPressed(String),
+    /// Whether Windows will start Spotlight when the user signs in, at startup and after each change.
+    #[serde(skip)]
+    StartAtLogin(StartAtLogin),
     /// The settings file as it is now, at startup and whenever it's saved. None when there is none.
     #[serde(skip)]
     SettingsFile(Option<String>),
@@ -279,6 +282,9 @@ pub enum Effect {
     UnregisterCommandHotkey {
         hotkey: String,
     },
+    SetStartAtLogin {
+        on: bool,
+    },
     OpenFolder {
         folder: AppFolder,
     },
@@ -388,6 +394,15 @@ pub struct ListView {
     pub layout: Layout,
     pub detail: Option<Detail>,
     pub form: Option<Form>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StartAtLogin {
+    On,
+    Off,
+    /// A build that isn't installed, such as a dev build, never starts at login.
+    #[default]
+    NotInstalled,
 }
 
 /// A heading drawn above the Result at `start`, until the next one.
@@ -658,6 +673,7 @@ pub struct Launcher {
     delivered_settings: BTreeMap<String, SettingValues>,
     hotkey: settings::HotkeyState,
     command_hotkeys: command_hotkeys::CommandHotkeys,
+    start_at_login: StartAtLogin,
     settings_plugin: usize,
     settings_snapshot: Arc<Mutex<settings_views::SettingsSnapshot>>,
 }
@@ -705,6 +721,7 @@ impl Launcher {
             delivered_settings: BTreeMap::new(),
             hotkey: settings::HotkeyState::default(),
             command_hotkeys: command_hotkeys::CommandHotkeys::default(),
+            start_at_login: StartAtLogin::NotInstalled,
             settings_plugin,
             settings_snapshot,
         };
@@ -825,6 +842,11 @@ impl Launcher {
             Input::CommandHotkeyRegistered(hotkey) => self.command_hotkey_registered(hotkey),
             Input::CommandHotkeyUnavailable(hotkey) => self.command_hotkey_unavailable(hotkey),
             Input::CommandHotkeyPressed(hotkey) => self.command_hotkey_pressed(&hotkey),
+            Input::StartAtLogin(state) => {
+                self.start_at_login = state;
+                self.settings_changed();
+                vec![]
+            }
             Input::SettingsFile(text) => self.settings_file_read(text),
             Input::SettingsUnreadable(problem) => self.settings_unreadable(problem),
             Input::TimerFired(Timer::Idle(hid_at)) if !self.visible && self.hidden_at == Some(hid_at) => {

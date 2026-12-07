@@ -198,6 +198,10 @@ impl Harness {
         self.send(Input::CommandHotkeyPressed(hotkey.into()));
     }
 
+    pub fn start_at_login(&mut self, state: crate::StartAtLogin) {
+        self.send(Input::StartAtLogin(state));
+    }
+
     pub fn open_settings_from_tray(&mut self) {
         self.send(Input::TraySettings);
     }

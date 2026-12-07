@@ -198,6 +198,19 @@ fn apply(app: &AppHandle, effect: Effect) {
                 }
             });
         }
+        Effect::SetStartAtLogin { on } => {
+            let app = app.clone();
+            let _ = app.clone().run_on_main_thread(move || {
+                if MANAGES_START_AT_LOGIN {
+                    if on {
+                        turn_on_start_at_login();
+                    } else {
+                        start_at_login().turn_off();
+                    }
+                }
+                login_changed(&app);
+            });
+        }
         Effect::SaveSettings { text } => {
             if let Err(e) = settings_file::save(&shell.settings_file, &text) {
                 eprintln!("could not save {}: {e}", shell.settings_file.display());
@@ -524,6 +537,7 @@ pub fn run() {
             prewarm_hud(app.handle());
             set_up_start_at_login(&app_data.join(START_AT_LOGIN_SET_UP));
             add_tray(app)?;
+            dispatch(app.handle(), Input::StartAtLogin(login_state()));
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -624,6 +638,24 @@ fn start_at_login() -> StartAtLogin {
 
 const MANAGES_START_AT_LOGIN: bool = !cfg!(debug_assertions);
 
+fn login_state() -> spotlight_core::StartAtLogin {
+    match (MANAGES_START_AT_LOGIN, start_at_login().is_on()) {
+        (false, _) => spotlight_core::StartAtLogin::NotInstalled,
+        (true, true) => spotlight_core::StartAtLogin::On,
+        (true, false) => spotlight_core::StartAtLogin::Off,
+    }
+}
+
+struct TrayLoginItem(CheckMenuItem<tauri::Wry>);
+
+fn login_changed(app: &AppHandle) {
+    let state = login_state();
+    if let Some(item) = app.try_state::<TrayLoginItem>() {
+        let _ = item.0.set_checked(state == spotlight_core::StartAtLogin::On);
+    }
+    dispatch(app, Input::StartAtLogin(state));
+}
+
 fn login_command() -> Option<String> {
     let exe = std::env::current_exe().ok()?;
     Some(format!("\"{}\"", exe.display()))
@@ -668,6 +700,7 @@ fn add_tray(app: &tauri::App) -> tauri::Result<()> {
         None::<&str>,
     )?;
     let menu = Menu::with_items(app, &[&settings, &login, &quit])?;
+    app.manage(TrayLoginItem(login));
     let mut tray = TrayIconBuilder::new()
         .tooltip("Spotlight")
         .menu(&menu)
@@ -687,7 +720,7 @@ fn add_tray(app: &tauri::App) -> tauri::Result<()> {
                 } else {
                     turn_on_start_at_login();
                 }
-                let _ = login.set_checked(entry.is_on());
+                login_changed(app);
             }
             _ => {}
         });

@@ -52,6 +52,7 @@ pub enum SettingChange {
     Enabled { id: String, enabled: bool },
     Keyword { command: String, keyword: String },
     CommandHotkey { command: String, hotkey: Option<String> },
+    StartAtLogin(bool),
     PluginSettings { plugin: String, values: SettingValues },
 }
 
@@ -287,6 +288,7 @@ impl Launcher {
             hotkey: self.hotkey.registered.clone().unwrap_or_else(|| self.settings.hotkey()),
             plugins: plugins.map(|p| self.plugins[p].manifest()).collect(),
             themes,
+            start_at_login: self.start_at_login,
         };
         if self.views.last().is_some_and(|v| v.plugin() == self.settings_plugin) {
             self.show_view_again();
@@ -321,6 +323,12 @@ impl Launcher {
             }
             SettingChange::CommandHotkey { command, hotkey: Some(hotkey) } => {
                 return self.set_command_hotkey(command, hotkey);
+            }
+            SettingChange::StartAtLogin(on) => {
+                return match self.start_at_login {
+                    crate::StartAtLogin::NotInstalled => vec![],
+                    _ => vec![Effect::SetStartAtLogin { on }],
+                };
             }
             SettingChange::CommandHotkey { command, hotkey: None } => {
                 settings.hotkeys.remove(&command);
