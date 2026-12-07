@@ -79,7 +79,10 @@ export default function App() {
 
   const selected = screen?.view.selected;
   useEffect(() => {
-    list.current?.querySelector(".selected")?.scrollIntoView({ block: "nearest" });
+    const row = list.current?.querySelector(".selected");
+    row?.scrollIntoView({ block: "nearest" });
+    const heading = row?.previousElementSibling;
+    if (heading?.classList.contains("section")) heading.scrollIntoView({ block: "nearest" });
   }, [selected, screen]);
 
   const panelOpen = screen?.actionPanel != null;

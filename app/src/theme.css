@@ -78,6 +78,7 @@ input::placeholder {
   border-radius: 4px;
 }
 .section {
+  scroll-margin-top: 12px;
   margin: 8px 10px 4px;
   font-size: 11.5px;
   font-weight: 600;
@@ -92,6 +93,7 @@ input::placeholder {
   border-radius: var(--sl-radius);
   content-visibility: auto;
   contain-intrinsic-size: auto 40px;
+  scroll-margin-block: 4px 8px;
 }
 .section:not(:first-child) {
   margin-top: 14px;
