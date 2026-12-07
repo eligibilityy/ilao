@@ -3,7 +3,15 @@ use nucleo_matcher::{
     pattern::{CaseMatching, Normalization, Pattern},
 };
 
-use crate::{RootResult, Timestamp, frecency::Frecency, protocol::Ranking};
+use crate::{RootResult, Source, Timestamp, frecency::Frecency, protocol::Ranking};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Step {
+    ExactTitle,
+    Initials,
+    WordStart,
+    Fuzzy,
+}
 
 pub(crate) fn rank(query: &str, results: Vec<RootResult>, frecency: &Frecency, now: Timestamp) -> Vec<RootResult> {
     let (mut from_query, results): (Vec<_>, Vec<_>) =
@@ -11,24 +19,58 @@ pub(crate) fn rank(query: &str, results: Vec<RootResult>, frecency: &Frecency, n
     let pattern = Pattern::parse(query, CaseMatching::Ignore, Normalization::Smart);
     let mut matcher = Matcher::new(Config::DEFAULT);
     let mut buf = vec![];
-    let typed: String = query.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase).collect();
-    let mut scored: Vec<(bool, f64, RootResult)> = results
+    let typed = query.trim().to_lowercase();
+    let squashed: String = typed.chars().filter(|c| !c.is_whitespace()).collect();
+    let mut scored: Vec<(Step, f64, RootResult)> = results
         .into_iter()
         .filter_map(|r| {
             let score = best_score(&pattern, &mut matcher, &mut buf, &r.row.title, &r.search_terms)?;
-            let by_initials = typed.chars().count() >= 2 && initials(&r.row.title).starts_with(&typed);
-            let boosted = f64::from(score) * (1.0 + frecency.boost(&r.row.id, now));
-            Some((by_initials, boosted, r))
+            let step = step_of(&typed, &squashed, &r);
+            let used = frecency.score(&r.row.id, now);
+            let weight = match step {
+                Step::Fuzzy => f64::from(score) * (1.0 + frecency.boost(&r.row.id, now)),
+                _ => used,
+            };
+            Some((step, weight, r))
         })
         .collect();
-    scored.sort_by(|(ia, a, ra), (ib, b, rb)| {
-        ib.cmp(ia)
+    scored.sort_by(|(sa, a, ra), (sb, b, rb)| {
+        sa.cmp(sb)
             .then(b.total_cmp(a))
+            .then(is_command(ra).cmp(&is_command(rb)))
             .then(ra.row.title.len().cmp(&rb.row.title.len()))
             .then(ra.row.title.cmp(&rb.row.title))
     });
     from_query.extend(scored.into_iter().map(|(_, _, r)| r));
     from_query
+}
+
+fn step_of(typed: &str, squashed: &str, result: &RootResult) -> Step {
+    let title = result.row.title.to_lowercase();
+    if title == typed {
+        Step::ExactTitle
+    } else if squashed.chars().count() >= 2 && initials(&title).starts_with(squashed) {
+        Step::Initials
+    } else if starts_a_word(&title, typed)
+        || result.search_terms.iter().any(|t| starts_a_word(&t.to_lowercase(), typed))
+    {
+        Step::WordStart
+    } else {
+        Step::Fuzzy
+    }
+}
+
+fn starts_a_word(text: &str, typed: &str) -> bool {
+    let mut previous: Option<char> = None;
+    text.char_indices().any(|(at, c)| {
+        let starts = previous.is_none_or(|p| !p.is_alphanumeric()) && c.is_alphanumeric();
+        previous = Some(c);
+        starts && text[at..].starts_with(typed)
+    })
+}
+
+fn is_command(result: &RootResult) -> bool {
+    matches!(result.source, Source::Command { .. })
 }
 
 pub(crate) fn matching<'a>(query: &str, items: impl IntoIterator<Item = (&'a str, &'a [String])>) -> Vec<usize> {
