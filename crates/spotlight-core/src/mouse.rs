@@ -4,10 +4,7 @@ impl Launcher {
     pub(crate) fn double_clicked(&mut self, target: Target) -> Vec<Effect> {
         match target {
             Target::Action(place) => self.run_shown_action(place),
-            Target::Result(_) if self.action_panel.is_some() => {
-                self.action_panel = None;
-                vec![]
-            }
+            Target::Result(_) if self.action_panel.is_some() => self.close_panel_from_behind(),
             Target::Result(place) if place < self.results.len() => {
                 self.selected = place;
                 self.run_acted_on(PRIMARY)
@@ -26,8 +23,7 @@ impl Launcher {
                 Target::ActionsButton => self.toggle_action_panel(),
                 Target::PrimaryAction => self.run_acted_on(PRIMARY),
                 Target::Result(_) | Target::Elsewhere | Target::Confirm | Target::Cancel | Target::Field(_) => {
-                    self.action_panel = None;
-                    vec![]
+                    self.close_panel_from_behind()
                 }
             };
         }
@@ -44,6 +40,10 @@ impl Launcher {
     }
 
     pub(crate) fn right_clicked(&mut self, target: Target) -> Vec<Effect> {
+        if let Target::Action(place) = target {
+            self.select_shown_action(place);
+            return vec![];
+        }
         self.action_panel = None;
         match target {
             Target::Result(place) if place < self.results.len() => {
@@ -52,5 +52,11 @@ impl Launcher {
             }
             _ => vec![],
         }
+    }
+
+    fn close_panel_from_behind(&mut self) -> Vec<Effect> {
+        self.action_panel = None;
+        self.panel_closed_by_click = true;
+        vec![]
     }
 }

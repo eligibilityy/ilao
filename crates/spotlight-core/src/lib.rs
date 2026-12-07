@@ -532,6 +532,7 @@ pub struct Launcher {
     frecency: Frecency,
     now: Timestamp,
     action_panel: Option<actions::OpenActionPanel>,
+    panel_closed_by_click: bool,
     confirming: Option<actions::Confirming>,
     reselect: Option<String>,
     hidden_at: Option<Timestamp>,
@@ -577,6 +578,7 @@ impl Launcher {
             frecency,
             now: Timestamp(0),
             action_panel: None,
+            panel_closed_by_click: false,
             confirming: None,
             reselect: None,
             hidden_at: None,
@@ -607,21 +609,11 @@ impl Launcher {
         if let Input::Key(_) | Input::Shortcut(_) = input {
             self.stop_waiting();
         }
-        if let Input::Key(_)
-        | Input::Shortcut(_)
-        | Input::Clicked(_)
-        | Input::DoubleClicked(_)
-        | Input::RightClicked(_) = input
-        {
+        let panel_closed_by_click = std::mem::take(&mut self.panel_closed_by_click);
+        if input.is_key() || input.is_click() {
             self.reselect = None;
         }
-        if let Input::Key(_)
-        | Input::Shortcut(_)
-        | Input::QueryChanged(_)
-        | Input::ActionFilterChanged(_)
-        | Input::Clicked(_)
-        | Input::DoubleClicked(_)
-        | Input::RightClicked(_) = input
+        if input.is_key() || input.is_click() || matches!(input, Input::QueryChanged(_) | Input::ActionFilterChanged(_))
         {
             self.toast = None;
         }
@@ -647,6 +639,7 @@ impl Launcher {
                 self.search()
             }
             Input::Key(key) if self.action_panel.is_some() => self.action_panel_key(key),
+            Input::DoubleClicked(_) if panel_closed_by_click => vec![],
             Input::DoubleClicked(target) => self.double_clicked(target),
             Input::Clicked(target) => self.clicked(target),
             Input::RightClicked(target) => self.right_clicked(target),
@@ -874,6 +867,16 @@ impl Launcher {
         self.query_revision = self.query_revision.wrapping_add(1);
         self.select_top();
         self.search()
+    }
+}
+
+impl Input {
+    fn is_key(&self) -> bool {
+        matches!(self, Input::Key(_) | Input::Shortcut(_))
+    }
+
+    fn is_click(&self) -> bool {
+        matches!(self, Input::Clicked(_) | Input::DoubleClicked(_) | Input::RightClicked(_))
     }
 }
 

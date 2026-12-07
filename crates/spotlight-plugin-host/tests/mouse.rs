@@ -116,3 +116,25 @@ fn rows_that_are_not_there_are_ignored() {
     assert_eq!(selected(&launcher), Some(0));
     assert_eq!(launched(&launcher), Vec::<String>::new());
 }
+
+#[test]
+fn double_clicking_a_result_behind_the_action_panel_only_closes_it() {
+    let mut launcher = open_with_two_results();
+    launcher.click(Target::ActionsButton);
+
+    launcher.click(Target::Result(1));
+    launcher.double_click(Target::Result(1));
+
+    assert!(!panel_open(&launcher));
+    assert_eq!(launched(&launcher), Vec::<String>::new());
+}
+
+#[test]
+fn right_clicking_an_action_selects_it_and_keeps_the_panel_open() {
+    let mut launcher = open_with_two_results();
+    launcher.click(Target::ActionsButton);
+
+    launcher.right_click(Target::Action(2));
+
+    assert_eq!(launcher.screen().action_panel.unwrap().selected, Some(2));
+}

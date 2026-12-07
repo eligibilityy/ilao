@@ -105,12 +105,14 @@ input::placeholder {
   background: var(--sl-selection);
 }
 .result,
+.answer,
 .action,
 .cell {
   position: relative;
   isolation: isolate;
 }
 .result::before,
+.answer::before,
 .action::before,
 .cell::before {
   content: "";
@@ -124,12 +126,14 @@ input::placeholder {
   pointer-events: none;
 }
 .result:hover::before,
+.answer:hover::before,
 .action:hover::before,
 .cell:hover::before {
   opacity: 1;
   transition-duration: var(--sl-hover-in);
 }
 .result.selected::before,
+.answer.selected::before,
 .action.selected::before,
 .cell.selected::before {
   display: none;

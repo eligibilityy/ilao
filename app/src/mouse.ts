@@ -7,7 +7,7 @@ export function mouseTarget(target: Target, send: (input: Input) => void) {
     onMouseDown: (e: MouseEvent) => e.preventDefault(),
     onClick: (e: MouseEvent) => {
       e.stopPropagation();
-      send({ type: "clicked", value: target });
+      if (e.detail < 2) send({ type: "clicked", value: target });
     },
     onDoubleClick: (e: MouseEvent) => {
       e.stopPropagation();
