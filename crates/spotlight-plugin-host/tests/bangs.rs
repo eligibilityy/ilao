@@ -204,3 +204,12 @@ fn a_bang_of_your_own_can_be_edited_and_removed() {
     search_with_bang(&mut launcher, "!mine lofi");
     assert_eq!(launcher.titles(), ["No Bang !mine"]);
 }
+
+#[test]
+fn bang_suggestions_are_ordinary_rows_not_answers() {
+    let launcher = type_bang("!");
+
+    let rows = launcher.screen().root_search().results.clone();
+    assert!(!rows.is_empty());
+    assert!(rows.iter().all(|r| !r.answer), "{:?}", rows.iter().map(|r| &r.title).collect::<Vec<_>>());
+}

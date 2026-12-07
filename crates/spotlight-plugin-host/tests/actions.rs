@@ -47,6 +47,7 @@ impl Plugin for Notes {
             completion: None,
             detail: None,
             search_terms: vec![],
+            answer: false,
         }])
     }
 

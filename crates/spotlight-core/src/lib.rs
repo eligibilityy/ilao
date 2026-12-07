@@ -832,6 +832,7 @@ impl Launcher {
                     completion: result.completion.clone(),
                     detail: None,
                     search_terms: result.search_terms.clone(),
+                    answer: result.row.answer,
                 },
             };
             self.frecency.see(&result.row.id, seen);

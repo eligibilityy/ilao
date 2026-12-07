@@ -309,7 +309,7 @@ impl Launcher {
                     title: r.title,
                     subtitle: r.subtitle,
                     icon: r.icon,
-                    answer: r.ranking == Ranking::FromQuery,
+                    answer: r.answer,
                     keyword: None,
                 },
                 source: Source::PluginResult { plugin, result_id: r.id },

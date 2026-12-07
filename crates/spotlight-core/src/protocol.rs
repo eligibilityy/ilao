@@ -229,6 +229,10 @@ pub struct ResultSpec {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
     pub search_terms: Vec<String>,
+    /// Drawn large, as the answer to what was typed, such as a calculation.
+    #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub answer: bool,
 }
 
 impl ResultSpec {
@@ -243,6 +247,7 @@ impl ResultSpec {
             completion: None,
             detail: None,
             search_terms: vec![],
+            answer: false,
         }
     }
 }

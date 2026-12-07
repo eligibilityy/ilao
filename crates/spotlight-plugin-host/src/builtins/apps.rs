@@ -32,6 +32,7 @@ impl Plugin for AppsPlugin {
                 subtitle: "App".into(),
                 ranking: Ranking::ByTitle,
                 search_terms: vec![],
+                answer: false,
             })
             .collect();
         RootSearchAnswer::Now(apps)

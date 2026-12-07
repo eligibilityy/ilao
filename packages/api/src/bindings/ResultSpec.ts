@@ -8,4 +8,8 @@ export type ResultSpec = { id: string, title: string, subtitle?: string, icon?: 
 /**
  * Other words the Result is found by besides its title, such as "wifi" for "Wi-Fi".
  */
-searchTerms?: Array<string>, };
+searchTerms?: Array<string>, 
+/**
+ * Drawn large, as the answer to what was typed, such as a calculation.
+ */
+answer?: boolean, };
