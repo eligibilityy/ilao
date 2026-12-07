@@ -381,6 +381,8 @@ pub struct ResultRow {
     pub icon: Option<Icon>,
     pub answer: bool,
     pub keyword: Option<String>,
+    /// Where the row comes from, shown once something is typed: "Command", or the name of the Plugin that added it.
+    pub source: Option<String>,
 }
 
 #[cfg_attr(test, derive(schemars::JsonSchema))]
@@ -813,7 +815,12 @@ impl Launcher {
     }
 
     fn list_screen(&self) -> ListView {
-        let results: Vec<ResultRow> = self.results.iter().map(|r| r.row.clone()).collect();
+        let labelled = !self.in_command_view() && !self.query.is_empty();
+        let results: Vec<ResultRow> = self
+            .results
+            .iter()
+            .map(|r| ResultRow { source: labelled.then(|| self.source_label(&r.source)), ..r.row.clone() })
+            .collect();
         let selected = (!results.is_empty()).then_some(self.selected);
         let primary_action =
             self.results.get(self.selected).and_then(|r| r.actions.get(PRIMARY)).map(|a| a.title.clone());
@@ -831,6 +838,13 @@ impl Launcher {
             layout,
             detail,
             form: self.form_screen(),
+        }
+    }
+
+    fn source_label(&self, source: &Source) -> String {
+        match source {
+            Source::Command { .. } | Source::Fallback { .. } => "Command".into(),
+            Source::PluginResult { plugin, .. } | Source::ViewResult { plugin, .. } => self.manifest_of(*plugin).name,
         }
     }
 
