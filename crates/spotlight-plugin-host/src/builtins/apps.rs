@@ -58,18 +58,16 @@ const OPEN_FILE_LOCATION: &str = "open-file-location";
 const COPY_PATH: &str = "copy-path";
 
 fn actions(app: &App) -> Vec<ActionSpec> {
-    let open = ActionSpec::new(OPEN, "Open").with_icon(Icon::symbol(Symbol::Window));
+    let open = ActionSpec::new(OPEN, "Open").with_icon(Symbol::Window);
     if app.path.is_none() {
         return vec![open];
     }
     vec![
         open,
-        ActionSpec::new(RUN_AS_ADMINISTRATOR, "Run as Administrator").with_icon(Icon::symbol(Symbol::Shield)),
+        ActionSpec::new(RUN_AS_ADMINISTRATOR, "Run as Administrator").with_icon(Symbol::Shield),
         ActionSpec::new(OPEN_FILE_LOCATION, "Open File Location")
-            .with_icon(Icon::symbol(Symbol::Folder))
+            .with_icon(Symbol::Folder)
             .with_shortcut(Shortcut::ctrl_shift("F")),
-        ActionSpec::new(COPY_PATH, "Copy Path")
-            .with_icon(Icon::symbol(Symbol::Copy))
-            .with_shortcut(Shortcut::ctrl_shift("C")),
+        ActionSpec::new(COPY_PATH, "Copy Path").with_icon(Symbol::Copy).with_shortcut(Shortcut::ctrl_shift("C")),
     ]
 }

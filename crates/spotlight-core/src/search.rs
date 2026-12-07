@@ -1,6 +1,6 @@
 use crate::{
-    Effect, Icon, Launcher, PRIMARY, RECENT_LIMIT, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Section, Source,
-    Symbol, Timer, Toast, icons,
+    Effect, Launcher, PRIMARY, RECENT_LIMIT, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Section, Source, Symbol,
+    Timer, Toast, icons,
     protocol::{ActionSpec, PluginFailure, QueryId, Ranking, ResultSpec, RootSearchAnswer, RootSearchQuery},
     ranking,
 };
@@ -335,7 +335,7 @@ impl Launcher {
 }
 
 fn run_command() -> ActionSpec {
-    ActionSpec::new("run", "Run Command").with_icon(Icon::symbol(Symbol::Play))
+    ActionSpec::new("run", "Run Command").with_icon(Symbol::Play)
 }
 
 pub(crate) fn result_id(plugin_id: &str, id_in_plugin: &str) -> String {

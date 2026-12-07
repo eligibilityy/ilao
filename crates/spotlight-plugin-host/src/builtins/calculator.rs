@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use spotlight_core::{
-    Icon, Symbol,
+    Symbol,
     protocol::{
         ActionRun, ActionSpec, Answer, Manifest, Permission, Plugin, Ranking, Request, ResultSpec, RootSearchAnswer,
         RootSearchQuery,
@@ -52,7 +52,7 @@ fn calculate(query: &str) -> Option<ResultSpec> {
         subtitle: "Calculator".into(),
         icon: None,
         ranking: Ranking::FromQuery,
-        actions: vec![ActionSpec::new("copy", "Copy Answer").with_icon(Icon::symbol(Symbol::Copy))],
+        actions: vec![ActionSpec::new("copy", "Copy Answer").with_icon(Symbol::Copy)],
         completion: None,
         detail: None,
         search_terms: vec![],

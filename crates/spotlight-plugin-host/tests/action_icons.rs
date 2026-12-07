@@ -1,7 +1,7 @@
 mod common;
 
 use common::{FakeCatalog, FakeDesktop, START_MENU, plugin_inbox, wait_until};
-use spotlight_core::{Copied, Key, Layout, Shortcut, Target, testing::Harness};
+use spotlight_core::{Copied, Key, Layout, Shortcut, Target, View, protocol::FieldValue, testing::Harness};
 use spotlight_plugin_host::{FileIndex, FoundFile, IndexUnavailable, builtin_plugins};
 
 struct SomeFiles;
@@ -31,27 +31,36 @@ fn search_answered_later(launcher: &mut Harness, query: &str) {
     launcher.wait_for_answer();
 }
 
+fn view_title(launcher: &Harness) -> String {
+    match launcher.screen().view {
+        View::Command(view) => view.title,
+        View::RootSearch(_) => "Root Search".into(),
+    }
+}
+
 fn actions_without_icons(launcher: &mut Harness) -> Vec<String> {
     let list = launcher.screen().list().clone();
-    let rows = if list.layout == Layout::Form { 1 } else { list.results.len() };
-    assert!(rows > 0, "nothing to check for {:?}", list.query);
+    let row_count = if list.layout == Layout::Form { 1 } else { list.results.len() };
+    assert!(row_count > 0, "nothing to check in {}", view_title(launcher));
     let mut missing = vec![];
-    for at in 0..rows {
+    for at in 0..row_count {
         if list.layout != Layout::Form {
             launcher.click(Target::Result(at));
         }
         launcher.press_shortcut(Shortcut::ctrl("K"));
         let panel = launcher.screen().action_panel.expect("the Action Panel is open");
-        let row = &list.results[at].title;
-        missing.extend(panel.actions.iter().filter(|a| a.icon.is_none()).map(|a| format!("{row}: {}", a.title)));
+        let title = &list.results[at].title;
+        assert!(!panel.actions.is_empty(), "{title} has no Actions to check");
+        missing.extend(panel.actions.iter().filter(|a| a.icon.is_none()).map(|a| format!("{title}: {}", a.title)));
         launcher.press(Key::Escape);
     }
     missing
 }
 
-fn assert_all_have_icons(launcher: &mut Harness) {
+fn assert_all_have_icons(launcher: &mut Harness, view: &str) {
+    assert_eq!(view_title(launcher), view);
     let missing = actions_without_icons(launcher);
-    assert!(missing.is_empty(), "Actions without an icon: {missing:#?}");
+    assert!(missing.is_empty(), "Actions without an icon in {view}: {missing:#?}");
 }
 
 #[test]
@@ -60,7 +69,7 @@ fn every_action_on_a_root_search_row_has_an_icon() {
 
     for query in ["quit", "paint", "display", "2+2", "!g cats", "!", "zzqx"] {
         search_answered_later(&mut launcher, query);
-        assert_all_have_icons(&mut launcher);
+        assert_all_have_icons(&mut launcher, "Root Search");
     }
 }
 
@@ -69,40 +78,65 @@ fn every_action_in_the_rust_built_in_views_has_an_icon() {
     let mut clipboard = launcher();
     clipboard.copied(Copied::Text { text: "hello".into() });
     search(&mut clipboard, "clip ");
-    assert_all_have_icons(&mut clipboard);
+    assert_all_have_icons(&mut clipboard, "Clipboard History");
 
     let mut files = launcher();
     search_answered_later(&mut files, "f report");
-    assert_all_have_icons(&mut files);
+    assert_all_have_icons(&mut files, "Search Files");
 
     let mut windows = launcher();
     search(&mut windows, "w ");
-    assert_all_have_icons(&mut windows);
+    assert_all_have_icons(&mut windows, "Switch Windows");
 
     let mut quit_apps = launcher();
     search(&mut quit_apps, "quit apps");
     quit_apps.press(Key::Enter);
-    assert_all_have_icons(&mut quit_apps);
+    assert_all_have_icons(&mut quit_apps, "Quit Apps");
 }
 
 #[test]
 fn every_action_in_the_typescript_built_in_views_has_an_icon() {
-    for query in ["snip ", "bangs ", "e smile"] {
+    for (query, view) in
+        [("snip ", "Search Snippets"), ("bangs ", "Manage Bangs"), ("e smile", "Search Emoji & Symbols")]
+    {
         let mut launcher = launcher();
         search_answered_later(&mut launcher, query);
-        assert_all_have_icons(&mut launcher);
+        assert_all_have_icons(&mut launcher, view);
     }
 }
 
 #[test]
+fn every_action_on_a_custom_bang_has_an_icon() {
+    let mut launcher = launcher();
+    search_answered_later(&mut launcher, "bangs ");
+    launcher.press_shortcut(Shortcut::ctrl("N"));
+    wait_until(&mut launcher, |l| l.screen().list().layout == Layout::Form);
+    launcher.fill("keyword", FieldValue::text("mine"));
+    launcher.fill("name", FieldValue::text("My Wiki"));
+    launcher.fill("url", FieldValue::text("https://wiki.example/search?q={query}"));
+    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+    wait_until(&mut launcher, |l| l.titles().first().is_some_and(|t| t == "My Wiki"));
+
+    assert_all_have_icons(&mut launcher, "Manage Bangs");
+}
+
+#[test]
 fn every_action_in_the_built_in_forms_has_an_icon() {
-    for (query, create) in [("snip ", "N"), ("bangs ", "N")] {
+    for (query, form) in [("snip ", "Create Snippet"), ("bangs ", "Add Bang")] {
         let mut launcher = launcher();
         search_answered_later(&mut launcher, query);
-        launcher.press_shortcut(Shortcut::ctrl(create));
+        launcher.press_shortcut(Shortcut::ctrl("N"));
         wait_until(&mut launcher, |l| l.screen().list().layout == Layout::Form);
-        assert_all_have_icons(&mut launcher);
+        assert_all_have_icons(&mut launcher, form);
     }
+}
+
+fn open_in_settings(launcher: &mut Harness, title: &str) {
+    launcher.type_over(title);
+    let at = launcher.titles().iter().position(|t| t == title);
+    let at = at.unwrap_or_else(|| panic!("no {title} in {:?}", launcher.titles()));
+    launcher.click(Target::Result(at));
+    launcher.press(Key::Enter);
 }
 
 fn in_settings(path: &[&str]) -> Harness {
@@ -110,28 +144,39 @@ fn in_settings(path: &[&str]) -> Harness {
     search(&mut launcher, "Open Settings");
     launcher.press(Key::Enter);
     for title in path {
-        launcher.type_over(title);
-        let at = launcher.titles().iter().position(|t| t == title);
-        let at = at.unwrap_or_else(|| panic!("no {title} in {:?}", launcher.titles()));
-        launcher.click(Target::Result(at));
-        launcher.press(Key::Enter);
+        open_in_settings(&mut launcher, title);
     }
     launcher
 }
 
 #[test]
 fn every_action_in_the_settings_views_has_an_icon() {
-    for path in [
-        &[][..],
-        &["Theme"],
-        &["Clipboard History"],
-        &["Bangs"],
-        &["Hotkey"],
-        &["Clipboard History", "Clipboard History Settings"],
+    for (path, view) in [
+        (&[][..], "Settings"),
+        (&["Theme"], "Theme"),
+        (&["Clipboard History"], "Clipboard History"),
+        (&["Bangs"], "Bangs"),
+        (&["Hotkey"], "Change Hotkey"),
+        (&["Clipboard History", "Clipboard History Settings"], "Clipboard History Settings"),
     ] {
         let mut launcher = in_settings(path);
-        assert_all_have_icons(&mut launcher);
+        assert_all_have_icons(&mut launcher, view);
     }
+}
+
+#[test]
+fn enabling_a_disabled_plugin_has_an_icon() {
+    let mut launcher = in_settings(&[]);
+    launcher.type_over("Calculator");
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+    launcher.type_text("Disable Plugin");
+    launcher.press(Key::Enter);
+    launcher.type_over("Calculator");
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+
+    let panel = launcher.screen().action_panel.expect("the Action Panel is open");
+    let enable = panel.actions.iter().find(|a| a.title == "Enable Plugin").expect("the Plugin is disabled");
+    assert!(enable.icon.is_some());
 }
 
 #[test]
@@ -144,6 +189,5 @@ fn the_keyword_form_has_an_icon_on_its_action() {
     launcher.type_text("Change Keyword");
     launcher.press(Key::Enter);
 
-    assert_eq!(launcher.screen().list().layout, Layout::Form);
-    assert_all_have_icons(&mut launcher);
+    assert_all_have_icons(&mut launcher, "Keyword for Clipboard History");
 }

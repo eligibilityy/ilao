@@ -85,13 +85,11 @@ fn file_result(file: FoundFile) -> ResultSpec {
         subtitle: folder.to_string(),
         icon: Some(Icon::File { path: file.path.clone() }),
         actions: vec![
-            ActionSpec::new(OPEN, "Open").with_icon(Icon::symbol(Symbol::Window)),
-            ActionSpec::new(REVEAL, "Reveal in Explorer").with_icon(Icon::symbol(Symbol::Folder)),
-            ActionSpec::new(COPY_PATH, "Copy Path")
-                .with_icon(Icon::symbol(Symbol::Copy))
-                .with_shortcut(Shortcut::ctrl_shift("C")),
+            ActionSpec::new(OPEN, "Open").with_icon(Symbol::Window),
+            ActionSpec::new(REVEAL, "Reveal in Explorer").with_icon(Symbol::Folder),
+            ActionSpec::new(COPY_PATH, "Copy Path").with_icon(Symbol::Copy).with_shortcut(Shortcut::ctrl_shift("C")),
             ActionSpec::new(OPEN_WITH, "Open With…")
-                .with_icon(Icon::symbol(Symbol::ExternalLink))
+                .with_icon(Symbol::ExternalLink)
                 .with_shortcut(Shortcut::ctrl_shift("O")),
         ],
         ..ResultSpec::new(&file.path, name)
@@ -106,7 +104,7 @@ fn install_everything() -> ResultSpec {
     ResultSpec {
         subtitle: "File Search finds files through Everything, which isn't running".into(),
         icon: Some(Icon::symbol(Symbol::Globe)),
-        actions: vec![ActionSpec::new(OPEN, "Open voidtools.com").with_icon(Icon::symbol(Symbol::Globe))],
+        actions: vec![ActionSpec::new(OPEN, "Open voidtools.com").with_icon(Symbol::Globe)],
         ..ResultSpec::new(INSTALL_EVERYTHING, "Install or start Everything")
     }
 }

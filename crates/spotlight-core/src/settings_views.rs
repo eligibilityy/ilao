@@ -4,7 +4,7 @@ use std::{
 };
 
 use crate::{
-    Icon, Layout, Symbol,
+    Layout, Symbol,
     protocol::{
         ActionRun, ActionSpec, Answer, CommandMode, CommandSpec, FieldKind, FieldSpec, FieldValue, Manifest, Plugin,
         Request, ResultSpec, SettingKind, SettingSpec, SettingValue, SettingValues, ViewAnswer, ViewQuery, ViewSpec,
@@ -246,7 +246,7 @@ fn list(results: Vec<ResultSpec>, title: Option<String>) -> ViewSpec {
 
 fn toggle(enabled: bool, what: &str) -> ActionSpec {
     let (verb, symbol) = if enabled { ("Disable", Symbol::ToggleLeft) } else { ("Enable", Symbol::ToggleRight) };
-    ActionSpec::new(TOGGLE, &format!("{verb} {what}")).with_icon(Icon::symbol(symbol))
+    ActionSpec::new(TOGGLE, &format!("{verb} {what}")).with_icon(symbol)
 }
 
 fn overview(snapshot: &SettingsSnapshot) -> ViewSpec {
@@ -255,22 +255,19 @@ fn overview(snapshot: &SettingsSnapshot) -> ViewSpec {
             "hotkey",
             "Hotkey",
             &snapshot.hotkey,
-            vec![ActionSpec::new(OPEN, "Change Hotkey").with_icon(Icon::symbol(Symbol::Keyboard))],
+            vec![ActionSpec::new(OPEN, "Change Hotkey").with_icon(Symbol::Keyboard)],
         ),
         row(
             "theme",
             "Theme",
             &snapshot.theme_name(),
-            vec![ActionSpec::new(OPEN, "Choose Theme").with_icon(Icon::symbol(Symbol::Palette))],
+            vec![ActionSpec::new(OPEN, "Choose Theme").with_icon(Symbol::Palette)],
         ),
     ];
     for manifest in &snapshot.plugins {
         let enabled = snapshot.settings.enabled(&manifest.id);
         let subtitle = if enabled { "Plugin" } else { "Plugin · Disabled" };
-        let actions = vec![
-            ActionSpec::new(OPEN, "Show Commands").with_icon(Icon::symbol(Symbol::List)),
-            toggle(enabled, "Plugin"),
-        ];
+        let actions = vec![ActionSpec::new(OPEN, "Show Commands").with_icon(Symbol::List), toggle(enabled, "Plugin")];
         results.push(row(&format!("plugin/{}", manifest.id), &manifest.name, subtitle, actions));
     }
     list(results, Some("Settings".into()))
@@ -301,7 +298,7 @@ fn plugin_view(snapshot: &SettingsSnapshot, manifest: &Manifest) -> ViewSpec {
             "settings",
             &title,
             "",
-            vec![ActionSpec::new(OPEN, "Edit Settings").with_icon(Icon::symbol(Symbol::Settings))],
+            vec![ActionSpec::new(OPEN, "Edit Settings").with_icon(Symbol::Settings)],
         ));
     }
     for command in &manifest.commands {
@@ -313,7 +310,7 @@ fn plugin_view(snapshot: &SettingsSnapshot, manifest: &Manifest) -> ViewSpec {
                 Some(keyword) => format!("Keyword: {keyword}"),
                 None => "No Keyword".into(),
             });
-            actions.push(ActionSpec::new(KEYWORD, "Change Keyword").with_icon(Icon::symbol(Symbol::Type)));
+            actions.push(ActionSpec::new(KEYWORD, "Change Keyword").with_icon(Symbol::Type));
         }
         if !on {
             about.push("Disabled".into());
@@ -332,7 +329,7 @@ fn plugin_view(snapshot: &SettingsSnapshot, manifest: &Manifest) -> ViewSpec {
 fn form(title: &str, fields: Vec<FieldSpec>, save: &str) -> ViewSpec {
     ViewSpec {
         results: vec![ResultSpec {
-            actions: vec![ActionSpec::new(SAVE, save).with_icon(Icon::symbol(Symbol::Check))],
+            actions: vec![ActionSpec::new(SAVE, save).with_icon(Symbol::Check)],
             ..ResultSpec::new(FORM, title)
         }],
         layout: Layout::Form,
@@ -411,5 +408,5 @@ fn keyword_problem(snapshot: &SettingsSnapshot, plugin: &str, command: &str, key
 }
 
 fn use_theme() -> ActionSpec {
-    ActionSpec::new(SAVE, "Use Theme").with_icon(Icon::symbol(Symbol::Check))
+    ActionSpec::new(SAVE, "Use Theme").with_icon(Symbol::Check)
 }

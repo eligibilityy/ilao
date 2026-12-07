@@ -304,8 +304,8 @@ impl ActionSpec {
         Self { id: id.into(), title: title.into(), icon: None, shortcut: None, confirm: None }
     }
 
-    pub fn with_icon(self, icon: Icon) -> Self {
-        Self { icon: Some(icon), ..self }
+    pub fn with_icon(self, symbol: Symbol) -> Self {
+        Self { icon: Some(Icon::symbol(symbol)), ..self }
     }
 
     pub fn with_shortcut(self, shortcut: Shortcut) -> Self {

@@ -10,7 +10,7 @@ import type { Detail as DetailSpec } from "../../../app/src/bindings/Detail";
 import type { Icon } from "../../../app/src/bindings/Icon";
 import type { MetadataEntry } from "../../../app/src/bindings/MetadataEntry";
 import type { Shortcut } from "../../../app/src/bindings/Shortcut";
-import type { Symbol } from "../../../app/src/bindings/Symbol";
+import type { Symbol as SymbolName } from "../../../app/src/bindings/Symbol";
 import { jsx, type Component, type Element, type Node } from "./jsx-runtime";
 
 const DRAWN = Symbol("drawn");
@@ -199,8 +199,8 @@ export const Action: Component<ActionProps> & {
     jsx(Action as Component<never>, { title, icon, ...rest, onAction: () => __spotlight.copy(content) }),
 });
 
-function symbol(symbol: Symbol): Icon {
-  return { type: "symbol", symbol };
+function symbol(name: SymbolName): Icon {
+  return { type: "symbol", symbol: name };
 }
 
 interface Rendered {
