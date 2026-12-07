@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 pub const MANIFEST_SCHEMA: &str = include_str!("../plugins/manifest.schema.json");
 pub const MANIFEST_SCHEMA_FILE_NAME: &str = "manifest.schema.json";
 
-use crate::{Color, Detail, Icon, Layout, Shortcut, Symbol, Timestamp};
+use crate::{Accessory, Color, Detail, Icon, Layout, Shortcut, Symbol, Timestamp};
 
 pub trait Plugin: Send {
     fn manifest(&self) -> Manifest;
@@ -233,6 +233,10 @@ pub struct ResultSpec {
     #[serde(default)]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub answer: bool,
+    /// Drawn at the right of a list row, before its Keyword and where it comes from.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<Accessory>>", optional))]
+    pub accessories: Vec<Accessory>,
 }
 
 impl ResultSpec {
@@ -248,6 +252,7 @@ impl ResultSpec {
             detail: None,
             search_terms: vec![],
             answer: false,
+            accessories: vec![],
         }
     }
 }

@@ -3,7 +3,7 @@ mod common;
 use std::time::Duration;
 
 use common::{FakeCatalog, START_MENU, plugin_inbox};
-use spotlight_core::{Icon, Key, Symbol, Toast, View, protocol::Manifest, testing::Harness};
+use spotlight_core::{Accessory, Icon, Key, Symbol, Toast, View, protocol::Manifest, testing::Harness};
 use spotlight_plugin_host::{
     rust_plugins,
     typescript::{Limits, TypeScriptPlugin},
@@ -140,6 +140,41 @@ fn a_view_naming_a_symbol_that_does_not_exist_fails_and_says_which() {
 #[test]
 fn a_view_with_a_colour_that_is_not_hex_fails_and_says_how_to_write_one() {
     let launcher = launcher_showing_icon(r#"{ type: "symbol", symbol: "clipboard", color: "purple" }"#);
+
+    let toast = launcher.screen().toast.clone().expect("a toast");
+    assert_eq!(toast.title, "Greek failed");
+    assert!(toast.message.contains("#rrggbb"), "{}", toast.message);
+}
+
+fn launcher_showing_accessories(accessories: &str) -> Harness {
+    launcher_running(&format!(
+        r#"export default {{ commands: {{ browse: null }}, __view: {{
+            open: () => JSON.stringify({{ results: [{{ id: "a", title: "Alpha", accessories: {accessories} }}], filtering: true }}),
+            close: () => {{}} }} }};"#
+    ))
+}
+
+#[test]
+fn a_rows_accessories_reach_the_screen_in_order() {
+    let launcher = launcher_showing_accessories(
+        r##"[{ type: "text", text: "12 MB" }, { type: "tag", text: "New", color: "#30a46c" },
+            { type: "keys", keys: ["Ctrl", "Alt", "V"] }, { type: "state", on: false }]"##,
+    );
+
+    assert_eq!(
+        launcher.screen().list().results[0].accessories,
+        [
+            Accessory::Text { text: "12 MB".into() },
+            Accessory::Tag { text: "New".into(), color: Some("#30a46c".parse().unwrap()) },
+            Accessory::Keys { keys: vec!["Ctrl".into(), "Alt".into(), "V".into()] },
+            Accessory::State { on: false },
+        ]
+    );
+}
+
+#[test]
+fn a_tag_with_a_colour_that_is_not_hex_fails_the_view() {
+    let launcher = launcher_showing_accessories(r#"[{ type: "tag", text: "New", color: "green" }]"#);
 
     let toast = launcher.screen().toast.clone().expect("a toast");
     assert_eq!(toast.title, "Greek failed");

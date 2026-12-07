@@ -1,8 +1,7 @@
 use spotlight_core::{
     Icon, Shortcut, Symbol,
     protocol::{
-        ActionRun, ActionSpec, Answer, Manifest, Plugin, Ranking, Request, ResultSpec, RootSearchAnswer,
-        RootSearchQuery,
+        ActionRun, ActionSpec, Answer, Manifest, Plugin, Request, ResultSpec, RootSearchAnswer, RootSearchQuery,
     },
 };
 
@@ -26,14 +25,8 @@ impl Plugin for AppsPlugin {
             .map(|app| ResultSpec {
                 icon: Some(Icon::App { id: app.id.clone() }),
                 actions: actions(&app),
-                completion: None,
-                detail: None,
-                id: app.id,
-                title: app.name,
                 subtitle: "App".into(),
-                ranking: Ranking::ByTitle,
-                search_terms: vec![],
-                answer: false,
+                ..ResultSpec::new(&app.id, &app.name)
             })
             .collect();
         RootSearchAnswer::Now(apps)

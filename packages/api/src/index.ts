@@ -12,6 +12,7 @@ export type { CommandSpec } from "./bindings/CommandSpec";
 export type { FallbackSpec } from "./bindings/FallbackSpec";
 export type { Permission } from "./bindings/Permission";
 export type { ResultSpec };
+export type { Accessory } from "../../../app/src/bindings/Accessory";
 export type { Icon } from "../../../app/src/bindings/Icon";
 export type { Symbol } from "../../../app/src/bindings/Symbol";
 export type { Color } from "../../../app/src/bindings/Color";

@@ -382,8 +382,29 @@ pub struct ResultRow {
     pub icon: Option<Icon>,
     pub answer: bool,
     pub keyword: Option<String>,
+    pub accessories: Vec<Accessory>,
     /// Where the row comes from, shown once something is typed: "Command", or the name of the Plugin that added it.
     pub source: Option<String>,
+}
+
+/// A small piece of information drawn at the right of a list row.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Accessory {
+    /// Muted text, such as "12 MB".
+    Text { text: String },
+    /// A small rounded label, tinted with `color` when it has one.
+    Tag {
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        color: Option<Color>,
+    },
+    /// Key caps, such as `["Ctrl", "Alt", "V"]`.
+    Keys { keys: Vec<String> },
+    /// Whether something is on, drawn as a small switch.
+    State { on: bool },
 }
 
 #[cfg_attr(test, derive(schemars::JsonSchema))]
@@ -879,6 +900,7 @@ impl Launcher {
                     detail: None,
                     search_terms: result.search_terms.clone(),
                     answer: result.row.answer,
+                    accessories: result.row.accessories.clone(),
                 },
             };
             self.frecency.see(&result.row.id, seen);

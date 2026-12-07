@@ -7,6 +7,7 @@ import type { FieldValue } from "./bindings/FieldValue";
 import type { ViewSpec } from "./bindings/ViewSpec";
 import type { ResultSpec } from "./bindings/ResultSpec";
 import type { Detail as DetailSpec } from "../../../app/src/bindings/Detail";
+import type { Accessory } from "../../../app/src/bindings/Accessory";
 import type { Icon } from "../../../app/src/bindings/Icon";
 import type { MetadataEntry } from "../../../app/src/bindings/MetadataEntry";
 import type { Shortcut } from "../../../app/src/bindings/Shortcut";
@@ -45,6 +46,8 @@ export interface ListItemProps {
   title: string;
   subtitle?: string;
   icon?: Icon;
+  /** Drawn at the right of the row: text, a tag, key caps or an on/off state. */
+  accessories?: Accessory[];
   actions?: Node;
   /** A `List.Item.Detail`, shown when the List has `isShowingDetail`. */
   detail?: Node;
@@ -394,7 +397,8 @@ function read(tree: Rendered[]): ViewSpec {
     const icon = props.content ? iconOf(props.content) : props.icon;
     const detailProps = item.detail.find((node) => node.drawn === "item-detail")?.props as DetailProps | undefined;
     const detail = detailProps && detailOf(detailProps);
-    return { id, title: props.title, subtitle: props.subtitle, icon, actions: actionsOf(id, item), detail };
+    const { title, subtitle, accessories } = props;
+    return { id, title, subtitle, icon, accessories, actions: actionsOf(id, item), detail };
   });
   const layout: ViewSpec["layout"] = grid
     ? { type: "grid", columns: Math.min(12, Math.max(1, Math.round((view.props as GridProps).columns ?? 5))) }

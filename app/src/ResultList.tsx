@@ -1,4 +1,5 @@
 import { Fragment, type Ref } from "react";
+import type { Accessory } from "./bindings/Accessory";
 import type { ResultRow } from "./bindings/ResultRow";
 import type { Input } from "./bindings/Input";
 import type { ListView } from "./bindings/ListView";
@@ -52,12 +53,40 @@ function Row({ row, selected, ...mouse }: { row: ResultRow; selected: boolean } 
       <IconView icon={row.icon} tile />
       <span className="title">{row.title}</span>
       {row.subtitle && <span className="subtitle">{row.subtitle}</span>}
-      {(row.keyword || row.source) && (
+      {(row.accessories.length > 0 || row.keyword || row.source) && (
         <span className="accessories">
+          {row.accessories.map((a, i) => (
+            <AccessoryView key={i} accessory={a} />
+          ))}
           {row.keyword && <kbd className="keyword">{row.keyword}</kbd>}
           {row.source && <span className="source">{row.source}</span>}
         </span>
       )}
     </div>
   );
+}
+
+function AccessoryView({ accessory }: { accessory: Accessory }) {
+  switch (accessory.type) {
+    case "text":
+      return <span className="accessory-text">{accessory.text}</span>;
+    case "tag":
+      return (
+        <span className="tag" style={accessory.color ? { color: accessory.color } : undefined}>
+          {accessory.text}
+        </span>
+      );
+    case "keys":
+      return (
+        <span className="keys">
+          {accessory.keys.map((key, i) => (
+            <kbd key={i}>{key}</kbd>
+          ))}
+        </span>
+      );
+    case "state":
+      return (
+        <span className={accessory.on ? "state on" : "state"} role="img" aria-label={accessory.on ? "On" : "Off"} />
+      );
+  }
 }

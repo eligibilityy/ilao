@@ -64,6 +64,7 @@ fn result(title: &str) -> ResultSpec {
         detail: None,
         search_terms: vec![],
         answer: false,
+        accessories: vec![],
     }
 }
 

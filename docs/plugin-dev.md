@@ -71,6 +71,24 @@ const icon = { type: "brand", path: siYoutube.path, color: `#${siYoutube.hex}` }
 
 Logos are trademarks: use one only for the service it names. A logo on a light colour, such as IMDb's yellow, is drawn dark instead of white.
 
+## Accessories
+
+A Result may show small pieces of information at the right of its row, before its Keyword and the label saying where it comes from. Each is `text` (muted), a `tag` (a small rounded label, tinted with an optional `color`), `keys` (key caps) or a `state` (on or off, drawn as a small switch):
+
+```tsx
+<List.Item
+  title="report.pdf"
+  accessories={[
+    { type: "text", text: "12 MB" },
+    { type: "tag", text: "Shared", color: "#30a46c" },
+    { type: "keys", keys: ["Ctrl", "Alt", "R"] },
+    { type: "state", on: true },
+  ]}
+/>
+```
+
+Grid cells don't show them. A tag colour that isn't hex makes the View fail with a toast, like an icon's.
+
 ## Answers
 
 A Result with `answer: true` is drawn large, as the answer to what was typed, the way the calculator shows `= 4`. Give it `ranking: "fromQuery"` too, so it stays where the Plugin put it.

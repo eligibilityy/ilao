@@ -47,16 +47,11 @@ fn calculate(query: &str) -> Option<ResultSpec> {
     }
     let to_copy = answer.strip_prefix("approx. ").unwrap_or(answer);
     Some(ResultSpec {
-        id: to_copy.into(),
-        title: answer.into(),
         subtitle: "Calculator".into(),
-        icon: None,
         ranking: Ranking::FromQuery,
         actions: vec![ActionSpec::new("copy", "Copy Answer").with_icon(Symbol::Copy)],
-        completion: None,
-        detail: None,
-        search_terms: vec![],
         answer: true,
+        ..ResultSpec::new(to_copy, answer)
     })
 }
 
