@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Field } from "./bindings/Field";
 import type { Form } from "./bindings/Form";
 import type { Input } from "./bindings/Input";
-import { formKeyInput } from "./keys";
+import { formKeyInput, hotkeyChord } from "./keys";
 
 type Send = (input: Input) => void;
 
@@ -131,6 +131,28 @@ function Control({
           {kind.label}
         </label>
       );
+    case "hotkey": {
+      const chord = String(field.value);
+      const record = (e: React.KeyboardEvent) => {
+        const recorded = hotkeyChord(e.nativeEvent);
+        if (recorded === undefined) return keys(e);
+        e.preventDefault();
+        if (recorded !== null) change(recorded);
+      };
+      return (
+        <div ref={focusable} id={common.id} className="form-input form-hotkey" tabIndex={0} onKeyDown={record}>
+          {chord ? (
+            <span className="keys">
+              {chord.split("+").map((key) => (
+                <kbd key={key}>{key}</kbd>
+              ))}
+            </span>
+          ) : (
+            <span className="form-hotkey-empty">Press a key combination</span>
+          )}
+        </div>
+      );
+    }
     case "filePicker": {
       const paths = Array.isArray(field.value) ? field.value : [];
       return (

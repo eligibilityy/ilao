@@ -90,7 +90,7 @@ impl FormState {
 
 fn empty(kind: &FieldKind) -> FieldValue {
     match kind {
-        FieldKind::Text | FieldKind::TextArea | FieldKind::Date => FieldValue::Text(String::new()),
+        FieldKind::Text | FieldKind::TextArea | FieldKind::Date | FieldKind::Hotkey => FieldValue::Text(String::new()),
         FieldKind::Dropdown { options } => {
             FieldValue::Text(options.first().map(|o| o.value.clone()).unwrap_or_default())
         }

@@ -83,7 +83,7 @@ impl SettingsPlugin {
                 vec![FieldSpec {
                     placeholder: Some(settings::DEFAULT_HOTKEY.into()),
                     value: Some(FieldValue::Text(snapshot.hotkey.clone())),
-                    ..field("hotkey", "Hotkey", FieldKind::Text, &view.errors)
+                    ..field("hotkey", "Hotkey", FieldKind::Hotkey, &view.errors)
                 }],
                 "Save Hotkey",
             ),

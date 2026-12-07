@@ -96,6 +96,14 @@ A Result may show small pieces of information at the right of its row, before it
 
 Grid cells don't show them. A tag colour that isn't hex makes the View fail with a toast, like an icon's.
 
+## Recording a key combination
+
+`Form.HotkeyField` records a key combination instead of taking typed text: focused, it shows the chord pressed as key caps, and its value is the chord written like `Ctrl+Shift+K`. Backspace clears it; Tab, Esc and Ctrl+Enter keep their usual meaning in the Form. It only records: registering the combination with Windows is up to Spotlight's own Settings.
+
+```tsx
+<Form.HotkeyField id="shortcut" title="Shortcut" />
+```
+
 ## Answers
 
 A Result with `answer: true` is drawn large, as the answer to what was typed, the way the calculator shows `= 4`. Give it `ranking: "fromQuery"` too, so it stays where the Plugin put it.

@@ -130,14 +130,22 @@ pub fn normalize_hotkey(text: &str) -> Result<String, String> {
         }
     }
     let key = key.ok_or_else(wrong)?;
-    if !modifiers.contains(&true) {
-        return Err(format!("\"{text}\" needs a modifier, such as Alt+{key}, so typing {key} still works"));
+    let [ctrl, alt, _, win] = modifiers;
+    let past_f12 = key.strip_prefix('F').and_then(|n| n.parse::<u8>().ok()).is_some_and(|n| n > 12);
+    if !(ctrl || alt || win || past_f12) {
+        return Err(format!("\"{text}\" needs Ctrl, Alt or Win, such as Alt+{key}, so typing {key} still works"));
     }
     let mut parts: Vec<String> =
         MODIFIERS.iter().zip(modifiers).filter(|(_, on)| *on).map(|(m, _)| m.to_string()).collect();
     parts.push(key);
-    Ok(parts.join("+"))
+    let hotkey = parts.join("+");
+    if WINDOWS_OWN.contains(&hotkey.as_str()) {
+        return Err(format!("Windows keeps {hotkey} for itself"));
+    }
+    Ok(hotkey)
 }
+
+const WINDOWS_OWN: &[&str] = &["Win+L", "Ctrl+Alt+Delete"];
 
 fn key_name(part: &str) -> Option<String> {
     let upper = part.to_ascii_uppercase();
@@ -504,7 +512,8 @@ mod tests {
         assert_eq!(normalize_hotkey("Win+F13"), Ok("Win+F13".into()));
         assert_eq!(normalize_hotkey("Ctrl+`"), Ok("Ctrl+`".into()));
         assert_eq!(normalize_hotkey("Ctrl+Esc"), Ok("Ctrl+Escape".into()));
-        for wrong in ["", "Space", "Ctrl", "Ctrl+Spice", "Ctrl+K+J", "K+Ctrl", "Ctrl++"] {
+        assert_eq!(normalize_hotkey("f13"), Ok("F13".into()));
+        for wrong in ["", "Space", "Ctrl", "Ctrl+Spice", "Ctrl+K+J", "K+Ctrl", "Ctrl++", "Shift+K", "F5", "Win+L"] {
             assert!(normalize_hotkey(wrong).is_err(), "{wrong:?}");
         }
     }

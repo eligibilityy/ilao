@@ -130,6 +130,8 @@ pub enum FieldKind {
     },
     /// A day, as `YYYY-MM-DD`.
     Date,
+    /// A key combination, recorded by pressing it, written like `Ctrl+Shift+K`.
+    Hotkey,
     FilePicker {
         #[serde(default)]
         #[cfg_attr(test, ts(as = "Option<bool>", optional))]

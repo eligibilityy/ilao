@@ -854,6 +854,14 @@ kbd {
   text-overflow: ellipsis;
   color: var(--sl-text-secondary);
 }
+.form-hotkey {
+  display: flex;
+  align-items: center;
+  cursor: default;
+}
+.form-hotkey-empty {
+  color: var(--sl-text-secondary);
+}
 .form-checkbox {
   display: flex;
   align-items: center;

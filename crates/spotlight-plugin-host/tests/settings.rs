@@ -3,7 +3,7 @@ mod common;
 use common::{FakeCatalog, START_MENU, launcher, launcher_with_builtins, plugin_inbox, run, wait_until};
 use spotlight_core::{
     Accessory, Appearance, Effect, Icon, Key, Layout, MetadataEntry, Shortcut, Symbol, View,
-    protocol::{FieldValue, Manifest, SettingValue},
+    protocol::{FieldKind, FieldValue, Manifest, SettingValue},
     testing::Harness,
     theme,
 };
@@ -229,6 +229,49 @@ fn a_hotkey_that_isnt_one_is_shown_on_the_form() {
 
     assert!(field_error(&launcher, "hotkey").is_some_and(|e| e.contains("isn't a hotkey")));
     assert_eq!(registered(&launcher), ["Alt+Space"]);
+}
+
+#[test]
+fn the_hotkey_is_recorded_rather_than_typed() {
+    let mut launcher = launcher();
+    hotkey_form(&mut launcher);
+
+    let form = launcher.screen().list().form.clone().expect("a Form");
+    assert_eq!(form.fields[0].kind, FieldKind::Hotkey);
+}
+
+#[test]
+fn a_hotkey_needs_ctrl_alt_or_win_so_typing_still_works() {
+    for (chord, error) in [
+        ("K", "needs Ctrl, Alt or Win"),
+        ("Shift+K", "needs Ctrl, Alt or Win"),
+        ("Enter", "needs Ctrl, Alt or Win"),
+        ("Escape", "needs Ctrl, Alt or Win"),
+        ("Tab", "needs Ctrl, Alt or Win"),
+        ("Win+L", "Windows keeps Win+L for itself"),
+        ("Ctrl+Alt+Delete", "Windows keeps Ctrl+Alt+Delete for itself"),
+    ] {
+        let mut launcher = launcher();
+        hotkey_form(&mut launcher);
+
+        launcher.fill("hotkey", FieldValue::text(chord));
+        submit(&mut launcher);
+
+        let shown = field_error(&launcher, "hotkey").unwrap_or_default();
+        assert!(shown.contains(error), "{chord}: {shown}");
+        assert_eq!(registered(&launcher), ["Alt+Space"], "{chord}");
+    }
+}
+
+#[test]
+fn a_function_key_past_f12_is_a_hotkey_on_its_own() {
+    let mut launcher = launcher();
+    hotkey_form(&mut launcher);
+
+    launcher.fill("hotkey", FieldValue::text("F13"));
+    submit(&mut launcher);
+
+    assert_eq!(registered(&launcher), ["Alt+Space", "F13"]);
 }
 
 #[test]

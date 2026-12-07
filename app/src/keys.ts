@@ -54,3 +54,28 @@ export function formKeyInput(e: KeyboardEvent): Input | null {
   const chord = (e.ctrlKey || e.altKey) && !e.getModifierState("AltGraph");
   return chord ? keyInput(e, false) : null;
 }
+
+const HOTKEY_KEYS: Record<string, string> = {
+  " ": "Space",
+  ArrowUp: "Up",
+  ArrowDown: "Down",
+  ArrowLeft: "Left",
+  ArrowRight: "Right",
+};
+
+/** The chord a hotkey field records: "" to clear it, null to ignore the key, undefined to leave it to the Form. */
+export function hotkeyChord(e: KeyboardEvent): string | null | undefined {
+  if (e.isComposing) return null;
+  const bare = !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey;
+  if ((e.key === "Tab" && !e.ctrlKey && !e.altKey) || (e.key === "Escape" && bare)) return undefined;
+  if (e.key === "Enter" && e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) return undefined;
+  if (MODIFIERS.has(e.key)) return null;
+  if (bare && (e.key === "Backspace" || e.key === "Delete")) return "";
+  const parts = [];
+  if (e.ctrlKey) parts.push("Ctrl");
+  if (e.altKey) parts.push("Alt");
+  if (e.shiftKey) parts.push("Shift");
+  if (e.metaKey) parts.push("Win");
+  parts.push(HOTKEY_KEYS[e.key] ?? keyName(e));
+  return parts.join("+");
+}

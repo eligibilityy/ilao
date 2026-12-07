@@ -139,6 +139,8 @@ export const Form: Component<FormProps> & {
   DatePicker: Component<FieldProps<string>>;
   /** Paths of files chosen in the Windows file dialog. */
   FilePicker: Component<FilePickerProps>;
+  /** A key combination, recorded by pressing it, such as `Ctrl+Shift+K`. Backspace clears it. */
+  HotkeyField: Component<FieldProps<string>>;
 } = Object.assign(drawn<FormProps>("form"), {
   TextField: field<TextFieldProps>(() => ({ type: "text" })),
   TextArea: field<TextFieldProps>(() => ({ type: "textArea" })),
@@ -149,6 +151,7 @@ export const Form: Component<FormProps> & {
   Checkbox: field<CheckboxProps>(({ label }) => ({ type: "checkbox", label })),
   DatePicker: field<FieldProps<string>>(() => ({ type: "date" })),
   FilePicker: field<FilePickerProps>(({ multiple }) => ({ type: "filePicker", multiple })),
+  HotkeyField: field<FieldProps<string>>(() => ({ type: "hotkey" })),
 });
 
 export const ActionPanel: Component<{ children?: Node }> = drawn("action-panel");
