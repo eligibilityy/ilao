@@ -1,6 +1,5 @@
 const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
-/** Text whose digits roll to their new value when it changes, like SwiftUI's numeric text. */
 export function NumericText({ text, className }: { text: string; className?: string }) {
   const characters = [...text];
   return (

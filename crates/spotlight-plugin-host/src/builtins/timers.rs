@@ -27,6 +27,7 @@ struct Timer {
     name: Option<String>,
     length: Duration,
     state: State,
+    runs: u32,
 }
 
 enum State {
@@ -45,7 +46,12 @@ impl Timer {
     fn run_for(&mut self, left: Duration, at: Timestamp) -> Request {
         let ends_at = at.plus(left);
         self.state = State::Running { ends_at };
-        Request::Alarm { id: self.id.to_string(), at: ends_at }
+        self.runs += 1;
+        self.alarm(ends_at)
+    }
+
+    fn alarm(&self, at: Timestamp) -> Request {
+        Request::Alarm { id: format!("{}:{}", self.id, self.runs), at }
     }
 
     fn result(&self) -> ResultSpec {
@@ -125,7 +131,7 @@ impl Plugin for TimersPlugin {
         let Ok(seconds) = seconds.parse() else { return Answer::Now(vec![]) };
         let length = Duration::from_secs(seconds);
         let name = (!name.is_empty()).then(|| name.to_string());
-        let mut timer = Timer { id: self.next_id, name, length, state: State::Paused { left: length } };
+        let mut timer = Timer { id: self.next_id, name, length, state: State::Paused { left: length }, runs: 0 };
         self.next_id += 1;
         let requests = vec![
             timer.run_for(length, run.at),
@@ -136,17 +142,20 @@ impl Plugin for TimersPlugin {
     }
 
     fn alarm(&mut self, id: &str, at: Timestamp) -> Vec<Request> {
-        let due = self
-            .timers
-            .iter()
-            .position(|t| t.id.to_string() == id && matches!(t.state, State::Running { ends_at } if ends_at <= at));
-        let Some(due) = due else { return vec![] };
-        let timer = self.timers.remove(due);
+        let current = self.timers.iter().position(|t| format!("{}:{}", t.id, t.runs) == id);
+        let Some(current) = current else { return vec![] };
+        let timer = &self.timers[current];
+        match timer.state {
+            State::Running { ends_at } if ends_at > at => return vec![timer.alarm(ends_at)],
+            State::Running { .. } => {}
+            State::Paused { .. } => return vec![],
+        }
+        let timer = self.timers.remove(current);
         let title = match &timer.name {
             Some(name) => format!("Timer done: {name}"),
             None => "Timer done".into(),
         };
-        vec![Request::Notify { title, message: called(timer.length, None) }]
+        vec![Request::Remind { title, message: called(timer.length, None) }]
     }
 }
 

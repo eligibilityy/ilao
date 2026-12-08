@@ -158,3 +158,13 @@ fn more_than_one_word_gets_no_define_fallback() {
 
     assert!(!launcher.titles().iter().any(|t| t.starts_with("Define")), "{:?}", launcher.titles());
 }
+
+#[test]
+fn a_dictionary_error_is_a_toast_not_a_missing_word() {
+    let network = FakeNetwork::answering(SERENDIPITY, 503, "Service Unavailable");
+    let mut launcher = launcher(&network);
+
+    define(&mut launcher, "serendipity");
+
+    assert_eq!(launcher.screen().toast, Some(Toast::problem("Define failed", "Error: the dictionary answered 503")));
+}

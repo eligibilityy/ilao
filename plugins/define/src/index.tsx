@@ -31,6 +31,7 @@ function Define() {
 
 async function lookUp(word: string) {
   const response = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`);
+  if (!response.ok && response.status !== 404) throw new Error(`the dictionary answered ${response.status}`);
   const entries = response.ok ? await response.json<Entry[]>() : [];
   push(<Definition word={word} entries={entries} />);
 }

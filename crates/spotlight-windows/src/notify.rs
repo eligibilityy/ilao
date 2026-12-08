@@ -25,7 +25,6 @@ pub fn warn(owner: isize, title: &str, message: &str) {
     show(owner, title, message, NIIF_WARNING);
 }
 
-/// Windows plays its notification sound with it.
 pub fn remind(owner: isize, title: &str, message: &str) {
     show(owner, title, message, NIIF_INFO);
 }

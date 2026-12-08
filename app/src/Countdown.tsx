@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { NumericText } from "./NumericText";
 
-/** The time left until `until`, in milliseconds since 1970, as `m:ss` or `h:mm:ss`. */
 export function Countdown({ until }: { until: number }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {

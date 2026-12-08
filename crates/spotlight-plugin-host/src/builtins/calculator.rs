@@ -47,9 +47,19 @@ struct Known {
     rates: Option<Rates>,
     tried_at: Option<Timestamp>,
     last_query: String,
+    queued_answers: usize,
 }
 
-/// Units of each currency in one euro, as the European Central Bank gave them on `date`.
+impl Known {
+    fn stale(&self, at: Timestamp) -> bool {
+        self.rates.as_ref().is_none_or(|r| at.since(r.fetched_at) >= RATES_KEPT_FOR)
+    }
+
+    fn tried_lately(&self, at: Timestamp) -> bool {
+        self.tried_at.is_some_and(|tried| at.since(tried) < RETRY_AFTER)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Rates {
     date: String,
@@ -63,7 +73,6 @@ enum Job {
 }
 
 impl CalculatorPlugin {
-    /// Converts currencies with rates fetched through `network`, kept in `folder`.
     pub fn with_currency(network: Arc<dyn Network>, folder: Option<PathBuf>, deliver: Deliver) -> Self {
         let file = folder.map(|folder| folder.join("rates.json"));
         let rates = file.as_ref().and_then(|f| fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str(&t).ok());
@@ -88,29 +97,36 @@ struct Fetcher {
 impl Fetcher {
     fn serve(&self, inbox: &Receiver<Job>) {
         while let Ok(job) = inbox.recv() {
-            let mut latest = Some(job);
-            for newer in inbox.try_iter() {
-                latest = Some(match (latest.take(), newer) {
-                    (Some(Job::Refresh { .. }), Job::Answer { .. }) => continue,
-                    (_, newer) => newer,
-                });
+            let (mut latest_answer, mut refreshes, mut answers) = (None, vec![], 0);
+            for job in std::iter::once(job).chain(inbox.try_iter()) {
+                match job {
+                    Job::Answer { query, text, at } => {
+                        answers += 1;
+                        latest_answer = Some((query, text, at));
+                    }
+                    Job::Refresh { run, at } => refreshes.push((run, at)),
+                }
             }
-            match latest.expect("a job") {
-                Job::Answer { query, text, at } => {
-                    self.fetch(at);
-                    let rates = self.known.lock().unwrap().rates.clone();
-                    let results = calculate(&text, rates.as_ref()).into_iter().collect();
-                    (self.deliver)(Input::RootSearchResults { plugin: ID.into(), query, results });
+            if let Some(&(_, at)) = refreshes.last() {
+                self.fetch(at);
+                let text = self.known.lock().unwrap().last_query.clone();
+                for (run, _) in refreshes {
+                    let requests = vec![Request::SetQuery { text: text.clone() }];
+                    (self.deliver)(Input::Answered { plugin: ID.into(), run, requests });
                 }
-                Job::Refresh { run, at } => {
+            }
+            if let Some((query, text, at)) = latest_answer {
+                let needed = {
+                    let known = self.known.lock().unwrap();
+                    known.stale(at) && !known.tried_lately(at)
+                };
+                if needed {
                     self.fetch(at);
-                    let text = self.known.lock().unwrap().last_query.clone();
-                    (self.deliver)(Input::Answered {
-                        plugin: ID.into(),
-                        run,
-                        requests: vec![Request::SetQuery { text }],
-                    });
                 }
+                let rates = self.known.lock().unwrap().rates.clone();
+                let results = answer_to(&text, rates.as_ref()).into_iter().collect();
+                self.known.lock().unwrap().queued_answers -= answers;
+                (self.deliver)(Input::RootSearchResults { plugin: ID.into(), query, results });
             }
         }
     }
@@ -156,21 +172,20 @@ impl Plugin for CalculatorPlugin {
 
     fn root_search(&mut self, query: &RootSearchQuery) -> RootSearchAnswer {
         let Some(currency) = &self.currency else {
-            return RootSearchAnswer::Now(calculate(&query.text, None).into_iter().collect());
+            return RootSearchAnswer::Now(answer_to(&query.text, None).into_iter().collect());
         };
         let mut known = currency.known.lock().unwrap();
         let rates = known.rates.clone();
-        let Some(Calculated { result, used_currency }) = calculation(&query.text, rates.as_ref()) else {
+        let Some(Calculated { result, used_currency }) = calculated(&query.text, rates.as_ref()) else {
             return RootSearchAnswer::Now(vec![]);
         };
         if !used_currency {
             return RootSearchAnswer::Now(result.into_iter().collect());
         }
         known.last_query = query.text.clone();
-        let stale = rates.as_ref().is_none_or(|r| query.at.since(r.fetched_at) >= RATES_KEPT_FOR);
-        let tried_lately = known.tried_at.is_some_and(|tried| query.at.since(tried) < RETRY_AFTER);
-        if stale && !tried_lately {
-            known.tried_at = Some(query.at);
+        let fetching = known.queued_answers > 0;
+        if known.stale(query.at) && (fetching || !known.tried_lately(query.at)) {
+            known.queued_answers += 1;
             let _ = currency.jobs.send(Job::Answer { query: query.id, text: query.text.clone(), at: query.at });
             return RootSearchAnswer::Later;
         }
@@ -193,11 +208,11 @@ struct Calculated {
     used_currency: bool,
 }
 
-fn calculate(query: &str, rates: Option<&Rates>) -> Option<ResultSpec> {
-    calculation(query, rates)?.result
+fn answer_to(query: &str, rates: Option<&Rates>) -> Option<ResultSpec> {
+    calculated(query, rates)?.result
 }
 
-fn calculation(query: &str, rates: Option<&Rates>) -> Option<Calculated> {
+fn calculated(query: &str, rates: Option<&Rates>) -> Option<Calculated> {
     if !looks_like_an_expression(query) {
         return None;
     }

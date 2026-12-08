@@ -27,14 +27,16 @@ impl Launcher {
         let Some(plugin) = self.plugin_index(&plugin) else { return vec![] };
         let requests = self.plugins[plugin].alarm(&id, self.now);
         let mut effects = self.show_again_after_alarm(plugin);
-        for request in requests {
-            match request {
-                Request::Alarm { id, at } => effects.push(self.set_alarm(plugin, id, at)),
-                Request::Notify { title, message } => effects.push(Effect::Remind { title, message }),
-                _ => {}
-            }
-        }
+        effects.extend(requests.into_iter().filter_map(|request| self.timed(plugin, request)));
         effects
+    }
+
+    pub(crate) fn timed(&mut self, plugin: usize, request: Request) -> Option<Effect> {
+        match request {
+            Request::Alarm { id, at } => Some(self.set_alarm(plugin, id, at)),
+            Request::Remind { title, message } => Some(Effect::Remind { title, message }),
+            _ => None,
+        }
     }
 
     fn show_again_after_alarm(&mut self, plugin: usize) -> Vec<Effect> {

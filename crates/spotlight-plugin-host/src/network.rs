@@ -23,8 +23,6 @@ pub struct HttpResponse {
 }
 
 pub trait Network: Send + Sync {
-    /// Any status is an answer; an error is a request that got none, such as one that took longer
-    /// than [`GIVE_UP_AFTER`].
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, String>;
 }
 

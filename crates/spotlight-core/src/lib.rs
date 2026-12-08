@@ -230,97 +230,36 @@ impl Shortcut {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     Show,
-    Hide {
-        give_focus_back: bool,
-    },
-    LaunchApp {
-        id: String,
-    },
-    LaunchAppAsAdministrator {
-        id: String,
-    },
-    ShowInExplorer {
-        path: String,
-    },
-    CopyToClipboard {
-        text: String,
-    },
-    Open {
-        target: String,
-    },
-    OpenWith {
-        path: String,
-    },
-    Paste {
-        text: String,
-    },
-    System {
-        action: SystemAction,
-    },
-    PasteContent {
-        content: ClipboardContent,
-    },
-    CopyContent {
-        content: ClipboardContent,
-    },
+    Hide { give_focus_back: bool },
+    LaunchApp { id: String },
+    LaunchAppAsAdministrator { id: String },
+    ShowInExplorer { path: String },
+    CopyToClipboard { text: String },
+    Open { target: String },
+    OpenWith { path: String },
+    Paste { text: String },
+    System { action: SystemAction },
+    PasteContent { content: ClipboardContent },
+    CopyContent { content: ClipboardContent },
     Suspend,
     Quit,
-    /// A problem the user should know about while the launcher is hidden.
-    Notify {
-        title: String,
-        message: String,
-    },
-    /// Something the user set up happened, such as a timer ending, told with a sound.
-    Remind {
-        title: String,
-        message: String,
-    },
-    ChooseFiles {
-        field: String,
-        multiple: bool,
-        folders: bool,
-    },
-    StartTimer {
-        timer: Timer,
-        after: Duration,
-    },
+    Notify { title: String, message: String },
+    Remind { title: String, message: String },
+    ChooseFiles { field: String, multiple: bool, folders: bool },
+    StartTimer { timer: Timer, after: Duration },
     SaveFrecency(Frecency),
-    SetWindowLook {
-        backdrop: Backdrop,
-        appearance: Appearance,
-    },
-    RegisterHotkey {
-        hotkey: String,
-    },
-    SaveSettings {
-        text: String,
-    },
-    RegisterCommandHotkey {
-        hotkey: String,
-    },
-    UnregisterCommandHotkey {
-        hotkey: String,
-    },
-    SetStartAtLogin {
-        on: bool,
-    },
-    OpenFolder {
-        folder: AppFolder,
-    },
+    SetWindowLook { backdrop: Backdrop, appearance: Appearance },
+    RegisterHotkey { hotkey: String },
+    SaveSettings { text: String },
+    RegisterCommandHotkey { hotkey: String },
+    UnregisterCommandHotkey { hotkey: String },
+    SetStartAtLogin { on: bool },
+    OpenFolder { folder: AppFolder },
     OpenSettingsFile,
-    Hud {
-        message: String,
-    },
-    Window {
-        window: u64,
-        change: WindowChange,
-    },
-    EndProcess {
-        process: u32,
-    },
-    SetDarkMode {
-        dark: bool,
-    },
+    Hud { message: String },
+    Window { window: u64, change: WindowChange },
+    EndProcess { process: u32 },
+    SetDarkMode { dark: bool },
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]

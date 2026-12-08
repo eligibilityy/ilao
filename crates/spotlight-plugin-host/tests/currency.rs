@@ -151,3 +151,18 @@ fn refresh_rates_fetches_again_and_updates_the_answer() {
 
     assert_eq!(answer(&launcher), Some(("50 EUR".into(), "100 usd to eur = · rates from 1 Jan".into())));
 }
+
+#[test]
+fn a_conversion_typed_while_rates_are_still_coming_is_answered_when_they_arrive() {
+    let data = AppData::new("in-flight");
+    let network = FakeNetwork::answering(RATES, 200, &rates("2025-12-31", 1.25));
+    network.state().delay = Duration::from_millis(300);
+    let mut launcher = data.launcher(&network);
+
+    ask(&mut launcher, "100 usd to eur");
+    ask(&mut launcher, "200 usd to eur");
+    launcher.wait_for_answer();
+
+    assert_eq!(answer(&launcher), Some(("160 EUR".into(), "200 usd to eur = · rates from 31 Dec".into())));
+    assert_eq!(network.sent_to(), [RATES]);
+}

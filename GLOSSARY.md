@@ -84,6 +84,14 @@ _Avoid_: Template, text expansion, macro
 A small message that floats near the bottom of the screen for a moment after the launcher hides, confirming what a **Command** did, such as "Copied to Clipboard".
 _Avoid_: Toast (that is shown inside the launcher), notification, popup
 
+**Countdown Timer**:
+A countdown the user starts with `timer 5m tea`, which tells them with a Windows notification when it ends. Running ones show above **Favorites** when the launcher opens.
+_Avoid_: Timer on its own in code (the **Launcher Core**'s `Timer` is the **Shell**'s clock for deadlines and alarms), alarm, stopwatch
+
+**Alarm**:
+A time a **Plugin** asks the **Launcher Core** to call it back at, even while the launcher is hidden, such as when a **Countdown Timer** ends.
+_Avoid_: Schedule, cron
+
 **Window Management**:
 **Commands** that move or resize the window the user was in before opening the launcher, such as Left Half or Maximize.
 _Avoid_: Snapping, tiling
