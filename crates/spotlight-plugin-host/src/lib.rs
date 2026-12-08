@@ -62,7 +62,8 @@ pub fn load_plugins(
     let replaced = |id: &str| from_folder.iter().any(|(m, _)| m.id == id);
 
     let calculator_folder = folders.cache.as_ref().map(|cache| cache.join("calculator"));
-    let calculator = CalculatorPlugin::with_currency(network.clone(), calculator_folder, deliver.clone());
+    let calculator =
+        CalculatorPlugin::with_currency(network.clone(), calculator_folder, desktop.currency(), deliver.clone());
     let mut plugins = rust_plugins_with(catalog, calculator);
     plugins.push(Box::new(FileSearchPlugin::new(files, deliver.clone())));
     let clipboard_folder = folders.data.as_ref().map(|data| data.join(builtins::clipboard::ID));
@@ -302,4 +303,5 @@ pub trait Desktop: Send + Sync {
     fn frame(&self, window: u64) -> Option<Rect>;
     fn work_areas(&self) -> Vec<Rect>;
     fn dark_mode(&self) -> bool;
+    fn currency(&self) -> Option<String>;
 }

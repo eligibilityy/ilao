@@ -109,6 +109,10 @@ impl Desktop for FakeDesktop {
     fn dark_mode(&self) -> bool {
         self.state().dark
     }
+
+    fn currency(&self) -> Option<String> {
+        None
+    }
 }
 
 pub const START_MENU: &[&str] = &[

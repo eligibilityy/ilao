@@ -9,6 +9,7 @@ use spotlight_plugin_host::{Desktop, OpenWindow};
 use windows::{
     Win32::{
         Foundation::{CloseHandle, ERROR_SUCCESS, HWND, LPARAM, RECT, WPARAM},
+        Globalization::{GetLocaleInfoEx, LOCALE_SINTLSYMBOL},
         Graphics::{
             Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute},
             Gdi::{
@@ -82,6 +83,14 @@ impl Desktop for WindowsDesktop {
 
     fn dark_mode(&self) -> bool {
         appearance::apps_use_dark_mode()
+    }
+
+    fn currency(&self) -> Option<String> {
+        let mut code = [0u16; 9];
+        // SAFETY: the buffer is as long as the length passed with it.
+        let written = unsafe { GetLocaleInfoEx(windows::core::PCWSTR::null(), LOCALE_SINTLSYMBOL, Some(&mut code)) };
+        let code = String::from_utf16_lossy(&code[..(written.max(1) - 1) as usize]);
+        (code.len() == 3).then_some(code)
     }
 }
 

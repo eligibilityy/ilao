@@ -40,6 +40,7 @@ pub struct CalculatorPlugin {
 struct Currency {
     known: Arc<Mutex<Known>>,
     jobs: Sender<Job>,
+    local: Option<String>,
 }
 
 #[derive(Default)]
@@ -73,17 +74,22 @@ enum Job {
 }
 
 impl CalculatorPlugin {
-    pub fn with_currency(network: Arc<dyn Network>, folder: Option<PathBuf>, deliver: Deliver) -> Self {
+    pub fn with_currency(
+        network: Arc<dyn Network>,
+        folder: Option<PathBuf>,
+        local: Option<String>,
+        deliver: Deliver,
+    ) -> Self {
         let file = folder.map(|folder| folder.join("rates.json"));
         let rates = file.as_ref().and_then(|f| fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str(&t).ok());
         let known = Arc::new(Mutex::new(Known { rates, ..Known::default() }));
         let (jobs, inbox) = channel();
-        let fetcher = Fetcher { network, file, known: known.clone(), deliver };
+        let fetcher = Fetcher { network, file, known: known.clone(), local: local.clone(), deliver };
         std::thread::Builder::new()
             .name("exchange rates".into())
             .spawn(move || fetcher.serve(&inbox))
             .expect("the exchange rates thread starts");
-        Self { currency: Some(Currency { known, jobs }) }
+        Self { currency: Some(Currency { known, jobs, local }) }
     }
 }
 
@@ -91,6 +97,7 @@ struct Fetcher {
     network: Arc<dyn Network>,
     file: Option<PathBuf>,
     known: Arc<Mutex<Known>>,
+    local: Option<String>,
     deliver: Deliver,
 }
 
@@ -124,7 +131,7 @@ impl Fetcher {
                     self.fetch(at);
                 }
                 let rates = self.known.lock().unwrap().rates.clone();
-                let results = answer_to(&text, rates.as_ref()).into_iter().collect();
+                let results = answer_to(&text, rates.as_ref(), self.local.as_deref()).into_iter().collect();
                 self.known.lock().unwrap().queued_answers -= answers;
                 (self.deliver)(Input::RootSearchResults { plugin: ID.into(), query, results });
             }
@@ -172,11 +179,13 @@ impl Plugin for CalculatorPlugin {
 
     fn root_search(&mut self, query: &RootSearchQuery) -> RootSearchAnswer {
         let Some(currency) = &self.currency else {
-            return RootSearchAnswer::Now(answer_to(&query.text, None).into_iter().collect());
+            return RootSearchAnswer::Now(answer_to(&query.text, None, None).into_iter().collect());
         };
         let mut known = currency.known.lock().unwrap();
         let rates = known.rates.clone();
-        let Some(Calculated { result, used_currency }) = calculated(&query.text, rates.as_ref()) else {
+        let Some(Calculated { result, used_currency }) =
+            calculated(&query.text, rates.as_ref(), currency.local.as_deref())
+        else {
             return RootSearchAnswer::Now(vec![]);
         };
         if !used_currency {
@@ -208,14 +217,16 @@ struct Calculated {
     used_currency: bool,
 }
 
-fn answer_to(query: &str, rates: Option<&Rates>) -> Option<ResultSpec> {
-    calculated(query, rates)?.result
+fn answer_to(query: &str, rates: Option<&Rates>, local: Option<&str>) -> Option<ResultSpec> {
+    calculated(query, rates, local)?.result
 }
 
-fn calculated(query: &str, rates: Option<&Rates>) -> Option<Calculated> {
-    if !looks_like_an_expression(query) {
-        return None;
-    }
+fn calculated(query: &str, rates: Option<&Rates>, local: Option<&str>) -> Option<Calculated> {
+    let expression = match local.and_then(|local| in_local_currency(query, local)) {
+        Some(conversion) => conversion,
+        None if looks_like_an_expression(query) => as_people_mean_it(query),
+        None => return None,
+    };
     let mut context = fend_core::Context::new();
     let used_currency = Arc::new(AtomicBool::new(false));
     context.set_exchange_rate_handler_v2(ExchangeRates {
@@ -223,7 +234,7 @@ fn calculated(query: &str, rates: Option<&Rates>) -> Option<Calculated> {
         asked: used_currency.clone(),
     });
     let give_up_at = GiveUpAt(Instant::now() + CALCULATION_TIME_LIMIT);
-    let answer = fend_core::evaluate_with_interrupt(&as_people_mean_it(query), &mut context, &give_up_at);
+    let answer = fend_core::evaluate_with_interrupt(&expression, &mut context, &give_up_at);
     let used_currency = used_currency.load(Ordering::Relaxed);
     let result = answer.ok().and_then(|answer| {
         let answer = answer.get_main_result();
@@ -326,6 +337,26 @@ const CALCULATION_WORDS: &[&str] = &[
     "to", "in", "as", "of", "sqrt", "cbrt", "log", "ln", "exp", "abs", "sin", "cos", "tan", "asin", "acos", "atan",
     "floor", "ceil", "round",
 ];
+
+fn in_local_currency(query: &str, local: &str) -> Option<String> {
+    let query = query.trim();
+    let code_at = query.find(|c: char| c.is_ascii_alphabetic())?;
+    let (amount, code) = (query[..code_at].trim(), query[code_at..].trim());
+    let is_amount = !amount.is_empty() && amount.replace(',', "").parse::<f64>().is_ok();
+    let is_code = code.len() == 3 && code.chars().all(|c| c.is_ascii_alphabetic());
+    if !is_amount || !is_code || code.eq_ignore_ascii_case(local) || !is_currency(code) {
+        return None;
+    }
+    Some(format!("{} {code} to {local}", amount.replace(',', "")))
+}
+
+fn is_currency(code: &str) -> bool {
+    let mut context = fend_core::Context::new();
+    let asked = Arc::new(AtomicBool::new(false));
+    context.set_exchange_rate_handler_v2(ExchangeRates { rates: BTreeMap::new(), asked: asked.clone() });
+    let _ = fend_core::evaluate(&format!("1 {code}"), &mut context);
+    asked.load(Ordering::Relaxed)
+}
 
 fn looks_like_an_expression(query: &str) -> bool {
     let has_number = query.chars().any(|c| c.is_ascii_digit());

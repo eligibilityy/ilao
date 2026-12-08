@@ -30,7 +30,8 @@ impl AppData {
 
     fn launcher(&self, network: &FakeNetwork) -> Harness {
         let (deliver, received) = plugin_inbox();
-        let calculator = CalculatorPlugin::with_currency(network.shared(), Some(self.0.clone()), deliver);
+        let calculator =
+            CalculatorPlugin::with_currency(network.shared(), Some(self.0.clone()), Some("EUR".into()), deliver);
         let mut launcher = Harness::new(vec![Box::new(calculator)]).receiving_from(received);
         launcher.hotkey();
         launcher
@@ -205,4 +206,40 @@ fn currencies_beyond_the_big_ones_convert_too() {
         answer(&launcher),
         Some(("25 EUR".into(), "100 aed to eur = · ExchangeRate-API rates from 31 Dec".into()))
     );
+}
+
+#[test]
+fn an_amount_in_another_currency_converts_to_the_local_one() {
+    let data = AppData::new("local");
+    let network = FakeNetwork::answering(RATES, 200, &rates("2025-12-31", 1.25));
+    let mut launcher = data.launcher(&network);
+
+    ask(&mut launcher, "2 usd");
+    launcher.wait_for_answer();
+
+    assert_eq!(answer(&launcher), Some(("1.6 EUR".into(), "2 usd = · ExchangeRate-API rates from 31 Dec".into())));
+}
+
+#[test]
+fn an_amount_in_the_local_currency_has_nothing_to_convert() {
+    let data = AppData::new("same");
+    let network = FakeNetwork::answering(RATES, 200, &rates("2025-12-31", 1.25));
+    let mut launcher = data.launcher(&network);
+
+    ask(&mut launcher, "2 eur");
+
+    assert_eq!(answer(&launcher), None);
+    assert!(network.sent_to().is_empty());
+}
+
+#[test]
+fn an_amount_of_something_else_is_not_taken_for_money() {
+    let data = AppData::new("units");
+    let network = FakeNetwork::answering(RATES, 200, &rates("2025-12-31", 1.25));
+    let mut launcher = data.launcher(&network);
+
+    ask(&mut launcher, "5 min");
+
+    assert_eq!(answer(&launcher), None);
+    assert!(network.sent_to().is_empty());
 }
