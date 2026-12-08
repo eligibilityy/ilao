@@ -15,7 +15,7 @@ fn rates(date: &str, usd: f64) -> String {
         other => panic!("no time for {other}"),
     };
     format!(
-        r#"{{ "result": "success", "base_code": "EUR", "time_last_update_unix": {updated}, "rates": {{ "EUR": 1, "USD": {usd}, "GBP": 0.8, "AED": 4.0 }} }}"#
+        r#"{{ "result": "success", "base_code": "EUR", "time_last_update_unix": {updated}, "rates": {{ "EUR": 1, "USD": {usd}, "GBP": 0.8, "AED": 4.0, "PHP": 60.0 }} }}"#
     )
 }
 
@@ -239,4 +239,18 @@ fn an_amount_of_something_else_is_not_taken_for_money() {
 
     assert_eq!(answer(&launcher), None);
     assert!(network.sent_to().is_empty());
+}
+
+#[test]
+fn currency_codes_that_are_also_units_are_read_as_money() {
+    let data = AppData::new("php");
+    let network = FakeNetwork::answering(RATES, 200, &rates("2025-12-31", 1.25));
+    let mut launcher = data.launcher(&network);
+
+    ask(&mut launcher, "120 php");
+    launcher.wait_for_answer();
+    assert_eq!(answer(&launcher), Some(("2.00 EUR".into(), "120 php · Rates updated 31 Dec".into())));
+
+    ask(&mut launcher, "120 php to usd");
+    assert_eq!(answer(&launcher), Some(("2.50 USD".into(), "120 php to usd · Rates updated 31 Dec".into())));
 }

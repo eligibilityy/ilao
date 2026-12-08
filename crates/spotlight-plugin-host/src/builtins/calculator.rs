@@ -221,7 +221,8 @@ fn answer_to(query: &str, rates: Option<&Rates>, local: Option<&str>) -> Option<
     calculated(query, rates, local)?.result
 }
 
-fn calculated(query: &str, rates: Option<&Rates>, local: Option<&str>) -> Option<Calculated> {
+fn calculated(written: &str, rates: Option<&Rates>, local: Option<&str>) -> Option<Calculated> {
+    let query = &with_currency_codes(written);
     let expression = match local.and_then(|local| in_local_currency(query, local)) {
         Some(conversion) => conversion,
         None if looks_like_an_expression(query) => as_people_mean_it(query),
@@ -238,7 +239,7 @@ fn calculated(query: &str, rates: Option<&Rates>, local: Option<&str>) -> Option
     let used_currency = used_currency.load(Ordering::Relaxed);
     let result = answer.ok().and_then(|answer| {
         let answer = answer.get_main_result();
-        if answer.is_empty() || answer == query.trim() {
+        if answer.is_empty() || answer == written.trim() {
             return None;
         }
         let exact = answer.strip_prefix("approx. ").unwrap_or(answer);
@@ -262,7 +263,7 @@ fn calculated(query: &str, rates: Option<&Rates>, local: Option<&str>) -> Option
             );
         }
         Some(ResultSpec {
-            subtitle: as_written(query),
+            subtitle: as_written(written),
             ranking: Ranking::FromQuery,
             actions,
             answer: true,
@@ -348,6 +349,31 @@ const CALCULATION_WORDS: &[&str] = &[
     "to", "in", "as", "of", "sqrt", "cbrt", "log", "ln", "exp", "abs", "sin", "cos", "tan", "asin", "acos", "atan",
     "floor", "ceil", "round",
 ];
+
+const CODES_FEND_READS_AS_UNITS: &[&str] = &["khr", "kid", "mwk", "php"];
+
+fn with_currency_codes(query: &str) -> String {
+    let mut out = String::with_capacity(query.len());
+    let mut word = String::new();
+    let mut flush = |word: &mut String, out: &mut String| {
+        if CODES_FEND_READS_AS_UNITS.contains(&word.to_ascii_lowercase().as_str()) {
+            out.push_str(&word.to_ascii_uppercase());
+        } else {
+            out.push_str(word);
+        }
+        word.clear();
+    };
+    for c in query.chars() {
+        if c.is_ascii_alphabetic() {
+            word.push(c);
+        } else {
+            flush(&mut word, &mut out);
+            out.push(c);
+        }
+    }
+    flush(&mut word, &mut out);
+    out
+}
 
 fn in_local_currency(query: &str, local: &str) -> Option<String> {
     let Amount { amount, currency } = amount_in(query)?;
