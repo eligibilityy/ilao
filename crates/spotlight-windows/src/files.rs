@@ -187,9 +187,7 @@ pub fn open_with(path: String, failed: impl FnOnce() + Send + 'static) {
         // SAFETY: `file` outlives the call.
         if let Err(e) = crate::apps::with_com(|| unsafe { SHOpenWithDialog(None, &info) }) {
             eprintln!("could not show Open With for {path}: {e}");
-            if e.code() != windows::Win32::Foundation::ERROR_CANCELLED.to_hresult() {
-                failed();
-            }
+            crate::apps::fail_unless_cancelled(&e, failed);
         }
     });
 }

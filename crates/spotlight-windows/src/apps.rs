@@ -141,9 +141,7 @@ pub fn launch_as_administrator(id: String, failed: impl FnOnce() + Send + 'stati
             // SAFETY: `info` and the strings it points to outlive the call.
             if let Err(e) = unsafe { ShellExecuteExW(&mut info) } {
                 eprintln!("could not run {id} as administrator: {e}");
-                if e.code() != ERROR_CANCELLED.to_hresult() {
-                    failed();
-                }
+                fail_unless_cancelled(&e, failed);
             }
             Ok(())
         });
@@ -279,6 +277,12 @@ fn cache_key(id: &str) -> String {
 }
 
 const OWN_ICON: &[&str] = &["exe", "lnk", "ico", "url", "appref-ms", "cpl", "msc", "scr"];
+
+pub(crate) fn fail_unless_cancelled(error: &windows::core::Error, failed: impl FnOnce()) {
+    if error.code() != ERROR_CANCELLED.to_hresult() {
+        failed();
+    }
+}
 
 pub(crate) fn with_com<T>(f: impl FnOnce() -> windows::core::Result<T>) -> windows::core::Result<T> {
     // SAFETY: balanced with CoUninitialize below, on the same thread.

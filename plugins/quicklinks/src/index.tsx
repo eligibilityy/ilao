@@ -20,7 +20,7 @@ interface Quicklink {
   address: string;
 }
 
-const KEY = "quicklinks";
+const STORAGE_KEY = "quicklinks";
 
 const STARTERS: Quicklink[] = [
   { id: "downloads", name: "Downloads", address: "shell:Downloads" },
@@ -29,9 +29,9 @@ const STARTERS: Quicklink[] = [
 ];
 
 function quicklinks(): Quicklink[] {
-  const saved = storage.get<Quicklink[]>(KEY);
+  const saved = storage.get<Quicklink[]>(STORAGE_KEY);
   if (saved !== undefined) return saved;
-  storage.set(KEY, STARTERS);
+  storage.set(STORAGE_KEY, STARTERS);
   return STARTERS;
 }
 
@@ -39,53 +39,59 @@ function domain(address: string): string | undefined {
   return /^https?:\/\/(?:www\.)?([^/?#:]+)/i.exec(address)?.[1]?.toLowerCase();
 }
 
-function subtitle(quicklink: Quicklink): string {
-  if (quicklink.address.startsWith("shell:")) return "Folder";
-  return domain(quicklink.address) ?? quicklink.address;
+function isShellFolder(address: string): boolean {
+  return /^shell:/i.test(address);
 }
 
-const OPEN: ActionSpec = {
-  id: "open",
+function addressShown(quicklink: Quicklink): string {
+  return isShellFolder(quicklink.address) ? "Folder" : quicklink.address;
+}
+
+const OPEN = {
   title: "Open",
   icon: { type: "symbol", symbol: "externalLink" },
-};
-const REVEAL: ActionSpec = {
-  id: "reveal",
-  title: "Show in Explorer",
+} as const;
+const REVEAL = {
+  title: "Reveal in Explorer",
   icon: { type: "symbol", symbol: "folder" },
-};
-const COPY: ActionSpec = {
-  id: "copy",
+} as const;
+const COPY = {
   title: "Copy Address",
   icon: { type: "symbol", symbol: "copy" },
   shortcut: { ctrl: true, shift: true, alt: false, key: "C" },
-};
+} as const;
 
-function deleting(quicklink: Quicklink): ActionSpec {
+function deleteAction(quicklink: Quicklink) {
   return {
-    id: "delete",
     title: "Delete Quicklink",
     icon: { type: "symbol", symbol: "trash" },
+    shortcut: { ctrl: true, shift: true, alt: false, key: "X" },
     confirm: {
       title: `Delete ${quicklink.name}?`,
       message: "Only the Quicklink goes, not what it opens.",
       confirmTitle: "Delete",
     },
-  };
+  } as const;
 }
 
-function result(quicklink: Quicklink): ResultSpec {
+function rootSearchResult(quicklink: Quicklink): ResultSpec {
   const web = domain(quicklink.address) !== undefined;
+  const remove: ActionSpec = { id: "delete", ...deleteAction(quicklink) };
   return {
     id: quicklink.id,
     title: quicklink.name,
-    subtitle: subtitle(quicklink),
+    subtitle: domain(quicklink.address) ?? addressShown(quicklink),
     icon: web
       ? { type: "symbol", symbol: "globe" }
       : { type: "file", path: quicklink.address },
     actions: web
-      ? [OPEN, COPY, deleting(quicklink)]
-      : [OPEN, REVEAL, COPY, deleting(quicklink)],
+      ? [{ id: "open", ...OPEN }, { id: "copy", ...COPY }, remove]
+      : [
+          { id: "open", ...OPEN },
+          { id: "reveal", ...REVEAL },
+          { id: "copy", ...COPY },
+          remove,
+        ],
   };
 }
 
@@ -95,8 +101,7 @@ function byName(a: Quicklink, b: Quicklink): number {
 
 function matches(quicklink: Quicklink, search: string): boolean {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-  const haystack = `${quicklink.name}
-${quicklink.address}`.toLowerCase();
+  const haystack = `${quicklink.name}\n${quicklink.address}`.toLowerCase();
   return words.every((word) => haystack.includes(word));
 }
 
@@ -106,7 +111,7 @@ function newId(): string {
 
 function asAddress(typed: string): string | undefined {
   if (/^https?:\/\/\S+$/i.test(typed)) return typed;
-  if (/^([a-z]:\\|\\\\|shell:)/i.test(typed)) return typed;
+  if (/^([a-z]:[\\/]|\\\\|shell:)/i.test(typed)) return typed;
   if (/^[^\s\\]+\.[^\s\\]+$/.test(typed)) return `https://${typed}`;
   return undefined;
 }
@@ -114,39 +119,44 @@ function asAddress(typed: string): string | undefined {
 function nameFor(address: string): string {
   const site = domain(address);
   if (site) return site;
-  const parts = address.replace(/\\+$/, "").split("\\");
+  if (isShellFolder(address)) return address.slice("shell:".length);
+  const parts = address.replace(/[\\/]+$/, "").split(/[\\/]/);
   return parts[parts.length - 1] || address;
 }
 
-function chosen(value: unknown): string {
+function firstPath(value: unknown): string {
   return Array.isArray(value) && typeof value[0] === "string" ? value[0] : "";
 }
 
 function QuicklinkForm({
   quicklink,
-  others,
+  existing,
   onSave,
 }: {
   quicklink?: Quicklink;
-  others: Quicklink[];
+  existing: Quicklink[];
   onSave: (quicklink: Quicklink) => void;
 }) {
   const [nameError, setNameError] = useState<string>();
   const [addressError, setAddressError] = useState<string>();
-  const title = quicklink ? "Edit Quicklink" : "Add Quicklink";
   return (
     <Form
-      title={title}
+      title={quicklink ? "Edit Quicklink" : "Add Quicklink"}
       actions={
         <ActionPanel>
           <Action.SubmitForm
             title={quicklink ? "Save Quicklink" : "Add Quicklink"}
             onSubmit={(values) => {
-              const given = [
-                String(values.address).trim(),
-                chosen(values.folder),
-                chosen(values.file),
+              const typed = String(values.address).trim();
+              const picked = [
+                firstPath(values.folder),
+                firstPath(values.file),
               ].filter(Boolean);
+              const typedNew = typed !== "" && typed !== quicklink?.address;
+              const given =
+                picked.length > 0
+                  ? [...picked, ...(typedNew ? [typed] : [])]
+                  : [typed].filter(Boolean);
               const address =
                 given.length === 1 ? asAddress(given[0]) : undefined;
               setAddressError(
@@ -158,7 +168,7 @@ function QuicklinkForm({
               );
               if (!address) return setNameError(undefined);
               const name = String(values.name).trim() || nameFor(address);
-              const taken = others.find(
+              const taken = existing.find(
                 (o) =>
                   o.id !== quicklink?.id &&
                   o.name.toLowerCase() === name.toLowerCase(),
@@ -194,8 +204,9 @@ function QuicklinkForm({
 
 function QuicklinksView() {
   const [saved, setSaved] = useState(quicklinks);
+  const [search, setSearch] = useState("");
   const save = (next: Quicklink[]) => {
-    storage.set(KEY, next);
+    storage.set(STORAGE_KEY, next);
     setSaved(next);
   };
   const saveOne = (quicklink: Quicklink) =>
@@ -209,10 +220,9 @@ function QuicklinksView() {
       title="Add Quicklink"
       icon={{ type: "symbol", symbol: "plus" }}
       shortcut={{ ctrl: true, shift: false, alt: false, key: "N" }}
-      target={<QuicklinkForm others={saved} onSave={saveOne} />}
+      target={<QuicklinkForm existing={saved} onSave={saveOne} />}
     />
   );
-  const [search, setSearch] = useState("");
   const shown = saved.filter((q) => matches(q, search)).sort(byName);
   return (
     <List onSearchTextChange={setSearch}>
@@ -229,40 +239,31 @@ function QuicklinksView() {
           key={quicklink.id}
           id={quicklink.id}
           title={quicklink.name}
-          subtitle={
-            quicklink.address.startsWith("shell:")
-              ? "Folder"
-              : quicklink.address
-          }
+          subtitle={addressShown(quicklink)}
           actions={
             <ActionPanel>
-              <Action
-                title="Open"
-                icon={{ type: "symbol", symbol: "externalLink" }}
-                onAction={() => open(quicklink.address)}
-              />
+              <Action {...OPEN} onAction={() => open(quicklink.address)} />
               <Action.Push
                 title="Edit Quicklink"
                 icon={{ type: "symbol", symbol: "pencil" }}
                 target={
                   <QuicklinkForm
                     quicklink={quicklink}
-                    others={saved}
+                    existing={saved}
                     onSave={saveOne}
                   />
                 }
               />
               {adding}
-              <Action.CopyToClipboard
-                title="Copy Address"
-                content={quicklink.address}
-                shortcut={{ ctrl: true, shift: true, alt: false, key: "C" }}
-              />
+              {domain(quicklink.address) === undefined && (
+                <Action
+                  {...REVEAL}
+                  onAction={() => showInExplorer(quicklink.address)}
+                />
+              )}
+              <Action {...COPY} onAction={() => copy(quicklink.address)} />
               <Action
-                title="Delete Quicklink"
-                icon={{ type: "symbol", symbol: "trash" }}
-                shortcut={{ ctrl: true, shift: true, alt: false, key: "X" }}
-                confirm={deleting(quicklink).confirm}
+                {...deleteAction(quicklink)}
                 onAction={() =>
                   save(saved.filter((q) => q.id !== quicklink.id))
                 }
@@ -275,7 +276,7 @@ function QuicklinksView() {
   );
 }
 
-function find(id: string): Quicklink | undefined {
+function findQuicklink(id: string): Quicklink | undefined {
   return quicklinks().find((q) => q.id === id);
 }
 
@@ -283,18 +284,18 @@ export default definePlugin({
   commands: { quicklinks: QuicklinksView },
 
   rootSearch() {
-    return quicklinks().map(result);
+    return quicklinks().map(rootSearchResult);
   },
 
   runAction(resultId, actionId) {
-    const quicklink = find(resultId);
+    const quicklink = findQuicklink(resultId);
     if (!quicklink) return;
     if (actionId === "open") open(quicklink.address);
     else if (actionId === "reveal") showInExplorer(quicklink.address);
     else if (actionId === "copy") copy(quicklink.address);
     else if (actionId === "delete")
       storage.set(
-        KEY,
+        STORAGE_KEY,
         quicklinks().filter((q) => q.id !== quicklink.id),
       );
   },

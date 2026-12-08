@@ -604,7 +604,7 @@ pub struct Launcher {
     action_panel: Option<actions::OpenActionPanel>,
     panel_closed_by_click: bool,
     confirming: Option<actions::Confirming>,
-    opened: Vec<(String, String)>,
+    opened: Vec<actions::Opened>,
     reselect: Option<String>,
     hidden_at: Option<Timestamp>,
     windows_appearance: Appearance,

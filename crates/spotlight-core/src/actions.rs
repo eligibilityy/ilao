@@ -18,6 +18,11 @@ pub(crate) struct Running {
     result: RootResult,
 }
 
+pub(crate) struct Opened {
+    target: String,
+    title: String,
+}
+
 pub(crate) struct Confirming {
     result: RootResult,
     index: usize,
@@ -274,15 +279,15 @@ impl Launcher {
     }
 
     fn remember_opened(&mut self, target: &str, title: &str) {
-        self.opened.retain(|(t, _)| t != target);
-        self.opened.push((target.into(), title.into()));
+        self.opened.retain(|o| o.target != target);
+        self.opened.push(Opened { target: target.into(), title: title.into() });
         if self.opened.len() > MOST_REMEMBERED_OPENS {
             self.opened.remove(0);
         }
     }
 
     pub(crate) fn open_failed(&mut self, target: &str) -> Vec<Effect> {
-        let name = self.opened.iter().rev().find(|(t, _)| t == target).map_or(target, |(_, title)| title.as_str());
+        let name = self.opened.iter().rev().find(|o| o.target == target).map_or(target, |o| o.title.as_str());
         vec![Effect::Notify {
             title: format!("Couldn't open {name}"),
             message: "It may have been moved, renamed or deleted.".into(),

@@ -129,7 +129,7 @@ fn run_from_action_panel(launcher: &mut Harness, title: &str) {
 fn the_action_panel_offers_copying_and_deleting() {
     let mut launcher = launcher_with_builtins();
     found(&mut launcher, "downloads", "Downloads");
-    assert_eq!(action_titles(&mut launcher), ["Open", "Show in Explorer", "Copy Address", "Delete Quicklink"]);
+    assert_eq!(action_titles(&mut launcher), ["Open", "Reveal in Explorer", "Copy Address", "Delete Quicklink"]);
 
     let (mut launcher, _data) = launcher_with_saved("web-actions", GITHUB);
     found(&mut launcher, "github", "GitHub Notifications");
@@ -320,7 +320,7 @@ fn the_views_action_panel_offers_managing_quicklinks() {
 
     assert_eq!(
         action_titles(&mut launcher),
-        ["Open", "Edit Quicklink", "Add Quicklink", "Copy Address", "Delete Quicklink"]
+        ["Open", "Edit Quicklink", "Add Quicklink", "Reveal in Explorer", "Copy Address", "Delete Quicklink"]
     );
 }
 
@@ -339,4 +339,37 @@ fn ctrl_enter_edits_a_quicklink_and_root_search_keeps_its_place() {
     launcher.press(Key::Escape);
     let inbox = found(&mut launcher, "inbox", "Inbox");
     assert_eq!(inbox.id, "quicklinks/gh", "the same Quicklink, so its Frecency stays");
+}
+
+#[test]
+fn editing_can_point_a_quicklink_at_a_newly_chosen_folder() {
+    let (mut launcher, _data) = launcher_with_saved("edit-pick", GITHUB);
+    in_quicklinks(&mut launcher);
+    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+    wait_until(&mut launcher, in_form);
+
+    launcher.choose_files("folder", &[r"C:\Users\Eli\Reports"]);
+    submit(&mut launcher);
+    wait_until(&mut launcher, |l| !in_form(l) && subtitles(l) == [r"C:\Users\Eli\Reports"]);
+
+    assert_eq!(launcher.titles(), ["GitHub Notifications"]);
+}
+
+#[test]
+fn a_path_typed_with_forward_slashes_is_a_path() {
+    let (mut launcher, _data) = adding("forward-slashes");
+
+    launcher.fill("address", FieldValue::text("C:/Users/Eli/notes.txt"));
+    saved_as(&mut launcher, &["notes.txt"]);
+
+    assert_eq!(subtitles(&launcher), ["C:/Users/Eli/notes.txt"]);
+}
+
+#[test]
+fn a_typed_shell_folder_is_named_after_the_folder() {
+    let (mut launcher, _data) = adding("shell-name");
+
+    launcher.fill("address", FieldValue::text("shell:Startup"));
+
+    saved_as(&mut launcher, &["Startup"]);
 }
