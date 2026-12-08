@@ -3,7 +3,7 @@ mod common;
 use std::{fs, path::PathBuf};
 
 use common::{FakeCatalog, FakeDesktop, NoFiles, START_MENU, launcher_with_builtins, plugin_inbox, wait_until};
-use spotlight_core::{Effect, Icon, Key, ResultRow, Shortcut, Symbol, testing::Harness};
+use spotlight_core::{Effect, Icon, Key, ResultRow, Shortcut, Symbol, protocol::FieldValue, testing::Harness};
 use spotlight_plugin_host::{Folders, load_plugins};
 
 struct DataFolder(PathBuf);
@@ -153,4 +153,190 @@ fn delete_quicklink_asks_first_then_it_is_gone_for_good() {
     launcher.type_over("github");
     launcher.wait_for_every_answer();
     assert_eq!(row(&launcher, "GitHub Notifications"), None);
+}
+
+fn view_title(launcher: &Harness) -> Option<String> {
+    match launcher.screen().view {
+        spotlight_core::View::Command(view) => Some(view.title),
+        spotlight_core::View::RootSearch(_) => None,
+    }
+}
+
+fn in_quicklinks(launcher: &mut Harness) {
+    launcher.hotkey();
+    launcher.type_text("ql ");
+    launcher.wait_for_answer();
+}
+
+fn subtitles(launcher: &Harness) -> Vec<String> {
+    launcher.screen().list().results.iter().map(|r| r.subtitle.clone()).collect()
+}
+
+#[test]
+fn the_keyword_lists_quicklinks_a_to_z() {
+    let (mut launcher, _data) = launcher_with_saved("view", GITHUB);
+    let mut launcher_with_starters = launcher_with_builtins();
+
+    in_quicklinks(&mut launcher_with_starters);
+    assert_eq!(view_title(&launcher_with_starters), Some("Quicklinks".into()));
+    assert_eq!(launcher_with_starters.titles(), ["Desktop", "Documents", "Downloads"]);
+    assert_eq!(subtitles(&launcher_with_starters), ["Folder", "Folder", "Folder"]);
+
+    in_quicklinks(&mut launcher);
+    assert_eq!(launcher.titles(), ["GitHub Notifications"]);
+    assert_eq!(subtitles(&launcher), ["https://github.com/notifications"]);
+}
+
+#[test]
+fn typing_narrows_the_list() {
+    let mut launcher = launcher_with_builtins();
+    in_quicklinks(&mut launcher);
+
+    launcher.type_over("do");
+    launcher.wait_for_answer();
+
+    assert_eq!(launcher.titles(), ["Documents", "Downloads"]);
+}
+
+#[test]
+fn with_no_quicklinks_there_is_only_add_quicklink() {
+    let (mut launcher, _data) = launcher_with_saved("empty", "[]");
+
+    in_quicklinks(&mut launcher);
+
+    assert_eq!(launcher.titles(), ["Add Quicklink"]);
+}
+
+fn field_titles(launcher: &Harness) -> Vec<String> {
+    let form = launcher.screen().list().form.clone().expect("a Form");
+    form.fields.into_iter().map(|f| f.title).collect()
+}
+
+fn in_form(launcher: &Harness) -> bool {
+    launcher.screen().list().form.is_some()
+}
+
+fn submit(launcher: &mut Harness) {
+    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+    launcher.wait_for_answer();
+}
+
+fn saved_as(launcher: &mut Harness, titles: &[&str]) {
+    submit(launcher);
+    wait_until(launcher, |l| !in_form(l) && l.titles() == titles);
+}
+
+#[test]
+fn a_web_address_is_added_and_named_after_its_site() {
+    let (mut launcher, _data) = launcher_with_saved("add-web", "[]");
+    in_quicklinks(&mut launcher);
+    launcher.press(Key::Enter);
+    wait_until(&mut launcher, in_form);
+    assert_eq!(view_title(&launcher), Some("Add Quicklink".into()));
+    assert_eq!(field_titles(&launcher), ["Name", "Address", "Folder", "File"]);
+
+    launcher.fill("address", FieldValue::text("github.com/notifications"));
+    saved_as(&mut launcher, &["github.com"]);
+
+    assert_eq!(view_title(&launcher), Some("Quicklinks".into()));
+    assert_eq!(subtitles(&launcher), ["https://github.com/notifications"]);
+}
+
+fn adding(test: &str) -> (Harness, DataFolder) {
+    let (mut launcher, data) = launcher_with_saved(test, "[]");
+    in_quicklinks(&mut launcher);
+    launcher.press(Key::Enter);
+    wait_until(&mut launcher, in_form);
+    (launcher, data)
+}
+
+#[test]
+fn a_chosen_folder_is_added_and_named_after_it() {
+    let (mut launcher, _data) = adding("add-folder");
+
+    launcher.choose_files("folder", &[r"C:\Users\Eli\Reports"]);
+    saved_as(&mut launcher, &["Reports"]);
+
+    assert_eq!(subtitles(&launcher), [r"C:\Users\Eli\Reports"]);
+}
+
+#[test]
+fn a_typed_path_is_added_and_named_after_what_it_points_to() {
+    let (mut launcher, _data) = adding("add-path");
+
+    launcher.fill("address", FieldValue::text(r"\\server\share\plans.docx"));
+    saved_as(&mut launcher, &["plans.docx"]);
+
+    assert_eq!(subtitles(&launcher), [r"\\server\share\plans.docx"]);
+}
+
+fn field_error(launcher: &Harness, field: &str) -> Option<String> {
+    let form = launcher.screen().list().form.clone()?;
+    form.fields.into_iter().find(|f| f.id == field).and_then(|f| f.error)
+}
+
+fn refused(launcher: &mut Harness, field: &str) -> String {
+    submit(launcher);
+    wait_until(launcher, |l| field_error(l, field).is_some());
+    assert!(in_form(launcher), "still the Form");
+    field_error(launcher, field).unwrap()
+}
+
+#[test]
+fn exactly_one_address_is_given() {
+    let (mut launcher, _data) = adding("one-address");
+    assert_eq!(refused(&mut launcher, "address"), "Give one address: typed, a folder or a file");
+
+    launcher.fill("address", FieldValue::text("example.com"));
+    launcher.choose_files("file", &[r"C:\notes.txt"]);
+    assert_eq!(refused(&mut launcher, "address"), "Give one address: typed, a folder or a file");
+}
+
+#[test]
+fn something_that_isnt_an_address_is_refused() {
+    let (mut launcher, _data) = adding("not-an-address");
+    launcher.fill("address", FieldValue::text("my notes"));
+
+    assert_eq!(refused(&mut launcher, "address"), "Enter a web address, or a folder or file path");
+}
+
+#[test]
+fn two_quicklinks_cant_share_a_name() {
+    let (mut launcher, _data) = launcher_with_saved("same-name", GITHUB);
+    in_quicklinks(&mut launcher);
+    launcher.press_shortcut(Shortcut::ctrl("N"));
+    wait_until(&mut launcher, in_form);
+
+    launcher.fill("name", FieldValue::text("github notifications"));
+    launcher.fill("address", FieldValue::text("github.com"));
+
+    assert_eq!(refused(&mut launcher, "name"), "Already a Quicklink called GitHub Notifications");
+}
+
+#[test]
+fn the_views_action_panel_offers_managing_quicklinks() {
+    let mut launcher = launcher_with_builtins();
+    in_quicklinks(&mut launcher);
+
+    assert_eq!(
+        action_titles(&mut launcher),
+        ["Open", "Edit Quicklink", "Add Quicklink", "Copy Address", "Delete Quicklink"]
+    );
+}
+
+#[test]
+fn ctrl_enter_edits_a_quicklink_and_root_search_keeps_its_place() {
+    let (mut launcher, _data) = launcher_with_saved("edit", GITHUB);
+    in_quicklinks(&mut launcher);
+
+    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+    wait_until(&mut launcher, in_form);
+    assert_eq!(view_title(&launcher), Some("Edit Quicklink".into()));
+    launcher.fill("name", FieldValue::text("Inbox"));
+    launcher.fill("address", FieldValue::text("https://github.com/notifications?query=is%3Aunread"));
+    saved_as(&mut launcher, &["Inbox"]);
+
+    launcher.press(Key::Escape);
+    let inbox = found(&mut launcher, "inbox", "Inbox");
+    assert_eq!(inbox.id, "quicklinks/gh", "the same Quicklink, so its Frecency stays");
 }

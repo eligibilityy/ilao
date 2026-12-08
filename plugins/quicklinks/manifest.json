@@ -7,5 +7,14 @@
   "icon": { "type": "symbol", "symbol": "link" },
   "color": "#3e63dd",
   "rootSearch": true,
+  "commands": [
+    {
+      "id": "quicklinks",
+      "title": "Quicklinks",
+      "description": "Lists your Quicklinks, to add your own or change one.",
+      "mode": "view",
+      "keyword": "ql"
+    }
+  ],
   "permissions": ["open", "clipboard-write"]
 }
