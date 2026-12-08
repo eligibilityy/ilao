@@ -65,8 +65,8 @@ A `!`-prefixed shortcut in **Root Search** that sends the rest of the query to a
 _Avoid_: Search shortcut, web keyword, search engine
 
 **Quicklink**:
-A saved shortcut to a folder or file that opens from **Root Search**. Planned after v1.
-_Avoid_: Bookmark, favorite
+A named shortcut the user saves to a folder, a file or a web address, found by its name in **Root Search** and opened from there. Unlike a **Bang**, it takes nothing typed after it.
+_Avoid_: Bookmark, favorite, alias
 
 **App**:
 Anything listed in the Windows Start menu's "All apps" (desktop programs and Store apps alike), under the name and icon Windows shows there, plus any program the user pinned to the taskbar or put a shortcut to on the Desktop.
