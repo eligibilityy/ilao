@@ -363,7 +363,7 @@ const CODES_FEND_READS_AS_UNITS: &[&str] = &["khr", "mwk", "php"];
 fn with_currency_codes(query: &str) -> String {
     let mut out = String::with_capacity(query.len());
     let mut word = String::new();
-    let mut flush = |word: &mut String, out: &mut String| {
+    let flush = |word: &mut String, out: &mut String| {
         if CODES_FEND_READS_AS_UNITS.contains(&word.to_ascii_lowercase().as_str()) {
             out.push_str(&word.to_ascii_uppercase());
         } else {

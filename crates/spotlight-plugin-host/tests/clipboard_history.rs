@@ -384,3 +384,14 @@ fn after_a_delete_the_next_copy_down_is_selected() {
     assert_eq!(launcher.titles(), ["first", "third"]);
     assert_eq!(launcher.screen().list().selected, Some(1));
 }
+
+#[test]
+fn an_image_is_described_by_its_dimensions_and_file_size() {
+    let mut launcher = launcher_with_builtins();
+    launcher.copied(Copied::Image { png: vec![0; 2560], width: 1920, height: 1080 });
+    open_history(&mut launcher, "");
+
+    let metadata = launcher.screen().list().detail.clone().expect("a detail pane").metadata;
+    let shown: Vec<_> = metadata.iter().map(|m| (m.label.as_str(), m.text.as_str())).collect();
+    assert_eq!(shown, [("Type", "Image"), ("Dimensions", "1920 × 1080"), ("File size", "2.5 KB")]);
+}

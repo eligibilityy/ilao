@@ -1,4 +1,5 @@
 mod frecency_file;
+mod image_files;
 mod plugins_folder;
 mod settings_file;
 mod themes_folder;
@@ -487,6 +488,19 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("icon", move |_ctx, request, responder| {
             let id = request.uri().path().trim_start_matches('/');
             let id = percent_encoding::percent_decode_str(id).decode_utf8_lossy().into_owned();
+            if id.starts_with(image_files::PREFIX) {
+                std::thread::spawn(move || {
+                    let response = match image_files::read(&id) {
+                        Some((kind, bytes)) => Response::builder()
+                            .header(header::CONTENT_TYPE, kind)
+                            .header(header::CACHE_CONTROL, "max-age=60")
+                            .body(bytes),
+                        None => Response::builder().status(StatusCode::NOT_FOUND).body(vec![]),
+                    };
+                    responder.respond(response.expect("a valid response"));
+                });
+                return;
+            }
             icons.load(
                 id,
                 Box::new(move |png| {

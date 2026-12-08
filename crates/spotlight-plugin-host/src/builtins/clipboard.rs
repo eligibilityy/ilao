@@ -180,15 +180,17 @@ impl ClipboardHistoryPlugin {
                 },
             ),
             Stored::Image { file, width, height } => {
-                let path = self.image_path(file).display().to_string();
-                let size = format!("{width} × {height}");
+                let file = self.image_path(file);
+                let path = file.display().to_string();
+                let dimensions = format!("{width} × {height}");
+                let mut metadata = vec![meta("Type", "Image"), meta("Dimensions", &dimensions)];
+                if let Ok(stored) = fs::metadata(&file) {
+                    metadata.push(meta("File size", &file_size(stored.len())));
+                }
                 (
-                    format!("Image ({size})"),
+                    format!("Image ({dimensions})"),
                     Icon::Image { path: path.clone() },
-                    Detail {
-                        markdown: format!("![Image](<{path}>)"),
-                        metadata: vec![meta("Type", "Image"), meta("Size", &size)],
-                    },
+                    Detail { markdown: format!("![Image](<{path}>)"), metadata },
                 )
             }
             Stored::Files { paths } => (
@@ -358,6 +360,20 @@ fn as_code(text: &str) -> String {
     let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0).max(2);
     let fence = "`".repeat(longest + 1);
     format!("{fence}\n{text}\n{fence}")
+}
+
+fn file_size(bytes: u64) -> String {
+    const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
+    let mut size = bytes as f64;
+    let mut unit = 0;
+    while size >= 1024.0 && unit < UNITS.len() - 1 {
+        size /= 1024.0;
+        unit += 1;
+    }
+    match unit {
+        0 => format!("{bytes} B"),
+        _ => format!("{} {}", format!("{size:.1}").trim_end_matches(".0"), UNITS[unit]),
+    }
 }
 
 fn meta(label: &str, text: &str) -> MetadataEntry {

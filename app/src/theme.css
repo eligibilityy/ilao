@@ -721,6 +721,22 @@ kbd {
   max-width: 100%;
   border-radius: var(--sl-radius);
 }
+.markdown.only-image {
+  display: flex;
+  min-height: 0;
+}
+.markdown.only-image > p {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  margin: 0;
+}
+.markdown.only-image img {
+  max-height: 100%;
+  object-fit: contain;
+}
 .markdown table {
   border-collapse: collapse;
 }

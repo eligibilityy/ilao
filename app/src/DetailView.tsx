@@ -27,16 +27,19 @@ const markdown = new Marked({
     image({ href, text }: Tokens.Image) {
       const local = LOCAL_PATH.exec(decoded(href));
       if (!local) return escape(text);
-      return `<img src="${escape(convertFileSrc(`thumb:${local[1]}`, "icon"))}" alt="${escape(text)}">`;
+      return `<img src="${escape(convertFileSrc(`image:${local[1]}`, "icon"))}" alt="${escape(text)}">`;
     },
   },
 });
 
+const ONLY_AN_IMAGE = /^\s*!\[[^\]]*\]\((?:<[^>]*>|[^)\s]*)\)\s*$/;
+
 export function DetailView({ detail, wide }: { detail: Detail | null; wide?: boolean }) {
   const html = useMemo(() => (detail ? (markdown.parse(detail.markdown, { async: false }) as string) : ""), [detail]);
+  const onlyAnImage = detail !== null && ONLY_AN_IMAGE.test(detail.markdown);
   return (
     <section className={wide ? "detail wide" : "detail"}>
-      <div className="markdown" dangerouslySetInnerHTML={{ __html: html }} />
+      <div className={onlyAnImage ? "markdown only-image" : "markdown"} dangerouslySetInnerHTML={{ __html: html }} />
       {detail && detail.metadata && detail.metadata.length > 0 && (
         <dl className="metadata">
           {detail.metadata.map((entry, i) => (
