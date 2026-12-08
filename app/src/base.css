@@ -20,6 +20,7 @@
   --sl-hover-in: 100ms; /* hover arrives quickly... */
   --sl-hover-out: 200ms; /* ...and leaves slowly, so passing over things doesn't flicker */
   --sl-font: "Allo", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --sl-font-mono: "ABC Areal Mono", "Cascadia Mono", Consolas, monospace;
   --sl-icon-font: "Segoe Fluent Icons", "Segoe MDL2 Assets";
   --sl-font-size: 14px;
 }

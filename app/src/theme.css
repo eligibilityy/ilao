@@ -702,7 +702,7 @@ kbd {
   padding: 1px 4px;
   border-radius: 4px;
   background: var(--sl-surface);
-  font-family: "Cascadia Mono", Consolas, monospace;
+  font-family: var(--sl-font-mono);
   font-size: 12.5px;
 }
 .markdown pre {
