@@ -2,6 +2,9 @@ use crate::{Effect, Launcher, PRIMARY, Target};
 
 impl Launcher {
     pub(crate) fn double_clicked(&mut self, target: Target) -> Vec<Effect> {
+        if self.in_settings() && self.query.is_empty() {
+            return vec![];
+        }
         match target {
             Target::Action(place) => self.run_shown_action(place),
             Target::Result(_) if self.action_panel.is_some() => self.close_panel_from_behind(),

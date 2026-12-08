@@ -657,6 +657,34 @@ fn ctrl_comma_opens_settings_from_root_search_and_at_a_plugins_page_from_its_vie
 }
 
 #[test]
+fn ctrl_comma_on_a_result_found_by_typing_opens_its_plugins_page() {
+    let mut launcher = launcher();
+    launcher.hotkey();
+    launcher.type_over("2+2");
+
+    launcher.press_shortcut(Shortcut::ctrl(","));
+
+    assert_eq!(category(&launcher), "Calculator");
+}
+
+#[test]
+fn the_footers_action_and_a_double_click_act_on_the_focused_control_and_never_reset() {
+    let mut launcher = launcher_with_builtins();
+    launcher.settings_file(r#"{ "keywords": { "clipboard-history/clipboard-history": "cb" } }"#);
+    open_settings(&mut launcher);
+    go_to(&mut launcher, "Clipboard History");
+    focus(&mut launcher, "Pause Clipboard History", 0);
+    launcher.press(Key::Up);
+
+    launcher.click(Target::PrimaryAction);
+    assert!(settings(&launcher).editing, "Edit Keyword, as the footer says");
+    launcher.press(Key::Escape);
+
+    launcher.double_click(Target::Result(1));
+    assert_eq!(launcher.saved_settings(), None, "the Keyword isn't reset");
+}
+
+#[test]
 fn the_action_panel_offers_settings_for_the_selected_results_plugin() {
     let mut launcher = launcher();
     launcher.hotkey();

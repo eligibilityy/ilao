@@ -139,7 +139,7 @@ impl Launcher {
         let mut told = None;
         match action {
             SETTINGS => {
-                let category = self.settings_category_of(&result.source);
+                let category = self.settings_category_of(result.source.plugin());
                 return self.open_settings_at(category);
             }
             ADD => {

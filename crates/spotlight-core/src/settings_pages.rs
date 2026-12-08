@@ -7,6 +7,7 @@ use crate::{
     form::FormState,
     protocol::{ActionRun, ActionSpec, Answer, DropdownOption, FieldKind, FieldSpec, FieldValue, ResultSpec, RunId},
     ranking,
+    settings_views::plugin_category,
 };
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -444,9 +445,14 @@ impl Launcher {
             return None;
         }
         let mut effects = match target {
-            Target::Control(_) | Target::Field(_) => vec![],
+            Target::Control(_) | Target::Field(_) | Target::PrimaryAction => vec![],
             _ => self.commit_edit(),
         };
+        if let Target::PrimaryAction = target
+            && self.settings_state()?.editing.is_some()
+        {
+            return Some(self.commit_edit());
+        }
         match target {
             Target::Sidebar(at) => {
                 let state = self.settings_state_mut()?;
@@ -462,6 +468,7 @@ impl Launcher {
                 state.in_page = true;
                 state.control = state.control.min(controls.saturating_sub(1));
             }
+            Target::PrimaryAction => effects.extend(self.activate()),
             Target::Control([row, control]) if row < self.results.len() => {
                 let same = self.selected == row && self.settings_state()?.control == control;
                 if !same {
@@ -505,8 +512,7 @@ impl Launcher {
         effects
     }
 
-    pub(crate) fn settings_category_of(&self, source: &Source) -> Option<String> {
-        let plugin = source.plugin();
-        (plugin != self.settings_plugin).then(|| format!("plugin/{}", self.plugins[plugin].manifest().id))
+    pub(crate) fn settings_category_of(&self, plugin: usize) -> Option<String> {
+        (plugin != self.settings_plugin).then(|| plugin_category(&self.plugins[plugin].manifest().id))
     }
 }

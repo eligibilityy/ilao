@@ -3,6 +3,7 @@ import type { Field } from "./bindings/Field";
 import type { Form } from "./bindings/Form";
 import type { Input } from "./bindings/Input";
 import { formKeyInput, hotkeyChord } from "./keys";
+import { Keys } from "./SettingsView";
 
 type Send = (input: Input) => void;
 
@@ -141,15 +142,7 @@ function Control({
       };
       return (
         <div ref={focusable} id={common.id} className="form-input form-hotkey" tabIndex={0} onKeyDown={record}>
-          {chord ? (
-            <span className="keys">
-              {chord.split("+").map((key) => (
-                <kbd key={key}>{key}</kbd>
-              ))}
-            </span>
-          ) : (
-            <span className="form-hotkey-empty">Press a key combination</span>
-          )}
+          {chord ? <Keys chord={chord} /> : <span className="form-hotkey-empty">Press a key combination</span>}
         </div>
       );
     }

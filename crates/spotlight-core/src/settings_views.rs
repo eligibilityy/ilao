@@ -86,10 +86,7 @@ impl SettingsPlugin {
                 hotkey.map(|hotkey| SettingChange::CommandHotkey { command: key, hotkey })
             }
             (SAVE, Some(RowId::Setting(plugin, setting))) => {
-                let Some(spec) = snapshot.plugin(plugin).and_then(|m| m.settings.iter().find(|s| s.id == setting))
-                else {
-                    return Answer::Now(vec![]);
-                };
+                let Some(spec) = snapshot.setting(plugin, setting) else { return Answer::Now(vec![]) };
                 entered_value(spec, entered.as_ref()).map(|value| with_plugin_value(snapshot, plugin, setting, value))
             }
             (CHOOSE, _) if id == FOLLOW_WINDOWS => Ok(SettingChange::Theme(None)),
@@ -116,10 +113,7 @@ impl SettingsPlugin {
                 Ok(SettingChange::CommandHotkey { command: command_key(plugin, command), hotkey: None })
             }
             (RESET, Some(RowId::Setting(plugin, setting))) => {
-                let Some(spec) = snapshot.plugin(plugin).and_then(|m| m.settings.iter().find(|s| s.id == setting))
-                else {
-                    return Answer::Now(vec![]);
-                };
+                let Some(spec) = snapshot.setting(plugin, setting) else { return Answer::Now(vec![]) };
                 Ok(with_plugin_value(snapshot, plugin, setting, settings::default_of(spec)))
             }
             _ => return Answer::Now(vec![]),
@@ -157,6 +151,10 @@ impl SettingsSnapshot {
     fn command(&self, plugin: &str, command: &str) -> Option<(&Manifest, &CommandSpec)> {
         let manifest = self.plugin(plugin)?;
         Some((manifest, manifest.commands.iter().find(|c| c.id == command)?))
+    }
+
+    fn setting(&self, plugin: &str, setting: &str) -> Option<&SettingSpec> {
+        self.plugin(plugin)?.settings.iter().find(|s| s.id == setting)
     }
 }
 
@@ -217,6 +215,10 @@ impl<'a> RowId<'a> {
             _ => return None,
         })
     }
+}
+
+pub(crate) fn plugin_category(plugin: &str) -> String {
+    format!("plugin/{plugin}")
 }
 
 fn toggled(snapshot: &SettingsSnapshot, id: String) -> SettingChange {
@@ -315,12 +317,13 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
     let settings = &snapshot.settings;
     let enabled = settings.enabled(&manifest.id);
     let id = &manifest.id;
+    let category_id = plugin_category(id);
     let own = row(
-        &format!("plugin/{id}"),
+        &category_id,
         &manifest.name,
         manifest.description.as_deref().unwrap_or_default(),
         Some(icons::icon_for(manifest, None)),
-        vec![switch(&format!("plugin/{id}"), enabled)],
+        vec![switch(&category_id, enabled)],
     );
     let mut rows = vec![own];
     for command in &manifest.commands {
@@ -336,13 +339,13 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
     for spec in &manifest.settings {
         let row_id = format!("setting/{id}/{}", spec.id);
         let value = values.get(&spec.id).cloned().unwrap_or_else(|| settings::default_of(spec));
-        let control = match (&spec.kind, &value) {
-            (SettingKind::Checkbox { .. }, _) => switch(&row_id, value == SettingValue::Checked(true)),
-            (SettingKind::Dropdown { options }, _) => Control::new(
+        let control = match &spec.kind {
+            SettingKind::Checkbox { .. } => switch(&row_id, value == SettingValue::Checked(true)),
+            SettingKind::Dropdown { options } => Control::new(
                 &row_id,
                 ControlKind::Dropdown { title: spec.title.clone(), options: options.clone(), value: written(&value) },
             ),
-            (SettingKind::Text { placeholder }, _) => Control::new(
+            SettingKind::Text { placeholder } => Control::new(
                 &row_id,
                 ControlKind::Text {
                     title: spec.title.clone(),
@@ -350,7 +353,7 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
                     placeholder: placeholder.clone(),
                 },
             ),
-            (SettingKind::Number { .. }, _) => Control::new(
+            SettingKind::Number { .. } => Control::new(
                 &row_id,
                 ControlKind::Text { title: spec.title.clone(), value: written(&value), placeholder: None },
             ),
@@ -377,7 +380,7 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
         notes.push(MetadataEntry { label: "Root Search".into(), text: "Adds Results".into() });
     }
     Category {
-        id: format!("plugin/{id}"),
+        id: category_id,
         title: manifest.name.clone(),
         icon: Some(icons::icon_for(manifest, None)),
         group: Some("Plugins".into()),

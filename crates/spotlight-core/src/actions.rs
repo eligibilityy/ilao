@@ -73,8 +73,12 @@ impl Launcher {
             return self.toggle_action_panel();
         }
         if *shortcut == settings_shortcut() && !self.in_settings() {
-            let view = self.views.last().map(|v| Source::ViewResult { plugin: v.plugin(), result_id: String::new() });
-            let category = view.and_then(|source| self.settings_category_of(&source));
+            let typed_for = self.results.get(self.selected).filter(|_| !self.query.is_empty());
+            let plugin = match self.views.last() {
+                Some(view) => Some(view.plugin()),
+                None => typed_for.map(|r| r.source.plugin()),
+            };
+            let category = plugin.and_then(|plugin| self.settings_category_of(plugin));
             return self.open_settings_at(category);
         }
         if let Some(effects) = self.settings_shortcut(shortcut) {

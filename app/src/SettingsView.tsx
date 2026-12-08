@@ -146,7 +146,7 @@ function ControlView({
     case "hotkey":
       return (
         <span className={classes("chip", !kind.value && "empty", kind.dimmed && "dimmed", ring)} {...mouse}>
-          {kind.value ? <Keys chord={kind.value} /> : "Add Hotkey"}
+          {kind.value ? <Keys chord={kind.value} /> : "Add"}
         </span>
       );
     case "dropdown":
@@ -174,7 +174,7 @@ function ControlView({
   }
 }
 
-function Keys({ chord }: { chord: string }) {
+export function Keys({ chord }: { chord: string }) {
   return (
     <span className="keys">
       {chord.split("+").map((key) => (

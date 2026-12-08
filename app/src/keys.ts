@@ -6,9 +6,13 @@ const KEYS: Record<string, Key> = { Enter: "enter", Escape: "escape", ArrowUp: "
 
 const GRID_KEYS: Record<string, Key> = { ArrowLeft: "left", ArrowRight: "right" };
 
-const SETTINGS_KEYS: Record<string, Key> = { ...GRID_KEYS, " ": "space" };
-
 export type KeyMode = "list" | "grid" | "settings";
+
+const MODE_KEYS: Record<KeyMode, Record<string, Key>> = {
+  list: {},
+  grid: GRID_KEYS,
+  settings: { ...GRID_KEYS, " ": "space" },
+};
 
 const MODIFIERS = new Set(["Control", "Shift", "Alt", "Meta", "AltGraph"]);
 
@@ -23,8 +27,7 @@ export function keyInput(e: KeyboardEvent, mode: KeyMode): Input | null {
   if (mode === "settings" && e.key === "Tab" && e.shiftKey) {
     return { type: "shortcut", value: { ctrl: false, shift: true, alt: false, key: "Tab" } };
   }
-  const extra = mode === "grid" ? GRID_KEYS : mode === "settings" ? SETTINGS_KEYS : {};
-  const key = KEYS[e.key] ?? extra[e.key];
+  const key = KEYS[e.key] ?? MODE_KEYS[mode][e.key];
   return key ? { type: "key", value: key } : null;
 }
 
