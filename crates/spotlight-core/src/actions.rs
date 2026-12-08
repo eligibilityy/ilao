@@ -50,6 +50,9 @@ impl OpenActionPanel {
 impl Launcher {
     pub(crate) fn run_acted_on(&mut self, index: usize) -> Vec<Effect> {
         let Some(result) = self.acted_on() else { return vec![] };
+        if result.actions.get(index).is_some_and(is_launchers_own) {
+            return vec![];
+        }
         self.run_action(result, index)
     }
 
@@ -65,9 +68,7 @@ impl Launcher {
             return self.toggle_action_panel();
         }
         if *shortcut == Shortcut::ctrl("Enter") {
-            let index = if self.in_form() { PRIMARY } else { SECONDARY };
-            let launchers_own = self.acted_on().and_then(|r| r.actions.get(index).map(is_launchers_own));
-            return if launchers_own == Some(true) { vec![] } else { self.run_acted_on(index) };
+            return self.run_acted_on(if self.in_form() { PRIMARY } else { SECONDARY });
         }
         if *shortcut == Shortcut::shift("Tab") && self.in_form() {
             self.focus_previous_field();

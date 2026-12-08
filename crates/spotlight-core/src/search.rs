@@ -179,7 +179,7 @@ impl Launcher {
     }
 
     fn show_sections(&mut self, candidates: Vec<RootResult>, answering_later: &[usize]) {
-        let favorites = self.favorite_results(&candidates, answering_later);
+        let favorites = self.favorite_results(&candidates);
         let recent = self.remembered_results(&candidates, answering_later);
         let shown_above = |c: &RootResult| favorites.iter().chain(&recent).any(|r| r.row.id == c.row.id);
         let (mut commands, mut others): (Vec<RootResult>, Vec<RootResult>) =
@@ -216,11 +216,15 @@ impl Launcher {
         self.results = results;
     }
 
-    fn favorite_results(&self, candidates: &[RootResult], answering_later: &[usize]) -> Vec<RootResult> {
+    fn favorite_results(&self, candidates: &[RootResult]) -> Vec<RootResult> {
+        let lists_its_own = |plugin: usize| {
+            candidates.iter().any(|c| matches!(c.source, Source::PluginResult { plugin: p, .. } if p == plugin))
+        };
+        let may_show = |plugin: usize| self.manifest_of(plugin).root_search && !lists_its_own(plugin);
         let favorites = self.frecency.favorites();
         let shown = favorites.ids().filter_map(|id| {
             let current = candidates.iter().find(|c| c.row.id == id).cloned();
-            current.or_else(|| self.as_saved(favorites.saved(id)?, answering_later))
+            current.or_else(|| self.result_from_saved_copy(favorites.saved(id)?, may_show))
         });
         shown.collect()
     }
@@ -239,12 +243,12 @@ impl Launcher {
     }
 
     fn as_last_seen(&self, id: &str, answering_later: &[usize]) -> Option<RootResult> {
-        self.as_saved(self.frecency.seen(id)?, answering_later)
+        self.result_from_saved_copy(self.frecency.seen(id)?, |p| answering_later.contains(&p))
     }
 
-    fn as_saved(&self, seen: &crate::frecency::Seen, answering_later: &[usize]) -> Option<RootResult> {
-        let plugin = self.plugin_index(&seen.plugin).filter(|p| answering_later.contains(p))?;
-        self.plugin_results(plugin, vec![seen.result.clone()]).pop()
+    fn result_from_saved_copy(&self, copy: &crate::frecency::Seen, may_show: impl Fn(usize) -> bool) -> Option<RootResult> {
+        let plugin = self.plugin_index(&copy.plugin).filter(|&p| may_show(p))?;
+        self.plugin_results(plugin, vec![copy.result.clone()]).pop()
     }
 
     #[cfg(feature = "testing")]

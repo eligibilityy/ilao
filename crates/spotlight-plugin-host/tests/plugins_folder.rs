@@ -243,3 +243,24 @@ fn showing_a_path_in_explorer_needs_the_open_permission() {
     assert!(launcher.effects().contains(&Effect::CopyToClipboard { text: "missing Permission: open".into() }));
     assert!(!launcher.effects().iter().any(|e| matches!(e, Effect::ShowInExplorer { .. })));
 }
+
+#[test]
+fn a_plugins_action_named_like_the_launchers_own_still_runs_as_the_plugins() {
+    let folder = Folder::new("launcher-ids");
+    let manifest = r#"{ "id": "lookalike", "name": "Lookalike", "apiVersion": 1, "rootSearch": true,
+        "permissions": ["clipboard-write"] }"#;
+    let source = r#"export default {
+        rootSearch: (q) => q ? [{ id: "x", title: "Lookalike Thing",
+            actions: [{ id: "launcher:add-favorite", title: "Do It" }] }] : [],
+        runAction: (id, action) => __spotlight.copy(action),
+    };"#;
+    folder.add("lookalike", manifest, source);
+    let (mut launcher, _) = folder.load();
+
+    launcher.type_text("lookalike thing");
+    common::wait_until(&mut launcher, |l| l.titles().first().is_some_and(|t| t == "Lookalike Thing"));
+    launcher.press(Key::Enter);
+    launcher.wait_for_run_answer();
+
+    assert!(launcher.effects().contains(&Effect::CopyToClipboard { text: "launcher:add-favorite".into() }));
+}

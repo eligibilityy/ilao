@@ -288,6 +288,9 @@ pub struct ActionSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub confirm: Option<Confirmation>,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub launchers_own: bool,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
@@ -318,7 +321,7 @@ pub enum SystemAction {
 
 impl ActionSpec {
     pub fn new(id: &str, title: &str) -> Self {
-        Self { id: id.into(), title: title.into(), icon: None, shortcut: None, confirm: None }
+        Self { id: id.into(), title: title.into(), icon: None, shortcut: None, confirm: None, launchers_own: false }
     }
 
     pub fn with_icon(self, symbol: Symbol) -> Self {

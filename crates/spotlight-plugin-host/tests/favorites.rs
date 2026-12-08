@@ -247,3 +247,68 @@ fn a_favorite_app_that_is_uninstalled_is_hidden_until_it_returns() {
     reopened(&mut launcher);
     assert_eq!(section(&launcher, "Favorites"), ["Paint"]);
 }
+
+struct OneReport;
+
+impl spotlight_plugin_host::FileIndex for OneReport {
+    fn search(
+        &self,
+        query: &str,
+        _limit: usize,
+    ) -> Result<Vec<spotlight_plugin_host::FoundFile>, spotlight_plugin_host::IndexUnavailable> {
+        let path = r"C:\Users\Eli\Documents\report.docx";
+        let found = path.to_lowercase().contains(&query.to_lowercase());
+        Ok(found.then(|| spotlight_plugin_host::FoundFile { path: path.into() }).into_iter().collect())
+    }
+}
+
+#[test]
+fn a_favorite_file_shows_in_the_favorites_section() {
+    let (deliver, received) = plugin_inbox();
+    let mut plugins = spotlight_plugin_host::rust_plugins(Box::new(FakeCatalog::with(APPS)));
+    plugins.push(Box::new(spotlight_plugin_host::FileSearchPlugin::new(Box::new(OneReport), deliver)));
+    let mut launcher = Harness::new(plugins).receiving_from(received);
+    launcher.hotkey();
+    launcher.type_over("report");
+    launcher.wait_for_every_answer();
+    assert_eq!(launcher.titles(), ["report.docx"]);
+
+    launcher.press_shortcut(Shortcut::ctrl_shift("F"));
+    reopened(&mut launcher);
+
+    assert_eq!(section(&launcher, "Favorites"), ["report.docx"]);
+}
+
+struct Bare;
+
+impl spotlight_core::protocol::Plugin for Bare {
+    fn manifest(&self) -> spotlight_core::protocol::Manifest {
+        spotlight_core::protocol::Manifest {
+            id: "bare".into(),
+            name: "Bare".into(),
+            root_search: true,
+            ..Default::default()
+        }
+    }
+
+    fn root_search(
+        &mut self,
+        query: &spotlight_core::protocol::RootSearchQuery,
+    ) -> spotlight_core::protocol::RootSearchAnswer {
+        let thing = spotlight_core::protocol::ResultSpec::new("thing", "Bare Thing");
+        spotlight_core::protocol::RootSearchAnswer::Now(if query.text.is_empty() { vec![] } else { vec![thing] })
+    }
+}
+
+#[test]
+fn enter_never_adds_a_favorite_even_on_a_result_with_no_actions() {
+    let mut launcher = common::launcher_plus(vec![Box::new(Bare)]);
+    launcher.hotkey();
+    launcher.type_over("bare thing");
+    assert_eq!(launcher.titles()[0], "Bare Thing");
+
+    launcher.press(Key::Enter);
+    reopened(&mut launcher);
+
+    assert_eq!(section(&launcher, "Favorites"), Vec::<String>::new());
+}

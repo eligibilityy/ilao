@@ -940,13 +940,13 @@ impl Launcher {
     fn remember(&mut self, result: &RootResult) {
         let query = if result.ranking == Ranking::ByTitle { self.query.as_str() } else { "" };
         self.frecency.pick(&result.row.id, query, self.now);
-        if let Some(seen) = self.seen_as(result) {
+        if let Some(seen) = self.saved_copy_of(result) {
             self.frecency.favorites_mut().refresh(&result.row.id, seen.clone());
             self.frecency.see(&result.row.id, seen);
         }
     }
 
-    pub(crate) fn seen_as(&self, result: &RootResult) -> Option<frecency::Seen> {
+    pub(crate) fn saved_copy_of(&self, result: &RootResult) -> Option<frecency::Seen> {
         let Source::PluginResult { plugin, result_id } = &result.source else { return None };
         Some(frecency::Seen {
             plugin: self.plugins[*plugin].manifest().id,

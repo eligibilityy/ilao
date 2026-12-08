@@ -60,7 +60,11 @@ const MOVE_DOWN: &str = "launcher:move-favorite-down";
 pub(crate) const FAVORITES: &str = "Favorites";
 
 pub(crate) fn is_launchers_own(action: &ActionSpec) -> bool {
-    action.id.starts_with("launcher:")
+    action.launchers_own
+}
+
+fn launchers(action: ActionSpec) -> ActionSpec {
+    ActionSpec { launchers_own: true, ..action }
 }
 
 impl Launcher {
@@ -73,14 +77,18 @@ impl Launcher {
         } else {
             ActionSpec::new(ADD, "Add to Favorites").with_icon(Symbol::Plus)
         };
-        result.actions.push(toggle.with_shortcut(Shortcut::ctrl_shift("F")));
+        result.actions.push(launchers(toggle.with_shortcut(Shortcut::ctrl_shift("F"))));
         let shown = self.shown_favorites();
         if let Some(at) = shown.iter().position(|id| *id == result.row.id) {
             if at > 0 {
-                result.actions.push(ActionSpec::new(MOVE_UP, "Move Up").with_shortcut(Shortcut::alt("ArrowUp")));
+                result
+                    .actions
+                    .push(launchers(ActionSpec::new(MOVE_UP, "Move Up").with_shortcut(Shortcut::alt("ArrowUp"))));
             }
             if at + 1 < shown.len() {
-                result.actions.push(ActionSpec::new(MOVE_DOWN, "Move Down").with_shortcut(Shortcut::alt("ArrowDown")));
+                result
+                    .actions
+                    .push(launchers(ActionSpec::new(MOVE_DOWN, "Move Down").with_shortcut(Shortcut::alt("ArrowDown"))));
             }
         }
         result
@@ -104,7 +112,8 @@ impl Launcher {
     pub(crate) fn refresh_favorites(&mut self, arrived: &[RootResult]) -> Vec<Effect> {
         let mut changed = false;
         for result in arrived {
-            let Some(seen) = self.seen_as(result).filter(|_| self.frecency.favorites().contains(&result.row.id)) else {
+            let Some(seen) = self.saved_copy_of(result).filter(|_| self.frecency.favorites().contains(&result.row.id))
+            else {
                 continue;
             };
             if self.frecency.favorites().saved(&result.row.id) != Some(&seen) {
@@ -119,7 +128,7 @@ impl Launcher {
         let id = result.row.id.clone();
         match action {
             ADD => {
-                let saved = self.seen_as(result);
+                let saved = self.saved_copy_of(result);
                 self.frecency.favorites_mut().add(&id, saved);
             }
             REMOVE => self.frecency.favorites_mut().remove(&id),
