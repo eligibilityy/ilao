@@ -90,6 +90,14 @@ export default function App() {
     }
   }, [selected, screen]);
 
+  const inSettings = screen?.view.settings != null;
+  const wasInSettings = useRef(inSettings);
+  const [fromSettings, setFromSettings] = useState(false);
+  useLayoutEffect(() => {
+    if (wasInSettings.current && !inSettings) setFromSettings(true);
+    wasInSettings.current = inSettings;
+  }, [inSettings]);
+
   const panelOpen = screen?.actionPanel != null;
   const editing = screen?.view.settings?.editing ?? false;
   useEffect(() => {
@@ -119,7 +127,10 @@ export default function App() {
 
   return (
     <main
-      className="launcher"
+      className={fromSettings ? "launcher from-settings" : "launcher"}
+      onAnimationEnd={(e) => {
+        if (e.animationName === "launcher-in") setFromSettings(false);
+      }}
       onClick={() => send({ type: "clicked", value: { type: "elsewhere" } })}
       onContextMenu={(e) => {
         if (!(e.target instanceof HTMLInputElement)) e.preventDefault();

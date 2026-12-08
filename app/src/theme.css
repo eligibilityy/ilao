@@ -1007,16 +1007,28 @@ kbd {
   display: grid;
   grid-template-columns: 224px minmax(0, 1fr);
   min-height: 0;
-  animation: settings-in 220ms var(--sl-ease-out);
+  animation: settings-in 240ms var(--sl-ease-out);
+}
+.launcher.from-settings > :not(.search-bar, .footer) {
+  animation: launcher-in 240ms var(--sl-ease-out);
 }
 @keyframes settings-in {
   from {
     opacity: 0;
+    filter: blur(8px);
     transform: translateY(6px);
   }
 }
+@keyframes launcher-in {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(-6px);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .settings {
+  .settings,
+  .launcher.from-settings > * {
     animation: none;
   }
 }
