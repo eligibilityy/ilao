@@ -15,7 +15,13 @@ impl FileIndex for SomeFiles {
 fn launcher() -> Harness {
     let (deliver, received) = plugin_inbox();
     let desktop = FakeDesktop::with_windows(&[(11, "Inbox - Mail", "Outlook", 200)]).shared();
-    let plugins = builtin_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(SomeFiles), desktop, deliver);
+    let plugins = builtin_plugins(
+        Box::new(FakeCatalog::with(START_MENU)),
+        Box::new(SomeFiles),
+        desktop,
+        common::offline(),
+        deliver,
+    );
     Harness::new(plugins).receiving_from(received)
 }
 

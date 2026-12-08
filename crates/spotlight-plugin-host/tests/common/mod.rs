@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex, mpsc};
 
 use spotlight_core::{Key, protocol::Plugin, testing::Harness};
 use spotlight_plugin_host::{
-    App, AppCatalog, Desktop, FileIndex, FoundFile, IndexUnavailable, OpenWindow, Rect, builtin_plugins, rust_plugins,
-    typescript::Deliver,
+    App, AppCatalog, Desktop, FileIndex, FoundFile, HttpRequest, HttpResponse, IndexUnavailable, Network, OpenWindow,
+    Rect, builtin_plugins, rust_plugins, typescript::Deliver,
 };
 
 #[derive(Clone, Default)]
@@ -138,8 +138,18 @@ pub fn launcher_plus(extra: Vec<Box<dyn Plugin>>) -> Harness {
 pub fn launcher_with_builtins() -> Harness {
     let (deliver, received) = plugin_inbox();
     let desktop = FakeDesktop::default().shared();
-    Harness::new(builtin_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), desktop, deliver))
-        .receiving_from(received)
+    Harness::new(builtin_plugins(
+        Box::new(FakeCatalog::with(START_MENU)),
+        Box::new(NoFiles),
+        desktop,
+        offline(),
+        deliver,
+    ))
+    .receiving_from(received)
+}
+
+pub fn offline() -> Arc<dyn Network> {
+    Arc::new(spotlight_plugin_host::Offline)
 }
 
 pub fn run(launcher: &mut Harness, query: &str) {
@@ -160,5 +170,57 @@ pub fn plugin_inbox() -> (Deliver, mpsc::Receiver<spotlight_core::Input>) {
 pub fn wait_until(launcher: &mut Harness, shown: impl Fn(&Harness) -> bool) {
     while !shown(launcher) {
         launcher.wait_for_answer();
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct FakeNetwork(Arc<Mutex<NetworkState>>);
+
+#[derive(Default)]
+pub struct NetworkState {
+    pub responses: Vec<(String, Result<HttpResponse, String>)>,
+    pub sent: Vec<HttpRequest>,
+    pub delay: std::time::Duration,
+}
+
+impl FakeNetwork {
+    pub fn answering(url: &str, status: u16, body: &str) -> Self {
+        let network = Self::default();
+        network.answer(url, status, body);
+        network
+    }
+
+    pub fn answer(&self, url: &str, status: u16, body: &str) {
+        let response = Ok(HttpResponse { status, body: body.into() });
+        self.state().responses.retain(|(u, _)| u != url);
+        self.state().responses.push((url.into(), response));
+    }
+
+    pub fn fail(&self, url: &str, problem: &str) {
+        self.state().responses.retain(|(u, _)| u != url);
+        self.state().responses.push((url.into(), Err(problem.into())));
+    }
+
+    pub fn state(&self) -> std::sync::MutexGuard<'_, NetworkState> {
+        self.0.lock().unwrap()
+    }
+
+    pub fn sent_to(&self) -> Vec<String> {
+        self.state().sent.iter().map(|r| r.url.clone()).collect()
+    }
+
+    pub fn shared(&self) -> Arc<dyn Network> {
+        Arc::new(self.clone())
+    }
+}
+
+impl Network for FakeNetwork {
+    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
+        let delay = self.state().delay;
+        std::thread::sleep(delay);
+        let mut state = self.state();
+        state.sent.push(request.clone());
+        let found = state.responses.iter().find(|(url, _)| *url == request.url);
+        found.map(|(_, r)| r.clone()).unwrap_or_else(|| Err(format!("nothing at {}", request.url)))
     }
 }

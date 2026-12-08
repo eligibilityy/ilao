@@ -22,7 +22,14 @@ fn launcher_with_saved(test: &str, quicklinks: &str) -> (Harness, DataFolder) {
     let (deliver, received) = plugin_inbox();
     let folders = Folders { data: Some(data.clone()), ..Folders::default() };
     let desktop = FakeDesktop::default().shared();
-    let loaded = load_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), desktop, &folders, deliver);
+    let loaded = load_plugins(
+        Box::new(FakeCatalog::with(START_MENU)),
+        Box::new(NoFiles),
+        desktop,
+        common::offline(),
+        &folders,
+        deliver,
+    );
     (Harness::new(loaded.plugins).receiving_from(received), DataFolder(data))
 }
 

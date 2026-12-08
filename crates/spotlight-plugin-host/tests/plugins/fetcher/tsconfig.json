@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "noEmit": true,
+    "strict": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "@spotlight/api",
+    "lib": ["ES2022"],
+    "paths": {
+      "@spotlight/api": ["../../../../../packages/api/src/index.ts"],
+      "@spotlight/api/jsx-runtime": ["../../../../../packages/api/src/jsx-runtime.ts"],
+      "@spotlight/api/jsx-dev-runtime": ["../../../../../packages/api/src/jsx-runtime.ts"]
+    }
+  },
+  "include": ["src"]
+}

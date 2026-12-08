@@ -53,7 +53,7 @@ impl Launcher {
     }
 
     fn ask_for_bang(&mut self, id: QueryId, plugin: usize) -> Vec<Effect> {
-        let query = RootSearchQuery { id, text: self.query.clone(), deadline: ROOT_SEARCH_DEADLINE };
+        let query = RootSearchQuery { id, text: self.query.clone(), deadline: ROOT_SEARCH_DEADLINE, at: self.now };
         match self.plugins[plugin].root_search(&query) {
             RootSearchAnswer::Now(results) => self.show_bang_answer(plugin, results),
             RootSearchAnswer::Later => {
@@ -273,7 +273,7 @@ impl Launcher {
     }
 
     fn ask_plugins(&mut self, id: QueryId) -> (Vec<RootResult>, Vec<usize>) {
-        let query = RootSearchQuery { id, text: self.query.clone(), deadline: ROOT_SEARCH_DEADLINE };
+        let query = RootSearchQuery { id, text: self.query.clone(), deadline: ROOT_SEARCH_DEADLINE, at: self.now };
         let mut candidates = vec![];
         let mut waiting = vec![];
         for plugin in 0..self.plugins.len() {

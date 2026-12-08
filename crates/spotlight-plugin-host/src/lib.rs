@@ -1,7 +1,9 @@
 mod builtins;
+mod network;
 mod storage;
 
-pub use builtins::files::FileSearchPlugin;
+pub use builtins::{calculator::CalculatorPlugin, files::FileSearchPlugin};
+pub use network::{GIVE_UP_AFTER, HttpRequest, HttpResponse, Network, Offline, Web};
 pub mod typescript;
 
 use std::{
@@ -26,9 +28,10 @@ pub fn builtin_plugins(
     catalog: Box<dyn AppCatalog>,
     files: Box<dyn FileIndex>,
     desktop: Arc<dyn Desktop>,
+    network: Arc<dyn Network>,
     deliver: Deliver,
 ) -> Vec<Box<dyn Plugin>> {
-    load_plugins(catalog, files, desktop, &Folders::default(), deliver).plugins
+    load_plugins(catalog, files, desktop, network, &Folders::default(), deliver).plugins
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -48,6 +51,7 @@ pub fn load_plugins(
     catalog: Box<dyn AppCatalog>,
     files: Box<dyn FileIndex>,
     desktop: Arc<dyn Desktop>,
+    network: Arc<dyn Network>,
     folders: &Folders,
     deliver: Deliver,
 ) -> Loaded {
@@ -57,7 +61,9 @@ pub fn load_plugins(
         folders.plugins.as_deref().map(|f| read_folder(f, &mut last_read, &mut problems)).unwrap_or_default();
     let replaced = |id: &str| from_folder.iter().any(|(m, _)| m.id == id);
 
-    let mut plugins = rust_plugins(catalog);
+    let calculator_folder = folders.cache.as_ref().map(|cache| cache.join("calculator"));
+    let calculator = CalculatorPlugin::with_currency(network.clone(), calculator_folder, deliver.clone());
+    let mut plugins = rust_plugins_with(catalog, calculator);
     plugins.push(Box::new(FileSearchPlugin::new(files, deliver.clone())));
     let clipboard_folder = folders.data.as_ref().map(|data| data.join(builtins::clipboard::ID));
     plugins.push(Box::new(builtins::clipboard::ClipboardHistoryPlugin::new(clipboard_folder, deliver.clone())));
@@ -76,16 +82,17 @@ pub fn load_plugins(
             problems.push(problem);
             continue;
         }
-        let options = options_for(folders, &manifest.id);
+        let options = options_for(folders, &network, &manifest.id);
         plugins.push(Box::new(TypeScriptPlugin::with_options(manifest, source, deliver.clone(), options)));
     }
     let manifests = plugins.iter().map(|p| p.manifest()).collect();
-    let reloader = Reloader { folders: folders.clone(), deliver, last_read, manifests };
+    let reloader = Reloader { folders: folders.clone(), network, deliver, last_read, manifests };
     Loaded { plugins, problems, reloader }
 }
 
-fn options_for(folders: &Folders, id: &str) -> Options {
+fn options_for(folders: &Folders, network: &Arc<dyn Network>, id: &str) -> Options {
     Options {
+        network: network.clone(),
         data_folder: folders.data.as_ref().map(|data| data.join(id)),
         cache_folder: folders.cache.as_ref().map(|cache| cache.join(id)),
         ..Options::default()
@@ -94,6 +101,7 @@ fn options_for(folders: &Folders, id: &str) -> Options {
 
 pub struct Reloader {
     folders: Folders,
+    network: Arc<dyn Network>,
     deliver: Deliver,
     last_read: BTreeMap<PathBuf, PluginFiles>,
     manifests: Vec<Manifest>,
@@ -123,7 +131,7 @@ impl Reloader {
         if let Some(problem) = bangs_taken(&self.manifests, &manifest) {
             return Reload::Failed { plugin: id, problem };
         }
-        let options = options_for(&self.folders, &manifest.id);
+        let options = options_for(&self.folders, &self.network, &manifest.id);
         match TypeScriptPlugin::loaded(manifest.clone(), source, self.deliver.clone(), options) {
             Ok(plugin) => {
                 self.manifests.retain(|m| m.id != manifest.id);
@@ -235,10 +243,14 @@ fn is_plain_name(id: &str) -> bool {
 }
 
 pub fn rust_plugins(catalog: Box<dyn AppCatalog>) -> Vec<Box<dyn Plugin>> {
+    rust_plugins_with(catalog, CalculatorPlugin::default())
+}
+
+fn rust_plugins_with(catalog: Box<dyn AppCatalog>, calculator: CalculatorPlugin) -> Vec<Box<dyn Plugin>> {
     vec![
         Box::new(builtins::launcher::LauncherPlugin),
         Box::new(builtins::apps::AppsPlugin { catalog }),
-        Box::new(builtins::calculator::CalculatorPlugin),
+        Box::new(calculator),
     ]
 }
 

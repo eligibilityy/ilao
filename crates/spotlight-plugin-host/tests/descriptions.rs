@@ -10,6 +10,7 @@ fn every_built_in_plugin_and_command_says_what_it_does() {
         Box::new(FakeCatalog::with(START_MENU)),
         Box::new(NoFiles),
         FakeDesktop::default().shared(),
+        common::offline(),
         deliver,
     );
 

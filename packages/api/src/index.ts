@@ -135,3 +135,36 @@ export const cache: KeyValueStore = store(
   (key, json) => __spotlight.cacheSet(key, json),
   (key) => __spotlight.cacheRemove(key),
 );
+
+export interface FetchOptions {
+  /** `GET` unless given. */
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+}
+
+export interface FetchResponse {
+  readonly status: number;
+  /** Whether the status is 200–299. */
+  readonly ok: boolean;
+  text(): Promise<string>;
+  json<T = unknown>(): Promise<T>;
+}
+
+/**
+ * Needs the `network` Permission. Rejects when no answer came, such as after 10 s; any status
+ * is an answer. The time spent waiting doesn't count against the Plugin's time limit.
+ */
+export async function fetch(url: string, options: FetchOptions = {}): Promise<FetchResponse> {
+  const headers = Object.entries(options.headers ?? {});
+  const answer = JSON.parse(__spotlight.fetch(JSON.stringify({ url, ...options, headers }))) as {
+    status: number;
+    body: string;
+  };
+  return {
+    status: answer.status,
+    ok: answer.status >= 200 && answer.status < 300,
+    text: async () => answer.body,
+    json: async <T>() => JSON.parse(answer.body) as T,
+  };
+}

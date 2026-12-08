@@ -1,59 +1,268 @@
-use std::time::{Duration, Instant};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::PathBuf,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{Receiver, Sender, channel},
+    },
+    time::{Duration, Instant},
+};
 
+use serde::{Deserialize, Serialize};
 use spotlight_core::{
-    Symbol,
+    Input, Shortcut, Symbol, Timestamp,
     protocol::{
-        ActionRun, ActionSpec, Answer, Manifest, Permission, Plugin, Ranking, Request, ResultSpec, RootSearchAnswer,
-        RootSearchQuery,
+        ActionRun, ActionSpec, Answer, Manifest, Permission, Plugin, QueryId, Ranking, Request, ResultSpec,
+        RootSearchAnswer, RootSearchQuery, RunId,
     },
 };
 
-const CALCULATION_TIME_LIMIT: Duration = Duration::from_millis(if cfg!(debug_assertions) { 50 } else { 5 });
+use crate::{
+    network::{HttpRequest, Network},
+    typescript::Deliver,
+};
 
-pub struct CalculatorPlugin;
+const ID: &str = "calculator";
+const CALCULATION_TIME_LIMIT: Duration = Duration::from_millis(if cfg!(debug_assertions) { 50 } else { 5 });
+const RATES_URL: &str = "https://api.frankfurter.dev/v1/latest";
+const RATES_KEPT_FOR: Duration = Duration::from_secs(12 * 3600);
+const RETRY_AFTER: Duration = Duration::from_secs(60);
+const COPY: &str = "copy";
+const REFRESH_RATES: &str = "refresh-rates";
+
+#[derive(Default)]
+pub struct CalculatorPlugin {
+    currency: Option<Currency>,
+}
+
+struct Currency {
+    known: Arc<Mutex<Known>>,
+    jobs: Sender<Job>,
+}
+
+#[derive(Default)]
+struct Known {
+    rates: Option<Rates>,
+    tried_at: Option<Timestamp>,
+    last_query: String,
+}
+
+/// Units of each currency in one euro, as the European Central Bank gave them on `date`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Rates {
+    date: String,
+    fetched_at: Timestamp,
+    rates: BTreeMap<String, f64>,
+}
+
+enum Job {
+    Answer { query: QueryId, text: String, at: Timestamp },
+    Refresh { run: RunId, at: Timestamp },
+}
+
+impl CalculatorPlugin {
+    /// Converts currencies with rates fetched through `network`, kept in `folder`.
+    pub fn with_currency(network: Arc<dyn Network>, folder: Option<PathBuf>, deliver: Deliver) -> Self {
+        let file = folder.map(|folder| folder.join("rates.json"));
+        let rates = file.as_ref().and_then(|f| fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str(&t).ok());
+        let known = Arc::new(Mutex::new(Known { rates, ..Known::default() }));
+        let (jobs, inbox) = channel();
+        let fetcher = Fetcher { network, file, known: known.clone(), deliver };
+        std::thread::Builder::new()
+            .name("exchange rates".into())
+            .spawn(move || fetcher.serve(&inbox))
+            .expect("the exchange rates thread starts");
+        Self { currency: Some(Currency { known, jobs }) }
+    }
+}
+
+struct Fetcher {
+    network: Arc<dyn Network>,
+    file: Option<PathBuf>,
+    known: Arc<Mutex<Known>>,
+    deliver: Deliver,
+}
+
+impl Fetcher {
+    fn serve(&self, inbox: &Receiver<Job>) {
+        while let Ok(job) = inbox.recv() {
+            let mut latest = Some(job);
+            for newer in inbox.try_iter() {
+                latest = Some(match (latest.take(), newer) {
+                    (Some(Job::Refresh { .. }), Job::Answer { .. }) => continue,
+                    (_, newer) => newer,
+                });
+            }
+            match latest.expect("a job") {
+                Job::Answer { query, text, at } => {
+                    self.fetch(at);
+                    let rates = self.known.lock().unwrap().rates.clone();
+                    let results = calculate(&text, rates.as_ref()).into_iter().collect();
+                    (self.deliver)(Input::RootSearchResults { plugin: ID.into(), query, results });
+                }
+                Job::Refresh { run, at } => {
+                    self.fetch(at);
+                    let text = self.known.lock().unwrap().last_query.clone();
+                    (self.deliver)(Input::Answered {
+                        plugin: ID.into(),
+                        run,
+                        requests: vec![Request::SetQuery { text }],
+                    });
+                }
+            }
+        }
+    }
+
+    fn fetch(&self, at: Timestamp) {
+        self.known.lock().unwrap().tried_at = Some(at);
+        let fetched = self.network.send(&HttpRequest::get(RATES_URL)).and_then(|response| {
+            #[derive(Deserialize)]
+            struct Frankfurter {
+                date: String,
+                rates: BTreeMap<String, f64>,
+            }
+            let answer: Frankfurter = serde_json::from_str(&response.body).map_err(|e| e.to_string())?;
+            Ok(Rates { date: answer.date, fetched_at: at, rates: answer.rates })
+        });
+        match fetched {
+            Ok(rates) => {
+                if let Some(file) = &self.file {
+                    let _ = fs::create_dir_all(file.parent().expect("a folder"));
+                    let _ = fs::write(file, serde_json::to_string(&rates).expect("rates are JSON"));
+                }
+                self.known.lock().unwrap().rates = Some(rates);
+            }
+            Err(problem) => eprintln!("could not fetch exchange rates: {problem}"),
+        }
+    }
+}
 
 impl Plugin for CalculatorPlugin {
     fn manifest(&self) -> Manifest {
+        let network = self.currency.as_ref().map(|_| Permission::Network);
         Manifest {
-            id: "calculator".into(),
+            id: ID.into(),
             name: "Calculator".into(),
             commands: vec![],
             root_search: true,
-            permissions: vec![Permission::ClipboardWrite],
+            permissions: [Some(Permission::ClipboardWrite), network].into_iter().flatten().collect(),
             ..Manifest::default()
         }
-        .described("Answers sums, unit conversions and other calculations as you type them.")
+        .described("Answers sums, unit and currency conversions and other calculations as you type them.")
         .with_icon_and_color(Symbol::Calculator, "#636e7b")
     }
 
     fn root_search(&mut self, query: &RootSearchQuery) -> RootSearchAnswer {
-        RootSearchAnswer::Now(calculate(&query.text).into_iter().collect())
+        let Some(currency) = &self.currency else {
+            return RootSearchAnswer::Now(calculate(&query.text, None).into_iter().collect());
+        };
+        let mut known = currency.known.lock().unwrap();
+        let rates = known.rates.clone();
+        let Some(Calculated { result, used_currency }) = calculation(&query.text, rates.as_ref()) else {
+            return RootSearchAnswer::Now(vec![]);
+        };
+        if !used_currency {
+            return RootSearchAnswer::Now(result.into_iter().collect());
+        }
+        known.last_query = query.text.clone();
+        let stale = rates.as_ref().is_none_or(|r| query.at.since(r.fetched_at) >= RATES_KEPT_FOR);
+        let tried_lately = known.tried_at.is_some_and(|tried| query.at.since(tried) < RETRY_AFTER);
+        if stale && !tried_lately {
+            known.tried_at = Some(query.at);
+            let _ = currency.jobs.send(Job::Answer { query: query.id, text: query.text.clone(), at: query.at });
+            return RootSearchAnswer::Later;
+        }
+        RootSearchAnswer::Now(result.into_iter().collect())
     }
 
     fn run_action(&mut self, run: &ActionRun) -> Answer {
-        Answer::Now(vec![Request::CopyToClipboard { text: run.result_id.clone() }])
+        match (run.action_id.as_str(), &self.currency) {
+            (REFRESH_RATES, Some(currency)) => {
+                let _ = currency.jobs.send(Job::Refresh { run: run.id, at: run.at });
+                Answer::Later
+            }
+            _ => Answer::Now(vec![Request::CopyToClipboard { text: run.result_id.clone() }]),
+        }
     }
 }
 
-fn calculate(query: &str) -> Option<ResultSpec> {
+struct Calculated {
+    result: Option<ResultSpec>,
+    used_currency: bool,
+}
+
+fn calculate(query: &str, rates: Option<&Rates>) -> Option<ResultSpec> {
+    calculation(query, rates)?.result
+}
+
+fn calculation(query: &str, rates: Option<&Rates>) -> Option<Calculated> {
     if !looks_like_an_expression(query) {
         return None;
     }
     let mut context = fend_core::Context::new();
+    let used_currency = Arc::new(AtomicBool::new(false));
+    context.set_exchange_rate_handler_v2(ExchangeRates {
+        rates: rates.map(|r| r.rates.clone()).unwrap_or_default(),
+        asked: used_currency.clone(),
+    });
     let give_up_at = GiveUpAt(Instant::now() + CALCULATION_TIME_LIMIT);
-    let answer = fend_core::evaluate_with_interrupt(&as_people_mean_it(query), &mut context, &give_up_at).ok()?;
-    let answer = answer.get_main_result();
-    if answer.is_empty() || answer == query.trim() {
-        return None;
+    let answer = fend_core::evaluate_with_interrupt(&as_people_mean_it(query), &mut context, &give_up_at);
+    let used_currency = used_currency.load(Ordering::Relaxed);
+    let result = answer.ok().and_then(|answer| {
+        let answer = answer.get_main_result();
+        if answer.is_empty() || answer == query.trim() {
+            return None;
+        }
+        let to_copy = answer.strip_prefix("approx. ").unwrap_or(answer);
+        let mut subtitle = format!("{} =", as_written(query));
+        let mut actions = vec![ActionSpec::new(COPY, "Copy Answer").with_icon(Symbol::Copy)];
+        if let Some(rates) = rates.filter(|_| used_currency) {
+            subtitle.push_str(&format!(" · rates from {}", day_and_month(&rates.date)));
+            actions.push(
+                ActionSpec::new(REFRESH_RATES, "Refresh Rates")
+                    .with_icon(Symbol::Refresh)
+                    .with_shortcut(Shortcut::ctrl("R")),
+            );
+        }
+        Some(ResultSpec {
+            subtitle,
+            ranking: Ranking::FromQuery,
+            actions,
+            answer: true,
+            ..ResultSpec::new(to_copy, answer)
+        })
+    });
+    Some(Calculated { result, used_currency })
+}
+
+struct ExchangeRates {
+    rates: BTreeMap<String, f64>,
+    asked: Arc<AtomicBool>,
+}
+
+impl fend_core::ExchangeRateFnV2 for ExchangeRates {
+    fn relative_to_base_currency(
+        &self,
+        currency: &str,
+        _options: &fend_core::ExchangeRateFnV2Options,
+    ) -> Result<f64, Box<dyn std::error::Error + Send + Sync + 'static>> {
+        self.asked.store(true, Ordering::Relaxed);
+        match currency {
+            "EUR" => Ok(1.0),
+            _ => self.rates.get(currency).copied().ok_or_else(|| format!("no rate for {currency}").into()),
+        }
     }
-    let to_copy = answer.strip_prefix("approx. ").unwrap_or(answer);
-    Some(ResultSpec {
-        subtitle: format!("{} =", as_written(query)),
-        ranking: Ranking::FromQuery,
-        actions: vec![ActionSpec::new("copy", "Copy Answer").with_icon(Symbol::Copy)],
-        answer: true,
-        ..ResultSpec::new(to_copy, answer)
-    })
+}
+
+fn day_and_month(date: &str) -> String {
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let mut parts = date.split('-').skip(1).map(|p| p.parse::<usize>().ok());
+    match (parts.next().flatten(), parts.next().flatten()) {
+        (Some(month @ 1..=12), Some(day)) => format!("{day} {}", MONTHS[month - 1]),
+        _ => date.to_string(),
+    }
 }
 
 fn as_written(query: &str) -> String {

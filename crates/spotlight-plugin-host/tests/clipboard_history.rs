@@ -44,6 +44,7 @@ impl AppData {
             Box::new(FakeCatalog::with(START_MENU)),
             Box::new(NoFiles),
             FakeDesktop::default().shared(),
+            common::offline(),
             &folders,
             deliver,
         );

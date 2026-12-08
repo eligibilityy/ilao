@@ -524,6 +524,7 @@ pub fn run() {
                 Box::new(catalog),
                 Box::new(files::Everything),
                 Arc::new(WindowsDesktop::new(ours, previous_app.clone())),
+                Arc::new(spotlight_plugin_host::Web::default()),
                 &folders,
                 deliver_on_main_thread(app.handle()),
             );

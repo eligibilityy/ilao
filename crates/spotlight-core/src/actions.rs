@@ -76,7 +76,7 @@ impl Launcher {
         }
         let Some(result) = self.acted_on() else { return vec![] };
         let own_shortcut = |(index, a): &(usize, &crate::protocol::ActionSpec)| {
-            (*index > SECONDARY || is_launchers_own(a)) && a.shortcut.as_ref() == Some(shortcut)
+            (*index > PRIMARY || is_launchers_own(a)) && a.shortcut.as_ref() == Some(shortcut)
         };
         let launchers_first = result.actions.iter().enumerate().rev().filter(|(_, a)| is_launchers_own(a));
         let plugins = result.actions.iter().enumerate().filter(|(_, a)| !is_launchers_own(a));
@@ -239,7 +239,8 @@ impl Launcher {
             Source::PluginResult { plugin, result_id } | Source::ViewResult { plugin, result_id } => {
                 let in_view = matches!(result.source, Source::ViewResult { .. });
                 let form = self.form_values().filter(|_| in_view);
-                let run = ActionRun { id, result_id: result_id.clone(), action_id: action.id.clone(), in_view, form };
+                let (result_id, action_id) = (result_id.clone(), action.id.clone());
+                let run = ActionRun { id, result_id, action_id, in_view, form, at: self.now };
                 (*plugin, self.plugins[*plugin].run_action(&run))
             }
         };

@@ -183,6 +183,7 @@ pub struct ActionRun {
     pub action_id: String,
     pub in_view: bool,
     pub form: Option<BTreeMap<String, FieldValue>>,
+    pub at: Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -196,6 +197,7 @@ pub struct RootSearchQuery {
     pub id: QueryId,
     pub text: String,
     pub deadline: Duration,
+    pub at: Timestamp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -278,9 +280,9 @@ pub struct ActionSpec {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub icon: Option<Icon>,
-    /// Ignored on the first two Actions. The launcher keeps Ctrl+K and the text-editing
-    /// chords (Ctrl with A, C, V, X, Y, Z, Backspace, Delete, arrows, Home, End, and
-    /// Ctrl+Shift+Z) for itself.
+    /// Ignored on the first Action; the second runs with it as well as with Ctrl+Enter. The
+    /// launcher keeps Ctrl+K and the text-editing chords (Ctrl with A, C, V, X, Y, Z, Backspace,
+    /// Delete, arrows, Home, End, and Ctrl+Shift+Z) for itself.
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub shortcut: Option<Shortcut>,

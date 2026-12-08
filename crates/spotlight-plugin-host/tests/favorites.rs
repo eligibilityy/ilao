@@ -127,7 +127,13 @@ fn answers_fallbacks_and_results_inside_a_view_cannot_be_favorites() {
 fn restarted_with_builtins(launcher: Harness) -> Harness {
     let (deliver, received) = plugin_inbox();
     let desktop = FakeDesktop::default().shared();
-    let plugins = builtin_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), desktop, deliver);
+    let plugins = builtin_plugins(
+        Box::new(FakeCatalog::with(START_MENU)),
+        Box::new(NoFiles),
+        desktop,
+        common::offline(),
+        deliver,
+    );
     launcher.restart(plugins).receiving_from(received)
 }
 

@@ -15,4 +15,5 @@ declare const __spotlight: {
   cacheSet(key: string, json: string): void;
   cacheRemove(key: string): void;
   settings(): string;
+  fetch(request: string): string;
 };

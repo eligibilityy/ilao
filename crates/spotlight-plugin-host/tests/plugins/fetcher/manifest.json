@@ -1,0 +1,10 @@
+{
+  "id": "fetcher",
+  "name": "Fetcher",
+  "apiVersion": 1,
+  "commands": [
+    { "id": "post", "title": "Post Hello" },
+    { "id": "json", "title": "Get Json" }
+  ],
+  "permissions": ["network", "clipboard-write"]
+}

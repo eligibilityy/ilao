@@ -21,7 +21,10 @@ use spotlight_core::{
     settings::plugin_values,
 };
 
-use crate::storage::Store;
+use crate::{
+    network::{HttpRequest, Network, Offline},
+    storage::Store,
+};
 
 pub type Deliver = Arc<dyn Fn(Input) + Send + Sync>;
 
@@ -38,11 +41,18 @@ impl Default for Limits {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Clone)]
 pub struct Options {
     pub limits: Limits,
+    pub network: Arc<dyn Network>,
     pub data_folder: Option<PathBuf>,
     pub cache_folder: Option<PathBuf>,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self { limits: Limits::default(), network: Arc::new(Offline), data_folder: None, cache_folder: None }
+    }
 }
 
 pub struct TypeScriptPlugin {
@@ -184,6 +194,7 @@ struct Worker {
     source: String,
     deliver: Deliver,
     limits: Limits,
+    network: Arc<dyn Network>,
     deadline: Arc<Mutex<Option<Instant>>>,
     interrupted: Arc<AtomicBool>,
     runtime: Option<PluginRuntime>,
@@ -227,6 +238,7 @@ impl Worker {
             source,
             deliver,
             limits: options.limits,
+            network: options.network,
             deadline,
             interrupted,
             runtime: None,
@@ -261,7 +273,8 @@ impl Worker {
         let requests = Rc::new(RefCell::new(vec![]));
         self.start_clock(self.limits.run);
         let definition = context.with(|ctx| {
-            install_api(&ctx, &self.manifest.permissions, &requests, &self.stores)
+            let network = Fetching { network: self.network.clone(), deadline: self.deadline.clone() };
+            install_api(&ctx, &self.manifest.permissions, &requests, &self.stores, network)
                 .and_then(|()| load(&ctx, &self.source))
                 .catch(&ctx)
                 .map(|definition| Persistent::save(&ctx, definition))
@@ -573,6 +586,7 @@ fn install_api(
     permissions: &[Permission],
     requests: &Rc<RefCell<Vec<Request>>>,
     stores: &Stores,
+    network: Fetching,
 ) -> rquickjs::Result<()> {
     let api = Object::new(ctx.clone())?;
     let ask = |permission: Option<Permission>, make: fn(String) -> Request| {
@@ -635,7 +649,48 @@ fn install_api(
             Function::new(ctx.clone(), move |key: String| remove.borrow_mut().remove(&key))?,
         )?;
     }
+    let may_fetch = permissions.contains(&Permission::Network);
+    api.set(
+        "fetch",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>, request: String| -> rquickjs::Result<String> {
+            if !may_fetch {
+                return Err(rquickjs::Exception::throw_message(&ctx, "missing Permission: network"));
+            }
+            let request = network.request(&request).map_err(|e| rquickjs::Exception::throw_message(&ctx, &e))?;
+            let response = network.send(&request).map_err(|e| rquickjs::Exception::throw_message(&ctx, &e))?;
+            Ok(serde_json::json!({ "status": response.status, "body": response.body }).to_string())
+        })?,
+    )?;
     let settings = stores.settings.clone();
     api.set("settings", Function::new(ctx.clone(), move || settings.borrow().clone())?)?;
     ctx.globals().set("__spotlight", api)
+}
+
+struct Fetching {
+    network: Arc<dyn Network>,
+    deadline: Arc<Mutex<Option<Instant>>>,
+}
+
+impl Fetching {
+    fn request(&self, json: &str) -> Result<HttpRequest, String> {
+        #[derive(serde::Deserialize)]
+        struct Asked {
+            url: String,
+            method: Option<String>,
+            #[serde(default)]
+            headers: Vec<(String, String)>,
+            body: Option<String>,
+        }
+        let asked: Asked = serde_json::from_str(json).map_err(|e| format!("fetch was asked for oddly: {e}"))?;
+        let method = asked.method.map_or("GET".into(), |m| m.to_uppercase());
+        Ok(HttpRequest { method, url: asked.url, headers: asked.headers, body: asked.body })
+    }
+
+    fn send(&self, request: &HttpRequest) -> Result<crate::HttpResponse, String> {
+        let started = Instant::now();
+        let paused = self.deadline.lock().unwrap().take();
+        let response = self.network.send(request);
+        *self.deadline.lock().unwrap() = paused.map(|deadline| deadline + started.elapsed());
+        response
+    }
 }
