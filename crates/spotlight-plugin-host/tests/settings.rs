@@ -493,12 +493,13 @@ fn settings_is_in_general_plugins_and_advanced_sections() {
             "Spotlight",
             "Apps",
             "Calculator",
+            "Timers",
             "Open Settings File",
             "Open Plugins Folder",
             "Open Themes Folder"
         ]
     );
-    assert_eq!(sections(&launcher), [("General".into(), 0), ("Plugins".into(), 3), ("Advanced".into(), 6)]);
+    assert_eq!(sections(&launcher), [("General".into(), 0), ("Plugins".into(), 3), ("Advanced".into(), 7)]);
     assert_eq!(accessories_of(&launcher, "Hotkey"), [keys(&["Alt", "Space"])]);
     assert_eq!(accessories_of(&launcher, "Theme"), [text("Follow Windows")]);
 }

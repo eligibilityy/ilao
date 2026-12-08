@@ -4,4 +4,4 @@ import type { Color } from "./Color";
 /**
  * A small piece of information drawn at the right of a list row.
  */
-export type Accessory = { "type": "text", text: string, } | { "type": "tag", text: string, color?: Color, } | { "type": "keys", keys: Array<string>, } | { "type": "state", on: boolean, };
+export type Accessory = { "type": "text", text: string, } | { "type": "tag", text: string, color?: Color, } | { "type": "keys", keys: Array<string>, } | { "type": "state", on: boolean, } | { "type": "countdown", until: number, };

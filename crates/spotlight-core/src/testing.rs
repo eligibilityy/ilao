@@ -6,7 +6,7 @@ use crate::{
     protocol::{FieldValue, Plugin, QueryId, Request, ResultSpec, RunId},
 };
 
-const START: Timestamp = Timestamp(1_767_225_600_000);
+pub const START: Timestamp = Timestamp(1_767_225_600_000);
 
 pub struct Harness {
     launcher: Launcher,

@@ -446,6 +446,8 @@ pub enum Request {
         title: String,
         message: String,
     },
+    /// Asks the Plugin for its open View's Results again, after an Action that changed them.
+    Refresh,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

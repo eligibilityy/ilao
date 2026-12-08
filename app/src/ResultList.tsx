@@ -4,6 +4,7 @@ import type { ResultRow } from "./bindings/ResultRow";
 import type { Input } from "./bindings/Input";
 import type { ListView } from "./bindings/ListView";
 import { Keys } from "./ActionPanel";
+import { Countdown } from "./Countdown";
 import { IconView } from "./IconView";
 import { mouseTarget } from "./mouse";
 
@@ -103,5 +104,7 @@ function AccessoryView({ accessory }: { accessory: Accessory }) {
       return (
         <span className={accessory.on ? "state on" : "state"} role="img" aria-label={accessory.on ? "On" : "Off"} />
       );
+    case "countdown":
+      return <Countdown until={accessory.until} />;
   }
 }

@@ -525,6 +525,11 @@ pub enum Accessory {
     Keys { keys: Vec<String> },
     /// Whether something is on, drawn as a small switch.
     State { on: bool },
+    /// The time left until `until`, in milliseconds since 1970, counting down as it's shown.
+    Countdown {
+        #[cfg_attr(test, ts(type = "number"))]
+        until: Timestamp,
+    },
 }
 
 #[cfg_attr(test, derive(schemars::JsonSchema))]

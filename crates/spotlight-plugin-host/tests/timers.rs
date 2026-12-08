@@ -3,7 +3,10 @@ mod common;
 use std::time::Duration;
 
 use common::launcher;
-use spotlight_core::{Effect, Key, testing::Harness};
+use spotlight_core::{
+    Accessory, Effect, Key, Shortcut,
+    testing::{Harness, START},
+};
 
 fn type_in(launcher: &mut Harness, query: &str) {
     if !launcher.screen().visible {
@@ -113,4 +116,130 @@ fn starting_a_timer_is_not_remembered_in_recent() {
     launcher.hotkey();
 
     assert!(launcher.recent().is_empty(), "{:?}", launcher.recent());
+}
+
+fn open_timers(launcher: &mut Harness) {
+    type_in(launcher, "Timers");
+    let at = launcher.titles().iter().position(|t| t == "Timers").expect("the Timers Command");
+    for _ in 0..at {
+        launcher.press(Key::Down);
+    }
+    launcher.press(Key::Enter);
+}
+
+fn rows(launcher: &Harness) -> Vec<(String, Vec<Accessory>)> {
+    launcher.screen().list().results.iter().map(|r| (r.title.clone(), r.accessories.clone())).collect()
+}
+
+fn counting_down_to(after: Duration) -> Vec<Accessory> {
+    vec![Accessory::Countdown { until: START.plus(after) }]
+}
+
+fn paused_with(left: &str) -> Vec<Accessory> {
+    vec![Accessory::Text { text: left.into() }, Accessory::Tag { text: "Paused".into(), color: None }]
+}
+
+fn act(launcher: &mut Harness, action: &str) {
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+    launcher.type_text(action);
+    launcher.press(Key::Enter);
+}
+
+#[test]
+fn the_timers_view_lists_running_timers_soonest_first_with_a_countdown() {
+    let mut launcher = launcher();
+    start(&mut launcher, "timer 10m eggs");
+    start(&mut launcher, "timer 3m");
+
+    open_timers(&mut launcher);
+
+    assert_eq!(
+        rows(&launcher),
+        [
+            ("Timer".to_string(), counting_down_to(Duration::from_secs(180))),
+            ("eggs".to_string(), counting_down_to(Duration::from_secs(600))),
+        ]
+    );
+    assert_eq!(launcher.screen().list().results[1].subtitle, "10 minute timer");
+}
+
+#[test]
+fn with_no_timers_the_view_says_how_to_start_one() {
+    let mut launcher = launcher();
+
+    open_timers(&mut launcher);
+
+    assert_eq!(launcher.titles(), ["No timers running"]);
+}
+
+#[test]
+fn pausing_stops_the_countdown_and_the_notification() {
+    let mut launcher = launcher();
+    start(&mut launcher, "timer 5m tea");
+    launcher.advance(Duration::from_secs(60));
+    open_timers(&mut launcher);
+
+    launcher.press(Key::Enter);
+
+    assert_eq!(rows(&launcher), [("tea".to_string(), paused_with("4:00"))]);
+    launcher.advance(Duration::from_secs(3600));
+    assert_eq!(reminders(&launcher), []);
+}
+
+#[test]
+fn resuming_counts_down_what_was_left() {
+    let mut launcher = launcher();
+    start(&mut launcher, "timer 5m tea");
+    launcher.advance(Duration::from_secs(60));
+    open_timers(&mut launcher);
+    launcher.press(Key::Enter);
+    launcher.advance(Duration::from_secs(600));
+
+    launcher.press(Key::Enter);
+
+    assert_eq!(rows(&launcher), [("tea".to_string(), counting_down_to(Duration::from_secs(660 + 240)))]);
+    launcher.advance(Duration::from_secs(239));
+    assert_eq!(reminders(&launcher), []);
+    launcher.advance(Duration::from_secs(1));
+    assert_eq!(reminders(&launcher).len(), 1);
+}
+
+#[test]
+fn restart_counts_the_whole_time_again() {
+    let mut launcher = launcher();
+    start(&mut launcher, "timer 5m tea");
+    launcher.advance(Duration::from_secs(4 * 60));
+    open_timers(&mut launcher);
+
+    act(&mut launcher, "Restart");
+
+    launcher.advance(Duration::from_secs(4 * 60));
+    assert_eq!(reminders(&launcher), []);
+    launcher.advance(Duration::from_secs(60));
+    assert_eq!(reminders(&launcher).len(), 1);
+}
+
+#[test]
+fn cancel_takes_the_timer_away_for_good() {
+    let mut launcher = launcher();
+    start(&mut launcher, "timer 5m tea");
+    open_timers(&mut launcher);
+
+    act(&mut launcher, "Cancel Timer");
+
+    assert_eq!(launcher.titles(), ["No timers running"]);
+    launcher.advance(Duration::from_secs(3600));
+    assert_eq!(reminders(&launcher), []);
+}
+
+#[test]
+fn a_finished_timer_leaves_the_list() {
+    let mut launcher = launcher();
+    start(&mut launcher, "timer 1m tea");
+    start(&mut launcher, "timer 5m eggs");
+    launcher.advance(Duration::from_secs(61));
+
+    open_timers(&mut launcher);
+
+    assert_eq!(launcher.titles(), ["eggs"]);
 }

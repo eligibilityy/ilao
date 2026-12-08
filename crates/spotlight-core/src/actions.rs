@@ -317,6 +317,7 @@ impl Launcher {
         }
         let hides = requests.iter().any(hides_launcher);
         let changes_view = requests.iter().any(|r| matches!(r, Request::PushView | Request::PopView));
+        let requests_refresh = requests.contains(&Request::Refresh);
         if hides {
             self.leave_command_views();
         }
@@ -408,10 +409,12 @@ impl Launcher {
                 }
                 Request::Alarm { id, at } => effects.push(self.set_alarm(result.source.plugin(), id, at)),
                 Request::Notify { title, message } => effects.push(Effect::Remind { title, message }),
+                Request::Refresh => {}
             }
         }
         effects.extend(hud.map(|message| Effect::Hud { message }));
-        if in_view && !hides && !changes_view && result.source.plugin() == self.settings_plugin {
+        let refreshes = requests_refresh || result.source.plugin() == self.settings_plugin;
+        if in_view && !hides && !changes_view && refreshes {
             self.show_view_again();
         }
         if remembered {
@@ -433,6 +436,7 @@ fn hides_launcher(request: &Request) -> bool {
             | Request::ChangeSetting(_)
             | Request::Alarm { .. }
             | Request::Notify { .. }
+            | Request::Refresh
     )
 }
 
