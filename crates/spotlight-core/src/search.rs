@@ -275,7 +275,7 @@ impl Launcher {
                 subtitle: manifest.name.clone(),
                 icon: Some(icons::icon_for(manifest, c.icon)),
                 answer: false,
-                keyword: c.keyword,
+                keyword: c.keyword.clone(),
                 accessories: vec![],
                 source: None,
             },
@@ -284,7 +284,7 @@ impl Launcher {
             actions: vec![ActionSpec { confirm: c.confirm, ..run_command() }],
             completion: None,
             detail: None,
-            search_terms: vec![],
+            search_terms: c.keyword.into_iter().collect(),
             section: None,
         }
     }

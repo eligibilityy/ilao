@@ -373,3 +373,14 @@ fn a_typed_shell_folder_is_named_after_the_folder() {
 
     saved_as(&mut launcher, &["Startup"]);
 }
+
+#[test]
+fn typing_the_keyword_alone_finds_the_quicklinks_command_first() {
+    let mut launcher = launcher_with_builtins();
+    launcher.hotkey();
+
+    launcher.type_text("ql");
+    launcher.wait_for_every_answer();
+
+    assert_eq!(launcher.titles().first().map(String::as_str), Some("Quicklinks"));
+}

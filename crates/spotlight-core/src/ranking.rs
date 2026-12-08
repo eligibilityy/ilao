@@ -83,7 +83,7 @@ pub(crate) fn ranked<'a>(query: &str, items: impl IntoIterator<Item = (&'a str, 
 fn step_of(typed: &str, squashed: &str, title: &str, terms: &[String], remembered: &[String]) -> Step {
     if remembered.iter().any(|q| q == typed) {
         Step::RememberedQuery
-    } else if frecency::normalized(title) == typed {
+    } else if std::iter::once(title).chain(terms.iter().map(String::as_str)).any(|t| frecency::normalized(t) == typed) {
         Step::ExactTitle
     } else if remembered.iter().any(|q| q.starts_with(typed)) {
         Step::StartOfRememberedQuery
