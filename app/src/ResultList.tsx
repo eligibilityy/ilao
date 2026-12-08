@@ -3,6 +3,7 @@ import type { Accessory } from "./bindings/Accessory";
 import type { ResultRow } from "./bindings/ResultRow";
 import type { Input } from "./bindings/Input";
 import type { ListView } from "./bindings/ListView";
+import { Keys } from "./ActionPanel";
 import { IconView } from "./IconView";
 import { mouseTarget } from "./mouse";
 
@@ -25,7 +26,12 @@ export function ResultList({
         return (
           <Fragment key={r.id}>
             {section && <h2 className="section">{section.title}</h2>}
-            <Row row={r} selected={i === list.selected} {...mouseTarget({ type: "result", index: i }, send)} />
+            <Row
+              row={r}
+              selected={i === list.selected}
+              list={list}
+              {...mouseTarget({ type: "result", index: i }, send)}
+            />
           </Fragment>
         );
       })}
@@ -38,13 +44,22 @@ export function ResultList({
   );
 }
 
-function Row({ row, selected, ...mouse }: { row: ResultRow; selected: boolean } & ReturnType<typeof mouseTarget>) {
+function Row({
+  row,
+  selected,
+  list,
+  ...mouse
+}: { row: ResultRow; selected: boolean; list: ListView } & ReturnType<typeof mouseTarget>) {
   if (row.answer) {
     return (
       <div className={selected ? "answer selected" : "answer"} {...mouse}>
-        <span className="answer-equals">=</span>
+        {row.subtitle && <span className="answer-question">{row.subtitle}</span>}
+        {selected && list.primaryAction && (
+          <span className="answer-action">
+            {list.primaryAction} <Keys shortcut={list.primaryShortcut} />
+          </span>
+        )}
         <span className="answer-value">{row.title}</span>
-        <span className="answer-source">{row.subtitle}</span>
       </div>
     );
   }

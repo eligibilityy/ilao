@@ -8,7 +8,7 @@ use spotlight_core::{
     },
 };
 
-const CALCULATION_TIME_LIMIT: Duration = Duration::from_millis(5);
+const CALCULATION_TIME_LIMIT: Duration = Duration::from_millis(if cfg!(debug_assertions) { 50 } else { 5 });
 
 pub struct CalculatorPlugin;
 
@@ -48,12 +48,41 @@ fn calculate(query: &str) -> Option<ResultSpec> {
     }
     let to_copy = answer.strip_prefix("approx. ").unwrap_or(answer);
     Some(ResultSpec {
-        subtitle: "Calculator".into(),
+        subtitle: format!("{} =", as_written(query)),
         ranking: Ranking::FromQuery,
         actions: vec![ActionSpec::new("copy", "Copy Answer").with_icon(Symbol::Copy)],
         answer: true,
         ..ResultSpec::new(to_copy, answer)
     })
+}
+
+fn as_written(query: &str) -> String {
+    let chars: Vec<char> = query.chars().collect();
+    let neighbour = |from: usize, step: isize| {
+        let mut at = from as isize + step;
+        while at >= 0 && (at as usize) < chars.len() && chars[at as usize] == ' ' {
+            at += step;
+        }
+        usize::try_from(at).ok().and_then(|at| chars.get(at).copied())
+    };
+    let numberish = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit() || "().".contains(c));
+    let mut written = String::new();
+    for (at, &c) in chars.iter().enumerate() {
+        let operator = match c {
+            '*' => Some('×'),
+            '/' if numberish(neighbour(at, -1)) && numberish(neighbour(at, 1)) => Some('÷'),
+            _ => None,
+        };
+        match operator {
+            Some(sign) => {
+                written.truncate(written.trim_end().len());
+                written.push_str(&format!(" {sign} "));
+            }
+            None if c == ' ' && written.ends_with(' ') => {}
+            None => written.push(c),
+        }
+    }
+    written.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 const CALCULATION_WORDS: &[&str] = &[

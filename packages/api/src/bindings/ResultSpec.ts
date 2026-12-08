@@ -11,7 +11,8 @@ export type ResultSpec = { id: string, title: string, subtitle?: string, icon?: 
  */
 searchTerms?: Array<string>, 
 /**
- * Drawn large, as the answer to what was typed, such as a calculation.
+ * Drawn large, as the answer to what was typed, such as a calculation, with its subtitle small above it
+ * saying what it answers, such as "12 × 4 =".
  */
 answer?: boolean, 
 /**
