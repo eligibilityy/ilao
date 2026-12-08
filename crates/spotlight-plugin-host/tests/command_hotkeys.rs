@@ -254,3 +254,62 @@ fn a_hotkey_set_for_a_command_that_is_off_is_saved_without_asking_windows() {
     assert_eq!(saved_hotkey(&launcher, CLIPBOARD).as_deref(), Some("Ctrl+Alt+V"));
     assert_eq!(asked_for(&launcher), Vec::<String>::new());
 }
+
+fn notifications(launcher: &Harness) -> Vec<(String, String)> {
+    let told = launcher.effects().iter().filter_map(|e| match e {
+        Effect::Notify { title, message } => Some((title.clone(), message.clone())),
+        _ => None,
+    });
+    told.collect()
+}
+
+#[test]
+fn two_commands_given_one_hotkey_in_the_settings_file_are_told_once() {
+    let pause = "clipboard-history/pause-clipboard-history";
+    let mut launcher = launcher_with_hotkeys(&[(CLIPBOARD, "Ctrl+Alt+V"), (pause, "ctrl+alt+v")]);
+
+    assert_eq!(asked_for(&launcher), ["Ctrl+Alt+V"]);
+    let told = (
+        "Spotlight can't use Ctrl+Alt+V".to_string(),
+        "It's already the Hotkey for Clipboard History, so Pause Clipboard History has no Hotkey.".to_string(),
+    );
+    assert_eq!(notifications(&launcher), std::slice::from_ref(&told));
+
+    launcher.settings_file(&format!(
+        r#"{{ "keywords": {{ "{CLIPBOARD}": "cb" }}, "hotkeys": {{ "{CLIPBOARD}": "Ctrl+Alt+V", "{pause}": "Ctrl+Alt+V" }} }}"#
+    ));
+    assert_eq!(notifications(&launcher), std::slice::from_ref(&told), "not again for the same clash");
+
+    launcher.settings_file(&format!(r#"{{ "hotkeys": {{ "{CLIPBOARD}": "Ctrl+Alt+V" }} }}"#));
+    launcher.settings_file(&format!(r#"{{ "hotkeys": {{ "{CLIPBOARD}": "Ctrl+Alt+V", "{pause}": "Ctrl+Alt+V" }} }}"#));
+    assert_eq!(notifications(&launcher), [told.clone(), told], "again once it comes back");
+}
+
+#[test]
+fn a_command_given_spotlights_own_hotkey_in_the_settings_file_is_told() {
+    let launcher = launcher_with_hotkeys(&[(CLIPBOARD, "Alt+Space")]);
+
+    assert_eq!(asked_for(&launcher), Vec::<String>::new());
+    assert_eq!(
+        notifications(&launcher),
+        [(
+            "Spotlight can't use Alt+Space".to_string(),
+            "It's already Spotlight's Hotkey, so Clipboard History has no Hotkey.".to_string()
+        )]
+    );
+}
+
+#[test]
+fn settings_shows_a_hotkey_lost_to_a_clash_dimmed_and_says_who_has_it() {
+    let pause = "clipboard-history/pause-clipboard-history";
+    let mut launcher = launcher_with_hotkeys(&[(CLIPBOARD, "Ctrl+Alt+V"), (pause, "Ctrl+Alt+V")]);
+    run(&mut launcher, "Open Settings");
+    launcher.type_over("Pause Clipboard History");
+
+    let row = launcher.screen().list().results[0].clone();
+    assert_eq!(row.title, "Pause Clipboard History");
+    assert!(row.accessories.contains(&Accessory::Text { text: "Ctrl+Alt+V".into() }), "dimmed: {:?}", row.accessories);
+    let detail = launcher.screen().list().detail.clone().expect("a detail pane");
+    let hotkey = detail.metadata.into_iter().find(|m| m.label == "Hotkey");
+    assert_eq!(hotkey.map(|m| m.text), Some("Ctrl+Alt+V, already the Hotkey for Clipboard History".to_string()));
+}

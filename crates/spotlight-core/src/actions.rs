@@ -202,6 +202,9 @@ impl Launcher {
             effects.push(Effect::SaveFrecency(self.frecency.clone()));
             return effects;
         }
+        if matches!(result.source, Source::ViewResult { .. }) && self.form_refuses() {
+            return vec![];
+        }
         let id = RunId(self.next_run);
         self.next_run = self.next_run.wrapping_add(1);
         let (plugin, answer) = match &result.source {

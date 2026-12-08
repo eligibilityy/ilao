@@ -118,3 +118,60 @@ fn a_forms_action_panel_shows_ctrl_enter_for_submitting() {
     assert_eq!(panel.actions[0].shortcut, Some(Shortcut::ctrl("Enter")));
     assert_eq!(launcher.screen().list().primary_shortcut, Shortcut::ctrl("Enter"), "and so does the footer");
 }
+
+fn hotkey_field(launcher: &Harness) -> spotlight_core::Field {
+    launcher.screen().list().form.clone().expect("a Form").fields[0].clone()
+}
+
+#[test]
+fn a_hotkey_field_keeps_only_a_hotkey_and_says_why_it_refused_one() {
+    let mut launcher = opened("bind");
+
+    launcher.fill("hotkey", FieldValue::text("ctrl+shift+k"));
+    assert_eq!(hotkey_field(&launcher).value, FieldValue::text("Ctrl+Shift+K"));
+
+    launcher.fill("hotkey", FieldValue::text("Shift+K"));
+    let field = hotkey_field(&launcher);
+    assert_eq!(field.value, FieldValue::text("Ctrl+Shift+K"), "the last good one stays");
+    assert!(field.error.as_deref().is_some_and(|e| e.contains("needs Ctrl, Alt or Win")), "{:?}", field.error);
+
+    launcher.fill("hotkey", FieldValue::text("Alt+F2"));
+    submit(&mut launcher);
+    assert!(launcher.effects().contains(&Effect::CopyToClipboard { text: "Alt+F2".into() }));
+}
+
+#[test]
+fn a_hotkey_field_can_be_cleared() {
+    let mut launcher = opened("bind");
+    launcher.fill("hotkey", FieldValue::text("Win+L"));
+    assert!(hotkey_field(&launcher).error.is_some());
+
+    launcher.fill("hotkey", FieldValue::text(""));
+
+    let field = hotkey_field(&launcher);
+    assert_eq!((field.value, field.error), (FieldValue::text(""), None));
+}
+
+#[test]
+fn a_form_isnt_sent_while_a_hotkey_field_shows_why_it_refused_one() {
+    let mut launcher = opened("bind");
+    launcher.fill("hotkey", FieldValue::text("Ctrl+K"));
+    launcher.fill("hotkey", FieldValue::text("K"));
+
+    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+    launcher.fill("hotkey", FieldValue::text("Ctrl+J"));
+    submit(&mut launcher);
+
+    assert!(!launcher.effects().contains(&Effect::CopyToClipboard { text: "Ctrl+K".into() }));
+    assert!(launcher.effects().contains(&Effect::CopyToClipboard { text: "Ctrl+J".into() }));
+}
+
+#[test]
+fn a_refused_hotkey_stays_on_screen_until_changed() {
+    let mut launcher = opened("bind");
+    launcher.fill("hotkey", FieldValue::text("K"));
+    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+
+    assert!(!launcher.effects().iter().any(|e| matches!(e, Effect::CopyToClipboard { .. })));
+    assert!(hotkey_field(&launcher).error.is_some());
+}

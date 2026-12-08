@@ -289,6 +289,7 @@ impl Launcher {
             plugins: plugins.map(|p| self.plugins[p].manifest()).collect(),
             themes,
             start_at_login: self.start_at_login,
+            lost_hotkeys: self.command_hotkeys.lost(),
         };
         if self.views.last().is_some_and(|v| v.plugin() == self.settings_plugin) {
             self.show_view_again();

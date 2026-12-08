@@ -45,4 +45,18 @@ function SignUp() {
   );
 }
 
-export default definePlugin({ commands: { survey: Survey, signup: SignUp } });
+function Bind() {
+  return (
+    <Form
+      actions={
+        <ActionPanel>
+          <Action.SubmitForm title="Bind" onSubmit={(values) => copy(String(values.hotkey))} />
+        </ActionPanel>
+      }
+    >
+      <Form.HotkeyField id="hotkey" title="Hotkey" />
+    </Form>
+  );
+}
+
+export default definePlugin({ commands: { survey: Survey, signup: SignUp, bind: Bind } });

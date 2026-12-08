@@ -69,7 +69,7 @@ fn a_plugin_in_the_plugins_folder_runs() {
 
     launcher.type_text("say hi");
     launcher.press(Key::Enter);
-    launcher.wait_for_answer();
+    launcher.wait_for_run_answer();
 
     assert!(launcher.effects().contains(&Effect::Open { target: "https://hi.example".into() }));
 }
@@ -87,7 +87,7 @@ fn calling_an_api_without_its_permission_is_refused() {
 
     launcher.type_text("sneak out");
     launcher.press(Key::Enter);
-    launcher.wait_for_answer();
+    launcher.wait_for_run_answer();
 
     assert!(launcher.effects().contains(&Effect::CopyToClipboard { text: "missing Permission: open".into() }));
     assert!(!launcher.effects().iter().any(|e| matches!(e, Effect::Open { .. })));

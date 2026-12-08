@@ -32,7 +32,7 @@ const BROKEN: &str = r#"{ "id": "broken", "name": "Broken", "apiVersion": 1,
 fn run_break_everything(launcher: &mut Harness) {
     launcher.type_text("break everything");
     launcher.press(Key::Enter);
-    launcher.wait_for_answer();
+    launcher.wait_for_run_answer();
 }
 
 fn toast(title: &str, message: &str) -> Option<Toast> {

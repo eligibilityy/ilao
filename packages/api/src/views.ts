@@ -139,7 +139,7 @@ export const Form: Component<FormProps> & {
   DatePicker: Component<FieldProps<string>>;
   /** Paths of files chosen in the Windows file dialog. */
   FilePicker: Component<FilePickerProps>;
-  /** A key combination, recorded by pressing it, such as `Ctrl+Shift+K`. Backspace clears it. */
+  /** A key combination, recorded by pressing it, such as `Ctrl+Shift+K`. Backspace clears it. Only a combination Spotlight could use as a Hotkey is kept. */
   HotkeyField: Component<FieldProps<string>>;
 } = Object.assign(drawn<FormProps>("form"), {
   TextField: field<TextFieldProps>(() => ({ type: "text" })),

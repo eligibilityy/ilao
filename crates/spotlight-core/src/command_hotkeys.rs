@@ -7,7 +7,10 @@ pub(crate) struct CommandHotkeys {
     registered: BTreeMap<String, String>,
     asked: BTreeMap<String, Asked>,
     refused: BTreeSet<String>,
+    clashes: Clashes,
 }
+
+type Clashes = BTreeMap<(String, String), Option<String>>;
 
 #[derive(Debug)]
 struct Asked {
@@ -19,20 +22,54 @@ impl CommandHotkeys {
     pub(crate) fn command_with(&self, hotkey: &str) -> Option<&str> {
         self.registered.get(hotkey).map(String::as_str)
     }
+
+    pub(crate) fn lost(&self) -> BTreeMap<String, Option<String>> {
+        self.clashes.iter().map(|((command, _), holder)| (command.clone(), holder.clone())).collect()
+    }
 }
 
 impl Launcher {
     fn wanted_command_hotkeys(&self) -> BTreeMap<String, String> {
+        self.command_hotkeys_and_clashes().0
+    }
+
+    fn command_hotkeys_and_clashes(&self) -> (BTreeMap<String, String>, Clashes) {
         let launcher_hotkey = self.settings.hotkey();
         let mut wanted = BTreeMap::new();
+        let mut clashes = BTreeMap::new();
         for (command, hotkey) in &self.settings.hotkeys {
             let Ok(hotkey) = normalize_hotkey(hotkey) else { continue };
-            if hotkey == launcher_hotkey || wanted.contains_key(&hotkey) || !self.command_is_on(command) {
+            if !self.command_is_on(command) {
                 continue;
             }
-            wanted.insert(hotkey, command.clone());
+            if hotkey == launcher_hotkey {
+                clashes.insert((command.clone(), hotkey), None);
+            } else if let Some(holder) = wanted.get(&hotkey) {
+                clashes.insert((command.clone(), hotkey), Some(String::clone(holder)));
+            } else {
+                wanted.insert(hotkey, command.clone());
+            }
         }
-        wanted
+        (wanted, clashes)
+    }
+
+    fn tell_new_clashes(&mut self, clashes: Clashes) -> Vec<Effect> {
+        let told = &self.command_hotkeys.clashes;
+        let new: Vec<_> = clashes.iter().filter(|(clash, _)| !told.contains_key(*clash)).collect();
+        let title_of = |command: &String| self.command_spec(command).map_or_else(|| command.clone(), |c| c.title);
+        let effects = new
+            .into_iter()
+            .map(|((command, hotkey), holder)| {
+                let held_by =
+                    holder.as_ref().map_or("Spotlight's Hotkey".into(), |h| format!("the Hotkey for {}", title_of(h)));
+                Effect::Notify {
+                    title: format!("Spotlight can't use {hotkey}"),
+                    message: format!("It's already {held_by}, so {} has no Hotkey.", title_of(command)),
+                }
+            })
+            .collect();
+        self.command_hotkeys.clashes = clashes;
+        effects
     }
 
     fn command_is_on(&self, key: &str) -> bool {
@@ -42,9 +79,9 @@ impl Launcher {
     }
 
     pub(crate) fn follow_command_hotkeys(&mut self) -> Vec<Effect> {
-        let wanted = self.wanted_command_hotkeys();
+        let (wanted, clashes) = self.command_hotkeys_and_clashes();
+        let mut effects = self.tell_new_clashes(clashes);
         let hotkeys = &mut self.command_hotkeys;
-        let mut effects = vec![];
         let unwanted: Vec<String> = hotkeys.registered.keys().filter(|h| !wanted.contains_key(*h)).cloned().collect();
         for hotkey in unwanted {
             hotkeys.registered.remove(&hotkey);

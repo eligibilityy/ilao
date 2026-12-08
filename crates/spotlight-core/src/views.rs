@@ -264,6 +264,10 @@ impl Launcher {
         self.views.last().and_then(|v| v.form.as_ref()).map(FormState::values)
     }
 
+    pub(crate) fn form_refuses(&self) -> bool {
+        self.views.last().and_then(|v| v.form.as_ref()).is_some_and(FormState::refuses)
+    }
+
     pub(crate) fn change_field(&mut self, id: &str, value: FieldValue) {
         if let Some(form) = self.open_form() {
             form.change(id, value);

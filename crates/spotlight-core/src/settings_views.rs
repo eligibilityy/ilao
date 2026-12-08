@@ -24,6 +24,7 @@ pub(crate) struct SettingsSnapshot {
     pub plugins: Vec<Manifest>,
     pub themes: Vec<(String, String)>,
     pub start_at_login: StartAtLogin,
+    pub lost_hotkeys: BTreeMap<String, Option<String>>,
 }
 
 pub(crate) struct SettingsPlugin {
@@ -446,6 +447,7 @@ fn command_row(snapshot: &SettingsSnapshot, manifest: &Manifest, command: &Comma
     let key = command_key(&manifest.id, &command.id);
     let on = settings.enabled(&key) && settings.enabled(&manifest.id);
     let hotkey = settings.hotkeys.get(&key);
+    let lost_to = snapshot.lost_hotkeys.get(&key);
     let mut accessories = vec![];
     let mut metadata = vec![("Plugin", manifest.name.clone())];
     let mut actions = vec![
@@ -461,13 +463,25 @@ fn command_row(snapshot: &SettingsSnapshot, manifest: &Manifest, command: &Comma
         actions.push(ActionSpec::new(KEYWORD, "Change Keyword").with_icon(Symbol::Type));
     }
     if let Some(hotkey) = hotkey {
-        accessories.push(match on {
+        accessories.push(match on && lost_to.is_none() {
             true => Accessory::Keys { keys: hotkey.split('+').map(String::from).collect() },
             false => Accessory::Text { text: hotkey.clone() },
         });
         actions.push(ActionSpec::new(REMOVE_HOTKEY, "Remove Hotkey").with_icon(Symbol::CircleX));
     }
-    metadata.push(("Hotkey", hotkey.cloned().unwrap_or_else(|| "None".into())));
+    let held_by = |holder: &Option<String>| match holder {
+        None => "Spotlight's Hotkey".to_string(),
+        Some(other) => {
+            let title = other.split_once('/').and_then(|(p, c)| snapshot.command(p, c)).map(|(_, c)| c.title.clone());
+            format!("the Hotkey for {}", title.unwrap_or_else(|| other.clone()))
+        }
+    };
+    let shown = match (hotkey, lost_to) {
+        (Some(hotkey), Some(holder)) => format!("{hotkey}, already {}", held_by(holder)),
+        (Some(hotkey), None) => hotkey.clone(),
+        (None, _) => "None".into(),
+    };
+    metadata.push(("Hotkey", shown));
     accessories.push(Accessory::State { on: settings.enabled(&key) });
     metadata.push(("Status", on_or_off(on)));
     Row::new(&format!("command/{}/{}", manifest.id, command.id), &command.title, actions)

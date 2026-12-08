@@ -2,7 +2,10 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use crate::protocol::{FieldKind, FieldSpec, FieldValue};
+use crate::{
+    protocol::{FieldKind, FieldSpec, FieldValue},
+    settings::normalize_hotkey,
+};
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -28,20 +31,32 @@ pub struct Field {
 pub(crate) struct FormState {
     fields: Vec<FieldSpec>,
     edited: BTreeMap<String, FieldValue>,
+    refused: BTreeMap<String, String>,
     focused: usize,
 }
 
 impl FormState {
     pub(crate) fn drawn(&mut self, fields: Vec<FieldSpec>) {
         self.edited.retain(|id, _| fields.iter().any(|f| f.id == *id));
+        self.refused.retain(|id, _| fields.iter().any(|f| f.id == *id && f.kind == FieldKind::Hotkey));
         self.focused = self.focused.min(fields.len().saturating_sub(1));
         self.fields = fields;
     }
 
     pub(crate) fn change(&mut self, id: &str, value: FieldValue) {
-        if self.fields.iter().any(|f| f.id == id) {
-            self.edited.insert(id.into(), value);
-        }
+        let Some(field) = self.fields.iter().find(|f| f.id == id) else { return };
+        let value = match (&field.kind, value) {
+            (FieldKind::Hotkey, FieldValue::Text(text)) if !text.is_empty() => match normalize_hotkey(&text) {
+                Ok(hotkey) => FieldValue::Text(hotkey),
+                Err(why) => {
+                    self.refused.insert(id.into(), why);
+                    return;
+                }
+            },
+            (_, value) => value,
+        };
+        self.refused.remove(id);
+        self.edited.insert(id.into(), value);
     }
 
     pub(crate) fn focus(&mut self, index: usize) {
@@ -60,6 +75,10 @@ impl FormState {
 
     pub(crate) fn field(&self, index: usize) -> Option<&FieldSpec> {
         self.fields.get(index)
+    }
+
+    pub(crate) fn refuses(&self) -> bool {
+        !self.refused.is_empty()
     }
 
     pub(crate) fn values(&self) -> BTreeMap<String, FieldValue> {
@@ -81,7 +100,7 @@ impl FormState {
                 kind: f.kind.clone(),
                 placeholder: f.placeholder.clone(),
                 value: self.value(f),
-                error: f.error.clone(),
+                error: self.refused.get(&f.id).or(f.error.as_ref()).cloned(),
             })
             .collect();
         Form { fields, focused: self.focused }
