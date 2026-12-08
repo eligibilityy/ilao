@@ -332,7 +332,7 @@ impl Launcher {
             let offered = manifest.fallbacks.clone().into_iter().filter(|f| one_word || !f.single_word);
             fallbacks.extend(offered.map(|f| RootResult {
                 row: ResultRow {
-                    id: result_id(&manifest.id, &f.id),
+                    id: format!("{}#fallback", result_id(&manifest.id, &f.id)),
                     title: f.title.replace("{query}", &self.query),
                     subtitle: manifest.name.clone(),
                     icon: Some(icons::icon_for(&manifest, f.icon)),

@@ -168,3 +168,17 @@ fn a_dictionary_error_is_a_toast_not_a_missing_word() {
 
     assert_eq!(launcher.screen().toast, Some(Toast::problem("Define failed", "Error: the dictionary answered 503")));
 }
+
+#[test]
+fn the_define_command_and_its_fallback_are_different_rows() {
+    let mut launcher = launcher(&FakeNetwork::default());
+
+    launcher.type_over("define");
+    launcher.wait_for_every_answer();
+
+    let ids: Vec<_> = launcher.screen().list().results.iter().map(|r| r.id.clone()).collect();
+    let mut unique = ids.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), ids.len(), "{ids:?}");
+}

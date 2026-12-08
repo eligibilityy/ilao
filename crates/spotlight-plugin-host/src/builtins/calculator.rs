@@ -26,7 +26,7 @@ use crate::{
 
 const ID: &str = "calculator";
 const CALCULATION_TIME_LIMIT: Duration = Duration::from_millis(if cfg!(debug_assertions) { 50 } else { 5 });
-const RATES_URL: &str = "https://api.frankfurter.dev/v1/latest";
+const RATES_URL: &str = "https://open.er-api.com/v6/latest/EUR";
 const RATES_KEPT_FOR: Duration = Duration::from_secs(12 * 3600);
 const RETRY_AFTER: Duration = Duration::from_secs(60);
 const COPY: &str = "copy";
@@ -135,12 +135,12 @@ impl Fetcher {
         self.known.lock().unwrap().tried_at = Some(at);
         let fetched = self.network.send(&HttpRequest::get(RATES_URL)).and_then(|response| {
             #[derive(Deserialize)]
-            struct Frankfurter {
-                date: String,
+            struct ExchangeRateApi {
+                time_last_update_unix: i64,
                 rates: BTreeMap<String, f64>,
             }
-            let answer: Frankfurter = serde_json::from_str(&response.body).map_err(|e| e.to_string())?;
-            Ok(Rates { date: answer.date, fetched_at: at, rates: answer.rates })
+            let answer: ExchangeRateApi = serde_json::from_str(&response.body).map_err(|e| e.to_string())?;
+            Ok(Rates { date: date_of(answer.time_last_update_unix), fetched_at: at, rates: answer.rates })
         });
         match fetched {
             Ok(rates) => {
@@ -234,7 +234,7 @@ fn calculated(query: &str, rates: Option<&Rates>) -> Option<Calculated> {
         let mut subtitle = format!("{} =", as_written(query));
         let mut actions = vec![ActionSpec::new(COPY, "Copy Answer").with_icon(Symbol::Copy)];
         if let Some(rates) = rates.filter(|_| used_currency) {
-            subtitle.push_str(&format!(" · rates from {}", day_and_month(&rates.date)));
+            subtitle.push_str(&format!(" · ExchangeRate-API rates from {}", day_and_month(&rates.date)));
             actions.push(
                 ActionSpec::new(REFRESH_RATES, "Refresh Rates")
                     .with_icon(Symbol::Refresh)
@@ -269,6 +269,19 @@ impl fend_core::ExchangeRateFnV2 for ExchangeRates {
             _ => self.rates.get(currency).copied().ok_or_else(|| format!("no rate for {currency}").into()),
         }
     }
+}
+
+fn date_of(unix_seconds: i64) -> String {
+    let days = unix_seconds.div_euclid(86_400) + 719_468;
+    let era = days.div_euclid(146_097);
+    let day_of_era = days - era * 146_097;
+    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
+    let month = if shifted_month < 10 { shifted_month + 3 } else { shifted_month - 9 };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
 }
 
 fn day_and_month(date: &str) -> String {
