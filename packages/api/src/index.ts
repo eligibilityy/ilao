@@ -57,6 +57,11 @@ export function open(target: string): void {
   __spotlight.open(target);
 }
 
+/** Needs the `open` Permission. Opens the folder holding a file or folder in Explorer, with it selected. */
+export function showInExplorer(path: string): void {
+  __spotlight.showInExplorer(path);
+}
+
 /** Needs the `clipboard-write` Permission. */
 export function copy(text: string): void {
   __spotlight.copy(text);

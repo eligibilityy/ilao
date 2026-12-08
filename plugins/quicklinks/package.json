@@ -1,0 +1,12 @@
+{
+  "name": "@spotlight/plugin-quicklinks",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "spotlight-dev"
+  },
+  "dependencies": {
+    "@spotlight/api": "workspace:*"
+  }
+}

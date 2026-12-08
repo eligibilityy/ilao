@@ -1,5 +1,6 @@
 declare const __spotlight: {
   open(target: string): void;
+  showInExplorer(path: string): void;
   copy(text: string): void;
   setQuery(text: string): void;
   paste(text: string): void;

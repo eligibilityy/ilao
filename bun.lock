@@ -51,6 +51,13 @@
         "emojibase-data": "16",
       },
     },
+    "plugins/quicklinks": {
+      "name": "@spotlight/plugin-quicklinks",
+      "version": "0.1.0",
+      "dependencies": {
+        "@spotlight/api": "workspace:*",
+      },
+    },
     "plugins/snippets": {
       "name": "@spotlight/plugin-snippets",
       "version": "0.1.0",
@@ -117,6 +124,8 @@
     "@spotlight/plugin-bangs": ["@spotlight/plugin-bangs@workspace:plugins/bangs"],
 
     "@spotlight/plugin-emoji": ["@spotlight/plugin-emoji@workspace:plugins/emoji"],
+
+    "@spotlight/plugin-quicklinks": ["@spotlight/plugin-quicklinks@workspace:plugins/quicklinks"],
 
     "@spotlight/plugin-snippets": ["@spotlight/plugin-snippets@workspace:plugins/snippets"],
 

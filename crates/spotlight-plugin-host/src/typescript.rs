@@ -592,6 +592,10 @@ fn install_api(
     };
     api.set("open", Function::new(ctx.clone(), ask(Some(Permission::Open), |target| Request::Open { target }))?)?;
     api.set(
+        "showInExplorer",
+        Function::new(ctx.clone(), ask(Some(Permission::Open), |path| Request::ShowInExplorer { path }))?,
+    )?;
+    api.set(
         "copy",
         Function::new(ctx.clone(), ask(Some(Permission::ClipboardWrite), |text| Request::CopyToClipboard { text }))?,
     )?;

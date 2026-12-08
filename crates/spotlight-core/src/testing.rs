@@ -38,6 +38,12 @@ impl Harness {
         });
     }
 
+    pub fn wait_for_every_answer(&mut self) {
+        while self.launcher.pending.is_some() {
+            self.take_in_until(|_, _| true);
+        }
+    }
+
     pub fn wait_for_run_answer(&mut self) {
         self.take_in_until(|_, input| {
             !matches!(input, Input::RootSearchResults { .. } | Input::RootSearchFailed { .. })

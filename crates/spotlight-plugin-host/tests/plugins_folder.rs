@@ -224,3 +224,22 @@ fn a_question_asked_by_hotkey_grows_into_the_launcher_when_its_command_leaves_it
     assert!(!screen.only_confirmation);
     assert_eq!(screen.root_search().query, "");
 }
+
+#[test]
+fn showing_a_path_in_explorer_needs_the_open_permission() {
+    let folder = Folder::new("reveal-permission");
+    let manifest = r#"{ "id": "peek", "name": "Peek", "apiVersion": 1,
+        "commands": [{ "id": "go", "title": "Peek Inside" }], "permissions": ["clipboard-write"] }"#;
+    let source = r#"export default { commands: { go: () => {
+        try { __spotlight.showInExplorer("C:\Windows"); } catch (e) { __spotlight.copy(e.message); }
+    } } };"#;
+    folder.add("peek", manifest, source);
+    let (mut launcher, _) = folder.load();
+
+    launcher.type_text("peek inside");
+    launcher.press(Key::Enter);
+    launcher.wait_for_run_answer();
+
+    assert!(launcher.effects().contains(&Effect::CopyToClipboard { text: "missing Permission: open".into() }));
+    assert!(!launcher.effects().iter().any(|e| matches!(e, Effect::ShowInExplorer { .. })));
+}

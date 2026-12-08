@@ -1,0 +1,11 @@
+{
+  "$schema": "../../crates/spotlight-core/plugins/manifest.schema.json",
+  "id": "quicklinks",
+  "name": "Quicklinks",
+  "apiVersion": 1,
+  "description": "Opens the folders, files and web pages you save, by name, from Root Search.",
+  "icon": { "type": "symbol", "symbol": "link" },
+  "color": "#3e63dd",
+  "rootSearch": true,
+  "permissions": ["open", "clipboard-write"]
+}
