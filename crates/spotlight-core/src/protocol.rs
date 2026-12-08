@@ -216,25 +216,32 @@ pub enum RootSearchAnswer {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Money {
-    /// What was asked about, when it is one amount, such as 2 US dollars in "2 usd".
+pub struct Conversion {
+    /// What was asked about, when it is one quantity, such as 2 inches in "2 inches to cm".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
-    pub asked: Option<Amount>,
-    pub answer: Amount,
+    pub asked: Option<Quantity>,
+    pub answer: Quantity,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Amount {
-    pub amount: f64,
-    /// The currency's ISO 4217 code, such as "USD".
-    pub currency: String,
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Quantity {
+    /// An amount of money, written the user's own way, such as "₱128.35", with the currency's name beneath.
+    /// `currency` is its ISO 4217 code, such as "PHP".
+    Money { amount: f64, currency: String },
+    /// A measurement written as it is shown, such as "2 in", with its unit's name beneath, such as "Inches".
+    Measure { text: String, unit: String },
 }
 
-impl Amount {
-    pub fn new(amount: f64, currency: &str) -> Self {
-        Self { amount, currency: currency.into() }
+impl Quantity {
+    pub fn money(amount: f64, currency: &str) -> Self {
+        Self::Money { amount, currency: currency.into() }
+    }
+
+    pub fn measure(text: &str, unit: &str) -> Self {
+        Self::Measure { text: text.into(), unit: unit.into() }
     }
 }
 
@@ -272,11 +279,11 @@ pub struct ResultSpec {
     #[serde(default)]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub answer: bool,
-    /// With `answer`, the amounts of money it is about, which are written the user's own way, such as
-    /// "₱128.35", with each currency's name beneath.
+    /// With `answer`, what was converted into what, drawn on either side in place of the subtitle and title,
+    /// each with its name beneath, such as "2 in" over "Inches".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
-    pub money: Option<Money>,
+    pub conversion: Option<Conversion>,
     /// The heading of a View's Result, drawn above it wherever it differs from the one before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
@@ -300,7 +307,7 @@ impl ResultSpec {
             detail: None,
             search_terms: vec![],
             answer: false,
-            money: None,
+            conversion: None,
             section: None,
             accessories: vec![],
         }

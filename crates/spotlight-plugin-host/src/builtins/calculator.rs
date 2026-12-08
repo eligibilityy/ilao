@@ -12,7 +12,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use spotlight_core::{
-    Accessory, Amount, Input, Money, Shortcut, Symbol, Timestamp,
+    Accessory, Conversion, Input, Quantity, Shortcut, Symbol, Timestamp,
     protocol::{
         ActionRun, ActionSpec, Answer, Manifest, Permission, Plugin, QueryId, Ranking, Request, ResultSpec,
         RootSearchAnswer, RootSearchQuery, RunId,
@@ -225,10 +225,12 @@ fn answer_to(query: &str, rates: Option<&Rates>, local: Option<&str>) -> Option<
 
 fn calculated(written: &str, rates: Option<&Rates>, local: Option<&str>) -> Option<Calculated> {
     let query = &amount_first(&with_currency_codes(written));
-    let expression = match local.and_then(|local| in_local_currency(query, local)) {
-        Some(conversion) => conversion,
-        None if looks_like_an_expression(query) => as_people_mean_it(query),
-        None => return None,
+    let measured = measurement(query);
+    let expression = match (local.and_then(|local| in_local_currency(query, local)), &measured) {
+        (Some(conversion), _) => conversion,
+        (None, Some(measured)) => measured.expression(),
+        (None, None) if looks_like_an_expression(query) => as_people_mean_it(query),
+        (None, None) => return None,
     };
     let mut context = fend_core::Context::new();
     let used_currency = Arc::new(AtomicBool::new(false));
@@ -247,13 +249,19 @@ fn calculated(written: &str, rates: Option<&Rates>, local: Option<&str>) -> Opti
             return None;
         }
         let exact = answer.strip_prefix("approx. ").unwrap_or(answer);
-        let money =
-            amount_in(exact).filter(|_| used_currency).map(|answer| Money { asked: asked_amount(query), answer });
-        let (title, to_copy) = match &money {
-            Some(Money { answer, .. }) => {
-                let written = format!("{:.2} {}", answer.amount, answer.currency);
+        let conversion = match (amount_in(exact).filter(|_| used_currency), &measured) {
+            (Some(answer), _) => {
+                Some(Conversion { asked: asked_amount(query).map(Amount::quantity), answer: answer.quantity() })
+            }
+            (None, Some(measured)) => measured.answered(exact),
+            (None, None) => None,
+        };
+        let (title, to_copy) = match &conversion {
+            Some(Conversion { answer: Quantity::Money { amount, currency }, .. }) => {
+                let written = format!("{amount:.2} {currency}");
                 (written.clone(), written)
             }
+            Some(Conversion { answer: Quantity::Measure { text, .. }, .. }) => (text.clone(), text.clone()),
             None => (answer.to_string(), exact.to_string()),
         };
         let mut actions = vec![ActionSpec::new(COPY, "Copy Answer").with_icon(Symbol::Copy)];
@@ -271,7 +279,7 @@ fn calculated(written: &str, rates: Option<&Rates>, local: Option<&str>) -> Opti
             ranking: Ranking::FromQuery,
             actions,
             answer: true,
-            money,
+            conversion,
             accessories,
             ..ResultSpec::new(&to_copy, &title)
         })
@@ -394,6 +402,130 @@ fn amount_first(query: &str) -> String {
         return query.to_string();
     }
     format!("{amount} {code}{after}")
+}
+
+struct Amount {
+    amount: f64,
+    currency: String,
+}
+
+impl Amount {
+    fn new(amount: f64, currency: &str) -> Self {
+        Self { amount, currency: currency.into() }
+    }
+
+    fn quantity(self) -> Quantity {
+        Quantity::Money { amount: self.amount, currency: self.currency }
+    }
+}
+
+struct Unit {
+    called: &'static [&'static str],
+    fend: &'static str,
+    symbol: &'static str,
+    name: &'static str,
+    usually_into: &'static str,
+}
+
+const fn unit(
+    called: &'static [&'static str],
+    fend: &'static str,
+    symbol: &'static str,
+    name: &'static str,
+    usually_into: &'static str,
+) -> Unit {
+    Unit { called, fend, symbol, name, usually_into }
+}
+
+const UNITS: &[Unit] = &[
+    unit(&["mm", "millimeter", "millimeters", "millimetre", "millimetres"], "mm", "mm", "Millimeters", "in"),
+    unit(&["cm", "centimeter", "centimeters", "centimetre", "centimetres"], "cm", "cm", "Centimeters", "in"),
+    unit(&["m", "meter", "meters", "metre", "metres"], "m", "m", "Meters", "ft"),
+    unit(&["km", "kilometer", "kilometers", "kilometre", "kilometres"], "km", "km", "Kilometers", "mi"),
+    unit(&["in", "inch", "inches", "\""], "inches", "in", "Inches", "cm"),
+    unit(&["ft", "foot", "feet", "'"], "ft", "ft", "Feet", "m"),
+    unit(&["yd", "yds", "yard", "yards"], "yd", "yd", "Yards", "m"),
+    unit(&["mi", "mile", "miles"], "mi", "mi", "Miles", "km"),
+    unit(&["g", "gram", "grams", "gramme", "grammes"], "g", "g", "Grams", "oz"),
+    unit(&["kg", "kgs", "kilo", "kilos", "kilogram", "kilograms"], "kg", "kg", "Kilograms", "lb"),
+    unit(&["oz", "ounce", "ounces"], "oz", "oz", "Ounces", "g"),
+    unit(&["lb", "lbs", "pound", "pounds"], "lb", "lb", "Pounds", "kg"),
+    unit(&["stone", "stones"], "stone", "st", "Stones", "kg"),
+    unit(&["ml", "milliliter", "milliliters", "millilitre", "millilitres"], "mL", "mL", "Milliliters", "fl oz"),
+    unit(&["l", "liter", "liters", "litre", "litres"], "L", "L", "Liters", "gal"),
+    unit(&["gal", "gallon", "gallons"], "gal", "gal", "Gallons", "L"),
+    unit(&["fl oz", "floz", "fluid ounce", "fluid ounces"], "floz", "fl oz", "Fluid Ounces", "mL"),
+    unit(&["cup", "cups"], "cup", "cup", "Cups", "mL"),
+    unit(&["tbsp", "tablespoon", "tablespoons"], "tbsp", "tbsp", "Tablespoons", "mL"),
+    unit(&["tsp", "teaspoon", "teaspoons"], "tsp", "tsp", "Teaspoons", "mL"),
+    unit(&["c", "°c", "celsius", "degc", "degrees celsius"], "°C", "°C", "Celsius", "°F"),
+    unit(&["f", "°f", "fahrenheit", "degf", "degrees fahrenheit"], "°F", "°F", "Fahrenheit", "°C"),
+    unit(&["kelvin", "kelvins"], "K", "K", "Kelvin", "°C"),
+    unit(&["km/h", "kmh", "kph", "kmph", "kilometers per hour"], "km/h", "km/h", "Kilometers per Hour", "mph"),
+    unit(&["mph", "miles per hour"], "mph", "mph", "Miles per Hour", "km/h"),
+    unit(
+        &["m2", "m²", "m^2", "sqm", "square meter", "square meters", "square metre", "square metres"],
+        "m^2",
+        "m²",
+        "Square Meters",
+        "ft²",
+    ),
+    unit(&["ft2", "ft²", "ft^2", "sqft", "sq ft", "square foot", "square feet"], "ft^2", "ft²", "Square Feet", "m²"),
+    unit(&["ha", "hectare", "hectares"], "hectare", "ha", "Hectares", "ac"),
+    unit(&["ac", "acre", "acres"], "acre", "ac", "Acres", "ha"),
+];
+
+fn unit_called(name: &str) -> Option<&'static Unit> {
+    UNITS.iter().find(|unit| unit.called.contains(&name))
+}
+
+fn unit_written(symbol: &str) -> Option<&'static Unit> {
+    UNITS.iter().find(|unit| unit.symbol == symbol)
+}
+
+struct Measurement {
+    amount: String,
+    from: &'static Unit,
+    into: &'static Unit,
+}
+
+impl Measurement {
+    fn expression(&self) -> String {
+        format!("{} {} to {}", self.amount, self.from.fend, self.into.fend)
+    }
+
+    fn answered(&self, exact: &str) -> Option<Conversion> {
+        let value: f64 = exact.split_whitespace().next()?.parse().ok()?;
+        let asked = format!("{} {}", self.amount, self.from.symbol);
+        let answer = format!("{} {}", rounded(value), self.into.symbol);
+        Some(Conversion {
+            asked: Some(Quantity::measure(&asked, self.from.name)),
+            answer: Quantity::measure(&answer, self.into.name),
+        })
+    }
+}
+
+fn measurement(query: &str) -> Option<Measurement> {
+    let lower = query.trim().to_lowercase();
+    let (asked, into) = match lower.split_once(" to ").or_else(|| lower.rsplit_once(" in ")) {
+        Some((asked, into)) => (asked.trim(), Some(into.trim())),
+        None => (lower.as_str(), None),
+    };
+    let number_ends = asked.find(|c: char| !(c.is_ascii_digit() || ".,-".contains(c)))?;
+    let amount = asked[..number_ends].replace(',', "");
+    amount.parse::<f64>().ok()?;
+    let from = unit_called(asked[number_ends..].trim())?;
+    let into = match into {
+        Some(name) => unit_called(name)?,
+        None => unit_written(from.usually_into)?,
+    };
+    Some(Measurement { amount, from, into })
+}
+
+fn rounded(value: f64) -> String {
+    let written = format!("{value:.6}");
+    let written = written.trim_end_matches('0').trim_end_matches('.');
+    if written == "-0" { "0".into() } else { written.into() }
 }
 
 fn in_local_currency(query: &str, local: &str) -> Option<String> {

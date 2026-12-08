@@ -30,7 +30,7 @@ use protocol::{
     ViewSpec,
 };
 pub use protocol::{
-    Amount, AppFolder, ClipboardContent, Confirmation, Copied, Money, Rect, SystemAction, WindowChange,
+    AppFolder, ClipboardContent, Confirmation, Conversion, Copied, Quantity, Rect, SystemAction, WindowChange,
 };
 pub use reload::Reload;
 use serde::{Deserialize, Serialize};
@@ -442,7 +442,7 @@ pub struct ResultRow {
     pub subtitle: String,
     pub icon: Option<Icon>,
     pub answer: bool,
-    pub money: Option<Money>,
+    pub conversion: Option<Conversion>,
     pub keyword: Option<String>,
     pub accessories: Vec<Accessory>,
     /// Where the row comes from, shown once something is typed: "Command", or the name of the Plugin that added it.
@@ -997,7 +997,7 @@ impl Launcher {
                 detail: None,
                 search_terms: result.search_terms.clone(),
                 answer: result.row.answer,
-                money: result.row.money.clone(),
+                conversion: result.row.conversion.clone(),
                 section: None,
                 accessories: result.row.accessories.clone(),
             },

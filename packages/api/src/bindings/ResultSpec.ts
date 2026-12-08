@@ -3,7 +3,7 @@ import type { Accessory } from "../../../../app/src/bindings/Accessory";
 import type { Detail } from "../../../../app/src/bindings/Detail";
 import type { Icon } from "../../../../app/src/bindings/Icon";
 import type { ActionSpec } from "./ActionSpec";
-import type { Money } from "./Money";
+import type { Conversion } from "./Conversion";
 import type { Ranking } from "./Ranking";
 
 export type ResultSpec = { id: string, title: string, subtitle?: string, icon?: Icon, ranking?: Ranking, actions?: Array<ActionSpec>, completion?: string, detail?: Detail, 
@@ -18,10 +18,10 @@ searchTerms?: Array<string>,
  */
 answer?: boolean, 
 /**
- * With `answer`, the amounts of money it is about, which are written the user's own way, such as
- * "₱128.35", with each currency's name beneath.
+ * With `answer`, what was converted into what, drawn on either side in place of the subtitle and title,
+ * each with its name beneath, such as "2 in" over "Inches".
  */
-money?: Money, 
+conversion?: Conversion, 
 /**
  * The heading of a View's Result, drawn above it wherever it differs from the one before.
  */

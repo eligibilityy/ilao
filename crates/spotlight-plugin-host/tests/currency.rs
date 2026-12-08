@@ -4,7 +4,7 @@ use std::{fs, path::PathBuf, time::Duration};
 
 use common::{FakeNetwork, plugin_inbox};
 use spotlight_core::{
-    Accessory, Amount, Money, Shortcut,
+    Accessory, Conversion, Quantity, Shortcut,
     testing::{Harness, START},
 };
 use spotlight_plugin_host::CalculatorPlugin;
@@ -229,7 +229,10 @@ fn a_conversion_names_both_amounts_for_the_ui_to_write_its_own_way() {
 
     let screen = launcher.screen();
     let row = screen.root_search().results.iter().find(|r| r.answer).expect("an answer");
-    assert_eq!(row.money, Some(Money { asked: Some(Amount::new(100.0, "USD")), answer: Amount::new(80.0, "EUR") }));
+    assert_eq!(
+        row.conversion,
+        Some(Conversion { asked: Some(Quantity::money(100.0, "USD")), answer: Quantity::money(80.0, "EUR") })
+    );
 }
 
 #[test]

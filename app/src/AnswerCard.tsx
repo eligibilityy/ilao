@@ -1,32 +1,24 @@
-import type { Amount } from "../../packages/api/src/bindings/Amount";
-import type { ListView } from "./bindings/ListView";
+import type { Quantity } from "../../packages/api/src/bindings/Quantity";
 import type { ResultRow } from "./bindings/ResultRow";
-import { Keys } from "./ActionPanel";
 import type { mouseTarget } from "./mouse";
 import { SYMBOLS } from "./symbols";
 
 export function AnswerCard({
   row,
   selected,
-  list,
   ...mouse
-}: { row: ResultRow; selected: boolean; list: ListView } & ReturnType<typeof mouseTarget>) {
-  const asked = row.money?.asked;
-  const answer = row.money?.answer;
+}: { row: ResultRow; selected: boolean } & ReturnType<typeof mouseTarget>) {
+  const asked = row.conversion?.asked;
+  const answer = row.conversion?.answer;
   const note = row.accessories.find((a) => a.type === "text");
   return (
     <div className={selected ? "answer selected" : "answer"} {...mouse}>
-      <Side text={asked ? written(asked) : row.subtitle} label={asked && currencyName(asked.currency)} />
-      <span className="answer-arrow" aria-hidden="true" dangerouslySetInnerHTML={{ __html: SYMBOLS.arrowRight }} />
-      <Side text={answer ? written(answer) : row.title} label={answer && currencyName(answer.currency)} />
-      <div className="answer-footer">
-        <span className="answer-note">{note?.text}</span>
-        {selected && list.primaryAction && (
-          <span className="answer-action">
-            {list.primaryAction} <Keys shortcut={list.primaryShortcut} />
-          </span>
-        )}
-      </div>
+      <Side text={asked ? written(asked) : row.subtitle} label={asked && named(asked)} />
+      <span className="answer-divider" aria-hidden="true">
+        <span className="answer-arrow" dangerouslySetInnerHTML={{ __html: SYMBOLS.arrowRight }} />
+      </span>
+      <Side text={answer ? written(answer) : row.title} label={answer && named(answer)} />
+      {note && <span className="answer-note">{note.text}</span>}
     </div>
   );
 }
@@ -42,9 +34,17 @@ function Side({ text, label }: { text: string; label?: string }) {
   );
 }
 
+function written(quantity: Quantity): string {
+  return quantity.type === "money" ? money(quantity.amount, quantity.currency) : quantity.text;
+}
+
+function named(quantity: Quantity): string {
+  return quantity.type === "money" ? currencyName(quantity.currency) : quantity.unit;
+}
+
 const formats = new Map<string, Intl.NumberFormat>();
 
-function written({ amount, currency }: Amount): string {
+function money(amount: number, currency: string): string {
   try {
     let format = formats.get(currency);
     if (!format) {

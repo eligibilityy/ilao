@@ -52,7 +52,7 @@ function Row({
   ...mouse
 }: { row: ResultRow; selected: boolean; list: ListView } & ReturnType<typeof mouseTarget>) {
   if (row.answer) {
-    return <AnswerCard row={row} selected={selected} list={list} {...mouse} />;
+    return <AnswerCard row={row} selected={selected} {...mouse} />;
   }
   return (
     <div className={selected ? "result selected" : "result"} {...mouse}>

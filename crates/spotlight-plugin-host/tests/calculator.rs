@@ -1,7 +1,7 @@
 mod common;
 
 use common::{FakeCatalog, launcher, launcher_with};
-use spotlight_core::{Effect, Key, testing::Harness};
+use spotlight_core::{Conversion, Effect, Key, Quantity, testing::Harness};
 
 fn type_in(query: &str) -> Harness {
     let mut launcher = launcher();
@@ -160,4 +160,54 @@ fn times_and_divide_are_shown_as_people_write_them() {
     assert_eq!(expression_shown("12*4").as_deref(), Some("12 × 4"));
     assert_eq!(expression_shown("(1+2) /3").as_deref(), Some("(1+2) ÷ 3"));
     assert_eq!(expression_shown("100 km/h to mph").as_deref(), Some("100 km/h to mph"), "a unit keeps its slash");
+}
+
+fn conversion_shown(query: &str) -> Option<(String, Option<Conversion>)> {
+    let launcher = type_in(query);
+    let rows = launcher.screen().root_search().results.clone();
+    rows.into_iter().find(|r| r.answer).map(|r| (r.title, r.conversion))
+}
+
+fn measured(asked: (&str, &str), answer: (&str, &str)) -> Option<Conversion> {
+    Some(Conversion { asked: Some(Quantity::measure(asked.0, asked.1)), answer: Quantity::measure(answer.0, answer.1) })
+}
+
+#[test]
+fn a_unit_on_its_own_converts_to_its_usual_counterpart() {
+    assert_eq!(
+        conversion_shown("2 kg"),
+        Some(("4.409245 lb".into(), measured(("2 kg", "Kilograms"), ("4.409245 lb", "Pounds"))))
+    );
+    assert_eq!(
+        conversion_shown("30 celsius"),
+        Some(("86 °F".into(), measured(("30 °C", "Celsius"), ("86 °F", "Fahrenheit"))))
+    );
+    assert_eq!(
+        conversion_shown("1 L"),
+        Some(("0.264172 gal".into(), measured(("1 L", "Liters"), ("0.264172 gal", "Gallons"))))
+    );
+    assert_eq!(
+        conversion_shown("100 km/h"),
+        Some((
+            "62.137119 mph".into(),
+            measured(("100 km/h", "Kilometers per Hour"), ("62.137119 mph", "Miles per Hour"))
+        ))
+    );
+}
+
+#[test]
+fn a_conversion_shows_each_side_on_its_own() {
+    let inches = Some(("5.08 cm".into(), measured(("2 in", "Inches"), ("5.08 cm", "Centimeters"))));
+    assert_eq!(conversion_shown("2 inches to cm"), inches);
+    assert_eq!(conversion_shown("2 in to cm"), inches);
+}
+
+#[test]
+fn arithmetic_has_no_conversion() {
+    assert_eq!(conversion_shown("2+2"), Some(("4".into(), None)));
+}
+
+#[test]
+fn a_number_with_a_k_is_not_taken_for_kelvin() {
+    assert_eq!(conversion_shown("5k"), None);
 }

@@ -111,7 +111,7 @@ Grid cells don't show them. A tag colour that isn't hex makes the View fail with
 
 ## Answers
 
-A Result with `answer: true` is drawn as a large card, the way the calculator answers `2+2`: its `subtitle` (what was asked) on the left, an arrow, and its `title` (the answer) on the right. A `text` Accessory goes small beneath, such as where the numbers came from. For money, set `money: { asked, answer }` with `{ amount, currency }` amounts (ISO codes such as `"USD"`): each is written the user's own way, such as `₱128.35`, with the currency's name beneath. Give it `ranking: "fromQuery"` too, so it stays where the Plugin put it.
+A Result with `answer: true` is drawn as a large card, the way the calculator answers `2+2`: its `subtitle` (what was asked) on the left, an arrow, and its `title` (the answer) on the right. A `text` Accessory goes small beneath, such as where the numbers came from. For a conversion, set `conversion: { asked, answer }` to draw each side on its own with its name beneath. Each side is either `{ type: "measure", text: "2 in", unit: "Inches" }` or `{ type: "money", amount, currency }` with an ISO code such as `"USD"`; money is written the user's own way, such as `₱128.35`, and named after its currency. Give it `ranking: "fromQuery"` too, so it stays where the Plugin put it.
 
 A symbol that isn't on the list, or a colour that isn't hex, makes the View fail with a toast naming it.
 
