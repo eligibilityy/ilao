@@ -90,6 +90,9 @@ pub struct ViewSpec {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub form: Option<Vec<FieldSpec>>,
+    #[serde(skip)]
+    #[cfg_attr(test, ts(skip))]
+    pub settings: Option<crate::settings_pages::SettingsPages>,
 }
 
 impl ViewSpec {

@@ -101,6 +101,7 @@ fn ctrl_k_opens_the_action_panel_listing_every_action_with_its_shortcut() {
             ("Share Note".to_string(), None),
             ("Delete Note".to_string(), Some(Shortcut::ctrl_shift("D"))),
             ("Add to Favorites".to_string(), Some(Shortcut::ctrl_shift("F"))),
+            ("Settings".to_string(), Some(Shortcut::ctrl(","))),
         ]
     );
     assert!(launcher.screen().visible);
@@ -200,7 +201,7 @@ fn an_app_offers_open_run_as_administrator_open_file_location_and_copy_path() {
 
     assert_eq!(
         action_titles(&launcher),
-        ["Open", "Run as Administrator", "Open File Location", "Copy Path", "Add to Favorites"]
+        ["Open", "Run as Administrator", "Open File Location", "Copy Path", "Add to Favorites", "Settings"]
     );
 }
 
@@ -253,7 +254,7 @@ fn a_store_app_can_only_be_opened() {
 
     launcher.press_shortcut(Shortcut::ctrl("K"));
 
-    assert_eq!(action_titles(&launcher), ["Open", "Add to Favorites"]);
+    assert_eq!(action_titles(&launcher), ["Open", "Add to Favorites", "Settings"]);
 }
 
 #[test]

@@ -138,12 +138,15 @@ fn the_action_panel_offers_copying_and_deleting() {
     found(&mut launcher, "downloads", "Downloads");
     assert_eq!(
         action_titles(&mut launcher),
-        ["Open", "Reveal in Explorer", "Copy Address", "Delete Quicklink", "Add to Favorites"]
+        ["Open", "Reveal in Explorer", "Copy Address", "Delete Quicklink", "Add to Favorites", "Settings"]
     );
 
     let (mut launcher, _data) = launcher_with_saved("web-actions", GITHUB);
     found(&mut launcher, "github", "GitHub Notifications");
-    assert_eq!(action_titles(&mut launcher), ["Open", "Copy Address", "Delete Quicklink", "Add to Favorites"]);
+    assert_eq!(
+        action_titles(&mut launcher),
+        ["Open", "Copy Address", "Delete Quicklink", "Add to Favorites", "Settings"]
+    );
 }
 
 #[test]
@@ -330,7 +333,15 @@ fn the_views_action_panel_offers_managing_quicklinks() {
 
     assert_eq!(
         action_titles(&mut launcher),
-        ["Open", "Edit Quicklink", "Add Quicklink", "Reveal in Explorer", "Copy Address", "Delete Quicklink"]
+        [
+            "Open",
+            "Edit Quicklink",
+            "Add Quicklink",
+            "Reveal in Explorer",
+            "Copy Address",
+            "Delete Quicklink",
+            "Settings"
+        ]
     );
 }
 

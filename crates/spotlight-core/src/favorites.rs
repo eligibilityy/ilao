@@ -57,6 +57,7 @@ const ADD: &str = "launcher:add-favorite";
 const REMOVE: &str = "launcher:remove-favorite";
 const MOVE_UP: &str = "launcher:move-favorite-up";
 const MOVE_DOWN: &str = "launcher:move-favorite-down";
+const SETTINGS: &str = "launcher:settings";
 pub(crate) const FAVORITES: &str = "Favorites";
 
 pub(crate) fn is_launchers_own(action: &ActionSpec) -> bool {
@@ -68,7 +69,16 @@ fn launchers(action: ActionSpec) -> ActionSpec {
 }
 
 impl Launcher {
-    pub(crate) fn with_launchers_actions(&self, mut result: RootResult) -> RootResult {
+    pub(crate) fn with_launchers_actions(&self, result: RootResult) -> RootResult {
+        let mut result = self.with_favorite_actions(result);
+        if !self.in_settings() {
+            let settings = ActionSpec::new(SETTINGS, "Settings").with_icon(Symbol::Settings);
+            result.actions.push(launchers(settings.with_shortcut(crate::actions::settings_shortcut())));
+        }
+        result
+    }
+
+    fn with_favorite_actions(&self, mut result: RootResult) -> RootResult {
         if !self.may_be_favorite(&result) {
             return result;
         }
@@ -128,6 +138,10 @@ impl Launcher {
         let id = result.row.id.clone();
         let mut told = None;
         match action {
+            SETTINGS => {
+                let category = self.settings_category_of(&result.source);
+                return self.open_settings_at(category);
+            }
             ADD => {
                 let saved = self.saved_copy_of(result);
                 self.frecency.favorites_mut().add(&id, saved);

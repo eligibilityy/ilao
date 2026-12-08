@@ -10,6 +10,7 @@ import { FormView } from "./FormView";
 import { GridView } from "./GridView";
 import { IconView } from "./IconView";
 import { ResultList } from "./ResultList";
+import { SettingsView } from "./SettingsView";
 import { keyInput } from "./keys";
 import { mouseTarget } from "./mouse";
 import { applyTheme } from "./theme";
@@ -87,9 +88,10 @@ export default function App() {
   }, [selected, screen]);
 
   const panelOpen = screen?.actionPanel != null;
+  const editing = screen?.view.settings?.editing ?? false;
   useEffect(() => {
-    if (!panelOpen) search.current?.focus();
-  }, [panelOpen]);
+    if (!panelOpen && !editing) search.current?.focus();
+  }, [panelOpen, editing]);
 
   const openPanel = useMemo(
     () => (screen?.actionPanel ? { panel: screen.actionPanel, title: currentTitle(screen) } : null),
@@ -107,6 +109,8 @@ export default function App() {
   }
   const root = screen.view;
   const title = root.type === "command" ? root.title : null;
+  const settings = root.settings;
+  const form = settings ? null : root.form;
 
   const current = root.selected != null ? root.results[root.selected] : undefined;
 
@@ -130,7 +134,7 @@ export default function App() {
         ) : (
           <span className="search-glyph">{""}</span>
         )}
-        {root.form ? (
+        {form ? (
           <span className="view-title">{title}</span>
         ) : (
           <input
@@ -145,7 +149,8 @@ export default function App() {
               send({ type: "queryChanged", value: e.target.value });
             }}
             onKeyDown={(e) => {
-              const input = keyInput(e.nativeEvent, root.layout.type === "grid");
+              const mode = settings ? "settings" : root.layout.type === "grid" ? "grid" : "list";
+              const input = keyInput(e.nativeEvent, mode);
               if (!input) return;
               send(input);
               e.preventDefault();
@@ -154,8 +159,10 @@ export default function App() {
         )}
         <div className={screen.busy ? "loading-bar busy" : "loading-bar"} role="progressbar" aria-label="Working" />
       </header>
-      {root.form ? (
-        <FormView key={timesShown} form={root.form} active={!screen.actionPanel && !screen.confirmation} send={send} />
+      {settings ? (
+        <SettingsView ref={list} list={root} settings={settings} send={send} />
+      ) : form ? (
+        <FormView key={timesShown} form={form} active={!screen.actionPanel && !screen.confirmation} send={send} />
       ) : root.layout.type === "detail" ? (
         <DetailView detail={root.detail} wide />
       ) : root.layout.type === "grid" ? (
@@ -179,7 +186,7 @@ export default function App() {
               <span className="toast-message">{screen.toast.message}</span>
             </span>
           )}
-          {!screen.toast && current && !current.answer && !root.form && (
+          {!screen.toast && current && !current.answer && !form && (
             <>
               <IconView icon={current.icon} tile />
               {current.title}

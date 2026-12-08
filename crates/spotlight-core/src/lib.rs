@@ -11,6 +11,7 @@ mod ranking;
 mod reload;
 mod search;
 pub mod settings;
+mod settings_pages;
 mod settings_views;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -35,6 +36,7 @@ pub use protocol::{
 pub use reload::Reload;
 use serde::{Deserialize, Serialize};
 pub use settings::Settings;
+pub use settings_pages::{Category, Control, ControlKind, SettingsPages, SettingsRow, SettingsScreen, SidebarItem};
 pub use theme::{Appearance, Backdrop, Colors, Theme};
 
 pub const ROOT_SEARCH_DEADLINE: Duration = Duration::from_millis(8);
@@ -174,6 +176,8 @@ pub enum Target {
     Cancel,
     Field(usize),
     Back,
+    Sidebar(usize),
+    Control([usize; 2]),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -195,6 +199,7 @@ pub enum Key {
     Left,
     Right,
     Tab,
+    Space,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -372,6 +377,7 @@ pub struct ListView {
     pub layout: Layout,
     pub detail: Option<Detail>,
     pub form: Option<Form>,
+    pub settings: Option<SettingsScreen>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -721,6 +727,14 @@ impl Launcher {
     }
 
     pub fn handle(&mut self, input: Input, now: Timestamp) -> Vec<Effect> {
+        let mut effects = self.take_in(input, now);
+        if self.window_look.is_some() {
+            effects.extend(self.follow_shown_theme());
+        }
+        effects
+    }
+
+    fn take_in(&mut self, input: Input, now: Timestamp) -> Vec<Effect> {
         self.now = now;
         if let Input::Key(_) | Input::Shortcut(_) = input {
             self.stop_waiting();
@@ -755,6 +769,7 @@ impl Launcher {
                 self.search()
             }
             Input::Key(key) if self.action_panel.is_some() => self.action_panel_key(key),
+            Input::Key(key) if self.in_settings() => self.settings_key(key),
             Input::DoubleClicked(_) if panel_closed_by_click => vec![],
             Input::DoubleClicked(target) => self.double_clicked(target),
             Input::Clicked(target) => self.clicked(target),
@@ -764,6 +779,9 @@ impl Launcher {
                 vec![]
             }
             Input::FieldChanged { field, value } => {
+                if let Some(effects) = self.settings_field_changed(&field, value.clone()) {
+                    return effects;
+                }
                 self.change_field(&field, value);
                 vec![]
             }
@@ -792,6 +810,7 @@ impl Launcher {
                 self.move_selection(key);
                 vec![]
             }
+            Input::Key(Key::Space) => vec![],
             Input::FocusLost if self.choosing_files => vec![],
             Input::FocusLost if self.visible => self.hide(true),
             Input::FocusLost => vec![],
@@ -896,28 +915,37 @@ impl Launcher {
         ]
     }
 
-    fn retheme(&mut self) -> Vec<Effect> {
-        let mut effects = vec![];
-        let chosen = self.settings.theme.as_ref().map(|name| format!("{}.json", name.to_lowercase()));
+    pub(crate) fn resolved_theme(&self, chosen: Option<&str>) -> (Theme, Option<String>) {
+        let chosen = chosen.map(|name| format!("{}.json", name.to_lowercase()));
         let active = chosen.clone().unwrap_or_else(|| theme::active_file_name(self.windows_appearance).into());
         let default = || theme::shipped(self.windows_appearance);
-        let (theme, problem) = match self.theme_files.get(&active).map(|text| theme::from_file(text)) {
+        match self.theme_files.get(&active).map(|text| theme::from_file(text)) {
             Some(Ok(theme)) => (theme, None),
             Some(Err(mistake)) => (default(), Some(format!("{active}: {mistake}"))),
             None if chosen.is_some() => (default(), Some(format!("{active} isn't in the themes folder"))),
             None => (default(), None),
-        };
+        }
+    }
+
+    fn follow_shown_theme(&mut self) -> Option<Effect> {
+        let shown = self.shown_theme();
+        let look = (shown.backdrop, shown.appearance);
+        if self.window_look == Some(look) {
+            return None;
+        }
+        self.window_look = Some(look);
+        Some(Effect::SetWindowLook { backdrop: look.0, appearance: look.1 })
+    }
+
+    fn retheme(&mut self) -> Vec<Effect> {
+        let mut effects = vec![];
+        let (theme, problem) = self.resolved_theme(self.settings.theme.clone().as_deref());
         if problem.is_some() && problem != self.theme_problem {
             effects.push(broken_theme(problem.as_deref().unwrap_or_default(), &theme));
         }
         self.theme_problem = problem;
         self.theme = theme;
-
-        let look = (self.theme.backdrop, self.theme.appearance);
-        if self.window_look != Some(look) {
-            self.window_look = Some(look);
-            effects.push(Effect::SetWindowLook { backdrop: look.0, appearance: look.1 });
-        }
+        effects.extend(self.follow_shown_theme());
         effects
     }
 
@@ -935,7 +963,7 @@ impl Launcher {
             toast: self.toast.clone(),
             confirmation: self.confirmation_screen(),
             only_confirmation: self.asking_alone(),
-            theme: self.theme.clone(),
+            theme: self.shown_theme(),
         }
     }
 
@@ -946,9 +974,12 @@ impl Launcher {
             .iter()
             .map(|r| ResultRow { source: labelled.then(|| self.source_label(&r.source)), ..r.row.clone() })
             .collect();
-        let selected = (!results.is_empty()).then_some(self.selected);
-        let primary_action =
-            self.results.get(self.selected).and_then(|r| r.actions.get(PRIMARY)).map(|a| a.title.clone());
+        let settings = self.settings_screen();
+        let in_sidebar = settings.as_ref().is_some_and(|s| !s.in_page);
+        let selected = (!results.is_empty() && !in_sidebar).then_some(self.selected);
+        let primary_action = self.settings_primary_action().unwrap_or_else(|| {
+            self.results.get(self.selected).and_then(|r| r.actions.get(PRIMARY)).map(|a| a.title.clone())
+        });
         let layout = self.layout();
         let shows_detail = matches!(layout, Layout::List { detail_pane: true } | Layout::Detail);
         let detail = self.results.get(self.selected).and_then(|r| r.detail.clone()).filter(|_| shows_detail);
@@ -963,6 +994,7 @@ impl Launcher {
             layout,
             detail,
             form: self.form_screen(),
+            settings,
         }
     }
 

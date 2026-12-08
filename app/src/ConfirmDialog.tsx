@@ -32,7 +32,7 @@ export function ConfirmDialog({
       onKeyDown={
         alone
           ? (e) => {
-              const input = keyInput(e.nativeEvent, false);
+              const input = keyInput(e.nativeEvent, "list");
               if (!input) return;
               send(input);
               e.preventDefault();

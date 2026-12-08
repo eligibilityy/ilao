@@ -59,7 +59,7 @@ export function ActionPanel({
           send({ type: "actionFilterChanged", value: e.target.value });
         }}
         onKeyDown={(e) => {
-          const input = keyInput(e.nativeEvent, false);
+          const input = keyInput(e.nativeEvent, "list");
           if (!input) return;
           send(input);
           e.preventDefault();

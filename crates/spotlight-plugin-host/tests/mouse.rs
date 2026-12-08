@@ -147,17 +147,12 @@ fn view_title(launcher: &Harness) -> String {
 }
 
 #[test]
-fn clicking_the_back_arrow_goes_back_one_view() {
+fn clicking_the_back_arrow_leaves_the_view() {
     let mut launcher = launcher_with_builtins();
     run(&mut launcher, "Open Settings");
-    launcher.type_over("Theme");
-    launcher.press(spotlight_core::Key::Enter);
-    assert_eq!(view_title(&launcher), "Theme");
 
     launcher.click(Target::Back);
-    assert_eq!(view_title(&launcher), "Settings");
 
-    launcher.click(Target::Back);
     assert_eq!(view_title(&launcher), "Root Search");
     assert!(launcher.screen().visible);
 }
@@ -166,7 +161,9 @@ fn clicking_the_back_arrow_goes_back_one_view() {
 fn with_the_action_panel_open_the_back_arrow_only_closes_it() {
     let mut launcher = launcher_with_builtins();
     run(&mut launcher, "Open Settings");
+    launcher.press(spotlight_core::Key::Tab);
     launcher.press_shortcut(Shortcut::ctrl("K"));
+    assert!(panel_open(&launcher));
 
     launcher.click(Target::Back);
 

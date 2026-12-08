@@ -6,9 +6,13 @@ const KEYS: Record<string, Key> = { Enter: "enter", Escape: "escape", ArrowUp: "
 
 const GRID_KEYS: Record<string, Key> = { ArrowLeft: "left", ArrowRight: "right" };
 
+const SETTINGS_KEYS: Record<string, Key> = { ...GRID_KEYS, " ": "space" };
+
+export type KeyMode = "list" | "grid" | "settings";
+
 const MODIFIERS = new Set(["Control", "Shift", "Alt", "Meta", "AltGraph"]);
 
-export function keyInput(e: KeyboardEvent, grid: boolean): Input | null {
+export function keyInput(e: KeyboardEvent, mode: KeyMode): Input | null {
   if (e.isComposing || MODIFIERS.has(e.key)) return null;
   const chord = (e.ctrlKey || e.altKey) && !e.getModifierState("AltGraph");
   if (chord) {
@@ -16,7 +20,11 @@ export function keyInput(e: KeyboardEvent, grid: boolean): Input | null {
     if (isTextEditing(e, key)) return null;
     return { type: "shortcut", value: { ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, key } };
   }
-  const key = KEYS[e.key] ?? (grid ? GRID_KEYS[e.key] : undefined);
+  if (mode === "settings" && e.key === "Tab" && e.shiftKey) {
+    return { type: "shortcut", value: { ctrl: false, shift: true, alt: false, key: "Tab" } };
+  }
+  const extra = mode === "grid" ? GRID_KEYS : mode === "settings" ? SETTINGS_KEYS : {};
+  const key = KEYS[e.key] ?? extra[e.key];
   return key ? { type: "key", value: key } : null;
 }
 
@@ -54,7 +62,7 @@ export function formKeyInput(e: KeyboardEvent): Input | null {
   if (e.key === "Escape") return { type: "key", value: "escape" };
   if (e.ctrlKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) return null;
   const chord = (e.ctrlKey || e.altKey) && !e.getModifierState("AltGraph");
-  return chord ? keyInput(e, false) : null;
+  return chord ? keyInput(e, "list") : null;
 }
 
 const HOTKEY_KEYS: Record<string, string> = {

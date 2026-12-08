@@ -2,7 +2,7 @@ mod common;
 
 use common::{launcher_with_builtins, run, wait_until};
 use spotlight_core::{
-    Accessory, AppFolder, Effect, Key, MetadataEntry, Shortcut, Target, View,
+    AppFolder, ControlKind, Effect, Key, Shortcut, View,
     protocol::{FieldKind, FieldValue},
     testing::Harness,
 };
@@ -48,47 +48,66 @@ fn clipboard_command_in_settings(launcher: &mut Harness) {
     run(launcher, "Open Settings");
     launcher.type_over("Clipboard History");
     launcher.press(Key::Enter);
-    assert_eq!(view_title(launcher), "Clipboard History");
-    launcher.click(Target::Result(2));
-    assert_eq!(launcher.screen().list().results[2].title, "Clipboard History");
+    launcher.press(Key::Down);
+    let row = launcher.screen().list().selected.expect("a focused row");
+    assert_eq!(row, 1);
+    assert_eq!(launcher.screen().list().results[row].title, "Clipboard History");
+}
+
+fn hotkey_control(launcher: &Harness) -> spotlight_core::Control {
+    let settings = launcher.screen().list().settings.clone().expect("Settings");
+    let row = launcher.screen().list().selected.expect("a focused row");
+    settings.controls[row].iter().find(|c| matches!(c.kind, ControlKind::Hotkey { .. })).cloned().expect("a Hotkey")
 }
 
 fn hotkey_form_for_clipboard(launcher: &mut Harness) {
     clipboard_command_in_settings(launcher);
-    launcher.press_shortcut(Shortcut::ctrl("Enter"));
-    assert_eq!(view_title(launcher), "Hotkey for Clipboard History");
-    let form = launcher.screen().list().form.clone().expect("a Form");
+    launcher.press(Key::Right);
+    launcher.press(Key::Enter);
+    let form = launcher.screen().list().form.clone().expect("the Hotkey being recorded");
     assert_eq!(form.fields[0].kind, FieldKind::Hotkey);
 }
 
-fn field_error(launcher: &Harness) -> Option<String> {
-    launcher.screen().list().form.clone().expect("a Form").fields[0].error.clone()
+fn record(launcher: &mut Harness, field: &str, chord: &str) {
+    if !launcher.screen().list().settings.clone().expect("Settings").editing {
+        launcher.press(Key::Enter);
+    }
+    launcher.fill(field, FieldValue::text(chord));
 }
+
+fn field_error(launcher: &Harness) -> Option<String> {
+    let settings = launcher.screen().list().settings.clone().expect("Settings");
+    match settings.editing {
+        true => launcher.screen().list().form.clone().expect("an editor").fields[0].error.clone(),
+        false => {
+            let row = launcher.screen().list().selected.expect("a focused row");
+            settings.controls[row][settings.control].error.clone()
+        }
+    }
+}
+
+const CLIPBOARD_HOTKEY: &str = "command/clipboard-history/clipboard-history/hotkey";
 
 #[test]
 fn a_hotkey_set_in_settings_is_registered_and_saved_once_windows_gives_it() {
     let mut launcher = launcher_with_hotkeys(&[]);
     hotkey_form_for_clipboard(&mut launcher);
 
-    launcher.fill("hotkey", FieldValue::text("Ctrl+Alt+V"));
-    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+    record(&mut launcher, CLIPBOARD_HOTKEY, "Ctrl+Alt+V");
     assert_eq!(asked_for(&launcher), ["Ctrl+Alt+V"]);
     assert_eq!(saved_hotkey(&launcher, CLIPBOARD), None, "not until Windows gives it");
 
     launcher.command_hotkey_registered("Ctrl+Alt+V");
 
     assert_eq!(saved_hotkey(&launcher, CLIPBOARD).as_deref(), Some("Ctrl+Alt+V"));
-    let row = launcher.screen().list().results[2].clone();
-    let keys = Accessory::Keys { keys: vec!["Ctrl".into(), "Alt".into(), "V".into()] };
-    assert!(row.accessories.contains(&keys), "{:?}", row.accessories);
+    assert_eq!(hotkey_control(&launcher).kind, ControlKind::Hotkey { value: Some("Ctrl+Alt+V".into()), dimmed: false });
 }
 
 #[test]
 fn a_hotkey_another_app_holds_is_refused_with_a_message() {
     let mut launcher = launcher_with_hotkeys(&[]);
     hotkey_form_for_clipboard(&mut launcher);
-    launcher.fill("hotkey", FieldValue::text("Ctrl+Alt+V"));
-    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+    record(&mut launcher, CLIPBOARD_HOTKEY, "Ctrl+Alt+V");
 
     launcher.command_hotkey_unavailable("Ctrl+Alt+V");
 
@@ -104,12 +123,10 @@ fn a_hotkey_spotlight_already_uses_is_refused_naming_who_has_it() {
     launcher.command_hotkey_registered("Ctrl+Alt+P");
     hotkey_form_for_clipboard(&mut launcher);
 
-    launcher.fill("hotkey", FieldValue::text("Alt+Space"));
-    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+    record(&mut launcher, CLIPBOARD_HOTKEY, "Alt+Space");
     assert_eq!(field_error(&launcher).as_deref(), Some("Already Spotlight's Hotkey"));
 
-    launcher.fill("hotkey", FieldValue::text("ctrl+alt+p"));
-    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+    record(&mut launcher, CLIPBOARD_HOTKEY, "ctrl+alt+p");
     assert_eq!(field_error(&launcher).as_deref(), Some("Already the Hotkey for Pause Clipboard History"));
     assert_eq!(asked_for(&launcher), ["Ctrl+Alt+P"], "only the one from the settings file");
 }
@@ -193,20 +210,15 @@ fn turning_a_command_off_lets_go_of_its_hotkey_but_keeps_it_for_later() {
     launcher.command_hotkey_registered("Ctrl+Alt+V");
     clipboard_command_in_settings(&mut launcher);
 
-    launcher.press(Key::Enter);
+    launcher.press(Key::Space);
 
     assert_eq!(let_go_of(&launcher), ["Ctrl+Alt+V"]);
     assert_eq!(saved_hotkey(&launcher, CLIPBOARD).as_deref(), Some("Ctrl+Alt+V"));
-    let row = launcher.screen().list().results[2].clone();
-    assert!(row.accessories.contains(&Accessory::Text { text: "Ctrl+Alt+V".into() }), "dimmed: {:?}", row.accessories);
+    assert_eq!(hotkey_control(&launcher).kind, ControlKind::Hotkey { value: Some("Ctrl+Alt+V".into()), dimmed: true });
     launcher.press_command_hotkey("Ctrl+Alt+V");
-    assert_eq!(
-        view_title(&launcher),
-        "Clipboard History",
-        "nothing happens: Settings' own Clipboard History page stays"
-    );
+    assert_eq!(view_title(&launcher), "Settings", "nothing happens: Settings' own Clipboard History page stays");
 
-    launcher.press(Key::Enter);
+    launcher.press(Key::Space);
     assert_eq!(asked_for(&launcher), ["Ctrl+Alt+V", "Ctrl+Alt+V"]);
 }
 
@@ -215,8 +227,6 @@ fn a_commands_hotkey_can_be_removed() {
     let mut launcher = launcher_with_hotkeys(&[(CLIPBOARD, "Ctrl+Alt+V")]);
     launcher.command_hotkey_registered("Ctrl+Alt+V");
     clipboard_command_in_settings(&mut launcher);
-    let detail = launcher.screen().list().detail.clone().expect("a detail pane");
-    assert!(detail.metadata.contains(&MetadataEntry { label: "Hotkey".into(), text: "Ctrl+Alt+V".into() }));
 
     launcher.press_shortcut(Shortcut::ctrl("K"));
     launcher.type_text("Remove Hotkey");
@@ -231,12 +241,9 @@ fn the_launchers_own_hotkey_cant_be_one_a_command_has() {
     let mut launcher = launcher_with_hotkeys(&[(CLIPBOARD, "Ctrl+Alt+V")]);
     launcher.command_hotkey_registered("Ctrl+Alt+V");
     run(&mut launcher, "Open Settings");
-    launcher.type_over("Hotkey");
-    launcher.press(Key::Enter);
-    assert_eq!(view_title(&launcher), "Change Hotkey");
+    launcher.press(Key::Tab);
 
-    launcher.fill("hotkey", FieldValue::text("Ctrl+Alt+V"));
-    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+    record(&mut launcher, "hotkey", "Ctrl+Alt+V");
 
     assert_eq!(field_error(&launcher).as_deref(), Some("Already the Hotkey for Clipboard History"));
 }
@@ -245,12 +252,10 @@ fn the_launchers_own_hotkey_cant_be_one_a_command_has() {
 fn a_hotkey_set_for_a_command_that_is_off_is_saved_without_asking_windows() {
     let mut launcher = launcher_with_hotkeys(&[]);
     clipboard_command_in_settings(&mut launcher);
-    launcher.press(Key::Enter);
-    launcher.press_shortcut(Shortcut::ctrl("Enter"));
-    assert_eq!(view_title(&launcher), "Hotkey for Clipboard History");
+    launcher.press(Key::Space);
+    launcher.press(Key::Left);
 
-    launcher.fill("hotkey", FieldValue::text("Ctrl+Alt+V"));
-    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+    record(&mut launcher, CLIPBOARD_HOTKEY, "Ctrl+Alt+V");
 
     assert_eq!(saved_hotkey(&launcher, CLIPBOARD).as_deref(), Some("Ctrl+Alt+V"));
     assert_eq!(asked_for(&launcher), Vec::<String>::new());
@@ -306,13 +311,11 @@ fn settings_shows_a_hotkey_lost_to_a_clash_dimmed_and_says_who_has_it() {
     let mut launcher = launcher_with_hotkeys(&[(CLIPBOARD, "Ctrl+Alt+V"), (pause, "Ctrl+Alt+V")]);
     run(&mut launcher, "Open Settings");
     launcher.type_over("Pause Clipboard History");
+    launcher.press(Key::Enter);
 
-    let row = launcher.screen().list().results[0].clone();
-    assert_eq!(row.title, "Pause Clipboard History");
-    assert!(row.accessories.contains(&Accessory::Text { text: "Ctrl+Alt+V".into() }), "dimmed: {:?}", row.accessories);
-    let detail = launcher.screen().list().detail.clone().expect("a detail pane");
-    let hotkey = detail.metadata.into_iter().find(|m| m.label == "Hotkey");
-    assert_eq!(hotkey.map(|m| m.text), Some("Ctrl+Alt+V, already the Hotkey for Clipboard History".to_string()));
+    let hotkey = hotkey_control(&launcher);
+    assert_eq!(hotkey.kind, ControlKind::Hotkey { value: Some("Ctrl+Alt+V".into()), dimmed: true });
+    assert_eq!(hotkey.error.as_deref(), Some("Already the Hotkey for Clipboard History"));
 }
 
 #[test]

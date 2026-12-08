@@ -7,6 +7,7 @@ use crate::{
         CommandMode, CommandSpec, FieldKind, FieldValue, PluginFailure, QueryId, ViewAnswer, ViewQuery, ViewSpec,
     },
     ranking,
+    settings_pages::SettingsState,
 };
 
 pub(crate) struct OpenView {
@@ -19,6 +20,7 @@ pub(crate) struct OpenView {
     filtering: bool,
     layout: Layout,
     form: Option<FormState>,
+    pub(crate) settings: Option<SettingsState>,
     pushed: bool,
     answered: Option<QueryId>,
     returned_to: bool,
@@ -98,6 +100,7 @@ impl Launcher {
             filtering: false,
             layout: Layout::default(),
             form: None,
+            settings: None,
             pushed,
             answered: None,
             returned_to: false,
@@ -230,6 +233,11 @@ impl Launcher {
             Some(fields) => view.form.get_or_insert_with(FormState::default).drawn(fields),
             None => view.form = None,
         }
+        match (list.settings, view.settings.as_mut()) {
+            (Some(pages), Some(state)) => state.redrawn(pages),
+            (Some(pages), None) => view.settings = Some(SettingsState::new(pages)),
+            (None, _) => view.settings = None,
+        }
         self.show_view_list();
         if let Some(id) = selected_id {
             let last = self.results.len().saturating_sub(1);
@@ -239,6 +247,11 @@ impl Launcher {
 
     fn show_view_list(&mut self) {
         let view = self.views.last().expect("an open View");
+        if view.settings.is_some() {
+            self.results = self.settings_results(view.plugin);
+            self.selected = 0;
+            return;
+        }
         self.results = if view.filtering {
             let items = view.list.iter().map(|r| (r.row.title.as_str(), r.search_terms.as_slice()));
             ranking::matching(&self.query, items).into_iter().map(|i| view.list[i].clone()).collect()
@@ -257,7 +270,9 @@ impl Launcher {
     }
 
     pub(crate) fn form_screen(&self) -> Option<Form> {
-        self.views.last().and_then(|v| v.form.as_ref()).map(FormState::screen)
+        let view = self.views.last()?;
+        let editing = view.settings.as_ref().and_then(|s| s.editing()).filter(|_| self.query.is_empty());
+        editing.or(view.form.as_ref()).map(FormState::screen)
     }
 
     pub(crate) fn form_values(&self) -> Option<BTreeMap<String, FieldValue>> {

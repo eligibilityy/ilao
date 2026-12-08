@@ -41,6 +41,10 @@ pub(crate) fn action_panel_shortcut() -> Shortcut {
     Shortcut::ctrl("K")
 }
 
+pub(crate) fn settings_shortcut() -> Shortcut {
+    Shortcut::ctrl(",")
+}
+
 impl OpenActionPanel {
     fn shown(&self) -> Vec<usize> {
         ranking::matching(&self.filter, self.result.actions.iter().map(|a| (a.title.as_str(), &[][..])))
@@ -59,6 +63,7 @@ impl Launcher {
     fn acted_on(&self) -> Option<RootResult> {
         match &self.action_panel {
             Some(panel) => Some(panel.result.clone()),
+            None if self.settings_screen().is_some_and(|s| !s.in_page) => None,
             None => self.results.get(self.selected).cloned().map(|r| self.with_launchers_actions(r)),
         }
     }
@@ -66,6 +71,14 @@ impl Launcher {
     pub(crate) fn shortcut_pressed(&mut self, shortcut: &Shortcut) -> Vec<Effect> {
         if *shortcut == action_panel_shortcut() {
             return self.toggle_action_panel();
+        }
+        if *shortcut == settings_shortcut() && !self.in_settings() {
+            let view = self.views.last().map(|v| Source::ViewResult { plugin: v.plugin(), result_id: String::new() });
+            let category = view.and_then(|source| self.settings_category_of(&source));
+            return self.open_settings_at(category);
+        }
+        if let Some(effects) = self.settings_shortcut(shortcut) {
+            return effects;
         }
         if *shortcut == Shortcut::ctrl("Enter") {
             return self.run_acted_on(if self.in_form() { PRIMARY } else { SECONDARY });
@@ -93,7 +106,7 @@ impl Launcher {
             Key::Up => panel.selected = panel.selected.saturating_sub(1),
             Key::Down => panel.selected = (panel.selected + 1).min(shown.len().saturating_sub(1)),
             Key::Escape => self.action_panel = None,
-            Key::Tab | Key::Left | Key::Right => {}
+            Key::Tab | Key::Left | Key::Right | Key::Space => {}
             Key::Enter => {
                 let selected = panel.selected;
                 return self.run_shown_action(selected);
@@ -313,7 +326,7 @@ impl Launcher {
         }]
     }
 
-    fn carry_out(&mut self, result: RootResult, requests: Vec<Request>) -> Vec<Effect> {
+    pub(crate) fn carry_out(&mut self, result: RootResult, requests: Vec<Request>) -> Vec<Effect> {
         let from_query = result.ranking == Ranking::FromQuery || matches!(result.source, Source::Fallback { .. });
         let sets_query = requests.iter().any(|r| matches!(r, Request::SetQuery { .. }));
         let in_view = matches!(result.source, Source::ViewResult { .. });

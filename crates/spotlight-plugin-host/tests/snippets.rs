@@ -97,7 +97,7 @@ fn the_action_panel_offers_paste_copy_and_managing_snippets() {
     launcher.press_shortcut(Shortcut::ctrl("K"));
 
     let actions: Vec<String> = launcher.screen().action_panel.unwrap().actions.into_iter().map(|a| a.title).collect();
-    assert_eq!(actions, ["Paste", "Copy to Clipboard", "Create Snippet", "Edit Snippet", "Delete Snippet"]);
+    assert_eq!(actions, ["Paste", "Copy to Clipboard", "Create Snippet", "Edit Snippet", "Delete Snippet", "Settings"]);
 }
 
 #[test]

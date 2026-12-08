@@ -1,7 +1,7 @@
 mod common;
 
 use common::{FakeCatalog, FakeDesktop, START_MENU, plugin_inbox, wait_until};
-use spotlight_core::{Accessory, Copied, Key, Layout, Shortcut, Target, View, protocol::FieldValue, testing::Harness};
+use spotlight_core::{Copied, Key, Layout, Shortcut, Target, View, protocol::FieldValue, testing::Harness};
 use spotlight_plugin_host::{FileIndex, FoundFile, IndexUnavailable, builtin_plugins};
 
 struct SomeFiles;
@@ -137,65 +137,30 @@ fn every_action_in_the_built_in_forms_has_an_icon() {
     }
 }
 
-fn open_in_settings(launcher: &mut Harness, title: &str) {
-    launcher.type_over(title);
-    let at = launcher.titles().iter().position(|t| t == title);
-    let at = at.unwrap_or_else(|| panic!("no {title} in {:?}", launcher.titles()));
-    launcher.click(Target::Result(at));
-    launcher.press(Key::Enter);
-}
-
-fn in_settings(path: &[&str]) -> Harness {
+#[test]
+fn every_action_on_a_settings_row_has_an_icon() {
     let mut launcher = launcher();
+    launcher.settings_file(
+        r#"{ "hotkey": "Ctrl+Space", "keywords": { "clipboard-history/clipboard-history": "cb" },
+            "hotkeys": { "clipboard-history/pause-clipboard-history": "Ctrl+Alt+P" },
+            "plugins": { "clipboard-history": { "retentionDays": 7 } } }"#,
+    );
+    launcher.hotkey_registered("Ctrl+Space");
     search(&mut launcher, "Open Settings");
     launcher.press(Key::Enter);
-    for title in path {
-        open_in_settings(&mut launcher, title);
+    let mut missing = vec![];
+    for page in ["General", "Clipboard History"] {
+        launcher.type_over(page);
+        launcher.press(Key::Enter);
+        let list = launcher.screen().list().clone();
+        for (at, row) in list.results.iter().enumerate() {
+            launcher.click(Target::Result(at));
+            launcher.press_shortcut(Shortcut::ctrl("K"));
+            let Some(panel) = launcher.screen().action_panel else { continue };
+            let title = &row.title;
+            missing.extend(panel.actions.iter().filter(|a| a.icon.is_none()).map(|a| format!("{title}: {}", a.title)));
+            launcher.press(Key::Escape);
+        }
     }
-    launcher
-}
-
-#[test]
-fn every_action_in_the_settings_views_has_an_icon() {
-    for (path, view) in [
-        (&[][..], "Settings"),
-        (&["Theme"], "Theme"),
-        (&["Clipboard History"], "Clipboard History"),
-        (&["Bangs"], "Bangs"),
-        (&["Hotkey"], "Change Hotkey"),
-        (&["Clipboard History", "Clipboard History Settings"], "Clipboard History Settings"),
-    ] {
-        let mut launcher = in_settings(path);
-        assert_all_have_icons(&mut launcher, view);
-    }
-}
-
-#[test]
-fn enabling_a_disabled_plugin_has_an_icon() {
-    let mut launcher = in_settings(&[]);
-    launcher.type_over("Calculator");
-    launcher.press_shortcut(Shortcut::ctrl("K"));
-    launcher.type_text("Disable Plugin");
-    launcher.press(Key::Enter);
-    launcher.type_over("Calculator");
-    launcher.press_shortcut(Shortcut::ctrl("K"));
-
-    let panel = launcher.screen().action_panel.expect("the Action Panel is open");
-    let enable = panel.actions.iter().find(|a| a.title == "Enable Plugin").expect("the Plugin is disabled");
-    assert!(enable.icon.is_some());
-}
-
-#[test]
-fn the_keyword_form_has_an_icon_on_its_action() {
-    let mut launcher = in_settings(&["Clipboard History"]);
-    let rows = launcher.screen().list().results.clone();
-    let has_keyword =
-        |r: &&spotlight_core::ResultRow| r.accessories.iter().any(|a| matches!(a, Accessory::Keys { .. }));
-    let command = rows.iter().position(|r| has_keyword(&r)).expect("a Command with a Keyword");
-    launcher.click(Target::Result(command));
-    launcher.press_shortcut(Shortcut::ctrl("K"));
-    launcher.type_text("Change Keyword");
-    launcher.press(Key::Enter);
-
-    assert_all_have_icons(&mut launcher, "Keyword for Clipboard History");
+    assert!(missing.is_empty(), "Actions without an icon in Settings: {missing:#?}");
 }

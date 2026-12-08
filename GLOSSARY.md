@@ -105,7 +105,7 @@ A set of design tokens, plus a choice among named layout variants, that restyles
 _Avoid_: Skin, style
 
 **Settings**:
-The **Views** inside the launcher where the user changes the launcher's **Hotkey**, the **Theme**, which **Plugins** and **Commands** are on, **Keywords**, **Commands**' **Hotkeys** and each **Plugin**'s own values.
+The **Views** inside the launcher where the user changes the launcher's **Hotkey**, the **Theme**, which **Plugins** and **Commands** are on, **Keywords**, **Commands**' **Hotkeys** and each **Plugin**'s own values. A sidebar of categories (General, Appearance, each **Plugin**, Advanced, About) sits beside the selected category's page, whose controls save as they change (ADR-0010).
 _Avoid_: Settings page, preferences, settings window
 
 ### Inside the launcher

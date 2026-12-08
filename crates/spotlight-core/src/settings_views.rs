@@ -4,14 +4,14 @@ use std::{
 };
 
 use crate::{
-    Accessory, Detail, Icon, Layout, MetadataEntry, StartAtLogin, Symbol, icons,
+    Icon, MetadataEntry, StartAtLogin, Symbol, icons,
     protocol::{
-        ActionRun, ActionSpec, Answer, AppFolder, CommandMode, CommandSpec, FallbackSpec, FieldKind, FieldSpec,
-        FieldValue, Manifest, Permission, Plugin, Request, ResultSpec, SettingKind, SettingSpec, SettingValue,
-        SettingValues, ViewAnswer, ViewQuery, ViewSpec,
+        ActionRun, ActionSpec, Answer, AppFolder, CommandMode, CommandSpec, FallbackSpec, FieldValue, Manifest,
+        Permission, Plugin, Request, ResultSpec, SettingKind, SettingSpec, SettingValue, SettingValues, ViewAnswer,
+        ViewQuery, ViewSpec,
     },
-    ranking,
     settings::{self, SettingChange, Settings, command_key},
+    settings_pages::{CHOOSE, Category, Control, ControlKind, OPEN, SAVE, SettingsPages, SettingsRow, TOGGLE},
 };
 
 pub(crate) const ID: &str = "spotlight-settings";
@@ -29,213 +29,123 @@ pub(crate) struct SettingsSnapshot {
 
 pub(crate) struct SettingsPlugin {
     snapshot: Arc<Mutex<SettingsSnapshot>>,
-    views: Vec<OpenView>,
-}
-
-struct OpenView {
-    kind: ViewKind,
     errors: BTreeMap<String, String>,
 }
 
-#[derive(Clone)]
-enum ViewKind {
-    Overview,
-    Theme,
-    Plugin(String),
-    Hotkey,
-    Keyword { plugin: String, command: String },
-    CommandHotkey { plugin: String, command: String },
-    PluginSettings(String),
-}
-
-const FORM: &str = "form";
-const SAVE: &str = "save";
-const OPEN: &str = "open";
-const TOGGLE: &str = "toggle";
-const KEYWORD: &str = "keyword";
-const USE_THEME: &str = "use-theme";
-const SET_HOTKEY: &str = "set-hotkey";
-const REMOVE_HOTKEY: &str = "remove-hotkey";
-const FOLLOW_WINDOWS: &str = "follow-windows";
 const HOTKEY: &str = "hotkey";
-const THEME: &str = "theme";
 const START_AT_LOGIN: &str = "start-at-login";
+const FOLLOW_WINDOWS: &str = "follow-windows";
 const SETTINGS_FILE: &str = "settings-file";
 const PLUGINS_FOLDER: &str = "plugins-folder";
 const THEMES_FOLDER: &str = "themes-folder";
+const RESET: &str = "reset";
+const REMOVE_HOTKEY: &str = "remove-hotkey";
+const CREDITS: &[(&str, &str, &str)] = &[
+    ("fend", "Calculator", "https://github.com/printfn/fend"),
+    ("Frankfurter", "Exchange rates", "https://frankfurter.dev"),
+    ("ABC Areal Mono", "Monospaced text, by Dinamo", "https://abcdinamo.com/typefaces/areal"),
+    ("Lucide", "Icons", "https://lucide.dev"),
+];
 
 impl SettingsPlugin {
     pub(crate) fn new(snapshot: Arc<Mutex<SettingsSnapshot>>) -> Self {
-        Self { snapshot, views: vec![OpenView::new(ViewKind::Overview)] }
-    }
-
-    fn top(&self) -> ViewKind {
-        self.views.last().map_or(ViewKind::Overview, |p| p.kind.clone())
-    }
-
-    fn push(&mut self, kind: ViewKind) -> Answer {
-        self.views.push(OpenView::new(kind));
-        Answer::Now(vec![Request::PushView])
-    }
-
-    fn show(&self, snapshot: &SettingsSnapshot, query: &str) -> ViewSpec {
-        let view = self.views.last().expect("Settings always has a View open");
-        match &view.kind {
-            ViewKind::Overview => overview(snapshot, query),
-            ViewKind::Theme => themes(snapshot),
-            ViewKind::Plugin(id) => snapshot.plugin(id).map(|m| plugin_view(snapshot, m)).unwrap_or_default(),
-            ViewKind::Hotkey => form(
-                "Change Hotkey",
-                vec![FieldSpec {
-                    placeholder: Some(settings::DEFAULT_HOTKEY.into()),
-                    value: Some(FieldValue::Text(snapshot.hotkey.clone())),
-                    ..field("hotkey", "Hotkey", FieldKind::Hotkey, &view.errors)
-                }],
-                "Save Hotkey",
-            ),
-            ViewKind::Keyword { plugin, command } => {
-                let Some((manifest, command)) = snapshot.command(plugin, command) else { return ViewSpec::default() };
-                let keyword = snapshot.settings.keyword(&manifest.id, command).unwrap_or_default();
-                form(
-                    &format!("Keyword for {}", command.title),
-                    vec![FieldSpec {
-                        placeholder: Some("No Keyword".into()),
-                        value: Some(FieldValue::Text(keyword)),
-                        ..field(KEYWORD, "Keyword", FieldKind::Text, &view.errors)
-                    }],
-                    "Save Keyword",
-                )
-            }
-            ViewKind::CommandHotkey { plugin, command } => {
-                let Some((manifest, command)) = snapshot.command(plugin, command) else { return ViewSpec::default() };
-                let hotkey = snapshot.settings.hotkeys.get(&command_key(&manifest.id, &command.id));
-                form(
-                    &format!("Hotkey for {}", command.title),
-                    vec![FieldSpec {
-                        value: Some(FieldValue::Text(hotkey.cloned().unwrap_or_default())),
-                        ..field("hotkey", "Hotkey", FieldKind::Hotkey, &view.errors)
-                    }],
-                    "Save Hotkey",
-                )
-            }
-            ViewKind::PluginSettings(id) => {
-                let Some(manifest) = snapshot.plugin(id) else { return ViewSpec::default() };
-                let (values, _) = settings::plugin_values(&manifest.settings, snapshot.settings.plugins.get(id));
-                let fields = manifest.settings.iter().map(|spec| setting_field(spec, &values, &view.errors)).collect();
-                form(&format!("{} Settings", manifest.name), fields, "Save Settings")
-            }
-        }
+        Self { snapshot, errors: BTreeMap::new() }
     }
 
     fn act(&mut self, run: &ActionRun, snapshot: &SettingsSnapshot) -> Answer {
-        let change = |change: SettingChange| Answer::Now(vec![Request::ChangeSetting(change)]);
-        let toggled = |id: String| {
-            let enabled = !snapshot.settings.enabled(&id);
-            change(SettingChange::Enabled { id, enabled })
-        };
-        let result = run.result_id.as_str();
-        match (run.action_id.as_str(), RowId::parse(result)) {
-            (SAVE, _) if result == FORM => self.save_form(run, snapshot),
-            (USE_THEME, _) if result == FOLLOW_WINDOWS => change(SettingChange::Theme(None)),
-            (USE_THEME, Some(RowId::Theme(file))) => change(SettingChange::Theme(Some(file.into()))),
-            (OPEN, _) if result == HOTKEY => self.push(ViewKind::Hotkey),
-            (OPEN, _) if result == THEME => self.push(ViewKind::Theme),
-            (TOGGLE, _) if result == START_AT_LOGIN => match snapshot.start_at_login {
-                StartAtLogin::NotInstalled => Answer::Now(vec![]),
-                state => change(SettingChange::StartAtLogin(state != StartAtLogin::On)),
+        self.errors.clear();
+        let id = run.result_id.as_str();
+        let entered = run.form.as_ref().and_then(|f| f.get(id)).cloned();
+        let change = match (run.action_id.as_str(), RowId::parse(id)) {
+            (TOGGLE, _) if id == START_AT_LOGIN => match snapshot.start_at_login {
+                StartAtLogin::NotInstalled => return Answer::Now(vec![]),
+                state => Ok(SettingChange::StartAtLogin(state != StartAtLogin::On)),
             },
-            (OPEN, _) if result == SETTINGS_FILE => Answer::Now(vec![Request::OpenSettingsFile]),
-            (OPEN, _) if result == PLUGINS_FOLDER => {
-                Answer::Now(vec![Request::OpenFolder { folder: AppFolder::Plugins }])
-            }
-            (OPEN, _) if result == THEMES_FOLDER => {
-                Answer::Now(vec![Request::OpenFolder { folder: AppFolder::Themes }])
-            }
-            (OPEN, Some(RowId::Plugin(id))) => self.push(ViewKind::Plugin(id.into())),
-            (OPEN, Some(RowId::PluginSettings(id))) => self.push(ViewKind::PluginSettings(id.into())),
-            (TOGGLE, Some(RowId::Plugin(id))) => toggled(id.into()),
+            (TOGGLE, Some(RowId::Plugin(plugin))) => Ok(toggled(snapshot, plugin.into())),
             (TOGGLE, Some(RowId::Command(plugin, command) | RowId::Fallback(plugin, command))) => {
-                toggled(command_key(plugin, command))
+                Ok(toggled(snapshot, command_key(plugin, command)))
             }
-            (KEYWORD, Some(RowId::Command(plugin, command))) => {
-                self.push(ViewKind::Keyword { plugin: plugin.into(), command: command.into() })
+            (TOGGLE, Some(RowId::Setting(plugin, setting))) => {
+                let checked = plugin_value(snapshot, plugin, setting) == Some(SettingValue::Checked(true));
+                Ok(with_plugin_value(snapshot, plugin, setting, SettingValue::Checked(!checked)))
             }
-            (SET_HOTKEY, Some(RowId::Command(plugin, command))) => {
-                self.push(ViewKind::CommandHotkey { plugin: plugin.into(), command: command.into() })
+            (SAVE, _) if id == HOTKEY => checked_hotkey(snapshot, None, &text(entered)).map(SettingChange::Hotkey),
+            (SAVE, Some(RowId::Keyword(plugin, command))) => {
+                let keyword = text(entered).trim().to_string();
+                match keyword_problem(snapshot, plugin, command, &keyword) {
+                    Some(problem) => Err(problem),
+                    None => Ok(SettingChange::Keyword { command: command_key(plugin, command), keyword }),
+                }
             }
-            (REMOVE_HOTKEY, Some(RowId::Command(plugin, command))) => {
-                change(SettingChange::CommandHotkey { command: command_key(plugin, command), hotkey: None })
-            }
-            _ => Answer::Now(vec![]),
-        }
-    }
-
-    fn save_form(&mut self, run: &ActionRun, snapshot: &SettingsSnapshot) -> Answer {
-        match self.top() {
-            ViewKind::Hotkey => {
-                let checked = checked_hotkey(snapshot, None, &text_of(run, "hotkey"));
-                self.saved_or_errors(checked.map(SettingChange::Hotkey), "hotkey")
-            }
-            ViewKind::Keyword { plugin, command } => {
-                let keyword = text_of(run, KEYWORD).trim().to_string();
-                let checked = keyword_problem(snapshot, &plugin, &command, &keyword)
-                    .map_or(Ok(SettingChange::Keyword { command: command_key(&plugin, &command), keyword }), Err);
-                self.saved_or_errors(checked, KEYWORD)
-            }
-            ViewKind::CommandHotkey { plugin, command } => {
-                let entered = text_of(run, "hotkey");
-                let key = command_key(&plugin, &command);
-                let checked = match entered.trim() {
+            (SAVE, Some(RowId::Hotkey(plugin, command))) => {
+                let key = command_key(plugin, command);
+                let hotkey = match text(entered).trim() {
                     "" => Ok(None),
                     entered => checked_hotkey(snapshot, Some(&key), entered).map(Some),
                 };
-                let change = checked.map(|hotkey| SettingChange::CommandHotkey { command: key, hotkey });
-                self.saved_or_errors(change, "hotkey")
+                hotkey.map(|hotkey| SettingChange::CommandHotkey { command: key, hotkey })
             }
-            ViewKind::PluginSettings(id) => {
-                let Some(manifest) = snapshot.plugin(&id) else { return Answer::Now(vec![]) };
-                let form = run.form.clone().unwrap_or_default();
-                let mut values = SettingValues::new();
-                let mut errors = BTreeMap::new();
-                for spec in &manifest.settings {
-                    match entered_value(spec, form.get(&spec.id)) {
-                        Ok(value) => {
-                            values.insert(spec.id.clone(), value);
-                        }
-                        Err(error) => {
-                            errors.insert(spec.id.clone(), error);
-                        }
-                    }
-                }
-                self.views.last_mut().expect("a View").errors = errors.clone();
-                if !errors.is_empty() {
+            (SAVE, Some(RowId::Setting(plugin, setting))) => {
+                let Some(spec) = snapshot.plugin(plugin).and_then(|m| m.settings.iter().find(|s| s.id == setting))
+                else {
                     return Answer::Now(vec![]);
-                }
-                Answer::Now(vec![
-                    Request::ChangeSetting(SettingChange::PluginSettings { plugin: id, values }),
-                    Request::PopView,
-                ])
+                };
+                entered_value(spec, entered.as_ref()).map(|value| with_plugin_value(snapshot, plugin, setting, value))
             }
-            ViewKind::Overview | ViewKind::Theme | ViewKind::Plugin(_) => Answer::Now(vec![]),
-        }
-    }
-
-    fn saved_or_errors(&mut self, change: Result<SettingChange, String>, field: &str) -> Answer {
-        let view = self.views.last_mut().expect("a View");
-        view.errors.clear();
+            (CHOOSE, _) if id == FOLLOW_WINDOWS => Ok(SettingChange::Theme(None)),
+            (CHOOSE, Some(RowId::Theme(file))) => Ok(SettingChange::Theme(Some(file.into()))),
+            (OPEN, _) if id == SETTINGS_FILE => return Answer::Now(vec![Request::OpenSettingsFile]),
+            (OPEN, _) if id == PLUGINS_FOLDER => {
+                return Answer::Now(vec![Request::OpenFolder { folder: AppFolder::Plugins }]);
+            }
+            (OPEN, _) if id == THEMES_FOLDER => {
+                return Answer::Now(vec![Request::OpenFolder { folder: AppFolder::Themes }]);
+            }
+            (OPEN, Some(RowId::Credit(name))) => {
+                let Some((_, _, site)) = CREDITS.iter().find(|(n, _, _)| *n == name) else {
+                    return Answer::Now(vec![]);
+                };
+                return Answer::Now(vec![Request::Open { target: (*site).into() }]);
+            }
+            (RESET, _) if id == HOTKEY => Ok(SettingChange::Hotkey(settings::DEFAULT_HOTKEY.into())),
+            (RESET, Some(RowId::Command(plugin, command))) => {
+                let own = snapshot.command(plugin, command).and_then(|(_, c)| c.keyword.clone()).unwrap_or_default();
+                Ok(SettingChange::Keyword { command: command_key(plugin, command), keyword: own })
+            }
+            (REMOVE_HOTKEY, Some(RowId::Command(plugin, command))) => {
+                Ok(SettingChange::CommandHotkey { command: command_key(plugin, command), hotkey: None })
+            }
+            (RESET, Some(RowId::Setting(plugin, setting))) => {
+                let Some(spec) = snapshot.plugin(plugin).and_then(|m| m.settings.iter().find(|s| s.id == setting))
+                else {
+                    return Answer::Now(vec![]);
+                };
+                Ok(with_plugin_value(snapshot, plugin, setting, settings::default_of(spec)))
+            }
+            _ => return Answer::Now(vec![]),
+        };
         match change {
-            Ok(change) => Answer::Now(vec![Request::ChangeSetting(change), Request::PopView]),
-            Err(error) => {
-                view.errors.insert(field.into(), error);
+            Ok(change) => Answer::Now(vec![Request::ChangeSetting(change)]),
+            Err(problem) => {
+                self.errors.insert(id.into(), problem);
                 Answer::Now(vec![])
             }
         }
     }
-}
 
-impl OpenView {
-    fn new(kind: ViewKind) -> Self {
-        Self { kind, errors: BTreeMap::new() }
+    fn pages(&self, snapshot: &SettingsSnapshot) -> SettingsPages {
+        let mut plugins: Vec<&Manifest> = snapshot.plugins.iter().collect();
+        plugins.sort_by_key(|m| m.name.to_lowercase());
+        let mut categories = vec![general(snapshot), appearance(snapshot)];
+        categories.extend(plugins.into_iter().map(|m| plugin_page(snapshot, m)));
+        categories.push(advanced());
+        categories.push(about(snapshot));
+        for category in &mut categories {
+            for control in category.rows.iter_mut().flat_map(|r| r.controls.iter_mut()) {
+                control.error = control.error.take().or_else(|| self.errors.get(&control.id).cloned());
+            }
+        }
+        SettingsPages { categories }
     }
 }
 
@@ -247,13 +157,6 @@ impl SettingsSnapshot {
     fn command(&self, plugin: &str, command: &str) -> Option<(&Manifest, &CommandSpec)> {
         let manifest = self.plugin(plugin)?;
         Some((manifest, manifest.commands.iter().find(|c| c.id == command)?))
-    }
-
-    fn theme_name(&self) -> String {
-        match &self.settings.theme {
-            None => "Follow Windows".into(),
-            Some(file) => self.themes.iter().find(|(f, _)| f == file).map_or(file.clone(), |(_, name)| name.clone()),
-        }
     }
 }
 
@@ -268,14 +171,14 @@ impl Plugin for SettingsPlugin {
         .with_icon_and_color(Symbol::Settings, "#5b8def")
     }
 
-    fn view_results(&mut self, query: &ViewQuery) -> ViewAnswer {
-        self.views.truncate(query.depth.max(1));
+    fn view_results(&mut self, _query: &ViewQuery) -> ViewAnswer {
         let snapshot = self.snapshot.lock().unwrap().clone();
-        ViewAnswer::Now(self.show(&snapshot, &query.text))
-    }
-
-    fn close_view(&mut self, still_open: usize) {
-        self.views.truncate(still_open.max(1));
+        ViewAnswer::Now(ViewSpec {
+            title: Some("Settings".into()),
+            filtering: true,
+            settings: Some(self.pages(&snapshot)),
+            ..ViewSpec::default()
+        })
     }
 
     fn run_action(&mut self, run: &ActionRun) -> Answer {
@@ -286,10 +189,13 @@ impl Plugin for SettingsPlugin {
 
 enum RowId<'a> {
     Plugin(&'a str),
-    PluginSettings(&'a str),
     Command(&'a str, &'a str),
+    Keyword(&'a str, &'a str),
+    Hotkey(&'a str, &'a str),
     Fallback(&'a str, &'a str),
+    Setting(&'a str, &'a str),
     Theme(&'a str),
+    Credit(&'a str),
 }
 
 impl<'a> RowId<'a> {
@@ -298,211 +204,275 @@ impl<'a> RowId<'a> {
         let pair = || rest.split_once('/');
         Some(match kind {
             "plugin" => Self::Plugin(rest),
-            "settings" => Self::PluginSettings(rest),
-            "command" => pair().map(|(p, c)| Self::Command(p, c))?,
+            "command" => match rest.splitn(3, '/').collect::<Vec<_>>()[..] {
+                [plugin, command] => Self::Command(plugin, command),
+                [plugin, command, "keyword"] => Self::Keyword(plugin, command),
+                [plugin, command, "hotkey"] => Self::Hotkey(plugin, command),
+                _ => return None,
+            },
             "fallback" => pair().map(|(p, f)| Self::Fallback(p, f))?,
+            "setting" => pair().map(|(p, s)| Self::Setting(p, s))?,
             "theme" => Self::Theme(rest),
+            "credit" => Self::Credit(rest),
             _ => return None,
         })
     }
 }
 
-struct Row {
-    spec: ResultSpec,
+fn toggled(snapshot: &SettingsSnapshot, id: String) -> SettingChange {
+    let enabled = !snapshot.settings.enabled(&id);
+    SettingChange::Enabled { id, enabled }
 }
 
-impl Row {
-    fn new(id: &str, title: &str, actions: Vec<ActionSpec>) -> Self {
-        Self { spec: ResultSpec { actions, ..ResultSpec::new(id, title) } }
-    }
-
-    fn icon(mut self, icon: Icon) -> Self {
-        self.spec.icon = Some(icon);
-        self
-    }
-
-    fn subtitle(mut self, subtitle: &str) -> Self {
-        self.spec.subtitle = subtitle.into();
-        self
-    }
-
-    fn accessories(mut self, accessories: Vec<Accessory>) -> Self {
-        self.spec.accessories = accessories;
-        self
-    }
-
-    fn detail(mut self, markdown: &str, metadata: Vec<(&str, String)>) -> Self {
-        let metadata = metadata.into_iter().map(|(label, text)| MetadataEntry { label: label.into(), text }).collect();
-        self.spec.detail = Some(Detail { markdown: markdown.into(), metadata });
-        self
-    }
-
-    fn section(mut self, section: &str) -> ResultSpec {
-        self.spec.section = Some(section.into());
-        self.spec
+fn text(entered: Option<FieldValue>) -> String {
+    match entered {
+        Some(FieldValue::Text(text)) => text,
+        _ => String::new(),
     }
 }
 
-fn list(results: Vec<ResultSpec>, title: &str, filtering: bool) -> ViewSpec {
-    ViewSpec {
-        results,
-        filtering,
-        layout: Layout::List { detail_pane: true },
-        title: Some(title.into()),
-        ..ViewSpec::default()
+fn plugin_values(snapshot: &SettingsSnapshot, plugin: &str) -> SettingValues {
+    let specs = snapshot.plugin(plugin).map(|m| m.settings.clone()).unwrap_or_default();
+    settings::plugin_values(&specs, snapshot.settings.plugins.get(plugin)).0
+}
+
+fn plugin_value(snapshot: &SettingsSnapshot, plugin: &str, setting: &str) -> Option<SettingValue> {
+    plugin_values(snapshot, plugin).get(setting).cloned()
+}
+
+fn with_plugin_value(snapshot: &SettingsSnapshot, plugin: &str, setting: &str, value: SettingValue) -> SettingChange {
+    let mut values = plugin_values(snapshot, plugin);
+    values.insert(setting.into(), value);
+    SettingChange::PluginSettings { plugin: plugin.into(), values }
+}
+
+fn written(value: &SettingValue) -> String {
+    match value {
+        SettingValue::Text(text) => text.clone(),
+        other => settings::shown(other),
     }
 }
 
-fn toggle(enabled: bool, what: &str) -> ActionSpec {
-    let (verb, symbol) = if enabled { ("Disable", Symbol::ToggleLeft) } else { ("Enable", Symbol::ToggleRight) };
-    ActionSpec::new(TOGGLE, &format!("{verb} {what}")).with_icon(symbol)
+fn row(id: &str, title: &str, subtitle: &str, icon: Option<Icon>, controls: Vec<Control>) -> SettingsRow {
+    let result = ResultSpec { subtitle: subtitle.into(), icon, ..ResultSpec::new(id, title) };
+    SettingsRow { result, controls }
 }
 
-fn on_or_off(on: bool) -> String {
-    if on { "On" } else { "Off" }.into()
+fn with_actions(mut row: SettingsRow, actions: Vec<ActionSpec>) -> SettingsRow {
+    row.result.actions = actions;
+    row
 }
 
-fn general_rows(snapshot: &SettingsSnapshot) -> Vec<Row> {
-    let hotkey_keys = snapshot.hotkey.split('+').map(String::from).collect();
-    vec![
-        Row::new(HOTKEY, "Hotkey", vec![ActionSpec::new(OPEN, "Change Hotkey").with_icon(Symbol::Keyboard)])
-            .icon(Icon::symbol(Symbol::Keyboard))
-            .accessories(vec![Accessory::Keys { keys: hotkey_keys }])
-            .detail("Opens Spotlight from anywhere in Windows.", vec![]),
-        Row::new(THEME, "Theme", vec![ActionSpec::new(OPEN, "Choose Theme").with_icon(Symbol::Palette)])
-            .icon(Icon::symbol(Symbol::Palette))
-            .accessories(vec![Accessory::Text { text: snapshot.theme_name() }])
-            .detail("How Spotlight looks. Follow Windows to switch between light and dark with it.", vec![]),
-        start_at_login_row(snapshot.start_at_login),
-    ]
+fn category(id: &str, title: &str, icon: Icon, rows: Vec<SettingsRow>) -> Category {
+    Category { id: id.into(), title: title.into(), icon: Some(icon), group: None, dimmed: false, rows, notes: vec![] }
 }
 
-fn start_at_login_row(state: StartAtLogin) -> Row {
-    let on = state == StartAtLogin::On;
-    let action = match on {
-        true => ActionSpec::new(TOGGLE, "Turn Off Start at Login").with_icon(Symbol::ToggleLeft),
-        false => ActionSpec::new(TOGGLE, "Turn On Start at Login").with_icon(Symbol::ToggleRight),
+fn switch(id: &str, on: bool) -> Control {
+    Control::new(id, ControlKind::Switch { on, disabled: false })
+}
+
+fn general(snapshot: &SettingsSnapshot) -> Category {
+    let hotkey = Control::new(HOTKEY, ControlKind::Hotkey { value: Some(snapshot.hotkey.clone()), dimmed: false });
+    let mut reset = vec![];
+    if snapshot.hotkey != settings::DEFAULT_HOTKEY {
+        reset.push(ActionSpec::new(RESET, "Reset Hotkey").with_icon(Symbol::Restart));
+    }
+    let hotkey = with_actions(
+        row(
+            HOTKEY,
+            "Hotkey",
+            "Opens Spotlight from anywhere in Windows",
+            Some(Icon::symbol(Symbol::Keyboard)),
+            vec![hotkey],
+        ),
+        reset,
+    );
+    let installed = snapshot.start_at_login != StartAtLogin::NotInstalled;
+    let login = Control::new(
+        START_AT_LOGIN,
+        ControlKind::Switch { on: snapshot.start_at_login == StartAtLogin::On, disabled: !installed },
+    );
+    let subtitle = if installed { "Starts Spotlight when you sign in to Windows" } else { "Only in installed builds" };
+    let login = row(START_AT_LOGIN, "Start at Login", subtitle, Some(Icon::symbol(Symbol::Power)), vec![login]);
+    category("general", "General", Icon::symbol(Symbol::Settings), vec![hotkey, login])
+}
+
+fn appearance(snapshot: &SettingsSnapshot) -> Category {
+    let chosen = snapshot.settings.theme.as_deref().map(str::to_lowercase);
+    let theme = |id: &str, title: &str, subtitle: &str, file: Option<&str>| {
+        let current = chosen.as_deref() == file;
+        let control = Control::new(id, ControlKind::Theme { file: file.map(String::from), current });
+        row(id, title, subtitle, Some(Icon::symbol(Symbol::Palette)), vec![control])
     };
-    let row = Row::new(START_AT_LOGIN, "Start at Login", vec![action])
-        .icon(Icon::symbol(Symbol::Power))
-        .accessories(vec![Accessory::State { on }])
-        .detail(
-            "Starts Spotlight when you sign in to Windows. Windows' Startup apps page switches the same thing.",
-            vec![],
-        );
-    match state {
-        StartAtLogin::NotInstalled => row.subtitle("Only in installed builds"),
-        _ => row,
+    let mut rows = vec![theme(FOLLOW_WINDOWS, "Follow Windows", "Light or Dark, as Windows is", None)];
+    for (file, name) in &snapshot.themes {
+        rows.push(theme(&format!("theme/{file}"), name, &format!("{file}.json"), Some(file)));
     }
+    category("appearance", "Appearance", Icon::symbol(Symbol::Palette), rows)
 }
 
-fn advanced_rows() -> Vec<Row> {
-    let open = |title: &str, symbol| vec![ActionSpec::new(OPEN, title).with_icon(symbol)];
-    vec![
-        Row::new(SETTINGS_FILE, "Open Settings File", open("Open Settings File", Symbol::File))
-            .icon(Icon::symbol(Symbol::File))
-            .detail("Opens the file these settings are kept in, to change them by hand.", vec![]),
-        Row::new(PLUGINS_FOLDER, "Open Plugins Folder", open("Open Plugins Folder", Symbol::Folder))
-            .icon(Icon::symbol(Symbol::Folder))
-            .detail("Opens the folder installed Plugins live in.", vec![]),
-        Row::new(THEMES_FOLDER, "Open Themes Folder", open("Open Themes Folder", Symbol::Folder))
-            .icon(Icon::symbol(Symbol::Folder))
-            .detail("Opens the folder Theme files live in.", vec![]),
-    ]
-}
-
-fn plugin_row(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Row {
-    let enabled = snapshot.settings.enabled(&manifest.id);
-    let mut accessories = vec![];
-    match manifest.commands.len() {
-        0 => {}
-        1 => accessories.push(Accessory::Text { text: "1 Command".into() }),
-        n => accessories.push(Accessory::Text { text: format!("{n} Commands") }),
+fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
+    let settings = &snapshot.settings;
+    let enabled = settings.enabled(&manifest.id);
+    let id = &manifest.id;
+    let own = row(
+        &format!("plugin/{id}"),
+        &manifest.name,
+        manifest.description.as_deref().unwrap_or_default(),
+        Some(icons::icon_for(manifest, None)),
+        vec![switch(&format!("plugin/{id}"), enabled)],
+    );
+    let mut rows = vec![own];
+    for command in &manifest.commands {
+        rows.push(command_row(snapshot, manifest, command));
     }
-    accessories.push(Accessory::State { on: enabled });
-    let titles = |titles: Vec<String>| titles.join(", ");
-    let mut metadata = vec![];
-    if !manifest.commands.is_empty() {
-        metadata.push(("Commands", titles(manifest.commands.iter().map(|c| c.title.clone()).collect())));
+    for fallback in &manifest.fallbacks {
+        let row_id = format!("fallback/{id}/{}", fallback.id);
+        let on = settings.enabled(&command_key(id, &fallback.id));
+        let icon = Some(icons::icon_for(manifest, fallback.icon.clone()));
+        rows.push(row(&row_id, &fallback_title(fallback), "Fallback Command", icon, vec![switch(&row_id, on)]));
     }
-    if !manifest.fallbacks.is_empty() {
-        metadata.push(("Fallback Commands", titles(manifest.fallbacks.iter().map(fallback_title).collect())));
+    let values = plugin_values(snapshot, id);
+    for spec in &manifest.settings {
+        let row_id = format!("setting/{id}/{}", spec.id);
+        let value = values.get(&spec.id).cloned().unwrap_or_else(|| settings::default_of(spec));
+        let control = match (&spec.kind, &value) {
+            (SettingKind::Checkbox { .. }, _) => switch(&row_id, value == SettingValue::Checked(true)),
+            (SettingKind::Dropdown { options }, _) => Control::new(
+                &row_id,
+                ControlKind::Dropdown { title: spec.title.clone(), options: options.clone(), value: written(&value) },
+            ),
+            (SettingKind::Text { placeholder }, _) => Control::new(
+                &row_id,
+                ControlKind::Text {
+                    title: spec.title.clone(),
+                    value: written(&value),
+                    placeholder: placeholder.clone(),
+                },
+            ),
+            (SettingKind::Number { .. }, _) => Control::new(
+                &row_id,
+                ControlKind::Text { title: spec.title.clone(), value: written(&value), placeholder: None },
+            ),
+        };
+        let label = match &spec.kind {
+            SettingKind::Checkbox { label: Some(label) } => label.clone(),
+            _ => String::new(),
+        };
+        let mut actions = vec![];
+        if value != settings::default_of(spec) {
+            actions.push(ActionSpec::new(RESET, "Reset to Default").with_icon(Symbol::Restart));
+        }
+        rows.push(with_actions(
+            row(&row_id, &spec.title, &label, Some(Icon::symbol(Symbol::Settings)), vec![control]),
+            actions,
+        ));
     }
+    let mut notes = vec![];
     if !manifest.permissions.is_empty() {
-        metadata
-            .push(("Permissions", titles(manifest.permissions.iter().map(|p| permission_title(*p).into()).collect())));
+        let permissions: Vec<&str> = manifest.permissions.iter().map(|p| permission_title(*p)).collect();
+        notes.push(MetadataEntry { label: "Permissions".into(), text: permissions.join(", ") });
     }
     if manifest.root_search {
-        metadata.push(("Root Search", "Adds Results".into()));
+        notes.push(MetadataEntry { label: "Root Search".into(), text: "Adds Results".into() });
     }
-    let actions = vec![ActionSpec::new(OPEN, "Show Commands").with_icon(Symbol::List), toggle(enabled, "Plugin")];
-    Row::new(&format!("plugin/{}", manifest.id), &manifest.name, actions)
-        .icon(icons::icon_for(manifest, None))
-        .accessories(accessories)
-        .detail(manifest.description.as_deref().unwrap_or_default(), metadata)
+    Category {
+        id: format!("plugin/{id}"),
+        title: manifest.name.clone(),
+        icon: Some(icons::icon_for(manifest, None)),
+        group: Some("Plugins".into()),
+        dimmed: !enabled,
+        rows,
+        notes,
+    }
 }
 
-fn command_row(snapshot: &SettingsSnapshot, manifest: &Manifest, command: &CommandSpec) -> Row {
+fn command_row(snapshot: &SettingsSnapshot, manifest: &Manifest, command: &CommandSpec) -> SettingsRow {
     let settings = &snapshot.settings;
     let key = command_key(&manifest.id, &command.id);
+    let row_id = format!("command/{key}");
     let on = settings.enabled(&key) && settings.enabled(&manifest.id);
-    let hotkey = settings.hotkeys.get(&key);
-    let lost_to = snapshot.lost_hotkeys.get(&key);
-    let mut accessories = vec![];
-    let mut metadata = vec![("Plugin", manifest.name.clone())];
-    let mut actions = vec![
-        toggle(settings.enabled(&key), "Command"),
-        ActionSpec::new(SET_HOTKEY, "Set Hotkey").with_icon(Symbol::Keyboard),
-    ];
+    let mut controls = vec![];
+    let mut actions = vec![];
     if command.mode == CommandMode::View {
-        let keyword = settings.keyword(&manifest.id, command);
-        if let Some(keyword) = &keyword {
-            accessories.push(Accessory::Keys { keys: vec![keyword.clone()] });
+        let keyword = settings.keyword(&manifest.id, command).unwrap_or_default();
+        let title = "Keyword".to_string();
+        controls.push(Control::new(
+            &format!("{row_id}/keyword"),
+            ControlKind::Text { title, value: keyword.clone(), placeholder: Some("Add".into()) },
+        ));
+        if keyword != command.keyword.clone().unwrap_or_default() {
+            actions.push(ActionSpec::new(RESET, "Reset Keyword").with_icon(Symbol::Restart));
         }
-        metadata.push(("Keyword", keyword.unwrap_or_else(|| "None".into())));
-        actions.push(ActionSpec::new(KEYWORD, "Change Keyword").with_icon(Symbol::Type));
     }
-    if let Some(hotkey) = hotkey {
-        accessories.push(match on && lost_to.is_none() {
-            true => Accessory::Keys { keys: hotkey.split('+').map(String::from).collect() },
-            false => Accessory::Text { text: hotkey.clone() },
+    let hotkey = settings.hotkeys.get(&key).cloned();
+    let lost_to = snapshot.lost_hotkeys.get(&key);
+    let mut hotkey_control = Control::new(
+        &format!("{row_id}/hotkey"),
+        ControlKind::Hotkey { value: hotkey.clone(), dimmed: !on || lost_to.is_some() },
+    );
+    if let Some(holder) = lost_to {
+        hotkey_control.error = Some(match holder {
+            None => "Already Spotlight's Hotkey".to_string(),
+            Some(other) => {
+                let title =
+                    other.split_once('/').and_then(|(p, c)| snapshot.command(p, c)).map(|(_, c)| c.title.clone());
+                format!("Already the Hotkey for {}", title.unwrap_or_else(|| other.clone()))
+            }
         });
+    }
+    controls.push(hotkey_control);
+    if hotkey.is_some() {
         actions.push(ActionSpec::new(REMOVE_HOTKEY, "Remove Hotkey").with_icon(Symbol::CircleX));
     }
-    let held_by = |holder: &Option<String>| match holder {
-        None => "Spotlight's Hotkey".to_string(),
-        Some(other) => {
-            let title = other.split_once('/').and_then(|(p, c)| snapshot.command(p, c)).map(|(_, c)| c.title.clone());
-            format!("the Hotkey for {}", title.unwrap_or_else(|| other.clone()))
-        }
-    };
-    let shown = match (hotkey, lost_to) {
-        (Some(hotkey), Some(holder)) => format!("{hotkey}, already {}", held_by(holder)),
-        (Some(hotkey), None) => hotkey.clone(),
-        (None, _) => "None".into(),
-    };
-    metadata.push(("Hotkey", shown));
-    accessories.push(Accessory::State { on: settings.enabled(&key) });
-    metadata.push(("Status", on_or_off(on)));
-    Row::new(&format!("command/{}/{}", manifest.id, command.id), &command.title, actions)
-        .icon(icons::icon_for(manifest, command.icon.clone()))
-        .accessories(accessories)
-        .detail(command.description.as_deref().unwrap_or_default(), metadata)
+    controls.push(switch(&row_id, settings.enabled(&key)));
+    let icon = Some(icons::icon_for(manifest, command.icon.clone()));
+    with_actions(
+        row(&row_id, &command.title, command.description.as_deref().unwrap_or_default(), icon, controls),
+        actions,
+    )
 }
 
-fn fallback_row(snapshot: &SettingsSnapshot, manifest: &Manifest, fallback: &FallbackSpec) -> Row {
-    let on = snapshot.settings.enabled(&command_key(&manifest.id, &fallback.id));
-    Row::new(
-        &format!("fallback/{}/{}", manifest.id, fallback.id),
-        &fallback_title(fallback),
-        vec![toggle(on, "Command")],
+fn advanced() -> Category {
+    let open = |id: &str, title: &str, subtitle: &str, symbol| {
+        row(
+            id,
+            title,
+            subtitle,
+            Some(Icon::symbol(symbol)),
+            vec![Control::new(id, ControlKind::Button { title: "Open".into() })],
+        )
+    };
+    category(
+        "advanced",
+        "Advanced",
+        Icon::symbol(Symbol::Folder),
+        vec![
+            open(
+                SETTINGS_FILE,
+                "Settings File",
+                "The file these settings are kept in, to change by hand",
+                Symbol::File,
+            ),
+            open(PLUGINS_FOLDER, "Plugins Folder", "Where installed Plugins live", Symbol::Folder),
+            open(THEMES_FOLDER, "Themes Folder", "Where Theme files live", Symbol::Folder),
+        ],
     )
-    .icon(icons::icon_for(manifest, fallback.icon.clone()))
-    .accessories(vec![Accessory::State { on }])
-    .detail(
-        "Offered at the bottom of Root Search for whatever you typed.",
-        vec![("Plugin", manifest.name.clone()), ("Status", on_or_off(on))],
-    )
+}
+
+fn about(snapshot: &SettingsSnapshot) -> Category {
+    let build = match snapshot.start_at_login {
+        StartAtLogin::NotInstalled => "Development build",
+        _ => "Installed",
+    };
+    let version = format!("Version {} · {build}", env!("CARGO_PKG_VERSION"));
+    let mut rows = vec![row("spotlight", "Spotlight", &version, Some(Icon::symbol(Symbol::Search)), vec![])];
+    for (name, what, _) in CREDITS {
+        let id = format!("credit/{name}");
+        let button = Control::new(&id, ControlKind::Button { title: "Website".into() });
+        rows.push(row(&id, name, what, Some(Icon::symbol(Symbol::ExternalLink)), vec![button]));
+    }
+    category("about", "About", Icon::symbol(Symbol::Info), rows)
 }
 
 fn fallback_title(fallback: &FallbackSpec) -> String {
@@ -521,111 +491,6 @@ fn permission_title(permission: Permission) -> &'static str {
     }
 }
 
-fn overview(snapshot: &SettingsSnapshot, query: &str) -> ViewSpec {
-    if query.trim().is_empty() {
-        let general = general_rows(snapshot).into_iter().map(|r| r.section("General"));
-        let plugins = snapshot.plugins.iter().map(|m| plugin_row(snapshot, m).section("Plugins"));
-        let advanced = advanced_rows().into_iter().map(|r| r.section("Advanced"));
-        return list(general.chain(plugins).chain(advanced).collect(), "Settings", false);
-    }
-    let mut rows: Vec<Row> = general_rows(snapshot);
-    rows.extend(advanced_rows());
-    rows.extend(snapshot.plugins.iter().map(|m| plugin_row(snapshot, m)));
-    for manifest in &snapshot.plugins {
-        let commands = manifest.commands.iter().map(|c| command_row(snapshot, manifest, c));
-        let fallbacks = manifest.fallbacks.iter().map(|f| fallback_row(snapshot, manifest, f));
-        rows.extend(commands.chain(fallbacks).map(|r| r.subtitle(&manifest.name)));
-    }
-    let specs: Vec<ResultSpec> = rows.into_iter().map(|r| r.spec).collect();
-    let found = ranking::ranked(query, specs.iter().map(|r| (r.title.as_str(), r.search_terms.as_slice())));
-    list(found.into_iter().map(|i| specs[i].clone()).collect(), "Settings", false)
-}
-
-fn themes(snapshot: &SettingsSnapshot) -> ViewSpec {
-    let current = |file: Option<&str>| {
-        let current = snapshot.settings.theme.as_deref() == file;
-        if current { vec![Accessory::Tag { text: "Current".into(), color: None }] } else { vec![] }
-    };
-    let mut results = vec![
-        Row::new(FOLLOW_WINDOWS, "Follow Windows", vec![use_theme()])
-            .accessories(current(None))
-            .detail("Uses the Light or Dark Theme to match Windows.", vec![])
-            .spec,
-    ];
-    for (file, name) in &snapshot.themes {
-        let row = Row::new(&format!("theme/{file}"), name, vec![use_theme()])
-            .accessories(current(Some(file)))
-            .detail("", vec![("File", format!("{file}.json"))]);
-        results.push(row.spec);
-    }
-    list(results, "Theme", true)
-}
-
-fn plugin_view(snapshot: &SettingsSnapshot, manifest: &Manifest) -> ViewSpec {
-    let enabled = snapshot.settings.enabled(&manifest.id);
-    let own = Row::new(&format!("plugin/{}", manifest.id), &manifest.name, vec![toggle(enabled, "Plugin")])
-        .icon(icons::icon_for(manifest, None))
-        .accessories(vec![Accessory::State { on: enabled }])
-        .detail(manifest.description.as_deref().unwrap_or_default(), vec![("Status", on_or_off(enabled))]);
-    let mut results = vec![own.spec];
-    if !manifest.settings.is_empty() {
-        let title = format!("{} Settings", manifest.name);
-        let row = Row::new(
-            &format!("settings/{}", manifest.id),
-            &title,
-            vec![ActionSpec::new(OPEN, "Edit Settings").with_icon(Symbol::Settings)],
-        )
-        .icon(Icon::symbol(Symbol::Settings))
-        .detail(&format!("Change how {} works.", manifest.name), vec![]);
-        results.push(row.spec);
-    }
-    results.extend(manifest.commands.iter().map(|c| command_row(snapshot, manifest, c).spec));
-    results.extend(
-        manifest.fallbacks.iter().map(|f| fallback_row(snapshot, manifest, f).subtitle("Fallback Command").spec),
-    );
-    list(results, &manifest.name, true)
-}
-
-fn form(title: &str, fields: Vec<FieldSpec>, save: &str) -> ViewSpec {
-    ViewSpec {
-        results: vec![ResultSpec {
-            actions: vec![ActionSpec::new(SAVE, save).with_icon(Symbol::Check)],
-            ..ResultSpec::new(FORM, title)
-        }],
-        layout: Layout::Form,
-        title: Some(title.into()),
-        form: Some(fields),
-        ..ViewSpec::default()
-    }
-}
-
-fn field(id: &str, title: &str, kind: FieldKind, errors: &BTreeMap<String, String>) -> FieldSpec {
-    FieldSpec {
-        id: id.into(),
-        title: title.into(),
-        kind,
-        placeholder: None,
-        value: None,
-        error: errors.get(id).cloned(),
-    }
-}
-
-fn setting_field(spec: &SettingSpec, values: &SettingValues, errors: &BTreeMap<String, String>) -> FieldSpec {
-    let value = values.get(&spec.id).cloned().unwrap_or_else(|| settings::default_of(spec));
-    let (kind, placeholder) = match &spec.kind {
-        SettingKind::Text { placeholder } => (FieldKind::Text, placeholder.clone()),
-        SettingKind::Number { .. } => (FieldKind::Text, None),
-        SettingKind::Checkbox { label } => (FieldKind::Checkbox { label: label.clone() }, None),
-        SettingKind::Dropdown { options } => (FieldKind::Dropdown { options: options.clone() }, None),
-    };
-    let value = match value {
-        SettingValue::Checked(checked) => FieldValue::Checked(checked),
-        SettingValue::Text(text) => FieldValue::Text(text),
-        number @ SettingValue::Number(_) => FieldValue::Text(settings::shown(&number)),
-    };
-    FieldSpec { placeholder, value: Some(value), ..field(&spec.id, &spec.title, kind, errors) }
-}
-
 fn entered_value(spec: &SettingSpec, entered: Option<&FieldValue>) -> Result<SettingValue, String> {
     let value = match (&spec.kind, entered) {
         (_, None) => settings::default_of(spec),
@@ -641,13 +506,6 @@ fn entered_value(spec: &SettingSpec, entered: Option<&FieldValue>) -> Result<Set
         let mut chars = why.chars();
         chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or(why)
     })
-}
-
-fn text_of(run: &ActionRun, field: &str) -> String {
-    match run.form.as_ref().and_then(|f| f.get(field)) {
-        Some(FieldValue::Text(text)) => text.clone(),
-        _ => String::new(),
-    }
 }
 
 fn keyword_problem(snapshot: &SettingsSnapshot, plugin: &str, command: &str, keyword: &str) -> Option<String> {
@@ -682,8 +540,4 @@ fn hotkey_problem(snapshot: &SettingsSnapshot, command: Option<&str>, hotkey: &s
     let (plugin, id) = other.split_once('/')?;
     let title = snapshot.command(plugin, id).map_or(other.clone(), |(_, c)| c.title.clone());
     Some(format!("Already the Hotkey for {title}"))
-}
-
-fn use_theme() -> ActionSpec {
-    ActionSpec::new(USE_THEME, "Use Theme").with_icon(Symbol::Check)
 }

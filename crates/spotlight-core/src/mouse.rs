@@ -27,8 +27,13 @@ impl Launcher {
                 | Target::Confirm
                 | Target::Cancel
                 | Target::Field(_)
+                | Target::Sidebar(_)
+                | Target::Control(_)
                 | Target::Back => self.close_panel_from_behind(),
             };
+        }
+        if let Some(effects) = self.settings_clicked(target) {
+            return effects;
         }
         match target {
             Target::Result(place) if place < self.results.len() => {
