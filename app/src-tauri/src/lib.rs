@@ -163,6 +163,7 @@ fn apply(app: &AppHandle, effect: Effect) {
             });
         }
         Effect::Notify { title, message } => notify::warn(ours, &title, &message),
+        Effect::Remind { title, message } => notify::remind(ours, &title, &message),
         Effect::ChooseFiles { field, multiple, folders } => {
             let app = app.clone();
             let _ = app.clone().run_on_main_thread(move || {

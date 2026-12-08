@@ -406,6 +406,8 @@ impl Launcher {
                     effects.extend(self.hide_once(true));
                     effects.push(Effect::SetDarkMode { dark });
                 }
+                Request::Alarm { id, at } => effects.push(self.set_alarm(result.source.plugin(), id, at)),
+                Request::Notify { title, message } => effects.push(Effect::Remind { title, message }),
             }
         }
         effects.extend(hud.map(|message| Effect::Hud { message }));
@@ -429,6 +431,8 @@ fn hides_launcher(request: &Request) -> bool {
             | Request::PushView
             | Request::PopView
             | Request::ChangeSetting(_)
+            | Request::Alarm { .. }
+            | Request::Notify { .. }
     )
 }
 

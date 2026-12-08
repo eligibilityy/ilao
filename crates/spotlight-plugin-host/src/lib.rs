@@ -251,6 +251,7 @@ fn rust_plugins_with(catalog: Box<dyn AppCatalog>, calculator: CalculatorPlugin)
         Box::new(builtins::launcher::LauncherPlugin),
         Box::new(builtins::apps::AppsPlugin { catalog }),
         Box::new(calculator),
+        Box::new(builtins::timers::TimersPlugin::default()),
     ]
 }
 

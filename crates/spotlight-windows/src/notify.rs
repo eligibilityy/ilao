@@ -6,7 +6,8 @@ use windows::{
         System::LibraryLoader::GetModuleHandleW,
         UI::{
             Shell::{
-                NIF_ICON, NIF_INFO, NIF_TIP, NIIF_WARNING, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW,
+                NIF_ICON, NIF_INFO, NIF_TIP, NIIF_INFO, NIIF_WARNING, NIM_ADD, NIM_DELETE, NOTIFY_ICON_INFOTIP_FLAGS,
+                NOTIFYICONDATAW, Shell_NotifyIconW,
             },
             WindowsAndMessaging::{HICON, LoadIconW},
         },
@@ -21,10 +22,19 @@ const SHOWN_FOR: Duration = Duration::from_secs(15);
 const APP_ICON_RESOURCE: usize = 32512;
 
 pub fn warn(owner: isize, title: &str, message: &str) {
+    show(owner, title, message, NIIF_WARNING);
+}
+
+/// Windows plays its notification sound with it.
+pub fn remind(owner: isize, title: &str, message: &str) {
+    show(owner, title, message, NIIF_INFO);
+}
+
+fn show(owner: isize, title: &str, message: &str, kind: NOTIFY_ICON_INFOTIP_FLAGS) {
     let mut data = NOTIFYICONDATAW {
         uFlags: NIF_ICON | NIF_TIP | NIF_INFO,
         hIcon: app_icon(),
-        dwInfoFlags: NIIF_WARNING,
+        dwInfoFlags: kind,
         ..balloon_icon(owner)
     };
     copy_into(&mut data.szTip, "Spotlight");

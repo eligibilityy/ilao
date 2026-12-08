@@ -33,6 +33,12 @@ pub trait Plugin: Send {
     fn clipboard_changed(&mut self, _copied: &Copied, _at: Timestamp) {}
 
     fn settings_changed(&mut self, _values: &SettingValues) {}
+
+    /// An alarm the Plugin set with [`Request::Alarm`] went off. Only `Alarm` and `Notify`
+    /// requests are carried out.
+    fn alarm(&mut self, _id: &str, _at: Timestamp) -> Vec<Request> {
+        vec![]
+    }
 }
 
 pub type SettingValues = BTreeMap<String, SettingValue>;
@@ -377,26 +383,69 @@ fn seconds(duration: Duration) -> String {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Request {
     QuitLauncher,
-    LaunchApp { id: String },
-    LaunchAppAsAdministrator { id: String },
-    ShowInExplorer { path: String },
-    CopyToClipboard { text: String },
-    Open { target: String },
-    OpenWith { path: String },
-    SetQuery { text: String },
-    Paste { text: String },
-    System { action: SystemAction },
-    PasteContent { content: ClipboardContent },
-    CopyContent { content: ClipboardContent },
+    LaunchApp {
+        id: String,
+    },
+    LaunchAppAsAdministrator {
+        id: String,
+    },
+    ShowInExplorer {
+        path: String,
+    },
+    CopyToClipboard {
+        text: String,
+    },
+    Open {
+        target: String,
+    },
+    OpenWith {
+        path: String,
+    },
+    SetQuery {
+        text: String,
+    },
+    Paste {
+        text: String,
+    },
+    System {
+        action: SystemAction,
+    },
+    PasteContent {
+        content: ClipboardContent,
+    },
+    CopyContent {
+        content: ClipboardContent,
+    },
     PushView,
     PopView,
     ChangeSetting(crate::settings::SettingChange),
-    OpenFolder { folder: AppFolder },
+    OpenFolder {
+        folder: AppFolder,
+    },
     OpenSettingsFile,
-    Hud { message: String },
-    Window { window: u64, change: WindowChange },
-    EndProcess { process: u32 },
-    SetDarkMode { dark: bool },
+    Hud {
+        message: String,
+    },
+    Window {
+        window: u64,
+        change: WindowChange,
+    },
+    EndProcess {
+        process: u32,
+    },
+    SetDarkMode {
+        dark: bool,
+    },
+    /// Calls the Plugin's `alarm` with `id` at `at`, even while the launcher is hidden.
+    Alarm {
+        id: String,
+        at: Timestamp,
+    },
+    /// A Windows notification with a sound.
+    Notify {
+        title: String,
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

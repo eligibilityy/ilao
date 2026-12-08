@@ -25,6 +25,10 @@ import checkSvg from "lucide-static/icons/check.svg?raw";
 import closeSvg from "lucide-static/icons/x.svg?raw";
 import infoSvg from "lucide-static/icons/info.svg?raw";
 import playSvg from "lucide-static/icons/play.svg?raw";
+import timerSvg from "lucide-static/icons/timer.svg?raw";
+import pauseSvg from "lucide-static/icons/pause.svg?raw";
+import restartSvg from "lucide-static/icons/rotate-ccw.svg?raw";
+import bookSvg from "lucide-static/icons/book-open.svg?raw";
 import keyboardSvg from "lucide-static/icons/keyboard.svg?raw";
 import paletteSvg from "lucide-static/icons/palette.svg?raw";
 import listSvg from "lucide-static/icons/list.svg?raw";
@@ -80,5 +84,9 @@ export const SYMBOLS: Record<Symbol, string> = {
   octagonX: octagonXSvg,
   arrowRight: arrowRightSvg,
   link: linkSvg,
+  timer: timerSvg,
+  pause: pauseSvg,
+  restart: restartSvg,
+  book: bookSvg,
   ...WINDOW_SYMBOLS,
 };
