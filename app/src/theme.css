@@ -427,6 +427,7 @@ input::placeholder {
   color: var(--sl-text-secondary);
 }
 .footer-result {
+  margin-right: auto;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -513,7 +514,6 @@ input::placeholder {
 }
 
 .footer-primary {
-  margin-left: auto;
   display: flex;
   align-items: center;
   white-space: nowrap;

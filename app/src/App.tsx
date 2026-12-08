@@ -197,11 +197,13 @@ export default function App() {
           )}
         </span>
         {root.primaryAction && (
-          <span className="footer-primary" {...mouseTarget({ type: "primaryAction" }, send)}>
-            {root.primaryAction} <Keys shortcut={root.primaryShortcut} />
-          </span>
+          <>
+            <span className="footer-primary" {...mouseTarget({ type: "primaryAction" }, send)}>
+              {root.primaryAction} <Keys shortcut={root.primaryShortcut} />
+            </span>
+            <span className="footer-divider" />
+          </>
         )}
-        <span className="footer-divider" />
         <span
           className={screen.actionPanel ? "footer-actions open" : "footer-actions"}
           {...mouseTarget({ type: "actionsButton" }, send)}
