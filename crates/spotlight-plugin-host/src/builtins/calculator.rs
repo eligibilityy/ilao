@@ -69,7 +69,7 @@ struct Rates {
 }
 
 enum Job {
-    Answer { query: QueryId, text: String, at: Timestamp },
+    Answer { query: QueryId, text: String, at: Timestamp, missing_rate: bool },
     Refresh { run: RunId, at: Timestamp },
 }
 
@@ -107,9 +107,9 @@ impl Fetcher {
             let (mut latest_answer, mut refreshes, mut answers) = (None, vec![], 0);
             for job in std::iter::once(job).chain(inbox.try_iter()) {
                 match job {
-                    Job::Answer { query, text, at } => {
+                    Job::Answer { query, text, at, missing_rate } => {
                         answers += 1;
-                        latest_answer = Some((query, text, at));
+                        latest_answer = Some((query, text, at, missing_rate));
                     }
                     Job::Refresh { run, at } => refreshes.push((run, at)),
                 }
@@ -122,10 +122,10 @@ impl Fetcher {
                     (self.deliver)(Input::Answered { plugin: ID.into(), run, requests });
                 }
             }
-            if let Some((query, text, at)) = latest_answer {
+            if let Some((query, text, at, missing_rate)) = latest_answer {
                 let needed = {
                     let known = self.known.lock().unwrap();
-                    known.stale(at) && !known.tried_lately(at)
+                    (known.stale(at) || missing_rate) && !known.tried_lately(at)
                 };
                 if needed {
                     self.fetch(at);
@@ -183,7 +183,7 @@ impl Plugin for CalculatorPlugin {
         };
         let mut known = currency.known.lock().unwrap();
         let rates = known.rates.clone();
-        let Some(Calculated { result, used_currency }) =
+        let Some(Calculated { result, used_currency, missing_rate }) =
             calculated(&query.text, rates.as_ref(), currency.local.as_deref())
         else {
             return RootSearchAnswer::Now(vec![]);
@@ -193,9 +193,10 @@ impl Plugin for CalculatorPlugin {
         }
         known.last_query = query.text.clone();
         let fetching = known.queued_answers > 0;
-        if known.stale(query.at) && (fetching || !known.tried_lately(query.at)) {
+        if (known.stale(query.at) || missing_rate) && (fetching || !known.tried_lately(query.at)) {
             known.queued_answers += 1;
-            let _ = currency.jobs.send(Job::Answer { query: query.id, text: query.text.clone(), at: query.at });
+            let (id, text, at) = (query.id, query.text.clone(), query.at);
+            let _ = currency.jobs.send(Job::Answer { query: id, text, at, missing_rate });
             return RootSearchAnswer::Later;
         }
         RootSearchAnswer::Now(result.into_iter().collect())
@@ -215,6 +216,7 @@ impl Plugin for CalculatorPlugin {
 struct Calculated {
     result: Option<ResultSpec>,
     used_currency: bool,
+    missing_rate: bool,
 }
 
 fn answer_to(query: &str, rates: Option<&Rates>, local: Option<&str>) -> Option<ResultSpec> {
@@ -222,7 +224,7 @@ fn answer_to(query: &str, rates: Option<&Rates>, local: Option<&str>) -> Option<
 }
 
 fn calculated(written: &str, rates: Option<&Rates>, local: Option<&str>) -> Option<Calculated> {
-    let query = &with_currency_codes(written);
+    let query = &amount_first(&with_currency_codes(written));
     let expression = match local.and_then(|local| in_local_currency(query, local)) {
         Some(conversion) => conversion,
         None if looks_like_an_expression(query) => as_people_mean_it(query),
@@ -230,9 +232,11 @@ fn calculated(written: &str, rates: Option<&Rates>, local: Option<&str>) -> Opti
     };
     let mut context = fend_core::Context::new();
     let used_currency = Arc::new(AtomicBool::new(false));
+    let missing_rate = Arc::new(AtomicBool::new(false));
     context.set_exchange_rate_handler_v2(ExchangeRates {
         rates: rates.map(|r| r.rates.clone()).unwrap_or_default(),
         asked: used_currency.clone(),
+        missing: missing_rate.clone(),
     });
     let give_up_at = GiveUpAt(Instant::now() + CALCULATION_TIME_LIMIT);
     let answer = fend_core::evaluate_with_interrupt(&expression, &mut context, &give_up_at);
@@ -272,12 +276,13 @@ fn calculated(written: &str, rates: Option<&Rates>, local: Option<&str>) -> Opti
             ..ResultSpec::new(&to_copy, &title)
         })
     });
-    Some(Calculated { result, used_currency })
+    Some(Calculated { result, used_currency, missing_rate: missing_rate.load(Ordering::Relaxed) })
 }
 
 struct ExchangeRates {
     rates: BTreeMap<String, f64>,
     asked: Arc<AtomicBool>,
+    missing: Arc<AtomicBool>,
 }
 
 impl fend_core::ExchangeRateFnV2 for ExchangeRates {
@@ -289,7 +294,10 @@ impl fend_core::ExchangeRateFnV2 for ExchangeRates {
         self.asked.store(true, Ordering::Relaxed);
         match currency {
             "EUR" => Ok(1.0),
-            _ => self.rates.get(currency).copied().ok_or_else(|| format!("no rate for {currency}").into()),
+            _ => self.rates.get(currency).copied().ok_or_else(|| {
+                self.missing.store(true, Ordering::Relaxed);
+                format!("no rate for {currency}").into()
+            }),
         }
     }
 }
@@ -350,7 +358,7 @@ const CALCULATION_WORDS: &[&str] = &[
     "floor", "ceil", "round",
 ];
 
-const CODES_FEND_READS_AS_UNITS: &[&str] = &["khr", "kid", "mwk", "php"];
+const CODES_FEND_READS_AS_UNITS: &[&str] = &["khr", "mwk", "php"];
 
 fn with_currency_codes(query: &str) -> String {
     let mut out = String::with_capacity(query.len());
@@ -373,6 +381,19 @@ fn with_currency_codes(query: &str) -> String {
     }
     flush(&mut word, &mut out);
     out
+}
+
+fn amount_first(query: &str) -> String {
+    let trimmed = query.trim_start();
+    let Some((code, rest)) = trimmed.split_once(char::is_whitespace) else { return query.to_string() };
+    let rest = rest.trim_start();
+    let amount_ends = rest.find(|c: char| !(c.is_ascii_digit() || ".,".contains(c))).unwrap_or(rest.len());
+    let (amount, after) = rest.split_at(amount_ends);
+    let is_code = code.len() == 3 && code.chars().all(|c| c.is_ascii_alphabetic());
+    if amount.is_empty() || !is_code || !is_currency(code) {
+        return query.to_string();
+    }
+    format!("{amount} {code}{after}")
 }
 
 fn in_local_currency(query: &str, local: &str) -> Option<String> {
@@ -403,7 +424,11 @@ fn amount_in(text: &str) -> Option<Amount> {
 fn is_currency(code: &str) -> bool {
     let mut context = fend_core::Context::new();
     let asked = Arc::new(AtomicBool::new(false));
-    context.set_exchange_rate_handler_v2(ExchangeRates { rates: BTreeMap::new(), asked: asked.clone() });
+    context.set_exchange_rate_handler_v2(ExchangeRates {
+        rates: BTreeMap::new(),
+        asked: asked.clone(),
+        missing: Arc::default(),
+    });
     let _ = fend_core::evaluate(&format!("1 {code}"), &mut context);
     asked.load(Ordering::Relaxed)
 }

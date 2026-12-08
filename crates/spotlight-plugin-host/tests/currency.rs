@@ -3,7 +3,10 @@ mod common;
 use std::{fs, path::PathBuf, time::Duration};
 
 use common::{FakeNetwork, plugin_inbox};
-use spotlight_core::{Accessory, Amount, Money, Shortcut, testing::Harness};
+use spotlight_core::{
+    Accessory, Amount, Money, Shortcut,
+    testing::{Harness, START},
+};
 use spotlight_plugin_host::CalculatorPlugin;
 
 const RATES: &str = "https://open.er-api.com/v6/latest/EUR";
@@ -15,7 +18,7 @@ fn rates(date: &str, usd: f64) -> String {
         other => panic!("no time for {other}"),
     };
     format!(
-        r#"{{ "result": "success", "base_code": "EUR", "time_last_update_unix": {updated}, "rates": {{ "EUR": 1, "USD": {usd}, "GBP": 0.8, "AED": 4.0, "PHP": 60.0 }} }}"#
+        r#"{{ "result": "success", "base_code": "EUR", "time_last_update_unix": {updated}, "rates": {{ "EUR": 1, "USD": {usd}, "GBP": 0.8, "AED": 4.0, "PHP": 60.0, "KHR": 4000.0 }} }}"#
     )
 }
 
@@ -253,4 +256,34 @@ fn currency_codes_that_are_also_units_are_read_as_money() {
 
     ask(&mut launcher, "120 php to usd");
     assert_eq!(answer(&launcher), Some(("2.50 USD".into(), "120 php to usd · Rates updated 31 Dec".into())));
+}
+
+#[test]
+fn saved_rates_without_the_currency_asked_for_are_fetched_again() {
+    let data = AppData::new("missing");
+    fs::create_dir_all(&data.0).unwrap();
+    let saved = format!(r#"{{ "date": "2025-12-31", "fetched_at": {}, "rates": {{ "USD": 1.25 }} }}"#, START.0);
+    fs::write(data.0.join("rates.json"), saved).unwrap();
+    let network = FakeNetwork::answering(RATES, 200, &rates("2025-12-31", 1.25));
+    let mut launcher = data.launcher(&network);
+
+    ask(&mut launcher, "100 khr");
+    launcher.wait_for_answer();
+
+    assert_eq!(answer(&launcher), Some(("0.03 EUR".into(), "100 khr · Rates updated 31 Dec".into())));
+    assert_eq!(network.sent_to(), [RATES]);
+}
+
+#[test]
+fn the_currency_can_come_before_the_amount() {
+    let data = AppData::new("code-first");
+    let network = FakeNetwork::answering(RATES, 200, &rates("2025-12-31", 1.25));
+    let mut launcher = data.launcher(&network);
+
+    ask(&mut launcher, "usd 2");
+    launcher.wait_for_answer();
+    assert_eq!(answer(&launcher), Some(("1.60 EUR".into(), "usd 2 · Rates updated 31 Dec".into())));
+
+    ask(&mut launcher, "php 120 to usd");
+    assert_eq!(answer(&launcher), Some(("2.50 USD".into(), "php 120 to usd · Rates updated 31 Dec".into())));
 }
