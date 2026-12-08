@@ -329,9 +329,13 @@ impl ActionSpec {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Ranking {
+    /// Matched and ranked by its title against what was typed, with Frecency.
     #[default]
     ByTitle,
+    /// Shown first, in the Plugin's order: the Plugin matched it to the query itself.
     FromQuery,
+    /// Shown after every other Result but Fallback Commands, in the Plugin's order.
+    Last,
 }
 
 #[derive(Debug, Clone, PartialEq)]

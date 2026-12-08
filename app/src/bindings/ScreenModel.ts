@@ -6,4 +6,8 @@ import type { Theme } from "./Theme";
 import type { Toast } from "./Toast";
 import type { View } from "./View";
 
-export type ScreenModel = { visible: boolean, busy: boolean, view: View, actionPanel: ActionPanel | null, actionPanelShortcut: Shortcut, toast: Toast | null, confirmation: Confirmation | null, theme: Theme, };
+export type ScreenModel = { visible: boolean, busy: boolean, view: View, actionPanel: ActionPanel | null, actionPanelShortcut: Shortcut, toast: Toast | null, confirmation: Confirmation | null, 
+/**
+ * Only `confirmation` shows, without the search box or Results behind it, in a window shrunk to it.
+ */
+onlyConfirmation: boolean, theme: Theme, };

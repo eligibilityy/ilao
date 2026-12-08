@@ -98,6 +98,13 @@ export default function App() {
   const panel = useLeaving(openPanel);
 
   if (!screen) return null;
+  if (screen.onlyConfirmation && screen.confirmation) {
+    return (
+      <main className="launcher alone">
+        <ConfirmDialog confirmation={screen.confirmation} alone send={send} />
+      </main>
+    );
+  }
   const root = screen.view;
   const title = root.type === "command" ? root.title : null;
 

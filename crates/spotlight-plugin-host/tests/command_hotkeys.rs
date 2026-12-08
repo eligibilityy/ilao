@@ -180,6 +180,7 @@ fn a_command_that_asks_first_shows_only_its_question_and_esc_hides_it() {
     wait_until(&mut launcher, |l| l.screen().confirmation.is_some());
     assert!(launcher.screen().visible);
     assert_eq!(launcher.screen().confirmation.expect("a question").title, "Shut down your PC?");
+    assert!(launcher.screen().only_confirmation);
 
     launcher.press(Key::Escape);
     assert!(!launcher.screen().visible);
@@ -312,4 +313,16 @@ fn settings_shows_a_hotkey_lost_to_a_clash_dimmed_and_says_who_has_it() {
     let detail = launcher.screen().list().detail.clone().expect("a detail pane");
     let hotkey = detail.metadata.into_iter().find(|m| m.label == "Hotkey");
     assert_eq!(hotkey.map(|m| m.text), Some("Ctrl+Alt+V, already the Hotkey for Clipboard History".to_string()));
+}
+
+#[test]
+fn a_question_asked_by_hotkey_with_the_launcher_open_shows_over_it() {
+    let mut launcher = launcher_with_hotkeys(&[("system/shut-down", "Ctrl+Alt+End")]);
+    launcher.command_hotkey_registered("Ctrl+Alt+End");
+    launcher.hotkey();
+
+    launcher.press_command_hotkey("Ctrl+Alt+End");
+    wait_until(&mut launcher, |l| l.screen().confirmation.is_some());
+
+    assert!(!launcher.screen().only_confirmation);
 }

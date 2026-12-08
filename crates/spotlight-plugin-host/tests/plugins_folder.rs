@@ -201,3 +201,26 @@ fn an_icon_outside_the_plugins_folder_is_reported_and_not_loaded() {
         assert_eq!(command_icon(&launcher), None, "{test}");
     }
 }
+
+#[test]
+fn a_question_asked_by_hotkey_grows_into_the_launcher_when_its_command_leaves_it_open() {
+    let folder = Folder::new("asks");
+    let manifest = r#"{ "id": "asker", "name": "Asker", "apiVersion": 1,
+        "commands": [{ "id": "ask", "title": "Ask Me", "confirm": { "title": "Sure?", "confirmTitle": "Yes" } }] }"#;
+    folder.add("asker", manifest, r#"export default { commands: { ask: () => { throw new Error("no"); } } };"#);
+    let (mut launcher, _) = folder.load();
+    launcher.press(Key::Escape);
+    launcher.settings_file(r#"{ "hotkeys": { "asker/ask": "Ctrl+Alt+A" } }"#);
+    launcher.command_hotkey_registered("Ctrl+Alt+A");
+
+    launcher.press_command_hotkey("Ctrl+Alt+A");
+    assert!(launcher.screen().only_confirmation);
+
+    launcher.press(Key::Enter);
+    launcher.wait_for_run_answer();
+
+    let screen = launcher.screen();
+    assert!(screen.visible, "the failure shows in the launcher");
+    assert!(!screen.only_confirmation);
+    assert_eq!(screen.root_search().query, "");
+}

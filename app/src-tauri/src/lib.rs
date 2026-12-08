@@ -29,7 +29,7 @@ use spotlight_windows::{
     window::{disable_alt_menu, set_cloaked, show_on_top_without_focus},
 };
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
     http::{Response, StatusCode, header},
     menu::{CheckMenuItem, Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -53,6 +53,7 @@ struct Shell {
     launcher: Mutex<Launcher>,
     frecency_saver: frecency_file::Saver,
     home: Mutex<PhysicalPosition<i32>>,
+    only_confirmation: AtomicBool,
     previous_app: Arc<Mutex<Option<isize>>>,
     painted: AtomicBool,
     suspended: AtomicBool,
@@ -89,6 +90,7 @@ fn update(app: &AppHandle, change: impl FnOnce(&mut Launcher) -> Vec<Effect>) {
         (effects, launcher.screen())
     };
     let _ = app.emit("screen", &screen);
+    fit_to_screen(app, &screen);
     for effect in effects {
         apply(app, effect);
     }
@@ -321,9 +323,31 @@ struct PluginsWatcher(#[allow(dead_code)] Option<FolderWatcher>);
 
 struct SettingsWatcher(#[allow(dead_code)] Option<FolderWatcher>);
 
+const LAUNCHER_SIZE: LogicalSize<f64> = LogicalSize::new(750.0, 475.0);
+const CONFIRMATION_SIZE: LogicalSize<f64> = LogicalSize::new(380.0, 168.0);
+
+fn fit_to_screen(app: &AppHandle, screen: &ScreenModel) {
+    let alone = screen.only_confirmation;
+    if app.state::<Shell>().only_confirmation.swap(alone, Ordering::AcqRel) == alone {
+        return;
+    }
+    let w = main_window(app);
+    let _ = w.set_size(if alone { CONFIRMATION_SIZE } else { LAUNCHER_SIZE });
+    if screen.visible {
+        let _ = w.set_position(home_of(app, &w));
+    }
+}
+
+fn home_of(app: &AppHandle, w: &WebviewWindow) -> PhysicalPosition<i32> {
+    let home = *app.state::<Shell>().home.lock().unwrap();
+    let launcher_width = LAUNCHER_SIZE.to_physical::<i32>(w.scale_factor().unwrap_or(1.0)).width;
+    let width = w.outer_size().map_or(launcher_width, |s| s.width as i32);
+    PhysicalPosition::new(home.x + (launcher_width - width) / 2, home.y)
+}
+
 fn move_home(app: &AppHandle) {
     let w = main_window(app);
-    let _ = w.set_position(*app.state::<Shell>().home.lock().unwrap());
+    let _ = w.set_position(home_of(app, &w));
     let _ = w.set_focus();
     focus::take_focus(hwnd_of(&w));
     let _ = app.emit("focus-search", ());
@@ -499,6 +523,7 @@ pub fn run() {
                 launcher: Mutex::new(Launcher::new(plugins, frecency_file::load(&frecency_path))),
                 frecency_saver: frecency_file::Saver::new(frecency_path),
                 home: Mutex::new(PhysicalPosition::new(0, 0)),
+                only_confirmation: AtomicBool::new(false),
                 previous_app,
                 painted: AtomicBool::new(false),
                 suspended: AtomicBool::new(false),

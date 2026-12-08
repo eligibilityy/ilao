@@ -3,7 +3,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use spotlight_core::{
     Icon, Input, Shortcut, Symbol,
     protocol::{
-        ActionRun, ActionSpec, Answer, CommandSpec, Manifest, Plugin, QueryId, Request, ResultSpec, ViewAnswer,
+        ActionRun, ActionSpec, Answer, CommandSpec, Manifest, Plugin, QueryId, Ranking, Request, ResultSpec,
+        RootSearchAnswer, RootSearchQuery, SettingKind, SettingSpec, SettingValue, SettingValues, ViewAnswer,
         ViewQuery, ViewSpec,
     },
 };
@@ -13,6 +14,9 @@ use crate::{FileIndex, FoundFile, typescript::Deliver};
 const ID: &str = "files";
 const SEARCH_FILES: &str = "search-files";
 const LIMIT: usize = 50;
+const ROOT_SEARCH_LIMIT: usize = 3;
+const ROOT_SEARCH_FROM: usize = 3;
+const IN_ROOT_SEARCH: &str = "root-search";
 const INSTALL_EVERYTHING: &str = "install-everything";
 const EVERYTHING_SITE: &str = "https://www.voidtools.com/";
 
@@ -22,7 +26,13 @@ const COPY_PATH: &str = "copy-path";
 const OPEN_WITH: &str = "open-with";
 
 pub struct FileSearchPlugin {
-    searches: Sender<(QueryId, String)>,
+    searches: Sender<Search>,
+    in_root_search: bool,
+}
+
+enum Search {
+    View(QueryId, String),
+    Root(QueryId, String),
 }
 
 impl FileSearchPlugin {
@@ -32,18 +42,31 @@ impl FileSearchPlugin {
             .name("file search".into())
             .spawn(move || serve(index.as_ref(), &inbox, &deliver))
             .expect("the file search thread starts");
-        Self { searches }
+        Self { searches, in_root_search: true }
     }
 }
 
-fn serve(index: &dyn FileIndex, inbox: &Receiver<(QueryId, String)>, deliver: &Deliver) {
+fn serve(index: &dyn FileIndex, inbox: &Receiver<Search>, deliver: &Deliver) {
     while let Ok(search) = inbox.recv() {
-        let (query, text) = inbox.try_iter().last().unwrap_or(search);
-        let results = match index.search(&text, LIMIT) {
-            Ok(files) => files.into_iter().map(file_result).collect(),
-            Err(_) => vec![install_everything()],
-        };
-        deliver(Input::ViewResults { plugin: ID.into(), query, list: ViewSpec::searched(results) });
+        let (mut view, mut root) = (None, None);
+        for search in std::iter::once(search).chain(inbox.try_iter()) {
+            match search {
+                Search::View(query, text) => view = Some((query, text)),
+                Search::Root(query, text) => root = Some((query, text)),
+            }
+        }
+        if let Some((query, text)) = root {
+            let files = index.search(&text, ROOT_SEARCH_LIMIT).unwrap_or_default();
+            let results = files.into_iter().map(|f| ResultSpec { ranking: Ranking::Last, ..file_result(f) }).collect();
+            deliver(Input::RootSearchResults { plugin: ID.into(), query, results });
+        }
+        if let Some((query, text)) = view {
+            let results = match index.search(&text, LIMIT) {
+                Ok(files) => files.into_iter().map(file_result).collect(),
+                Err(_) => vec![install_everything()],
+            };
+            deliver(Input::ViewResults { plugin: ID.into(), query, list: ViewSpec::searched(results) });
+        }
     }
 }
 
@@ -57,17 +80,39 @@ impl Plugin for FileSearchPlugin {
                     .view("f")
                     .described("Finds files by name with Windows Search."),
             ],
+            root_search: true,
+            settings: vec![SettingSpec {
+                id: IN_ROOT_SEARCH.into(),
+                title: "Root Search".into(),
+                kind: SettingKind::Checkbox { label: Some("Show files in Root Search".into()) },
+                default: Some(SettingValue::Checked(true)),
+            }],
             ..Manifest::default()
         }
         .described("Searches the files on this PC.")
         .with_icon_and_color(Symbol::File, "#3e63dd")
     }
 
+    fn settings_changed(&mut self, values: &SettingValues) {
+        if let Some(SettingValue::Checked(on)) = values.get(IN_ROOT_SEARCH) {
+            self.in_root_search = *on;
+        }
+    }
+
+    fn root_search(&mut self, query: &RootSearchQuery) -> RootSearchAnswer {
+        let text = query.text.trim();
+        if !self.in_root_search || text.chars().count() < ROOT_SEARCH_FROM {
+            return RootSearchAnswer::Now(vec![]);
+        }
+        let _ = self.searches.send(Search::Root(query.id, text.into()));
+        RootSearchAnswer::Later
+    }
+
     fn view_results(&mut self, query: &ViewQuery) -> ViewAnswer {
         if query.text.trim().is_empty() {
             return ViewAnswer::Now(ViewSpec::searched(vec![hint()]));
         }
-        let _ = self.searches.send((query.id, query.text.clone()));
+        let _ = self.searches.send(Search::View(query.id, query.text.clone()));
         ViewAnswer::Later
     }
 

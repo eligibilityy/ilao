@@ -259,6 +259,8 @@ pub struct ScreenModel {
     pub action_panel_shortcut: Shortcut,
     pub toast: Option<Toast>,
     pub confirmation: Option<Confirmation>,
+    /// Only `confirmation` shows, without the search box or Results behind it, in a window shrunk to it.
+    pub only_confirmation: bool,
     pub theme: Theme,
 }
 
@@ -882,6 +884,7 @@ impl Launcher {
             action_panel_shortcut: actions::action_panel_shortcut(),
             toast: self.toast.clone(),
             confirmation: self.confirmation_screen(),
+            only_confirmation: self.asking_alone(),
             theme: self.theme.clone(),
         }
     }

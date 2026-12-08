@@ -22,6 +22,7 @@ pub(crate) struct Confirming {
     result: RootResult,
     index: usize,
     by_hotkey: bool,
+    alone: bool,
 }
 
 pub(crate) struct OpenActionPanel {
@@ -169,6 +170,10 @@ impl Launcher {
         }
     }
 
+    pub(crate) fn asking_alone(&self) -> bool {
+        self.confirming.as_ref().is_some_and(|c| c.alone)
+    }
+
     pub(crate) fn confirmation_screen(&self) -> Option<Confirmation> {
         let confirming = self.confirming.as_ref()?;
         confirming.result.actions.get(confirming.index)?.confirm.clone()
@@ -178,7 +183,7 @@ impl Launcher {
         let Some(action) = result.actions.get(index) else { return vec![] };
         self.action_panel = None;
         if action.confirm.is_some() {
-            self.confirming = Some(Confirming { result, index, by_hotkey: false });
+            self.confirming = Some(Confirming { result, index, by_hotkey: false, alone: false });
             return vec![];
         }
         self.run_confirmed(result, index)
@@ -186,8 +191,10 @@ impl Launcher {
 
     pub(crate) fn run_by_hotkey(&mut self, result: RootResult, index: usize) -> Vec<Effect> {
         let effects = self.run_action(result, index);
+        let hidden = !self.visible;
         if let Some(confirming) = self.confirming.as_mut() {
             confirming.by_hotkey = true;
+            confirming.alone = hidden;
         }
         effects
     }

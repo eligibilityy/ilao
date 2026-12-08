@@ -100,6 +100,7 @@ fn opening_the_command_from_root_search_keeps_that_query_for_going_back() {
     assert_eq!(launcher.screen().list().query, "");
 
     launcher.press(Key::Escape);
+    launcher.wait_for_answer();
     assert_eq!(launcher.screen().root_search().query, "search fi");
     assert_eq!(launcher.titles()[0], "Search Files");
 }
@@ -225,4 +226,55 @@ fn typing_on_before_the_box_catches_up_keeps_the_letters_after_the_keyword() {
     assert_eq!(launcher.screen().list().query, "holi");
     assert_ne!(launcher.screen().list().query_revision, revision);
     assert_eq!(launcher.titles(), ["holiday.png"]);
+}
+
+const VOICE_NOTES: &[&str] = &[
+    r"C:\Users\Eli\Documents\voice-memo-1.m4a",
+    r"C:\Users\Eli\Documents\voice-memo-2.m4a",
+    r"C:\Users\Eli\Documents\voice-memo-3.m4a",
+    r"C:\Users\Eli\Documents\voice-memo-4.m4a",
+];
+
+fn searched(launcher: &mut Harness, query: &str) -> Vec<String> {
+    launcher.type_text(query);
+    launcher.wait_for_answer();
+    launcher.titles()
+}
+
+#[test]
+fn root_search_shows_up_to_three_files_after_everything_else() {
+    let mut launcher = launcher_with(FakeFiles::with(VOICE_NOTES));
+
+    let titles = searched(&mut launcher, "voice");
+
+    assert_eq!(titles, ["Voice Recorder", "voice-memo-1.m4a", "voice-memo-2.m4a", "voice-memo-3.m4a"]);
+    assert_eq!(launcher.screen().root_search().selected, Some(0));
+}
+
+#[test]
+fn root_search_shows_no_files_for_fewer_than_three_characters() {
+    let mut launcher = launcher_with(FakeFiles::with(VOICE_NOTES));
+    launcher.type_text("vo");
+
+    assert_eq!(launcher.titles()[0], "Voice Recorder", "shown at once, without waiting for File Search");
+    assert!(!launcher.titles().iter().any(|t| t.starts_with("voice-memo")), "{:?}", launcher.titles());
+}
+
+#[test]
+fn files_in_root_search_can_be_turned_off_in_file_searchs_settings() {
+    let mut launcher = launcher_with(FakeFiles::with(VOICE_NOTES));
+    launcher.settings_file(r#"{ "plugins": { "files": { "root-search": false } } }"#);
+
+    launcher.type_text("voice");
+
+    assert_eq!(launcher.titles(), ["Voice Recorder"]);
+}
+
+#[test]
+fn without_everything_root_search_shows_no_files_and_no_hint() {
+    let mut launcher = launcher_with_index(Box::new(NoFiles));
+
+    let titles = searched(&mut launcher, "voice");
+
+    assert_eq!(titles, ["Voice Recorder"]);
 }

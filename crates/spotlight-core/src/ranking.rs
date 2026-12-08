@@ -22,6 +22,7 @@ enum Step {
 pub(crate) fn rank(query: &str, results: Vec<RootResult>, frecency: &Frecency, now: Timestamp) -> Vec<RootResult> {
     let (mut from_query, results): (Vec<_>, Vec<_>) =
         results.into_iter().partition(|r| r.ranking == Ranking::FromQuery);
+    let (last, results): (Vec<_>, Vec<_>) = results.into_iter().partition(|r| r.ranking == Ranking::Last);
     let pattern = Pattern::parse(query, CaseMatching::Ignore, Normalization::Smart);
     let mut matcher = Matcher::new(Config::DEFAULT);
     let mut buf = vec![];
@@ -53,6 +54,7 @@ pub(crate) fn rank(query: &str, results: Vec<RootResult>, frecency: &Frecency, n
             .then(ra.row.title.to_lowercase().cmp(&rb.row.title.to_lowercase()))
     });
     from_query.extend(scored.into_iter().map(|(_, _, r)| r));
+    from_query.extend(last);
     from_query
 }
 
