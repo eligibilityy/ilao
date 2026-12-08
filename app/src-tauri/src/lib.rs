@@ -489,29 +489,13 @@ pub fn run() {
             let id = request.uri().path().trim_start_matches('/');
             let id = percent_encoding::percent_decode_str(id).decode_utf8_lossy().into_owned();
             if id.starts_with(image_files::PREFIX) {
-                std::thread::spawn(move || {
-                    let response = match image_files::read(&id) {
-                        Some((kind, bytes)) => Response::builder()
-                            .header(header::CONTENT_TYPE, kind)
-                            .header(header::CACHE_CONTROL, "max-age=60")
-                            .body(bytes),
-                        None => Response::builder().status(StatusCode::NOT_FOUND).body(vec![]),
-                    };
-                    responder.respond(response.expect("a valid response"));
-                });
+                std::thread::spawn(move || responder.respond(served(image_files::read(&id), "max-age=60")));
                 return;
             }
             icons.load(
                 id,
                 Box::new(move |png| {
-                    let response = match png {
-                        Some(png) => Response::builder()
-                            .header(header::CONTENT_TYPE, "image/png")
-                            .header(header::CACHE_CONTROL, "max-age=86400")
-                            .body(png.to_vec()),
-                        None => Response::builder().status(StatusCode::NOT_FOUND).body(vec![]),
-                    };
-                    responder.respond(response.expect("a valid response"));
+                    responder.respond(served(png.map(|png| ("image/png", png.to_vec())), "max-age=86400"));
                 }),
             );
         })
@@ -780,4 +764,15 @@ fn add_tray(app: &tauri::App) -> tauri::Result<()> {
 fn now() -> Timestamp {
     let since_1970 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     Timestamp(since_1970.as_millis() as u64)
+}
+
+fn served(found: Option<(&str, Vec<u8>)>, cache_control: &str) -> Response<Vec<u8>> {
+    let response = match found {
+        Some((kind, bytes)) => Response::builder()
+            .header(header::CONTENT_TYPE, kind)
+            .header(header::CACHE_CONTROL, cache_control)
+            .body(bytes),
+        None => Response::builder().status(StatusCode::NOT_FOUND).body(vec![]),
+    };
+    response.expect("a valid response")
 }

@@ -9,10 +9,20 @@ const KINDS: &[(&str, &str)] = &[
     ("bmp", "image/bmp"),
 ];
 
+pub const LARGEST: u64 = 64 * 1024 * 1024;
+
 pub fn read(id: &str) -> Option<(&'static str, Vec<u8>)> {
-    let path = std::path::Path::new(id.strip_prefix(PREFIX)?);
+    let path = id.strip_prefix(PREFIX)?;
+    let on_a_drive = matches!(path.as_bytes(), [letter, b':', b'\\' | b'/', ..] if letter.is_ascii_alphabetic());
+    if !on_a_drive {
+        return None;
+    }
+    let path = std::path::Path::new(path);
     let extension = path.extension()?.to_str()?.to_ascii_lowercase();
     let (_, kind) = KINDS.iter().find(|(known, _)| *known == extension)?;
+    if std::fs::metadata(path).ok()?.len() > LARGEST {
+        return None;
+    }
     Some((kind, std::fs::read(path).ok()?))
 }
 
@@ -63,6 +73,23 @@ mod tests {
 
         assert_eq!(read(&format!("{PREFIX}{}", path.display())), None);
         assert_eq!(read(&path.display().to_string()), None);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn network_paths_are_never_reached() {
+        assert_eq!(read(&format!(r"{PREFIX}\\server\share\shot.png")), None);
+        assert_eq!(read(&format!("{PREFIX}//server/share/shot.png")), None);
+        assert_eq!(read(&format!(r"{PREFIX}relative\shot.png")), None);
+    }
+
+    #[test]
+    fn an_image_too_big_to_show_is_not_read() {
+        let folder = folder("big");
+        let path = folder.join("huge.png");
+        std::fs::File::create(&path).unwrap().set_len(LARGEST + 1).unwrap();
+
+        assert_eq!(read(&format!("{PREFIX}{}", path.display())), None);
         let _ = std::fs::remove_dir_all(folder);
     }
 }

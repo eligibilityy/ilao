@@ -395,3 +395,13 @@ fn an_image_is_described_by_its_dimensions_and_file_size() {
     let shown: Vec<_> = metadata.iter().map(|m| (m.label.as_str(), m.text.as_str())).collect();
     assert_eq!(shown, [("Type", "Image"), ("Dimensions", "1920 × 1080"), ("File size", "2.5 KB")]);
 }
+
+#[test]
+fn a_file_size_just_under_a_megabyte_reads_as_a_megabyte() {
+    let mut launcher = launcher_with_builtins();
+    launcher.copied(Copied::Image { png: vec![0; 1_048_525], width: 10, height: 10 });
+    open_history(&mut launcher, "");
+
+    let metadata = launcher.screen().list().detail.clone().expect("a detail pane").metadata;
+    assert_eq!(metadata.last().map(|m| m.text.as_str()), Some("1 MB"));
+}
