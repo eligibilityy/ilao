@@ -325,10 +325,12 @@ impl Launcher {
         if self.query.is_empty() {
             return vec![];
         }
+        let one_word = !self.query.trim().contains(char::is_whitespace);
         let mut fallbacks = vec![];
         for plugin in 0..self.plugins.len() {
             let manifest = self.manifest_of(plugin);
-            fallbacks.extend(manifest.fallbacks.clone().into_iter().map(|f| RootResult {
+            let offered = manifest.fallbacks.clone().into_iter().filter(|f| one_word || !f.single_word);
+            fallbacks.extend(offered.map(|f| RootResult {
                 row: ResultRow {
                     id: result_id(&manifest.id, &f.id),
                     title: f.title.replace("{query}", &self.query),

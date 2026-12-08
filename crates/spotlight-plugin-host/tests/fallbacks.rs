@@ -21,6 +21,7 @@ impl Plugin for WebSearch {
                 id: "search".into(),
                 title: "Search the Web for {query}".into(),
                 icon: None,
+                single_word: false,
             }],
             ..Manifest::default()
         }

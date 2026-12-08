@@ -216,7 +216,13 @@
           "default": null
         },
         "id": {
+          "description": "The Command it runs with what was typed. A View Command opens with it as its search text.",
           "type": "string"
+        },
+        "singleWord": {
+          "description": "Offered only when what was typed is a single word.",
+          "type": "boolean",
+          "default": false
         },
         "title": {
           "type": "string"

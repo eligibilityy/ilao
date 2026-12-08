@@ -22,7 +22,12 @@ impl Plugin for Photos {
             id: "photos".into(),
             name: "Photo Library".into(),
             commands: vec![CommandSpec::new("browse", "Browse Photos").view("photos")],
-            fallbacks: vec![FallbackSpec { id: "find".into(), title: "Find Photos of {query}".into(), icon: None }],
+            fallbacks: vec![FallbackSpec {
+                id: "find".into(),
+                title: "Find Photos of {query}".into(),
+                icon: None,
+                single_word: false,
+            }],
             root_search: true,
             ..Manifest::default()
         }

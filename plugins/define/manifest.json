@@ -1,0 +1,20 @@
+{
+  "$schema": "../../crates/spotlight-core/plugins/manifest.schema.json",
+  "id": "define",
+  "name": "Define",
+  "apiVersion": 1,
+  "description": "Looks up what an English word means.",
+  "icon": { "type": "symbol", "symbol": "book" },
+  "color": "#8e4ec6",
+  "commands": [
+    {
+      "id": "define",
+      "title": "Define Word",
+      "description": "Shows a word's meanings, with examples.",
+      "mode": "view",
+      "keyword": "define"
+    }
+  ],
+  "fallbacks": [{ "id": "define", "title": "Define \"{query}\"", "singleWord": true }],
+  "permissions": ["network", "clipboard-write", "open"]
+}

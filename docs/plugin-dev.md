@@ -80,7 +80,7 @@ Logos are trademarks: use one only for the service it names. A logo on a light c
 
 ## Accessories
 
-A Result may show small pieces of information at the right of its row, before its Keyword and the label saying where it comes from. Each is `text` (muted), a `tag` (a small rounded label, tinted with an optional `color`), `keys` (key caps) or a `state` (on or off, drawn as a small switch):
+A Result may show small pieces of information at the right of its row, before its Keyword and the label saying where it comes from. Each is `text` (muted), a `tag` (a small rounded label, tinted with an optional `color`), `keys` (key caps) or a `state` (on or off, drawn as a small switch) or a `countdown` (the time left until `until`, in milliseconds since 1970, ticking as it's shown):
 
 ```tsx
 <List.Item
@@ -90,6 +90,7 @@ A Result may show small pieces of information at the right of its row, before it
     { type: "tag", text: "Shared", color: "#30a46c" },
     { type: "keys", keys: ["Ctrl", "Alt", "R"] },
     { type: "state", on: true },
+    { type: "countdown", until: Date.now() + 5 * 60_000 },
   ]}
 />
 ```
@@ -109,3 +110,16 @@ Grid cells don't show them. A tag colour that isn't hex makes the View fail with
 A Result with `answer: true` is drawn large, as the answer to what was typed, the way the calculator shows `= 4`. Give it `ranking: "fromQuery"` too, so it stays where the Plugin put it.
 
 A symbol that isn't on the list, or a colour that isn't hex, makes the View fail with a toast naming it.
+
+## Fetching from the web
+
+With the `network` Permission, `fetch(url, { method, headers, body })` from `@spotlight/api` sends a request and resolves to `{ status, ok, text(), json() }`. Any status is an answer; it rejects only when none came, such as after 10 seconds. Waiting doesn't count against the Plugin's time limit. There's no streaming and none of the browser's other `fetch` options.
+
+```ts
+const response = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${word}`);
+if (response.ok) show(await response.json<Entry[]>());
+```
+
+## Fallback Commands
+
+A Fallback Command is offered below every Root Search, with `{query}` in its title replaced by what was typed. `"singleWord": true` offers it only when that's a single word. A Fallback whose `id` names a View Command opens that View with what was typed as its search text.

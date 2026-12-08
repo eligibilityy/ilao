@@ -89,6 +89,7 @@ fn a_fallback_command_shows_its_own_icon() {
             id: "google".into(),
             title: "Search Google for {query}".into(),
             icon: Some(google.clone()),
+            single_word: false,
         }],
         ..Manifest::default()
     };

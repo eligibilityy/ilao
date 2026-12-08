@@ -35,6 +35,7 @@ impl Plugin for Bangs {
                 id: "google".into(),
                 title: "Search Google for {query}".into(),
                 icon: None,
+                single_word: false,
             }],
             ..Manifest::default()
         }

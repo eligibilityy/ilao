@@ -673,11 +673,16 @@ pub enum CommandMode {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FallbackSpec {
+    /// The Command it runs with what was typed. A View Command opens with it as its search text.
     pub id: String,
     pub title: String,
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub icon: Option<Icon>,
+    /// Offered only when what was typed is a single word.
+    #[serde(default, rename = "singleWord")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub single_word: bool,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]

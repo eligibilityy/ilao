@@ -110,12 +110,12 @@ fn ctrl_enter_copies_the_url() {
 }
 
 #[test]
-fn search_google_ends_every_root_search() {
+fn the_fallback_commands_end_every_root_search_search_google_first() {
     let mut launcher = launcher_with_builtins();
     launcher.hotkey();
     launcher.type_text("disc");
-    wait_until(&mut launcher, |l| l.titles().last().is_some_and(|t| t.starts_with("Search Google")));
-    assert_eq!(launcher.titles(), ["Discord", "Search Google for disc"]);
+    wait_until(&mut launcher, |l| l.titles().last().is_some_and(|t| t.starts_with("Define")));
+    assert_eq!(launcher.titles(), ["Discord", "Search Google for disc", r#"Define "disc""#]);
 
     launcher.press(Key::Down);
     run_selected(&mut launcher);

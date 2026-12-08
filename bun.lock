@@ -41,6 +41,13 @@
         "simple-icons": "16.40.0",
       },
     },
+    "plugins/define": {
+      "name": "@spotlight/plugin-define",
+      "version": "0.1.0",
+      "dependencies": {
+        "@spotlight/api": "workspace:*",
+      },
+    },
     "plugins/emoji": {
       "name": "@spotlight/plugin-emoji",
       "version": "0.1.0",
@@ -122,6 +129,8 @@
     "@spotlight/app": ["@spotlight/app@workspace:app"],
 
     "@spotlight/plugin-bangs": ["@spotlight/plugin-bangs@workspace:plugins/bangs"],
+
+    "@spotlight/plugin-define": ["@spotlight/plugin-define@workspace:plugins/define"],
 
     "@spotlight/plugin-emoji": ["@spotlight/plugin-emoji@workspace:plugins/emoji"],
 

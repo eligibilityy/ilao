@@ -226,6 +226,12 @@ impl Launcher {
             effects.push(Effect::SaveFrecency(self.frecency.clone()));
             return effects;
         }
+        if let Source::Fallback { plugin, command_id } = &result.source
+            && let Some(command) = self.view_command(*plugin, command_id)
+        {
+            let typed = self.query.trim().to_string();
+            return self.open_view(*plugin, command, None, typed, self.query.clone(), false);
+        }
         if matches!(result.source, Source::ViewResult { .. }) && self.form_refuses() {
             return vec![];
         }
