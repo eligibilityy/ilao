@@ -184,7 +184,11 @@ impl Launcher {
         let categories = &state.pages.categories;
         let (specs, hits): (Vec<ResultSpec>, Vec<(usize, usize)>) = if self.query.is_empty() {
             let rows = categories.get(state.category).map_or(&[][..], |c| &c.rows);
-            (rows.iter().map(|r| r.result.clone()).collect(), vec![])
+            let page = rows.iter().map(|r| ResultSpec {
+                section: Some(r.result.section.clone().unwrap_or_default()),
+                ..r.result.clone()
+            });
+            (page.collect(), vec![])
         } else {
             let mut places: Vec<(usize, usize)> = vec![];
             let mut later: Vec<(usize, usize)> = vec![];
@@ -207,7 +211,7 @@ impl Launcher {
                     let result = &category.rows[*r].result;
                     let subtitle =
                         if *r == 0 && category.group.is_some() { "Plugin".into() } else { category.title.clone() };
-                    ResultSpec { subtitle, accessories: vec![], ..result.clone() }
+                    ResultSpec { subtitle, accessories: vec![], section: None, ..result.clone() }
                 })
                 .collect();
             (specs, hits)

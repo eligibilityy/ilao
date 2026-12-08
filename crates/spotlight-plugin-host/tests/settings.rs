@@ -156,7 +156,7 @@ fn the_tray_menus_settings_item_opens_settings_at_general() {
 }
 
 #[test]
-fn the_sidebar_lists_general_appearance_every_plugin_by_name_then_advanced_and_about() {
+fn the_sidebar_lists_general_themes_every_plugin_by_name_then_advanced_and_about() {
     let mut launcher = launcher();
 
     open_settings(&mut launcher);
@@ -166,7 +166,7 @@ fn the_sidebar_lists_general_appearance_every_plugin_by_name_then_advanced_and_a
         sidebar(&launcher),
         [
             (None, "General".into()),
-            (None, "Appearance".into()),
+            (None, "Themes".into()),
             (plugins.clone(), "Apps".into()),
             (plugins.clone(), "Calculator".into()),
             (plugins.clone(), "Spotlight".into()),
@@ -178,6 +178,35 @@ fn the_sidebar_lists_general_appearance_every_plugin_by_name_then_advanced_and_a
 }
 
 #[test]
+fn the_window_is_wider_while_settings_is_open() {
+    let mut launcher = launcher();
+    launcher.hotkey();
+    assert!(!launcher.screen().wide);
+
+    open_settings(&mut launcher);
+    assert!(launcher.screen().wide);
+    launcher.type_over("hot");
+    assert!(launcher.screen().wide, "searching Settings keeps its size");
+
+    launcher.press(Key::Escape);
+    launcher.press(Key::Escape);
+    assert!(!launcher.screen().wide);
+}
+
+#[test]
+fn a_plugins_page_puts_its_commands_and_its_settings_under_headings() {
+    let mut launcher = launcher_with_builtins();
+    open_settings(&mut launcher);
+
+    go_to(&mut launcher, "Clipboard History");
+
+    let sections: Vec<(String, usize)> =
+        launcher.screen().list().sections.iter().map(|s| (s.title.clone(), s.start)).collect();
+    let settings_at = launcher.titles().iter().position(|t| t == "Keep Copies For (Days)").expect("a Plugin setting");
+    assert_eq!(sections, [("".into(), 0), ("Commands".into(), 1), ("Settings".into(), settings_at)]);
+}
+
+#[test]
 fn the_general_page_holds_the_hotkey_and_start_at_login() {
     let mut launcher = launcher();
     launcher.no_settings_file();
@@ -186,6 +215,8 @@ fn the_general_page_holds_the_hotkey_and_start_at_login() {
     open_settings(&mut launcher);
 
     assert_eq!(launcher.titles(), ["Hotkey", "Start at Login"]);
+    let sections: Vec<String> = launcher.screen().list().sections.iter().map(|s| s.title.clone()).collect();
+    assert_eq!(sections, [""], "one card, under the page's own title");
     assert_eq!(kinds(&launcher, "Hotkey"), [hotkey("Alt+Space")]);
 }
 
@@ -195,7 +226,7 @@ fn up_and_down_move_through_the_sidebar_and_tab_and_escape_move_between_it_and_t
     open_settings(&mut launcher);
 
     launcher.press(Key::Down);
-    assert_eq!(category(&launcher), "Appearance");
+    assert_eq!(category(&launcher), "Themes");
     assert_eq!(launcher.titles()[0], "Follow Windows", "the page shows at once");
     assert_eq!(launcher.screen().list().selected, None, "no row is focused while the sidebar has the keyboard");
 
@@ -205,7 +236,7 @@ fn up_and_down_move_through_the_sidebar_and_tab_and_escape_move_between_it_and_t
 
     launcher.press(Key::Escape);
     assert!(!settings(&launcher).in_page);
-    assert_eq!(category(&launcher), "Appearance");
+    assert_eq!(category(&launcher), "Themes");
 
     launcher.press(Key::Escape);
     assert_eq!(view_title(&launcher), "Root Search");
@@ -226,7 +257,11 @@ fn a_plugins_page_has_its_own_switch_then_its_commands_with_keyword_hotkey_and_s
     assert_eq!(
         page[1].iter().map(|c| c.kind.clone()).collect::<Vec<_>>(),
         [
-            ControlKind::Text { title: "Keyword".into(), value: "clip".into(), placeholder: Some("Add".into()) },
+            ControlKind::Text {
+                title: "Keyword".into(),
+                value: "clip".into(),
+                placeholder: Some("Add Keyword".into())
+            },
             ControlKind::Hotkey { value: None, dimmed: false },
             switch(true),
         ]
@@ -426,7 +461,7 @@ fn with_midnight() -> Harness {
     let [(light, light_text), (dark, dark_text)] = theme::SHIPPED;
     launcher.themes_folder(&[(light, light_text), (dark, dark_text), ("midnight.json", midnight)]);
     open_settings(&mut launcher);
-    go_to(&mut launcher, "Appearance");
+    go_to(&mut launcher, "Themes");
     launcher
 }
 
@@ -486,7 +521,7 @@ fn a_theme_named_with_capitals_by_hand_is_current() {
     launcher.settings_file(r#"{ "theme": "Midnight" }"#);
 
     open_settings(&mut launcher);
-    go_to(&mut launcher, "Appearance");
+    go_to(&mut launcher, "Themes");
 
     assert!(is_current(&launcher, "Midnight"));
 }

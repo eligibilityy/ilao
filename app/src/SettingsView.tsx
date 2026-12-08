@@ -1,4 +1,4 @@
-import { Fragment, useState, type Ref } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type Ref } from "react";
 import type { Control } from "./bindings/Control";
 import type { Field } from "./bindings/Field";
 import type { Input } from "./bindings/Input";
@@ -25,11 +25,73 @@ export function SettingsView({
   ref: Ref<HTMLDivElement>;
   send: Send;
 }) {
+  const sidebar = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    sidebar.current?.querySelector(".current")?.scrollIntoView({ block: "nearest" });
+  }, [settings.category]);
   const page = settings.sidebar[settings.category];
   const editor = settings.editing ? list.form?.fields[0] : undefined;
+  const groups = cards(list);
+  const hero = groups.length > 1 && !groups[0].title && groups[0].rows.length === 1 ? groups.shift() : undefined;
+
+  const rowView = (i: number) => {
+    const row = list.results[i];
+    const selected = settings.inPage && i === list.selected;
+    const controls = settings.controls[i] ?? [];
+    const error = (selected && editor?.error) || controls.find((c) => c.error)?.error;
+    const controlViews = controls.map((control, j) => {
+      const focused = selected && j === settings.control;
+      return (
+        <ControlView
+          key={control.id}
+          control={control}
+          focused={focused}
+          editor={focused ? editor : undefined}
+          send={send}
+          {...mouseTarget({ type: "control", index: [i, j] }, send)}
+        />
+      );
+    });
+    const errorView = error && (
+      <span className="settings-error" role="alert">
+        {error}
+      </span>
+    );
+    if (hero && i === hero.rows[0]) {
+      return (
+        <header
+          key={row.id}
+          className={classes("settings-hero", selected && "selected")}
+          {...mouseTarget({ type: "result", index: i }, send)}
+        >
+          <IconView icon={row.icon} tile />
+          <h1>{row.title}</h1>
+          {row.subtitle && <p>{row.subtitle}</p>}
+          {errorView}
+          {controlViews.length > 0 && <div className="settings-hero-controls">{controlViews}</div>}
+        </header>
+      );
+    }
+    return (
+      <div
+        key={row.id}
+        className={classes("settings-row", selected && "selected")}
+        {...mouseTarget({ type: "result", index: i }, send)}
+      >
+        <IconView icon={row.icon} />
+        <div className="settings-text">
+          <span className="title">{row.title}</span>
+          {row.subtitle && <span className="settings-subtitle">{row.subtitle}</span>}
+          {errorView}
+        </div>
+        <div className="settings-controls">{controlViews}</div>
+      </div>
+    );
+  };
+
   return (
     <div className="settings">
-      <nav className="settings-sidebar" aria-label="Settings">
+      <nav ref={sidebar} className="settings-sidebar" aria-label="Settings">
         {settings.sidebar.map((item, i) => {
           const heading = item.group && item.group !== settings.sidebar[i - 1]?.group;
           return (
@@ -52,51 +114,14 @@ export function SettingsView({
           );
         })}
       </nav>
-      <div ref={ref} className={classes("settings-page", settings.dimmed && "dimmed")}>
-        {page && (
-          <h1 className="settings-heading">
-            <IconView icon={page.icon} tile />
-            {page.title}
-          </h1>
-        )}
-        {list.results.map((row, i) => {
-          const selected = settings.inPage && i === list.selected;
-          const controls = settings.controls[i] ?? [];
-          const error = (selected && editor?.error) || controls.find((c) => c.error)?.error;
-          return (
-            <div
-              key={row.id}
-              className={classes("settings-row", selected && "selected")}
-              {...mouseTarget({ type: "result", index: i }, send)}
-            >
-              <IconView icon={row.icon} tile />
-              <div className="settings-text">
-                <span className="title">{row.title}</span>
-                {row.subtitle && <span className="settings-subtitle">{row.subtitle}</span>}
-                {error && (
-                  <span className="settings-error" role="alert">
-                    {error}
-                  </span>
-                )}
-              </div>
-              <div className="settings-controls">
-                {controls.map((control, j) => {
-                  const focused = selected && j === settings.control;
-                  return (
-                    <ControlView
-                      key={control.id}
-                      control={control}
-                      focused={focused}
-                      editor={focused ? editor : undefined}
-                      send={send}
-                      {...mouseTarget({ type: "control", index: [i, j] }, send)}
-                    />
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
+      <div key={page?.id} ref={ref} className={classes("settings-page", settings.dimmed && "dimmed")}>
+        {hero ? rowView(hero.rows[0]) : page && <h1 className="settings-heading">{page.title}</h1>}
+        {groups.map((group) => (
+          <section key={group.rows[0]} className="settings-section">
+            {group.title && <h2 className="settings-section-title">{group.title}</h2>}
+            <div className="settings-card">{group.rows.map(rowView)}</div>
+          </section>
+        ))}
         {settings.notes.length > 0 && (
           <dl className="settings-notes">
             {settings.notes.map((note) => (
@@ -110,6 +135,16 @@ export function SettingsView({
       </div>
     </div>
   );
+}
+
+function cards(list: ListView): { title: string; rows: number[] }[] {
+  const starts = list.sections.length > 0 ? list.sections : [{ title: "", start: 0 }];
+  return starts
+    .map((section, k) => {
+      const end = starts[k + 1]?.start ?? list.results.length;
+      return { title: section.title, rows: list.results.slice(section.start, end).map((_, j) => section.start + j) };
+    })
+    .filter((group) => group.rows.length > 0);
 }
 
 function ControlView({
@@ -131,7 +166,7 @@ function ControlView({
     case "switch":
       return (
         <span
-          className={classes("state", "switch", kind.on && "on", kind.disabled && "disabled", ring)}
+          className={classes("switch", kind.on && "on", kind.disabled && "disabled", ring)}
           role="switch"
           aria-checked={kind.on}
           {...mouse}
@@ -139,14 +174,14 @@ function ControlView({
       );
     case "text":
       return (
-        <span className={classes("chip", !kind.value && "empty", ring)} title={kind.title} {...mouse}>
+        <span className={classes("chip", "text", !kind.value && "unset", ring)} title={kind.title} {...mouse}>
           {kind.value || kind.placeholder || kind.title}
         </span>
       );
     case "hotkey":
       return (
-        <span className={classes("chip", !kind.value && "empty", kind.dimmed && "dimmed", ring)} {...mouse}>
-          {kind.value ? <Keys chord={kind.value} /> : "Add"}
+        <span className={classes("chip", "hotkey", !kind.value && "unset", kind.dimmed && "dimmed", ring)} {...mouse}>
+          {kind.value ? <Keys chord={kind.value} /> : "Add Hotkey"}
         </span>
       );
     case "dropdown":
@@ -214,7 +249,7 @@ function Editor({ field, send }: { field: Field; send: Send }) {
       };
       const chord = String(field.value);
       return (
-        <span className="chip recording" tabIndex={0} ref={(e) => e?.focus()} onKeyDown={record} {...keep}>
+        <span className="chip hotkey recording" tabIndex={0} ref={(e) => e?.focus()} onKeyDown={record} {...keep}>
           {chord ? <Keys chord={chord} /> : "Press keys…"}
         </span>
       );

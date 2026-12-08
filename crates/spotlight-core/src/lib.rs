@@ -282,6 +282,8 @@ pub struct ScreenModel {
     pub confirmation: Option<Confirmation>,
     /// Only `confirmation` shows, without the search box or Results behind it, in a window shrunk to it.
     pub only_confirmation: bool,
+    /// Settings is open, in a window larger than the launcher's.
+    pub wide: bool,
     pub theme: Theme,
 }
 
@@ -963,6 +965,7 @@ impl Launcher {
             toast: self.toast.clone(),
             confirmation: self.confirmation_screen(),
             only_confirmation: self.asking_alone(),
+            wide: self.in_settings(),
             theme: self.shown_theme(),
         }
     }

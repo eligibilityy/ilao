@@ -260,6 +260,11 @@ fn row(id: &str, title: &str, subtitle: &str, icon: Option<Icon>, controls: Vec<
     SettingsRow { result, controls }
 }
 
+fn under(section: &str, mut row: SettingsRow) -> SettingsRow {
+    row.result.section = Some(section.into());
+    row
+}
+
 fn with_actions(mut row: SettingsRow, actions: Vec<ActionSpec>) -> SettingsRow {
     row.result.actions = actions;
     row
@@ -310,7 +315,7 @@ fn appearance(snapshot: &SettingsSnapshot) -> Category {
     for (file, name) in &snapshot.themes {
         rows.push(theme(&format!("theme/{file}"), name, &format!("{file}.json"), Some(file)));
     }
-    category("appearance", "Appearance", Icon::symbol(Symbol::Palette), rows)
+    category("appearance", "Themes", Icon::symbol(Symbol::Palette), rows)
 }
 
 fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
@@ -327,13 +332,14 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
     );
     let mut rows = vec![own];
     for command in &manifest.commands {
-        rows.push(command_row(snapshot, manifest, command));
+        rows.push(under("Commands", command_row(snapshot, manifest, command)));
     }
     for fallback in &manifest.fallbacks {
         let row_id = format!("fallback/{id}/{}", fallback.id);
         let on = settings.enabled(&command_key(id, &fallback.id));
         let icon = Some(icons::icon_for(manifest, fallback.icon.clone()));
-        rows.push(row(&row_id, &fallback_title(fallback), "Fallback Command", icon, vec![switch(&row_id, on)]));
+        let fallback = row(&row_id, &fallback_title(fallback), "Fallback Command", icon, vec![switch(&row_id, on)]);
+        rows.push(under("Commands", fallback));
     }
     let values = plugin_values(snapshot, id);
     for spec in &manifest.settings {
@@ -366,10 +372,8 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
         if value != settings::default_of(spec) {
             actions.push(ActionSpec::new(RESET, "Reset to Default").with_icon(Symbol::Restart));
         }
-        rows.push(with_actions(
-            row(&row_id, &spec.title, &label, Some(Icon::symbol(Symbol::Settings)), vec![control]),
-            actions,
-        ));
+        let setting = row(&row_id, &spec.title, &label, Some(Icon::symbol(Symbol::Settings)), vec![control]);
+        rows.push(under("Settings", with_actions(setting, actions)));
     }
     let mut notes = vec![];
     if !manifest.permissions.is_empty() {
@@ -402,7 +406,7 @@ fn command_row(snapshot: &SettingsSnapshot, manifest: &Manifest, command: &Comma
         let title = "Keyword".to_string();
         controls.push(Control::new(
             &format!("{row_id}/keyword"),
-            ControlKind::Text { title, value: keyword.clone(), placeholder: Some("Add".into()) },
+            ControlKind::Text { title, value: keyword.clone(), placeholder: Some("Add Keyword".into()) },
         ));
         if keyword != command.keyword.clone().unwrap_or_default() {
             actions.push(ActionSpec::new(RESET, "Reset Keyword").with_icon(Symbol::Restart));
@@ -473,7 +477,7 @@ fn about(snapshot: &SettingsSnapshot) -> Category {
     for (name, what, _) in CREDITS {
         let id = format!("credit/{name}");
         let button = Control::new(&id, ControlKind::Button { title: "Website".into() });
-        rows.push(row(&id, name, what, Some(Icon::symbol(Symbol::ExternalLink)), vec![button]));
+        rows.push(under("Credits", row(&id, name, what, Some(Icon::symbol(Symbol::ExternalLink)), vec![button])));
     }
     category("about", "About", Icon::symbol(Symbol::Info), rows)
 }

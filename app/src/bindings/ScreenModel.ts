@@ -10,4 +10,8 @@ export type ScreenModel = { visible: boolean, busy: boolean, view: View, actionP
 /**
  * Only `confirmation` shows, without the search box or Results behind it, in a window shrunk to it.
  */
-onlyConfirmation: boolean, theme: Theme, };
+onlyConfirmation: boolean, 
+/**
+ * Settings is open, in a window larger than the launcher's.
+ */
+wide: boolean, theme: Theme, };

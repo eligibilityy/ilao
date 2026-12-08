@@ -54,7 +54,7 @@ struct Shell {
     launcher: Mutex<Launcher>,
     frecency_saver: frecency_file::Saver,
     home: Mutex<PhysicalPosition<i32>>,
-    only_confirmation: AtomicBool,
+    size: Mutex<LogicalSize<f64>>,
     previous_app: Arc<Mutex<Option<isize>>>,
     painted: AtomicBool,
     suspended: AtomicBool,
@@ -335,14 +335,19 @@ struct SettingsWatcher(#[allow(dead_code)] Option<FolderWatcher>);
 
 const LAUNCHER_SIZE: LogicalSize<f64> = LogicalSize::new(750.0, 475.0);
 const CONFIRMATION_SIZE: LogicalSize<f64> = LogicalSize::new(380.0, 168.0);
+const SETTINGS_SIZE: LogicalSize<f64> = LogicalSize::new(920.0, 620.0);
 
 fn fit_to_screen(app: &AppHandle, screen: &ScreenModel) {
-    let alone = screen.only_confirmation;
-    if app.state::<Shell>().only_confirmation.swap(alone, Ordering::AcqRel) == alone {
+    let size = match (screen.only_confirmation, screen.wide) {
+        (true, _) => CONFIRMATION_SIZE,
+        (false, true) => SETTINGS_SIZE,
+        (false, false) => LAUNCHER_SIZE,
+    };
+    if std::mem::replace(&mut *app.state::<Shell>().size.lock().unwrap(), size) == size {
         return;
     }
     let w = main_window(app);
-    let _ = w.set_size(if alone { CONFIRMATION_SIZE } else { LAUNCHER_SIZE });
+    let _ = w.set_size(size);
     if screen.visible {
         let _ = w.set_position(home_of(app, &w));
     }
@@ -350,9 +355,14 @@ fn fit_to_screen(app: &AppHandle, screen: &ScreenModel) {
 
 fn home_of(app: &AppHandle, w: &WebviewWindow) -> PhysicalPosition<i32> {
     let home = *app.state::<Shell>().home.lock().unwrap();
-    let launcher_width = LAUNCHER_SIZE.to_physical::<i32>(w.scale_factor().unwrap_or(1.0)).width;
-    let width = w.outer_size().map_or(launcher_width, |s| s.width as i32);
-    PhysicalPosition::new(home.x + (launcher_width - width) / 2, home.y)
+    let scale = w.scale_factor().unwrap_or(1.0);
+    let launcher_width = LAUNCHER_SIZE.to_physical::<i32>(scale).width;
+    let size = app.state::<Shell>().size.lock().unwrap().to_physical::<i32>(scale);
+    let x = home.x + (launcher_width - size.width) / 2;
+    let bottom =
+        w.current_monitor().ok().flatten().map(|m| m.work_area().position.y + m.work_area().size.height as i32);
+    let y = bottom.map_or(home.y, |bottom| home.y.min(bottom - size.height - 16).max(0));
+    PhysicalPosition::new(x, y)
 }
 
 fn move_home(app: &AppHandle) {
@@ -531,7 +541,7 @@ pub fn run() {
                 launcher: Mutex::new(Launcher::new(plugins, frecency_file::load(&frecency_path))),
                 frecency_saver: frecency_file::Saver::new(frecency_path),
                 home: Mutex::new(PhysicalPosition::new(0, 0)),
-                only_confirmation: AtomicBool::new(false),
+                size: Mutex::new(LAUNCHER_SIZE),
                 previous_app,
                 painted: AtomicBool::new(false),
                 suspended: AtomicBool::new(false),

@@ -85,6 +85,9 @@ export default function App() {
     row?.scrollIntoView({ block: "nearest" });
     const heading = row?.previousElementSibling;
     if (heading?.classList.contains("section")) heading.scrollIntoView({ block: "nearest" });
+    if (row && row.parentElement?.firstElementChild === row) {
+      row.closest(".settings-section")?.scrollIntoView({ block: "nearest" });
+    }
   }, [selected, screen]);
 
   const panelOpen = screen?.actionPanel != null;
