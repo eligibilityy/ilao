@@ -26,7 +26,7 @@ use crate::{
 
 const ID: &str = "calculator";
 const CALCULATION_TIME_LIMIT: Duration = Duration::from_millis(if cfg!(debug_assertions) { 50 } else { 5 });
-const RATES_URL: &str = "https://open.er-api.com/v6/latest/EUR";
+const RATES_URL: &str = "https://api.frankfurter.dev/v2/rates?base=EUR";
 const RATES_KEPT_FOR: Duration = Duration::from_secs(12 * 3600);
 const RETRY_AFTER: Duration = Duration::from_secs(60);
 const COPY: &str = "copy";
@@ -142,12 +142,15 @@ impl Fetcher {
         self.known.lock().unwrap().tried_at = Some(at);
         let fetched = self.network.send(&HttpRequest::get(RATES_URL)).and_then(|response| {
             #[derive(Deserialize)]
-            struct ExchangeRateApi {
-                time_last_update_unix: i64,
-                rates: BTreeMap<String, f64>,
+            struct Quote {
+                date: String,
+                quote: String,
+                rate: f64,
             }
-            let answer: ExchangeRateApi = serde_json::from_str(&response.body).map_err(|e| e.to_string())?;
-            Ok(Rates { date: date_of(answer.time_last_update_unix), fetched_at: at, rates: answer.rates })
+            let quotes: Vec<Quote> = serde_json::from_str(&response.body).map_err(|e| e.to_string())?;
+            let date = quotes.iter().map(|q| q.date.clone()).max().ok_or("no rates")?;
+            let rates = quotes.into_iter().map(|q| (q.quote, q.rate)).collect();
+            Ok(Rates { date, fetched_at: at, rates })
         });
         match fetched {
             Ok(rates) => {
@@ -240,6 +243,14 @@ fn calculated(written: &str, rates: Option<&Rates>, local: Option<&str>) -> Opti
         asked: used_currency.clone(),
         missing: missing_rate.clone(),
     });
+    for (code, rate) in rates.iter().flat_map(|r| &r.rates).filter(|(code, _)| crypto_named(code).is_some()) {
+        let worth = format!("(1 / {rate}) EUR");
+        context.define_custom_unit_v1(code, code, &worth, &fend_core::CustomUnitAttribute::None);
+        let lower = code.to_ascii_lowercase();
+        if !CRYPTO_FEND_READS_AS_UNITS.contains(&lower.as_str()) {
+            context.define_custom_unit_v1(&lower, &lower, &worth, &fend_core::CustomUnitAttribute::None);
+        }
+    }
     let give_up_at = GiveUpAt(Instant::now() + CALCULATION_TIME_LIMIT);
     let answer = fend_core::evaluate_with_interrupt(&expression, &mut context, &give_up_at);
     let used_currency = used_currency.load(Ordering::Relaxed);
@@ -308,19 +319,6 @@ impl fend_core::ExchangeRateFnV2 for ExchangeRates {
             }),
         }
     }
-}
-
-fn date_of(unix_seconds: i64) -> String {
-    let days = unix_seconds.div_euclid(86_400) + 719_468;
-    let era = days.div_euclid(146_097);
-    let day_of_era = days - era * 146_097;
-    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted_month = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
-    let month = if shifted_month < 10 { shifted_month + 3 } else { shifted_month - 9 };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02}")
 }
 
 fn day_and_month(date: &str) -> String {
@@ -397,7 +395,7 @@ fn amount_first(query: &str) -> String {
     let rest = rest.trim_start();
     let amount_ends = rest.find(|c: char| !(c.is_ascii_digit() || ".,".contains(c))).unwrap_or(rest.len());
     let (amount, after) = rest.split_at(amount_ends);
-    let is_code = code.len() == 3 && code.chars().all(|c| c.is_ascii_alphabetic());
+    let is_code = (3..=5).contains(&code.len()) && code.chars().all(|c| c.is_ascii_alphabetic());
     if amount.is_empty() || !is_code || !is_currency(code) {
         return query.to_string();
     }
@@ -415,7 +413,10 @@ impl Amount {
     }
 
     fn quantity(self) -> Quantity {
-        Quantity::Money { amount: self.amount, currency: self.currency }
+        match crypto_named(&self.currency) {
+            Some(name) => Quantity::measure(&format!("{} {}", rounded(self.amount, 8), self.currency), name),
+            None => Quantity::Money { amount: self.amount, currency: self.currency },
+        }
     }
 }
 
@@ -497,7 +498,7 @@ impl Measurement {
     fn answered(&self, exact: &str) -> Option<Conversion> {
         let value: f64 = exact.split_whitespace().next()?.parse().ok()?;
         let asked = format!("{} {}", self.amount, self.from.symbol);
-        let answer = format!("{} {}", rounded(value), self.into.symbol);
+        let answer = format!("{} {}", rounded(value, 6), self.into.symbol);
         Some(Conversion {
             asked: Some(Quantity::measure(&asked, self.from.name)),
             answer: Quantity::measure(&answer, self.into.name),
@@ -522,8 +523,8 @@ fn measurement(query: &str) -> Option<Measurement> {
     Some(Measurement { amount, from, into })
 }
 
-fn rounded(value: f64) -> String {
-    let written = format!("{value:.6}");
+fn rounded(value: f64, places: usize) -> String {
+    let written = format!("{value:.places$}");
     let written = written.trim_end_matches('0').trim_end_matches('.');
     if written == "-0" { "0".into() } else { written.into() }
 }
@@ -548,12 +549,62 @@ fn amount_in(text: &str) -> Option<Amount> {
     let text = text.trim();
     let code_at = text.find(|c: char| c.is_ascii_alphabetic())?;
     let (amount, code) = (text[..code_at].trim().replace(',', ""), text[code_at..].trim());
-    let is_code = code.len() == 3 && code.chars().all(|c| c.is_ascii_alphabetic());
+    let is_code = (3..=5).contains(&code.len()) && code.chars().all(|c| c.is_ascii_alphabetic());
     let amount = amount.parse::<f64>().ok().filter(|_| is_code && is_currency(code))?;
     Some(Amount::new(amount, &code.to_ascii_uppercase()))
 }
 
+const CRYPTO: &[(&str, &str)] = &[
+    ("AAVE", "Aave"),
+    ("ADA", "Cardano"),
+    ("ALGO", "Algorand"),
+    ("APT", "Aptos"),
+    ("ARB", "Arbitrum"),
+    ("ATOM", "Cosmos"),
+    ("AVAX", "Avalanche"),
+    ("AXS", "Axie Infinity"),
+    ("BCH", "Bitcoin Cash"),
+    ("BTC", "Bitcoin"),
+    ("CHZ", "Chiliz"),
+    ("CRV", "Curve"),
+    ("DOT", "Polkadot"),
+    ("ENA", "Ethena"),
+    ("ETC", "Ethereum Classic"),
+    ("ETH", "Ethereum"),
+    ("FIL", "Filecoin"),
+    ("HBAR", "Hedera"),
+    ("ICP", "Internet Computer"),
+    ("LINK", "Chainlink"),
+    ("LTC", "Litecoin"),
+    ("MANA", "Decentraland"),
+    ("NEAR", "NEAR Protocol"),
+    ("ONDO", "Ondo"),
+    ("POL", "Polygon"),
+    ("SNX", "Synthetix"),
+    ("SOL", "Solana"),
+    ("SUI", "Sui"),
+    ("UNI", "Uniswap"),
+    ("USDC", "USD Coin"),
+    ("USDT", "Tether"),
+    ("XLM", "Stellar"),
+    ("XRP", "XRP"),
+    ("XTZ", "Tezos"),
+    ("ZEC", "Zcash"),
+];
+
+const CRYPTO_FEND_READS_AS_UNITS: &[&str] = &["ada", "chz", "link", "sol"];
+
+fn crypto_named(code: &str) -> Option<&'static str> {
+    CRYPTO.iter().find(|(known, _)| *known == code).map(|(_, name)| *name)
+}
+
 fn is_currency(code: &str) -> bool {
+    if crypto_named(code).is_some()
+        || (crypto_named(&code.to_ascii_uppercase()).is_some()
+            && !CRYPTO_FEND_READS_AS_UNITS.contains(&code.to_ascii_lowercase().as_str()))
+    {
+        return true;
+    }
     let mut context = fend_core::Context::new();
     let asked = Arc::new(AtomicBool::new(false));
     context.set_exchange_rate_handler_v2(ExchangeRates {

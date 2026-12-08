@@ -9,17 +9,16 @@ use spotlight_core::{
 };
 use spotlight_plugin_host::CalculatorPlugin;
 
-const RATES: &str = "https://open.er-api.com/v6/latest/EUR";
+const RATES: &str = "https://api.frankfurter.dev/v2/rates?base=EUR";
 
 fn rates(date: &str, usd: f64) -> String {
-    let updated = match date {
-        "2025-12-31" => 1767139200,
-        "2026-01-01" => 1767225600,
-        other => panic!("no time for {other}"),
-    };
-    format!(
-        r#"{{ "result": "success", "base_code": "EUR", "time_last_update_unix": {updated}, "rates": {{ "EUR": 1, "USD": {usd}, "GBP": 0.8, "AED": 4.0, "PHP": 60.0, "KHR": 4000.0 }} }}"#
-    )
+    let quotes =
+        [("USD", usd), ("GBP", 0.8), ("AED", 4.0), ("PHP", 60.0), ("KHR", 4000.0), ("BTC", 0.00002), ("USDT", usd)];
+    let rows: Vec<String> = quotes
+        .iter()
+        .map(|(quote, rate)| format!(r#"{{ "date": "{date}", "base": "EUR", "quote": "{quote}", "rate": {rate} }}"#))
+        .collect();
+    format!("[{}]", rows.join(", "))
 }
 
 struct AppData(PathBuf);
@@ -289,4 +288,30 @@ fn the_currency_can_come_before_the_amount() {
 
     ask(&mut launcher, "php 120 to usd");
     assert_eq!(answer(&launcher), Some(("2.50 USD".into(), "php 120 to usd · Rates updated 31 Dec".into())));
+}
+
+#[test]
+fn crypto_converts_like_any_currency() {
+    let data = AppData::new("crypto");
+    let network = FakeNetwork::answering(RATES, 200, &rates("2025-12-31", 1.25));
+    let mut launcher = data.launcher(&network);
+
+    ask(&mut launcher, "0.5 btc");
+    launcher.wait_for_answer();
+    assert_eq!(answer(&launcher), Some(("25000.00 EUR".into(), "0.5 btc · Rates updated 31 Dec".into())));
+    let screen = launcher.screen();
+    let row = screen.root_search().results.iter().find(|r| r.answer).expect("an answer");
+    assert_eq!(
+        row.conversion,
+        Some(Conversion {
+            asked: Some(Quantity::measure("0.5 BTC", "Bitcoin")),
+            answer: Quantity::money(25000.0, "EUR")
+        })
+    );
+
+    ask(&mut launcher, "100 eur to btc");
+    assert_eq!(answer(&launcher), Some(("0.002 BTC".into(), "100 eur to btc · Rates updated 31 Dec".into())));
+
+    ask(&mut launcher, "10 USDT to usd");
+    assert_eq!(answer(&launcher), Some(("10.00 USD".into(), "10 USDT to usd · Rates updated 31 Dec".into())));
 }
