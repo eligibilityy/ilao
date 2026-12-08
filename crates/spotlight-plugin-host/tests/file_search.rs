@@ -278,3 +278,21 @@ fn without_everything_root_search_shows_no_files_and_no_hint() {
 
     assert_eq!(titles, ["Voice Recorder"]);
 }
+
+#[test]
+fn a_file_windows_cant_open_is_told() {
+    let mut launcher = launcher_with(FakeFiles::with(DISK));
+    in_file_search(&mut launcher, "report-2026");
+    launcher.press(Key::Enter);
+
+    launcher.open_failed(REPORT);
+
+    let told: Vec<&Effect> = launcher.effects().iter().filter(|e| matches!(e, Effect::Notify { .. })).collect();
+    assert_eq!(
+        told,
+        [&Effect::Notify {
+            title: "Couldn't open report-2026.docx".into(),
+            message: "It may have been moved, renamed or deleted.".into(),
+        }]
+    );
+}

@@ -88,7 +88,11 @@ fn a_file_picker_opens_the_file_dialog_and_keeps_the_launcher_open_meanwhile() {
     let mut launcher = opened("survey");
 
     launcher.click(Target::Field(5));
-    assert!(launcher.effects().contains(&Effect::ChooseFiles { field: "files".into(), multiple: false }));
+    assert!(launcher.effects().contains(&Effect::ChooseFiles {
+        field: "files".into(),
+        multiple: false,
+        folders: false
+    }));
     launcher.lose_focus();
     launcher.hotkey();
     launcher.choose_files("files", &[r"C:\notes.txt"]);
@@ -174,4 +178,21 @@ fn a_refused_hotkey_stays_on_screen_until_changed() {
 
     assert!(!launcher.effects().iter().any(|e| matches!(e, Effect::CopyToClipboard { .. })));
     assert!(hotkey_field(&launcher).error.is_some());
+}
+
+#[test]
+fn a_folder_picker_asks_windows_for_a_folder() {
+    let mut launcher = opened("folder");
+
+    launcher.click(Target::Field(0));
+    assert!(launcher.effects().contains(&Effect::ChooseFiles {
+        field: "folder".into(),
+        multiple: false,
+        folders: true
+    }));
+    launcher.choose_files("folder", &[r"C:\Users\Eli\Reports"]);
+    submit(&mut launcher);
+
+    let sent = serde_json::to_string(&[r"C:\Users\Eli\Reports"]).unwrap();
+    assert!(launcher.effects().contains(&Effect::CopyToClipboard { text: sent }), "{:?}", launcher.effects());
 }

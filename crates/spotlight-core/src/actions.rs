@@ -273,6 +273,22 @@ impl Launcher {
         self.busy = false;
     }
 
+    fn remember_opened(&mut self, target: &str, title: &str) {
+        self.opened.retain(|(t, _)| t != target);
+        self.opened.push((target.into(), title.into()));
+        if self.opened.len() > MOST_REMEMBERED_OPENS {
+            self.opened.remove(0);
+        }
+    }
+
+    pub(crate) fn open_failed(&mut self, target: &str) -> Vec<Effect> {
+        let name = self.opened.iter().rev().find(|(t, _)| t == target).map_or(target, |(_, title)| title.as_str());
+        vec![Effect::Notify {
+            title: format!("Couldn't open {name}"),
+            message: "It may have been moved, renamed or deleted.".into(),
+        }]
+    }
+
     fn carry_out(&mut self, result: RootResult, requests: Vec<Request>) -> Vec<Effect> {
         let from_query = result.ranking == Ranking::FromQuery || matches!(result.source, Source::Fallback { .. });
         let sets_query = requests.iter().any(|r| matches!(r, Request::SetQuery { .. }));
@@ -291,6 +307,9 @@ impl Launcher {
         let mut hud = copies.then(|| COPIED.to_string());
         let mut effects = if in_view && !hides { vec![] } else { self.set_query(String::new()) };
         for request in requests {
+            if let Some(target) = opened_by(&request) {
+                self.remember_opened(target, &result.row.title);
+            }
             match request {
                 Request::QuitLauncher => effects.push(Effect::Quit),
                 Request::LaunchApp { id } => {
@@ -393,4 +412,15 @@ fn hides_launcher(request: &Request) -> bool {
             | Request::PopView
             | Request::ChangeSetting(_)
     )
+}
+
+const MOST_REMEMBERED_OPENS: usize = 16;
+
+fn opened_by(request: &Request) -> Option<&str> {
+    match request {
+        Request::Open { target } => Some(target),
+        Request::OpenWith { path } | Request::ShowInExplorer { path } => Some(path),
+        Request::LaunchApp { id } | Request::LaunchAppAsAdministrator { id } => Some(id),
+        _ => None,
+    }
 }

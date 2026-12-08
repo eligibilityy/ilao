@@ -96,6 +96,14 @@ fn update(app: &AppHandle, change: impl FnOnce(&mut Launcher) -> Vec<Effect>) {
     }
 }
 
+fn tell_failed(app: &AppHandle, target: String) -> impl FnOnce() + Send + 'static {
+    let app = app.clone();
+    move || {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || dispatch(&handle, Input::OpenFailed { target }));
+    }
+}
+
 fn deliver_on_main_thread(app: &AppHandle) -> Deliver {
     let app = app.clone();
     Arc::new(move |input| {
@@ -126,11 +134,11 @@ fn apply(app: &AppHandle, effect: Effect) {
                 give_focus_back(&shell, ours);
             }
         }
-        Effect::LaunchApp { id } => apps::launch(id),
-        Effect::LaunchAppAsAdministrator { id } => apps::launch_as_administrator(id),
-        Effect::ShowInExplorer { path } => apps::show_in_explorer(path),
-        Effect::Open { target } => apps::open(target),
-        Effect::OpenWith { path } => files::open_with(path),
+        Effect::LaunchApp { id } => apps::launch(id.clone(), tell_failed(app, id)),
+        Effect::LaunchAppAsAdministrator { id } => apps::launch_as_administrator(id.clone(), tell_failed(app, id)),
+        Effect::ShowInExplorer { path } => apps::show_in_explorer(path.clone(), tell_failed(app, path)),
+        Effect::Open { target } => apps::open(target.clone(), tell_failed(app, target)),
+        Effect::OpenWith { path } => files::open_with(path.clone(), tell_failed(app, path)),
         Effect::Paste { text } => paste::paste(ours, ClipboardContent::Text { text }),
         Effect::PasteContent { content } => paste::paste(ours, content),
         Effect::CopyContent { content } => {
@@ -155,10 +163,10 @@ fn apply(app: &AppHandle, effect: Effect) {
             });
         }
         Effect::Notify { title, message } => notify::warn(ours, &title, &message),
-        Effect::ChooseFiles { field, multiple } => {
+        Effect::ChooseFiles { field, multiple, folders } => {
             let app = app.clone();
             let _ = app.clone().run_on_main_thread(move || {
-                let paths = dialog::choose_files(ours, multiple);
+                let paths = dialog::choose_files(ours, multiple, folders);
                 dispatch(&app, Input::FilesChosen { field, paths });
             });
         }
@@ -224,7 +232,7 @@ fn apply(app: &AppHandle, effect: Effect) {
                 AppFolder::Plugins => (&shell.plugins_folder, plugins_folder::set_up as fn(&std::path::Path) -> _),
             };
             match set_up(path) {
-                Ok(()) => apps::open(path.display().to_string()),
+                Ok(()) => apps::open(path.display().to_string(), || {}),
                 Err(e) => eprintln!("could not set up {}: {e}", path.display()),
             }
         }
@@ -232,7 +240,7 @@ fn apply(app: &AppHandle, effect: Effect) {
             let path = &shell.settings_file;
             let starter = format!("{{ \"$schema\": \"./{}\" }}\n", spotlight_core::settings::SCHEMA_FILE_NAME);
             match if path.exists() { Ok(()) } else { settings_file::save(path, &starter) } {
-                Ok(()) => apps::open(path.display().to_string()),
+                Ok(()) => apps::open(path.display().to_string(), || {}),
                 Err(e) => eprintln!("could not write {}: {e}", path.display()),
             }
         }

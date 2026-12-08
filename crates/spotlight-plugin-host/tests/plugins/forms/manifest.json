@@ -5,7 +5,8 @@
   "commands": [
     { "id": "survey", "title": "Fill Survey", "mode": "view", "keyword": "survey" },
     { "id": "signup", "title": "Sign Up", "mode": "view", "keyword": "signup" },
-    { "id": "bind", "title": "Bind a Key", "mode": "view", "keyword": "bind" }
+    { "id": "bind", "title": "Bind a Key", "mode": "view", "keyword": "bind" },
+    { "id": "folder", "title": "Pick a Folder", "mode": "view", "keyword": "folder" }
   ],
   "permissions": ["clipboard-write"]
 }

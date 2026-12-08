@@ -145,6 +145,10 @@ impl Harness {
         self.send(Input::RightClicked(target));
     }
 
+    pub fn open_failed(&mut self, target: &str) {
+        self.send(Input::OpenFailed { target: target.into() });
+    }
+
     pub fn lose_focus(&mut self) {
         self.send(Input::FocusLost);
     }

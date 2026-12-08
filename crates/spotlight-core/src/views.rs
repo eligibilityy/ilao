@@ -290,10 +290,10 @@ impl Launcher {
         let Some(form) = self.open_form() else { return vec![] };
         form.focus(index);
         let Some(field) = form.field(index) else { return vec![] };
-        let FieldKind::FilePicker { multiple } = field.kind else { return vec![] };
+        let FieldKind::FilePicker { multiple, folders } = field.kind else { return vec![] };
         let field = field.id.clone();
         self.choosing_files = true;
-        vec![Effect::ChooseFiles { field, multiple }]
+        vec![Effect::ChooseFiles { field, multiple, folders }]
     }
 
     pub(crate) fn layout(&self) -> Layout {

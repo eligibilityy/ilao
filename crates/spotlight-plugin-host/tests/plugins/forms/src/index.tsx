@@ -59,4 +59,18 @@ function Bind() {
   );
 }
 
-export default definePlugin({ commands: { survey: Survey, signup: SignUp, bind: Bind } });
+function PickFolder() {
+  return (
+    <Form
+      actions={
+        <ActionPanel>
+          <Action.SubmitForm title="Pick" onSubmit={(values) => copy(JSON.stringify(values.folder))} />
+        </ActionPanel>
+      }
+    >
+      <Form.FilePicker id="folder" title="Folder" folders />
+    </Form>
+  );
+}
+
+export default definePlugin({ commands: { survey: Survey, signup: SignUp, bind: Bind, folder: PickFolder } });

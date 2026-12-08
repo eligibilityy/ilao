@@ -136,6 +136,10 @@ pub enum FieldKind {
         #[serde(default)]
         #[cfg_attr(test, ts(as = "Option<bool>", optional))]
         multiple: bool,
+        /// Chooses folders instead of files.
+        #[serde(default)]
+        #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+        folders: bool,
     },
 }
 

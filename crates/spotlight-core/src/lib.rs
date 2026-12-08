@@ -128,6 +128,12 @@ pub enum Input {
     /// A Command's Hotkey was pressed, anywhere in Windows.
     #[serde(skip)]
     CommandHotkeyPressed(String),
+    /// Windows couldn't open what an `Effect::Open`, `OpenWith`, `ShowInExplorer`, `LaunchApp` or
+    /// `LaunchAppAsAdministrator` named, given as the effect gave it.
+    #[serde(skip)]
+    OpenFailed {
+        target: String,
+    },
     /// Whether Windows will start Spotlight when the user signs in, at startup and after each change.
     #[serde(skip)]
     StartAtLogin(StartAtLogin),
@@ -231,7 +237,7 @@ pub enum Effect {
     Suspend,
     Quit,
     Notify { title: String, message: String },
-    ChooseFiles { field: String, multiple: bool },
+    ChooseFiles { field: String, multiple: bool, folders: bool },
     StartTimer { timer: Timer, after: Duration },
     SaveFrecency(Frecency),
     SetWindowLook { backdrop: Backdrop, appearance: Appearance },
@@ -598,6 +604,7 @@ pub struct Launcher {
     action_panel: Option<actions::OpenActionPanel>,
     panel_closed_by_click: bool,
     confirming: Option<actions::Confirming>,
+    opened: Vec<(String, String)>,
     reselect: Option<String>,
     hidden_at: Option<Timestamp>,
     windows_appearance: Appearance,
@@ -646,6 +653,7 @@ impl Launcher {
             action_panel: None,
             panel_closed_by_click: false,
             confirming: None,
+            opened: vec![],
             reselect: None,
             hidden_at: None,
             windows_appearance: Appearance::Dark,
@@ -785,6 +793,7 @@ impl Launcher {
             Input::CommandHotkeyRegistered(hotkey) => self.command_hotkey_registered(hotkey),
             Input::CommandHotkeyUnavailable(hotkey) => self.command_hotkey_unavailable(hotkey),
             Input::CommandHotkeyPressed(hotkey) => self.command_hotkey_pressed(&hotkey),
+            Input::OpenFailed { target } => self.open_failed(&target),
             Input::StartAtLogin(state) => {
                 self.start_at_login = state;
                 self.settings_changed();

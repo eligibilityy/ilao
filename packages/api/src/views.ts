@@ -119,6 +119,8 @@ export interface CheckboxProps extends FieldProps<boolean> {
 
 export interface FilePickerProps extends FieldProps<string[]> {
   multiple?: boolean;
+  /** Chooses folders instead of files. */
+  folders?: boolean;
 }
 
 /** What `Action.SubmitForm` receives: each field's value by its id. */
@@ -150,7 +152,7 @@ export const Form: Component<FormProps> & {
   ),
   Checkbox: field<CheckboxProps>(({ label }) => ({ type: "checkbox", label })),
   DatePicker: field<FieldProps<string>>(() => ({ type: "date" })),
-  FilePicker: field<FilePickerProps>(({ multiple }) => ({ type: "filePicker", multiple })),
+  FilePicker: field<FilePickerProps>(({ multiple, folders }) => ({ type: "filePicker", multiple, folders })),
   HotkeyField: field<FieldProps<string>>(() => ({ type: "hotkey" })),
 });
 

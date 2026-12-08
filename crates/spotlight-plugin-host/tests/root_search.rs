@@ -377,3 +377,18 @@ fn reopening_keeps_the_selection() {
 
     assert_eq!(launcher.screen().root_search().selected, Some(1));
 }
+
+#[test]
+fn an_app_windows_cant_open_is_told_by_its_name() {
+    let mut launcher = launcher();
+    launcher.hotkey();
+    launcher.type_text("discord");
+    launcher.press(Key::Enter);
+
+    launcher.open_failed("discord.app");
+
+    assert!(launcher.effects().contains(&Effect::Notify {
+        title: "Couldn't open Discord".into(),
+        message: "It may have been moved, renamed or deleted.".into(),
+    }));
+}

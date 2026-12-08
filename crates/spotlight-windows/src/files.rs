@@ -176,7 +176,7 @@ fn read_paths(reply: &[u8]) -> Vec<String> {
         .collect()
 }
 
-pub fn open_with(path: String) {
+pub fn open_with(path: String, failed: impl FnOnce() + Send + 'static) {
     std::thread::spawn(move || {
         let file = HSTRING::from(&path);
         let info = OPENASINFO {
@@ -187,6 +187,9 @@ pub fn open_with(path: String) {
         // SAFETY: `file` outlives the call.
         if let Err(e) = crate::apps::with_com(|| unsafe { SHOpenWithDialog(None, &info) }) {
             eprintln!("could not show Open With for {path}: {e}");
+            if e.code() != windows::Win32::Foundation::ERROR_CANCELLED.to_hresult() {
+                failed();
+            }
         }
     });
 }

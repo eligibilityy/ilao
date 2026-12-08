@@ -11,7 +11,7 @@ use std::{
 use spotlight_plugin_host::{App, AppCatalog};
 use windows::{
     Win32::{
-        Foundation::SIZE,
+        Foundation::{ERROR_CANCELLED, SIZE},
         Graphics::Gdi::{
             BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject,
             GetDIBits, GetObjectW, HBITMAP, HGDIOBJ,
@@ -94,7 +94,7 @@ impl AppCatalog for WindowsAppCatalog {
     }
 }
 
-pub fn launch(id: String) {
+pub fn launch(id: String, failed: impl FnOnce() + Send + 'static) {
     std::thread::spawn(move || {
         let target = shell_path(&id);
         let _ = with_com(|| {
@@ -103,13 +103,14 @@ pub fn launch(id: String) {
                 unsafe { ShellExecuteW(None, w!("open"), &target, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
             if result.0 as usize <= 32 {
                 eprintln!("could not launch {id}: ShellExecute returned {}", result.0 as usize);
+                failed();
             }
             Ok(())
         });
     });
 }
 
-pub fn open(target: String) {
+pub fn open(target: String, failed: impl FnOnce() + Send + 'static) {
     std::thread::spawn(move || {
         let file = HSTRING::from(&target);
         let _ = with_com(|| {
@@ -118,13 +119,14 @@ pub fn open(target: String) {
                 unsafe { ShellExecuteW(None, w!("open"), &file, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
             if result.0 as usize <= 32 {
                 eprintln!("could not open {target}: ShellExecute returned {}", result.0 as usize);
+                failed();
             }
             Ok(())
         });
     });
 }
 
-pub fn launch_as_administrator(id: String) {
+pub fn launch_as_administrator(id: String, failed: impl FnOnce() + Send + 'static) {
     std::thread::spawn(move || {
         let target = shell_path(&id);
         let _ = with_com(|| {
@@ -139,13 +141,16 @@ pub fn launch_as_administrator(id: String) {
             // SAFETY: `info` and the strings it points to outlive the call.
             if let Err(e) = unsafe { ShellExecuteExW(&mut info) } {
                 eprintln!("could not run {id} as administrator: {e}");
+                if e.code() != ERROR_CANCELLED.to_hresult() {
+                    failed();
+                }
             }
             Ok(())
         });
     });
 }
 
-pub fn show_in_explorer(path: String) {
+pub fn show_in_explorer(path: String, failed: impl FnOnce() + Send + 'static) {
     std::thread::spawn(move || {
         let shown = with_com(|| {
             // SAFETY: `pidl` is allocated by SHParseDisplayName and freed exactly once.
@@ -159,6 +164,7 @@ pub fn show_in_explorer(path: String) {
         });
         if let Err(e) = shown {
             eprintln!("could not show {path} in Explorer: {e}");
+            failed();
         }
     });
 }
