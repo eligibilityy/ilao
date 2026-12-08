@@ -36,7 +36,7 @@ fn run_break_everything(launcher: &mut Harness) {
 }
 
 fn toast(title: &str, message: &str) -> Option<Toast> {
-    Some(Toast { title: title.into(), message: message.into() })
+    Some(Toast::problem(title, message))
 }
 
 #[test]

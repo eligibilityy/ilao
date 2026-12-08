@@ -5,7 +5,7 @@ use std::time::Duration;
 use common::{
     FakeCatalog, FakeDesktop, NoFiles, START_MENU, launcher_with, launcher_with_builtins, plugin_inbox, wait_until,
 };
-use spotlight_core::{Effect, KEEP_PLACE_FOR, Key, Shortcut, protocol::FieldValue, testing::Harness};
+use spotlight_core::{Effect, KEEP_PLACE_FOR, Key, Shortcut, Toast, protocol::FieldValue, testing::Harness};
 use spotlight_plugin_host::builtin_plugins;
 
 fn sections(launcher: &Harness) -> Vec<(String, Vec<String>)> {
@@ -311,4 +311,18 @@ fn enter_never_adds_a_favorite_even_on_a_result_with_no_actions() {
     reopened(&mut launcher);
 
     assert_eq!(section(&launcher, "Favorites"), Vec::<String>::new());
+}
+
+#[test]
+fn adding_and_removing_a_favorite_says_so_in_a_toast() {
+    let mut launcher = launcher_with(FakeCatalog::with(APPS));
+    launcher.hotkey();
+
+    favorite(&mut launcher, "paint");
+    let toast = launcher.screen().toast.expect("a toast");
+    assert_eq!(toast, Toast::done("Added to Favorites", "Paint"));
+
+    favorite(&mut launcher, "paint");
+    let toast = launcher.screen().toast.expect("a toast");
+    assert_eq!(toast, Toast::done("Removed from Favorites", "Paint"));
 }

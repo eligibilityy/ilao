@@ -290,13 +290,31 @@ pub struct Hud {
 pub struct Toast {
     pub title: String,
     pub message: String,
+    pub kind: ToastKind,
+}
+
+/// Whether a toast tells of a problem or of something done.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ToastKind {
+    Problem,
+    Done,
 }
 
 impl Toast {
+    pub fn problem(title: &str, message: &str) -> Self {
+        Toast { title: title.into(), message: message.into(), kind: ToastKind::Problem }
+    }
+
+    pub fn done(title: &str, message: &str) -> Self {
+        Toast { title: title.into(), message: message.into(), kind: ToastKind::Done }
+    }
+
     fn failure(plugin_name: &str, failure: &PluginFailure) -> Self {
         let message = failure.describe();
         let verb = if failure.stopped() { "stopped" } else { "failed" };
-        Toast { title: format!("{plugin_name} {verb}"), message }
+        Toast::problem(&format!("{plugin_name} {verb}"), &message)
     }
 }
 

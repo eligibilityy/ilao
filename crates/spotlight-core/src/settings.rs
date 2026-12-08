@@ -402,7 +402,7 @@ impl Launcher {
                     Some(current) => format!("Another app uses it, so Spotlight keeps {current}."),
                     None => "Another app uses it.".into(),
                 };
-                self.toast = Some(Toast { title: format!("{hotkey} is taken"), message });
+                self.toast = Some(Toast::problem(&format!("{hotkey} is taken"), &message));
                 vec![]
             }
             (_, Some(current)) => vec![Effect::Notify {

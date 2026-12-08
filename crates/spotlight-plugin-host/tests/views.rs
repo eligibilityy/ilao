@@ -84,7 +84,7 @@ fn a_view_that_throws_shows_a_toast() {
 
     let launcher = launcher_running(source);
 
-    let toast = Toast { title: "Greek failed".into(), message: "TypeError: snippets is undefined".into() };
+    let toast = Toast::problem("Greek failed", "TypeError: snippets is undefined");
     assert_eq!(launcher.screen().toast, Some(toast));
     assert!(matches!(launcher.screen().view, View::Command(_)));
 }
@@ -99,7 +99,7 @@ fn a_view_whose_plugin_was_stopped_opens_again_and_keeps_working() {
     } };"#;
     let quick = Limits { run: Duration::from_millis(200), ..Limits::default() };
     let mut launcher = launcher_with_limits(source, quick);
-    let stopped = Some(Toast { title: "Greek stopped".into(), message: "It took longer than 200 ms.".into() });
+    let stopped = Some(Toast::problem("Greek stopped", "It took longer than 200 ms."));
 
     launcher.press(Key::Enter);
     launcher.wait_for_answer();

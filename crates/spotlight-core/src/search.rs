@@ -246,7 +246,11 @@ impl Launcher {
         self.result_from_saved_copy(self.frecency.seen(id)?, |p| answering_later.contains(&p))
     }
 
-    fn result_from_saved_copy(&self, copy: &crate::frecency::Seen, may_show: impl Fn(usize) -> bool) -> Option<RootResult> {
+    fn result_from_saved_copy(
+        &self,
+        copy: &crate::frecency::Seen,
+        may_show: impl Fn(usize) -> bool,
+    ) -> Option<RootResult> {
         let plugin = self.plugin_index(&copy.plugin).filter(|&p| may_show(p))?;
         self.plugin_results(plugin, vec![copy.result.clone()]).pop()
     }

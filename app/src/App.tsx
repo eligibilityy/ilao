@@ -171,9 +171,9 @@ export default function App() {
       <footer className="footer">
         <span className="footer-result">
           {screen.toast && (
-            <span className="toast" role="alert">
+            <span className={`toast ${screen.toast.kind}`} role={screen.toast.kind === "problem" ? "alert" : "status"}>
               <span className="toast-icon" aria-hidden="true">
-                {""}
+                {screen.toast.kind === "problem" ? "" : ""}
               </span>
               <span className="toast-title">{screen.toast.title}</span>
               <span className="toast-message">{screen.toast.message}</span>

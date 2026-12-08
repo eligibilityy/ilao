@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Effect, Launcher, RootResult, Shortcut, Source, Symbol,
+    Effect, Launcher, RootResult, Shortcut, Source, Symbol, Toast,
     frecency::Seen,
     protocol::{ActionSpec, Ranking},
 };
@@ -126,12 +126,17 @@ impl Launcher {
 
     pub(crate) fn run_launchers_action(&mut self, result: &RootResult, action: &str) -> Vec<Effect> {
         let id = result.row.id.clone();
+        let mut told = None;
         match action {
             ADD => {
                 let saved = self.saved_copy_of(result);
                 self.frecency.favorites_mut().add(&id, saved);
+                told = Some("Added to Favorites");
             }
-            REMOVE => self.frecency.favorites_mut().remove(&id),
+            REMOVE => {
+                self.frecency.favorites_mut().remove(&id);
+                told = Some("Removed from Favorites");
+            }
             MOVE_UP | MOVE_DOWN => {
                 let shown = self.shown_favorites();
                 let Some(at) = shown.iter().position(|s| *s == id) else { return vec![] };
@@ -143,6 +148,9 @@ impl Launcher {
         }
         self.reselect = Some(id);
         let mut effects = self.search();
+        if let Some(title) = told {
+            self.toast = Some(Toast::done(title, &result.row.title));
+        }
         effects.push(Effect::SaveFrecency(self.frecency.clone()));
         effects
     }

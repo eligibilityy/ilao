@@ -401,6 +401,9 @@ input::placeholder {
   font-size: 14px;
   color: var(--sl-accent);
 }
+.toast.done .toast-icon {
+  color: var(--sl-text-secondary);
+}
 .toast-title {
   font-weight: 600;
 }

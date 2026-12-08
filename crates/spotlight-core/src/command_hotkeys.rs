@@ -134,8 +134,7 @@ impl Launcher {
         self.command_hotkeys.refused.insert(hotkey.clone());
         match asked {
             Some(Asked { in_settings_view: true, .. }) => {
-                self.toast =
-                    Some(Toast { title: format!("{hotkey} is taken"), message: "Another app uses it.".into() });
+                self.toast = Some(Toast::problem(&format!("{hotkey} is taken"), "Another app uses it."));
                 vec![]
             }
             Some(Asked { command, .. }) => {
