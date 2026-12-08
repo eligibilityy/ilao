@@ -26,7 +26,7 @@ impl Launcher {
         let Alarm { plugin, id, .. } = self.alarms.set.remove(at);
         let Some(plugin) = self.plugin_index(&plugin) else { return vec![] };
         let requests = self.plugins[plugin].alarm(&id, self.now);
-        let mut effects = vec![];
+        let mut effects = self.show_again_after_alarm(plugin);
         for request in requests {
             match request {
                 Request::Alarm { id, at } => effects.push(self.set_alarm(plugin, id, at)),
@@ -35,5 +35,19 @@ impl Launcher {
             }
         }
         effects
+    }
+
+    fn show_again_after_alarm(&mut self, plugin: usize) -> Vec<Effect> {
+        if !self.visible {
+            return vec![];
+        }
+        match self.views.last() {
+            Some(view) if view.plugin == plugin => {
+                self.show_view_again();
+                vec![]
+            }
+            None if self.query.is_empty() => self.search(),
+            _ => vec![],
+        }
     }
 }

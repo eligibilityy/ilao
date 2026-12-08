@@ -10,7 +10,7 @@ use crate::{
 };
 
 pub(crate) struct OpenView {
-    plugin: usize,
+    pub(crate) plugin: usize,
     command_id: String,
     title: String,
     keyword: Option<String>,

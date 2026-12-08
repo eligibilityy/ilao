@@ -93,6 +93,9 @@ impl Plugin for TimersPlugin {
     }
 
     fn root_search(&mut self, query: &RootSearchQuery) -> RootSearchAnswer {
+        if query.text.is_empty() {
+            return RootSearchAnswer::Now(self.listed(query.at).iter().map(|t| t.result()).collect());
+        }
         let Some((length, name)) = asked_for(&query.text) else { return RootSearchAnswer::Now(vec![]) };
         let title = format!("Start {}", called(length, name.as_deref()));
         let id = format!("{}:{}", length.as_secs(), name.unwrap_or_default());
@@ -104,9 +107,7 @@ impl Plugin for TimersPlugin {
     }
 
     fn view_results(&mut self, query: &ViewQuery) -> ViewAnswer {
-        let mut timers: Vec<&Timer> = self.timers.iter().collect();
-        timers.sort_by_key(|t| (matches!(t.state, State::Paused { .. }), t.left(query.at)));
-        let mut results: Vec<ResultSpec> = timers.iter().map(|t| t.result()).collect();
+        let mut results: Vec<ResultSpec> = self.listed(query.at).iter().map(|t| t.result()).collect();
         if results.is_empty() {
             results.push(ResultSpec {
                 subtitle: "Start one by typing \"timer 5m tea\"".into(),
@@ -150,6 +151,12 @@ impl Plugin for TimersPlugin {
 }
 
 impl TimersPlugin {
+    fn listed(&self, at: Timestamp) -> Vec<&Timer> {
+        let mut timers: Vec<&Timer> = self.timers.iter().collect();
+        timers.sort_by_key(|t| (matches!(t.state, State::Paused { .. }), t.left(at)));
+        timers
+    }
+
     fn change(&mut self, run: &ActionRun) -> Vec<Request> {
         let Some(at) = self.timers.iter().position(|t| t.id.to_string() == run.result_id) else { return vec![] };
         let timer = &mut self.timers[at];

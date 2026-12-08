@@ -179,6 +179,8 @@ impl Launcher {
     }
 
     fn show_sections(&mut self, candidates: Vec<RootResult>, answering_later: &[usize]) {
+        let (up_front, candidates): (Vec<RootResult>, Vec<RootResult>) =
+            candidates.into_iter().partition(|c| c.ranking == Ranking::FromQuery);
         let favorites = self.favorite_results(&candidates);
         let recent = self.remembered_results(&candidates, answering_later);
         let shown_above = |c: &RootResult| favorites.iter().chain(&recent).any(|r| r.row.id == c.row.id);
@@ -204,6 +206,12 @@ impl Launcher {
                 results.extend(rows);
             }
         };
+        let mut up_front = up_front;
+        while let Some(plugin) = up_front.first().map(|r| r.source.plugin()) {
+            let (theirs, rest) = up_front.into_iter().partition(|r| r.source.plugin() == plugin);
+            add(self.manifest_of(plugin).name, theirs);
+            up_front = rest;
+        }
         add(crate::favorites::FAVORITES.into(), favorites);
         add("Recent".into(), recent);
         add("Commands".into(), commands);

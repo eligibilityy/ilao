@@ -243,3 +243,78 @@ fn a_finished_timer_leaves_the_list() {
 
     assert_eq!(launcher.titles(), ["eggs"]);
 }
+
+fn sections(launcher: &Harness) -> Vec<(String, Vec<String>)> {
+    let list = launcher.screen().root_search().clone();
+    let mut shown = vec![];
+    for (i, section) in list.sections.iter().enumerate() {
+        let end = list.sections.get(i + 1).map_or(list.results.len(), |s| s.start);
+        let titles = list.results[section.start..end].iter().map(|r| r.title.clone()).collect();
+        shown.push((section.title.clone(), titles));
+    }
+    shown
+}
+
+#[test]
+fn running_timers_come_first_when_the_launcher_opens_above_favorites() {
+    let mut launcher = launcher();
+    type_in(&mut launcher, "Discord");
+    launcher.press_shortcut(Shortcut::ctrl_shift("F"));
+    start(&mut launcher, "timer 10m eggs");
+    start(&mut launcher, "timer 3m tea");
+
+    launcher.hotkey();
+
+    let shown = sections(&launcher);
+    assert_eq!(shown[0], ("Timers".to_string(), vec!["tea".to_string(), "eggs".to_string()]));
+    assert_eq!(shown[1].0, "Favorites");
+    assert_eq!(launcher.screen().root_search().results[0].accessories, counting_down_to(Duration::from_secs(180)));
+}
+
+#[test]
+fn the_timers_section_goes_once_typing_starts_and_is_not_there_without_timers() {
+    let mut launcher = launcher();
+    launcher.hotkey();
+    assert!(!sections(&launcher).iter().any(|(title, _)| title == "Timers"));
+
+    start(&mut launcher, "timer 3m tea");
+    launcher.hotkey();
+    launcher.type_text("dis");
+
+    assert!(!launcher.titles().contains(&"tea".to_string()), "{:?}", launcher.titles());
+}
+
+#[test]
+fn a_timer_in_the_section_pauses_with_enter_and_stays_up_front() {
+    let mut launcher = launcher();
+    start(&mut launcher, "timer 3m tea");
+    launcher.hotkey();
+
+    launcher.press(Key::Enter);
+
+    assert!(launcher.screen().visible);
+    assert_eq!(sections(&launcher)[0], ("Timers".to_string(), vec!["tea".to_string()]));
+    assert_eq!(launcher.screen().root_search().results[0].accessories, paused_with("3:00"));
+}
+
+#[test]
+fn a_timer_that_ends_while_the_launcher_shows_leaves_the_section() {
+    let mut launcher = launcher();
+    start(&mut launcher, "timer 1m tea");
+    launcher.hotkey();
+
+    launcher.advance(Duration::from_secs(60));
+
+    assert!(!sections(&launcher).iter().any(|(title, _)| title == "Timers"));
+}
+
+#[test]
+fn a_timer_that_ends_while_the_timers_view_shows_leaves_it() {
+    let mut launcher = launcher();
+    start(&mut launcher, "timer 1m tea");
+    open_timers(&mut launcher);
+
+    launcher.advance(Duration::from_secs(60));
+
+    assert_eq!(launcher.titles(), ["No timers running"]);
+}

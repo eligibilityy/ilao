@@ -348,7 +348,9 @@ pub enum Ranking {
     /// Matched and ranked by its title against what was typed, with Frecency.
     #[default]
     ByTitle,
-    /// Shown first, in the Plugin's order: the Plugin matched it to the query itself.
+    /// Shown first, in the Plugin's order: the Plugin matched it to the query itself. With
+    /// nothing typed, shown above Favorites in a section named after the Plugin, such as
+    /// running timers.
     FromQuery,
     /// Shown after every other Result but Fallback Commands, in the Plugin's order.
     Last,
