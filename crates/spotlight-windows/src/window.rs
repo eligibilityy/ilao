@@ -4,7 +4,8 @@ use windows::Win32::{
     UI::{
         Shell::{DefSubclassProc, SetWindowSubclass},
         WindowsAndMessaging::{
-            HWND_TOPMOST, SC_KEYMENU, SWP_NOACTIVATE, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowPos, WM_SYSCOMMAND,
+            HWND_TOPMOST, SC_KEYMENU, SPI_GETCLIENTAREAANIMATION, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+            SWP_SHOWWINDOW, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowPos, SystemParametersInfoW, WM_SYSCOMMAND,
         },
     },
 };
@@ -30,6 +31,27 @@ pub fn show_on_top_without_focus(ours: isize, x: i32, y: i32) {
             SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
         );
     }
+}
+
+pub fn place(ours: isize, x: i32, y: i32, width: i32, height: i32) {
+    // SAFETY: plain Win32 call on our own window; a stale handle just makes it fail.
+    unsafe {
+        let _ = SetWindowPos(HWND(ours as *mut _), None, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+}
+
+pub fn animations_on() -> bool {
+    let mut on = windows::core::BOOL(1);
+    // SAFETY: SPI_GETCLIENTAREAANIMATION writes one BOOL to the pointer given.
+    unsafe {
+        let _ = SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            Some(&mut on as *mut _ as *mut _),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        );
+    }
+    on.as_bool()
 }
 
 pub fn disable_alt_menu(ours: isize) {

@@ -1007,6 +1007,18 @@ kbd {
   display: grid;
   grid-template-columns: 224px minmax(0, 1fr);
   min-height: 0;
+  animation: settings-in 220ms var(--sl-ease-out);
+}
+@keyframes settings-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings {
+    animation: none;
+  }
 }
 .settings-sidebar,
 .settings-page {

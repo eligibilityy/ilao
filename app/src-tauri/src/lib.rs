@@ -27,7 +27,7 @@ use spotlight_windows::{
     dialog, files, focus, notify, paste, power,
     startup::StartAtLogin,
     system,
-    window::{disable_alt_menu, set_cloaked, show_on_top_without_focus},
+    window::{animations_on, disable_alt_menu, place, set_cloaked, show_on_top_without_focus},
 };
 use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
@@ -55,6 +55,7 @@ struct Shell {
     frecency_saver: frecency_file::Saver,
     home: Mutex<PhysicalPosition<i32>>,
     size: Mutex<LogicalSize<f64>>,
+    resizes: AtomicU32,
     previous_app: Arc<Mutex<Option<isize>>>,
     painted: AtomicBool,
     suspended: AtomicBool,
@@ -347,11 +348,44 @@ fn fit_to_screen(app: &AppHandle, screen: &ScreenModel) {
         return;
     }
     let w = main_window(app);
-    let _ = w.set_size(size);
-    if screen.visible {
-        let _ = w.set_position(home_of(app, &w));
+    if !screen.visible {
+        let _ = w.set_size(size);
+        return;
     }
+    let to = home_of(app, &w);
+    let to_size = size.to_physical::<i32>(w.scale_factor().unwrap_or(1.0));
+    let resize = app.state::<Shell>().resizes.fetch_add(1, Ordering::AcqRel) + 1;
+    let from = w.outer_position().ok().zip(w.outer_size().ok());
+    let Some((from, from_size)) = from.filter(|_| !screen.only_confirmation && animations_on()) else {
+        place(hwnd_of(&w), to.x, to.y, to_size.width, to_size.height);
+        return;
+    };
+    let (ours, app) = (hwnd_of(&w), app.clone());
+    std::thread::spawn(move || {
+        let start = std::time::Instant::now();
+        loop {
+            if app.state::<Shell>().resizes.load(Ordering::Acquire) != resize {
+                return;
+            }
+            let t = (start.elapsed().as_secs_f64() / RESIZE_TIME.as_secs_f64()).min(1.0);
+            let eased = 1.0 - (1.0 - t).powi(3);
+            let step = |a: i32, b: i32| a + ((b - a) as f64 * eased).round() as i32;
+            place(
+                ours,
+                step(from.x, to.x),
+                step(from.y, to.y),
+                step(from_size.width as i32, to_size.width),
+                step(from_size.height as i32, to_size.height),
+            );
+            if t >= 1.0 {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(8));
+        }
+    });
 }
+
+const RESIZE_TIME: std::time::Duration = std::time::Duration::from_millis(180);
 
 fn home_of(app: &AppHandle, w: &WebviewWindow) -> PhysicalPosition<i32> {
     let home = *app.state::<Shell>().home.lock().unwrap();
@@ -542,6 +576,7 @@ pub fn run() {
                 frecency_saver: frecency_file::Saver::new(frecency_path),
                 home: Mutex::new(PhysicalPosition::new(0, 0)),
                 size: Mutex::new(LAUNCHER_SIZE),
+                resizes: AtomicU32::new(0),
                 previous_app,
                 painted: AtomicBool::new(false),
                 suspended: AtomicBool::new(false),
