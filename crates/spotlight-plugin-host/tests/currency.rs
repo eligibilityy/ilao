@@ -3,7 +3,7 @@ mod common;
 use std::{fs, path::PathBuf, time::Duration};
 
 use common::{FakeNetwork, plugin_inbox};
-use spotlight_core::{Shortcut, testing::Harness};
+use spotlight_core::{Accessory, Amount, Money, Shortcut, testing::Harness};
 use spotlight_plugin_host::CalculatorPlugin;
 
 const RATES: &str = "https://open.er-api.com/v6/latest/EUR";
@@ -47,7 +47,11 @@ impl Drop for AppData {
 fn answer(launcher: &Harness) -> Option<(String, String)> {
     let screen = launcher.screen();
     let row = screen.root_search().results.iter().find(|r| r.answer)?;
-    Some((row.title.clone(), row.subtitle.clone()))
+    let note = row.accessories.iter().find_map(|a| match a {
+        Accessory::Text { text } => Some(text.clone()),
+        _ => None,
+    });
+    Some((row.title.clone(), format!("{} · {}", row.subtitle, note.unwrap_or_default())))
 }
 
 fn ask(launcher: &mut Harness, query: &str) {
@@ -63,10 +67,7 @@ fn the_first_conversion_fetches_rates_and_answers_once_they_arrive() {
     ask(&mut launcher, "100 usd to eur");
     launcher.wait_for_answer();
 
-    assert_eq!(
-        answer(&launcher),
-        Some(("80 EUR".into(), "100 usd to eur = · ExchangeRate-API rates from 31 Dec".into()))
-    );
+    assert_eq!(answer(&launcher), Some(("80.00 EUR".into(), "100 usd to eur · Rates updated 31 Dec".into())));
     assert_eq!(network.sent_to(), [RATES]);
 }
 
@@ -81,10 +82,7 @@ fn rates_under_twelve_hours_old_answer_at_once_without_fetching() {
     launcher.advance(Duration::from_secs(11 * 3600));
     ask(&mut launcher, "8 gbp to eur");
 
-    assert_eq!(
-        answer(&launcher),
-        Some(("10 EUR".into(), "8 gbp to eur = · ExchangeRate-API rates from 31 Dec".into()))
-    );
+    assert_eq!(answer(&launcher), Some(("10.00 EUR".into(), "8 gbp to eur · Rates updated 31 Dec".into())));
     assert_eq!(network.sent_to(), [RATES]);
 }
 
@@ -101,10 +99,7 @@ fn older_rates_are_fetched_again() {
     ask(&mut launcher, "100 usd to eur");
     launcher.wait_for_answer();
 
-    assert_eq!(
-        answer(&launcher),
-        Some(("50 EUR".into(), "100 usd to eur = · ExchangeRate-API rates from 1 Jan".into()))
-    );
+    assert_eq!(answer(&launcher), Some(("50.00 EUR".into(), "100 usd to eur · Rates updated 1 Jan".into())));
     assert_eq!(network.sent_to().len(), 2);
 }
 
@@ -122,10 +117,7 @@ fn when_fetching_fails_the_saved_rates_answer_even_after_a_restart() {
     ask(&mut launcher, "100 usd to eur");
     launcher.wait_for_answer();
 
-    assert_eq!(
-        answer(&launcher),
-        Some(("80 EUR".into(), "100 usd to eur = · ExchangeRate-API rates from 31 Dec".into()))
-    );
+    assert_eq!(answer(&launcher), Some(("80.00 EUR".into(), "100 usd to eur · Rates updated 31 Dec".into())));
 }
 
 #[test]
@@ -169,10 +161,7 @@ fn refresh_rates_fetches_again_and_updates_the_answer() {
     launcher.press_shortcut(Shortcut::ctrl("R"));
     launcher.wait_for_run_answer();
 
-    assert_eq!(
-        answer(&launcher),
-        Some(("50 EUR".into(), "100 usd to eur = · ExchangeRate-API rates from 1 Jan".into()))
-    );
+    assert_eq!(answer(&launcher), Some(("50.00 EUR".into(), "100 usd to eur · Rates updated 1 Jan".into())));
 }
 
 #[test]
@@ -186,10 +175,7 @@ fn a_conversion_typed_while_rates_are_still_coming_is_answered_when_they_arrive(
     ask(&mut launcher, "200 usd to eur");
     launcher.wait_for_answer();
 
-    assert_eq!(
-        answer(&launcher),
-        Some(("160 EUR".into(), "200 usd to eur = · ExchangeRate-API rates from 31 Dec".into()))
-    );
+    assert_eq!(answer(&launcher), Some(("160.00 EUR".into(), "200 usd to eur · Rates updated 31 Dec".into())));
     assert_eq!(network.sent_to(), [RATES]);
 }
 
@@ -202,10 +188,7 @@ fn currencies_beyond_the_big_ones_convert_too() {
     ask(&mut launcher, "100 aed to eur");
     launcher.wait_for_answer();
 
-    assert_eq!(
-        answer(&launcher),
-        Some(("25 EUR".into(), "100 aed to eur = · ExchangeRate-API rates from 31 Dec".into()))
-    );
+    assert_eq!(answer(&launcher), Some(("25.00 EUR".into(), "100 aed to eur · Rates updated 31 Dec".into())));
 }
 
 #[test]
@@ -217,19 +200,33 @@ fn an_amount_in_another_currency_converts_to_the_local_one() {
     ask(&mut launcher, "2 usd");
     launcher.wait_for_answer();
 
-    assert_eq!(answer(&launcher), Some(("1.6 EUR".into(), "2 usd = · ExchangeRate-API rates from 31 Dec".into())));
+    assert_eq!(answer(&launcher), Some(("1.60 EUR".into(), "2 usd · Rates updated 31 Dec".into())));
 }
 
 #[test]
-fn an_amount_in_the_local_currency_has_nothing_to_convert() {
+fn an_amount_in_the_local_currency_converts_to_us_dollars() {
     let data = AppData::new("same");
     let network = FakeNetwork::answering(RATES, 200, &rates("2025-12-31", 1.25));
     let mut launcher = data.launcher(&network);
 
     ask(&mut launcher, "2 eur");
+    launcher.wait_for_answer();
 
-    assert_eq!(answer(&launcher), None);
-    assert!(network.sent_to().is_empty());
+    assert_eq!(answer(&launcher), Some(("2.50 USD".into(), "2 eur · Rates updated 31 Dec".into())));
+}
+
+#[test]
+fn a_conversion_names_both_amounts_for_the_ui_to_write_its_own_way() {
+    let data = AppData::new("money");
+    let network = FakeNetwork::answering(RATES, 200, &rates("2025-12-31", 1.25));
+    let mut launcher = data.launcher(&network);
+
+    ask(&mut launcher, "100 usd to eur");
+    launcher.wait_for_answer();
+
+    let screen = launcher.screen();
+    let row = screen.root_search().results.iter().find(|r| r.answer).expect("an answer");
+    assert_eq!(row.money, Some(Money { asked: Some(Amount::new(100.0, "USD")), answer: Amount::new(80.0, "EUR") }));
 }
 
 #[test]

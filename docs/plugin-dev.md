@@ -73,7 +73,11 @@ A `brand` icon is a one-colour logo: its SVG `path` (24×24) and its `color`, dr
 
 ```ts
 import { siYoutube } from "simple-icons";
-const icon = { type: "brand", path: siYoutube.path, color: `#${siYoutube.hex}` };
+const icon = {
+  type: "brand",
+  path: siYoutube.path,
+  color: `#${siYoutube.hex}`,
+};
 ```
 
 Logos are trademarks: use one only for the service it names. A logo on a light colour, such as IMDb's yellow, is drawn dark instead of white.
@@ -107,7 +111,7 @@ Grid cells don't show them. A tag colour that isn't hex makes the View fail with
 
 ## Answers
 
-A Result with `answer: true` is drawn large, as the answer to what was typed, the way the calculator shows `= 4`. Give it `ranking: "fromQuery"` too, so it stays where the Plugin put it.
+A Result with `answer: true` is drawn as a large card, the way the calculator answers `2+2`: its `subtitle` (what was asked) on the left, an arrow, and its `title` (the answer) on the right. A `text` Accessory goes small beneath, such as where the numbers came from. For money, set `money: { asked, answer }` with `{ amount, currency }` amounts (ISO codes such as `"USD"`): each is written the user's own way, such as `₱128.35`, with the currency's name beneath. Give it `ranking: "fromQuery"` too, so it stays where the Plugin put it.
 
 A symbol that isn't on the list, or a colour that isn't hex, makes the View fail with a toast naming it.
 
@@ -116,7 +120,9 @@ A symbol that isn't on the list, or a colour that isn't hex, makes the View fail
 With the `network` Permission, `fetch(url, { method, headers, body })` from `@spotlight/api` sends a request and resolves to `{ status, ok, text(), json() }`. Any status is an answer; it rejects only when none came, such as after 10 seconds. Waiting doesn't count against the Plugin's time limit. There's no streaming and none of the browser's other `fetch` options.
 
 ```ts
-const response = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${word}`);
+const response = await fetch(
+  `https://api.dictionaryapi.dev/api/v2/entries/en/${word}`,
+);
 if (response.ok) show(await response.json<Entry[]>());
 ```
 

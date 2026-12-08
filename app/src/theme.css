@@ -280,12 +280,11 @@ input::placeholder {
 
 .answer {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  align-items: end;
-  column-gap: 16px;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
   margin-bottom: 4px;
-  padding: 12px 20px;
+  padding: 20px 16px 0;
   border: 1px solid var(--sl-border);
   border-radius: 12px;
   background: color-mix(in srgb, var(--sl-surface) 70%, transparent);
@@ -295,44 +294,65 @@ input::placeholder {
 .answer.selected {
   border-color: var(--sl-accent);
 }
-.answer-question {
-  grid-column: 1 / -1;
-  justify-self: end;
-  max-width: 100%;
-  font-size: 14px;
-  color: var(--sl-text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.answer-action {
-  grid-row: 2;
-  grid-column: 1;
+.answer-side {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 4px;
-  margin-bottom: 7px;
-  font-size: 11.5px;
-  color: var(--sl-text-secondary);
-  animation: answer-action-in var(--sl-duration-base) var(--sl-ease-out);
+  gap: 8px;
+  min-width: 0;
 }
-@keyframes answer-action-in {
-  from {
-    opacity: 0;
-  }
-}
-.answer-value {
-  grid-row: 2;
-  grid-column: 2;
-  justify-self: end;
+.answer-text {
   max-width: 100%;
-  font-size: 40px;
+  font-size: 30px;
   font-weight: 400;
   line-height: 1.15;
   letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.answer-label {
+  max-width: 100%;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sl-text) 8%, transparent);
+  font-size: 11.5px;
+  color: var(--sl-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.answer-arrow {
+  display: flex;
+  width: 18px;
+  height: 18px;
+  color: var(--sl-text-secondary);
+}
+.answer-arrow svg {
+  width: 100%;
+  height: 100%;
+}
+.answer-footer {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  margin-top: 14px;
+  font-size: 11.5px;
+  color: var(--sl-text-secondary);
+}
+.answer-action {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  animation: answer-action-in var(--sl-duration-base) var(--sl-ease-out);
+}
+@keyframes answer-action-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .icon {

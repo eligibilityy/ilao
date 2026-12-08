@@ -3,6 +3,7 @@ import type { Accessory } from "../../../../app/src/bindings/Accessory";
 import type { Detail } from "../../../../app/src/bindings/Detail";
 import type { Icon } from "../../../../app/src/bindings/Icon";
 import type { ActionSpec } from "./ActionSpec";
+import type { Money } from "./Money";
 import type { Ranking } from "./Ranking";
 
 export type ResultSpec = { id: string, title: string, subtitle?: string, icon?: Icon, ranking?: Ranking, actions?: Array<ActionSpec>, completion?: string, detail?: Detail, 
@@ -11,10 +12,16 @@ export type ResultSpec = { id: string, title: string, subtitle?: string, icon?: 
  */
 searchTerms?: Array<string>, 
 /**
- * Drawn large, as the answer to what was typed, such as a calculation, with its subtitle small above it
- * saying what it answers, such as "12 × 4 =".
+ * Drawn large, as the answer to what was typed, such as a calculation: its subtitle is what it answers,
+ * such as "12 × 4", drawn on the left, and its title the answer, on the right. A `text` Accessory is
+ * drawn small beneath both, such as where the numbers came from.
  */
 answer?: boolean, 
+/**
+ * With `answer`, the amounts of money it is about, which are written the user's own way, such as
+ * "₱128.35", with each currency's name beneath.
+ */
+money?: Money, 
 /**
  * The heading of a View's Result, drawn above it wherever it differs from the one before.
  */

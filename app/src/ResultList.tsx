@@ -3,7 +3,7 @@ import type { Accessory } from "./bindings/Accessory";
 import type { ResultRow } from "./bindings/ResultRow";
 import type { Input } from "./bindings/Input";
 import type { ListView } from "./bindings/ListView";
-import { Keys } from "./ActionPanel";
+import { AnswerCard } from "./AnswerCard";
 import { Countdown } from "./Countdown";
 import { IconView } from "./IconView";
 import { mouseTarget } from "./mouse";
@@ -52,17 +52,7 @@ function Row({
   ...mouse
 }: { row: ResultRow; selected: boolean; list: ListView } & ReturnType<typeof mouseTarget>) {
   if (row.answer) {
-    return (
-      <div className={selected ? "answer selected" : "answer"} {...mouse}>
-        {row.subtitle && <span className="answer-question">{row.subtitle}</span>}
-        {selected && list.primaryAction && (
-          <span className="answer-action">
-            {list.primaryAction} <Keys shortcut={list.primaryShortcut} />
-          </span>
-        )}
-        <span className="answer-value">{row.title}</span>
-      </div>
-    );
+    return <AnswerCard row={row} selected={selected} list={list} {...mouse} />;
   }
   return (
     <div className={selected ? "result selected" : "result"} {...mouse}>

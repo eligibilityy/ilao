@@ -150,14 +150,14 @@ fn expression_shown(query: &str) -> Option<String> {
 }
 
 #[test]
-fn the_answer_shows_what_was_typed_above_it() {
-    assert_eq!(expression_shown("2+2").as_deref(), Some("2+2 ="));
-    assert_eq!(expression_shown("10 km to miles").as_deref(), Some("10 km to miles ="));
+fn the_answer_shows_what_was_typed_beside_it() {
+    assert_eq!(expression_shown("2+2").as_deref(), Some("2+2"));
+    assert_eq!(expression_shown("10 km to miles").as_deref(), Some("10 km to miles"));
 }
 
 #[test]
 fn times_and_divide_are_shown_as_people_write_them() {
-    assert_eq!(expression_shown("12*4").as_deref(), Some("12 × 4 ="));
-    assert_eq!(expression_shown("(1+2) /3").as_deref(), Some("(1+2) ÷ 3 ="));
-    assert_eq!(expression_shown("100 km/h to mph").as_deref(), Some("100 km/h to mph ="), "a unit keeps its slash");
+    assert_eq!(expression_shown("12*4").as_deref(), Some("12 × 4"));
+    assert_eq!(expression_shown("(1+2) /3").as_deref(), Some("(1+2) ÷ 3"));
+    assert_eq!(expression_shown("100 km/h to mph").as_deref(), Some("100 km/h to mph"), "a unit keeps its slash");
 }

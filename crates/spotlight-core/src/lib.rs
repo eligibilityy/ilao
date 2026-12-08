@@ -29,7 +29,9 @@ use protocol::{
     ActionSpec, FieldValue, Plugin, PluginFailure, QueryId, Ranking, Request, ResultSpec, RunId, SettingValues,
     ViewSpec,
 };
-pub use protocol::{AppFolder, ClipboardContent, Confirmation, Copied, Rect, SystemAction, WindowChange};
+pub use protocol::{
+    Amount, AppFolder, ClipboardContent, Confirmation, Copied, Money, Rect, SystemAction, WindowChange,
+};
 pub use reload::Reload;
 use serde::{Deserialize, Serialize};
 pub use settings::Settings;
@@ -440,6 +442,7 @@ pub struct ResultRow {
     pub subtitle: String,
     pub icon: Option<Icon>,
     pub answer: bool,
+    pub money: Option<Money>,
     pub keyword: Option<String>,
     pub accessories: Vec<Accessory>,
     /// Where the row comes from, shown once something is typed: "Command", or the name of the Plugin that added it.
@@ -994,6 +997,7 @@ impl Launcher {
                 detail: None,
                 search_terms: result.search_terms.clone(),
                 answer: result.row.answer,
+                money: result.row.money.clone(),
                 section: None,
                 accessories: result.row.accessories.clone(),
             },

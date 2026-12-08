@@ -12,7 +12,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use spotlight_core::{
-    Input, Shortcut, Symbol, Timestamp,
+    Accessory, Amount, Input, Money, Shortcut, Symbol, Timestamp,
     protocol::{
         ActionRun, ActionSpec, Answer, Manifest, Permission, Plugin, QueryId, Ranking, Request, ResultSpec,
         RootSearchAnswer, RootSearchQuery, RunId,
@@ -241,11 +241,20 @@ fn calculated(query: &str, rates: Option<&Rates>, local: Option<&str>) -> Option
         if answer.is_empty() || answer == query.trim() {
             return None;
         }
-        let to_copy = answer.strip_prefix("approx. ").unwrap_or(answer);
-        let mut subtitle = format!("{} =", as_written(query));
+        let exact = answer.strip_prefix("approx. ").unwrap_or(answer);
+        let money =
+            amount_in(exact).filter(|_| used_currency).map(|answer| Money { asked: asked_amount(query), answer });
+        let (title, to_copy) = match &money {
+            Some(Money { answer, .. }) => {
+                let written = format!("{:.2} {}", answer.amount, answer.currency);
+                (written.clone(), written)
+            }
+            None => (answer.to_string(), exact.to_string()),
+        };
         let mut actions = vec![ActionSpec::new(COPY, "Copy Answer").with_icon(Symbol::Copy)];
+        let mut accessories = vec![];
         if let Some(rates) = rates.filter(|_| used_currency) {
-            subtitle.push_str(&format!(" · ExchangeRate-API rates from {}", day_and_month(&rates.date)));
+            accessories.push(Accessory::Text { text: format!("Rates updated {}", day_and_month(&rates.date)) });
             actions.push(
                 ActionSpec::new(REFRESH_RATES, "Refresh Rates")
                     .with_icon(Symbol::Refresh)
@@ -253,11 +262,13 @@ fn calculated(query: &str, rates: Option<&Rates>, local: Option<&str>) -> Option
             );
         }
         Some(ResultSpec {
-            subtitle,
+            subtitle: as_written(query),
             ranking: Ranking::FromQuery,
             actions,
             answer: true,
-            ..ResultSpec::new(to_copy, answer)
+            money,
+            accessories,
+            ..ResultSpec::new(&to_copy, &title)
         })
     });
     Some(Calculated { result, used_currency })
@@ -339,15 +350,28 @@ const CALCULATION_WORDS: &[&str] = &[
 ];
 
 fn in_local_currency(query: &str, local: &str) -> Option<String> {
-    let query = query.trim();
-    let code_at = query.find(|c: char| c.is_ascii_alphabetic())?;
-    let (amount, code) = (query[..code_at].trim(), query[code_at..].trim());
-    let is_amount = !amount.is_empty() && amount.replace(',', "").parse::<f64>().is_ok();
+    let Amount { amount, currency } = amount_in(query)?;
+    let into = match () {
+        _ if !currency.eq_ignore_ascii_case(local) => local,
+        _ if currency != "USD" => "USD",
+        _ => "EUR",
+    };
+    Some(format!("{amount} {currency} to {into}"))
+}
+
+fn asked_amount(query: &str) -> Option<Amount> {
+    let lower = query.to_ascii_lowercase();
+    let asked = [" to ", " in "].iter().filter_map(|word| lower.find(word)).min().map_or(query, |at| &query[..at]);
+    amount_in(asked)
+}
+
+fn amount_in(text: &str) -> Option<Amount> {
+    let text = text.trim();
+    let code_at = text.find(|c: char| c.is_ascii_alphabetic())?;
+    let (amount, code) = (text[..code_at].trim().replace(',', ""), text[code_at..].trim());
     let is_code = code.len() == 3 && code.chars().all(|c| c.is_ascii_alphabetic());
-    if !is_amount || !is_code || code.eq_ignore_ascii_case(local) || !is_currency(code) {
-        return None;
-    }
-    Some(format!("{} {code} to {local}", amount.replace(',', "")))
+    let amount = amount.parse::<f64>().ok().filter(|_| is_code && is_currency(code))?;
+    Some(Amount::new(amount, &code.to_ascii_uppercase()))
 }
 
 fn is_currency(code: &str) -> bool {

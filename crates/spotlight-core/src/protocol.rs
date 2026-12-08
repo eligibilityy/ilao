@@ -216,6 +216,31 @@ pub enum RootSearchAnswer {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct Money {
+    /// What was asked about, when it is one amount, such as 2 US dollars in "2 usd".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub asked: Option<Amount>,
+    pub answer: Amount,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Amount {
+    pub amount: f64,
+    /// The currency's ISO 4217 code, such as "USD".
+    pub currency: String,
+}
+
+impl Amount {
+    pub fn new(amount: f64, currency: &str) -> Self {
+        Self { amount, currency: currency.into() }
+    }
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ResultSpec {
     pub id: String,
     pub title: String,
@@ -241,11 +266,17 @@ pub struct ResultSpec {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
     pub search_terms: Vec<String>,
-    /// Drawn large, as the answer to what was typed, such as a calculation, with its subtitle small above it
-    /// saying what it answers, such as "12 × 4 =".
+    /// Drawn large, as the answer to what was typed, such as a calculation: its subtitle is what it answers,
+    /// such as "12 × 4", drawn on the left, and its title the answer, on the right. A `text` Accessory is
+    /// drawn small beneath both, such as where the numbers came from.
     #[serde(default)]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub answer: bool,
+    /// With `answer`, the amounts of money it is about, which are written the user's own way, such as
+    /// "₱128.35", with each currency's name beneath.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub money: Option<Money>,
     /// The heading of a View's Result, drawn above it wherever it differs from the one before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
@@ -269,6 +300,7 @@ impl ResultSpec {
             detail: None,
             search_terms: vec![],
             answer: false,
+            money: None,
             section: None,
             accessories: vec![],
         }
