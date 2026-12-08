@@ -219,6 +219,10 @@ impl Shortcut {
     pub fn ctrl_shift(key: &str) -> Self {
         Self { shift: true, ..Self::ctrl(key) }
     }
+
+    pub fn alt(key: &str) -> Self {
+        Self { alt: true, ..Self::plain(key) }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

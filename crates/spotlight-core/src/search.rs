@@ -204,7 +204,7 @@ impl Launcher {
                 results.extend(rows);
             }
         };
-        add("Favorites".into(), favorites);
+        add(crate::favorites::FAVORITES.into(), favorites);
         add("Recent".into(), recent);
         add("Commands".into(), commands);
         while let Some(plugin) = others.first().map(|r| r.source.plugin()) {

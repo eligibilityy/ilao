@@ -176,3 +176,43 @@ fn a_favorite_plugin_result_catches_up_once_it_turns_up_in_a_search() {
 
     assert_eq!(section(&launcher, "Favorites"), ["Incoming"]);
 }
+
+fn three_favorites() -> Harness {
+    let mut launcher = launcher_with(FakeCatalog::with(APPS));
+    launcher.hotkey();
+    for app in ["paint", "notepad", "calculator"] {
+        favorite(&mut launcher, app);
+    }
+    reopened(&mut launcher);
+    assert_eq!(section(&launcher, "Favorites"), ["Paint", "Notepad", "Calculator"]);
+    launcher
+}
+
+#[test]
+fn alt_down_and_alt_up_move_a_favorite_and_the_selection_follows() {
+    let mut launcher = three_favorites();
+
+    launcher.press_shortcut(Shortcut::alt("ArrowDown"));
+    assert_eq!(section(&launcher, "Favorites"), ["Notepad", "Paint", "Calculator"]);
+    assert_eq!(launcher.screen().root_search().selected, Some(1));
+
+    launcher.press_shortcut(Shortcut::alt("ArrowDown"));
+    launcher.press_shortcut(Shortcut::alt("ArrowUp"));
+    reopened(&mut launcher);
+    assert_eq!(section(&launcher, "Favorites"), ["Notepad", "Paint", "Calculator"]);
+}
+
+#[test]
+fn move_up_and_down_are_offered_only_where_they_can_go() {
+    let mut launcher = three_favorites();
+    let moves = |titles: Vec<String>| -> Vec<String> { titles.into_iter().filter(|t| t.starts_with("Move")).collect() };
+
+    assert_eq!(moves(action_titles(&mut launcher)), ["Move Down"]);
+    launcher.press(Key::Down);
+    assert_eq!(moves(action_titles(&mut launcher)), ["Move Up", "Move Down"]);
+    launcher.press(Key::Down);
+    assert_eq!(moves(action_titles(&mut launcher)), ["Move Up"]);
+
+    launcher.type_over("paint");
+    assert_eq!(moves(action_titles(&mut launcher)), Vec::<String>::new());
+}

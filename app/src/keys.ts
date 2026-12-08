@@ -33,12 +33,14 @@ function isTextEditing(e: KeyboardEvent, key: string): boolean {
   return e.shiftKey ? key === "Z" : ["A", "C", "V", "X", "Y", "Z"].includes(key);
 }
 
+const KEY_CAPS: Record<string, string> = { Enter: "↵", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→" };
+
 export function shortcutKeys(s: Shortcut): string[] {
   const keys = [];
   if (s.ctrl) keys.push("Ctrl");
   if (s.alt) keys.push("Alt");
   if (s.shift) keys.push("Shift");
-  keys.push(s.key === "Enter" ? "↵" : s.key);
+  keys.push(KEY_CAPS[s.key] ?? s.key);
   return keys;
 }
 

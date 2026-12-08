@@ -39,6 +39,13 @@ impl Favorites {
         self.0.retain(|f| f.id != id);
     }
 
+    fn swap(&mut self, a: &str, b: &str) {
+        let at = |id: &str| self.0.iter().position(|f| f.id == id);
+        if let (Some(a), Some(b)) = (at(a), at(b)) {
+            self.0.swap(a, b);
+        }
+    }
+
     pub(crate) fn refresh(&mut self, id: &str, saved: Seen) {
         if let Some(favorite) = self.0.iter_mut().find(|f| f.id == id) {
             favorite.saved = Some(saved);
@@ -48,6 +55,9 @@ impl Favorites {
 
 const ADD: &str = "launcher:add-favorite";
 const REMOVE: &str = "launcher:remove-favorite";
+const MOVE_UP: &str = "launcher:move-favorite-up";
+const MOVE_DOWN: &str = "launcher:move-favorite-down";
+pub(crate) const FAVORITES: &str = "Favorites";
 
 pub(crate) fn is_launchers_own(action: &ActionSpec) -> bool {
     action.id.starts_with("launcher:")
@@ -64,7 +74,26 @@ impl Launcher {
             ActionSpec::new(ADD, "Add to Favorites").with_icon(Symbol::Plus)
         };
         result.actions.push(toggle.with_shortcut(Shortcut::ctrl_shift("F")));
+        let shown = self.shown_favorites();
+        if let Some(at) = shown.iter().position(|id| *id == result.row.id) {
+            if at > 0 {
+                result.actions.push(ActionSpec::new(MOVE_UP, "Move Up").with_shortcut(Shortcut::alt("ArrowUp")));
+            }
+            if at + 1 < shown.len() {
+                result.actions.push(ActionSpec::new(MOVE_DOWN, "Move Down").with_shortcut(Shortcut::alt("ArrowDown")));
+            }
+        }
         result
+    }
+
+    fn shown_favorites(&self) -> Vec<String> {
+        if !self.query.is_empty() || self.in_command_view() {
+            return vec![];
+        }
+        let Some(at) = self.empty_sections.iter().position(|s| s.title == FAVORITES) else { return vec![] };
+        let start = self.empty_sections[at].start;
+        let end = self.empty_sections.get(at + 1).map_or(self.results.len(), |s| s.start);
+        self.results[start..end.min(self.results.len())].iter().map(|r| r.row.id.clone()).collect()
     }
 
     fn may_be_favorite(&self, result: &RootResult) -> bool {
@@ -94,6 +123,13 @@ impl Launcher {
                 self.frecency.favorites_mut().add(&id, saved);
             }
             REMOVE => self.frecency.favorites_mut().remove(&id),
+            MOVE_UP | MOVE_DOWN => {
+                let shown = self.shown_favorites();
+                let Some(at) = shown.iter().position(|s| *s == id) else { return vec![] };
+                let neighbour = if action == MOVE_UP { at.checked_sub(1) } else { Some(at + 1) };
+                let Some(neighbour) = neighbour.and_then(|n| shown.get(n)) else { return vec![] };
+                self.frecency.favorites_mut().swap(&id, neighbour);
+            }
             _ => return vec![],
         }
         self.reselect = Some(id);
