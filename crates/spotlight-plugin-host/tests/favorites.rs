@@ -1,0 +1,178 @@
+mod common;
+
+use std::time::Duration;
+
+use common::{
+    FakeCatalog, FakeDesktop, NoFiles, START_MENU, launcher_with, launcher_with_builtins, plugin_inbox, wait_until,
+};
+use spotlight_core::{Effect, KEEP_PLACE_FOR, Key, Shortcut, protocol::FieldValue, testing::Harness};
+use spotlight_plugin_host::builtin_plugins;
+
+fn sections(launcher: &Harness) -> Vec<(String, Vec<String>)> {
+    let list = launcher.screen().root_search().clone();
+    let mut sections: Vec<(String, Vec<String>)> = vec![];
+    for (i, row) in list.results.iter().enumerate() {
+        if let Some(section) = list.sections.iter().find(|s| s.start == i) {
+            sections.push((section.title.clone(), vec![]));
+        }
+        sections.last_mut().expect("every row is under a heading").1.push(row.title.clone());
+    }
+    sections
+}
+
+fn section(launcher: &Harness, title: &str) -> Vec<String> {
+    sections(launcher).into_iter().find(|(t, _)| t == title).map(|(_, rows)| rows).unwrap_or_default()
+}
+
+fn favorite(launcher: &mut Harness, query: &str) {
+    launcher.type_over(query);
+    launcher.press_shortcut(Shortcut::ctrl_shift("F"));
+}
+
+fn reopened(launcher: &mut Harness) {
+    if launcher.screen().visible {
+        launcher.hotkey();
+    }
+    launcher.advance(KEEP_PLACE_FOR + Duration::from_secs(1));
+    launcher.hotkey();
+}
+
+const APPS: &[&str] = &["Calculator", "Notepad", "Paint"];
+
+#[test]
+fn ctrl_shift_f_makes_a_result_a_favorite_shown_first_and_selected() {
+    let mut launcher = launcher_with(FakeCatalog::with(APPS));
+    launcher.hotkey();
+
+    favorite(&mut launcher, "paint");
+    reopened(&mut launcher);
+
+    assert_eq!(sections(&launcher)[0], ("Favorites".into(), vec!["Paint".to_string()]));
+    assert_eq!(launcher.screen().root_search().selected, Some(0));
+    assert_eq!(section(&launcher, "Apps"), ["Calculator", "Notepad"]);
+}
+
+#[test]
+fn ctrl_shift_f_again_removes_the_favorite() {
+    let mut launcher = launcher_with(FakeCatalog::with(APPS));
+    launcher.hotkey();
+    favorite(&mut launcher, "paint");
+
+    favorite(&mut launcher, "paint");
+    reopened(&mut launcher);
+
+    assert_eq!(section(&launcher, "Favorites"), Vec::<String>::new());
+    assert_eq!(section(&launcher, "Apps"), ["Calculator", "Notepad", "Paint"]);
+}
+
+#[test]
+fn a_favorite_picked_recently_shows_only_under_favorites() {
+    let mut launcher = launcher_with(FakeCatalog::with(APPS));
+    launcher.hotkey();
+    favorite(&mut launcher, "paint");
+    launcher.press(Key::Enter);
+    launcher.hotkey();
+    launcher.type_over("notepad");
+    launcher.press(Key::Enter);
+
+    reopened(&mut launcher);
+
+    assert_eq!(section(&launcher, "Favorites"), ["Paint"]);
+    assert_eq!(section(&launcher, "Recent"), ["Notepad"]);
+}
+
+fn action_titles(launcher: &mut Harness) -> Vec<String> {
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+    let panel = launcher.screen().action_panel.expect("an Action Panel");
+    launcher.press(Key::Escape);
+    panel.actions.into_iter().map(|a| a.title).collect()
+}
+
+#[test]
+fn a_command_can_be_a_favorite_and_ctrl_enter_still_does_not_add_it() {
+    let mut launcher = launcher_with(FakeCatalog::with(APPS));
+    launcher.hotkey();
+    launcher.type_over("quit spotlight");
+
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+    let panel = launcher.screen().action_panel.expect("an Action Panel");
+    let add = panel.actions.iter().find(|a| a.title == "Add to Favorites").expect("Add to Favorites");
+    assert_eq!(add.shortcut, Some(Shortcut::ctrl_shift("F")));
+    launcher.press(Key::Escape);
+    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+    reopened(&mut launcher);
+
+    assert_eq!(section(&launcher, "Favorites"), Vec::<String>::new());
+}
+
+#[test]
+fn answers_fallbacks_and_results_inside_a_view_cannot_be_favorites() {
+    let mut launcher = launcher_with_builtins();
+    launcher.hotkey();
+
+    launcher.type_over("2+2");
+    wait_until(&mut launcher, |l| l.titles().first().is_some_and(|t| t == "4"));
+    assert!(!action_titles(&mut launcher).contains(&"Add to Favorites".to_string()));
+
+    launcher.type_over("zzqx nothing matches");
+    launcher.wait_for_every_answer();
+    assert_eq!(launcher.titles()[0], "Search Google for zzqx nothing matches");
+    assert!(!action_titles(&mut launcher).contains(&"Add to Favorites".to_string()));
+
+    launcher.type_over("snip ");
+    wait_until(&mut launcher, |l| l.titles().first().is_some_and(|t| t == "Thank you"));
+    assert!(!action_titles(&mut launcher).contains(&"Add to Favorites".to_string()));
+}
+
+fn restarted_with_builtins(launcher: Harness) -> Harness {
+    let (deliver, received) = plugin_inbox();
+    let desktop = FakeDesktop::default().shared();
+    let plugins = builtin_plugins(Box::new(FakeCatalog::with(START_MENU)), Box::new(NoFiles), desktop, deliver);
+    launcher.restart(plugins).receiving_from(received)
+}
+
+#[test]
+fn favorites_are_kept_across_a_restart_even_a_plugins_result() {
+    let mut launcher = launcher_with_builtins();
+    launcher.hotkey();
+    launcher.type_over("downloads");
+    wait_until(&mut launcher, |l| l.titles().first().is_some_and(|t| t == "Downloads"));
+    launcher.press_shortcut(Shortcut::ctrl_shift("F"));
+    favorite(&mut launcher, "quit spotlight");
+
+    let mut launcher = restarted_with_builtins(launcher);
+    launcher.hotkey();
+
+    assert_eq!(section(&launcher, "Favorites"), ["Downloads", "Quit Spotlight"]);
+    launcher.press(Key::Enter);
+    launcher.wait_for_run_answer();
+    assert!(launcher.effects().contains(&Effect::Open { target: "shell:Downloads".into() }));
+}
+
+#[test]
+fn a_favorite_plugin_result_catches_up_once_it_turns_up_in_a_search() {
+    let mut launcher = launcher_with_builtins();
+    launcher.hotkey();
+    launcher.type_over("downloads");
+    wait_until(&mut launcher, |l| l.titles().first().is_some_and(|t| t == "Downloads"));
+    launcher.press_shortcut(Shortcut::ctrl_shift("F"));
+
+    launcher.type_over("ql ");
+    wait_until(&mut launcher, |l| l.titles().contains(&"Downloads".to_string()));
+    while launcher.screen().list().results[launcher.screen().list().selected.unwrap()].title != "Downloads" {
+        launcher.press(Key::Down);
+    }
+    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+    wait_until(&mut launcher, |l| l.screen().list().form.is_some());
+    launcher.fill("name", FieldValue::text("Incoming"));
+    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+    wait_until(&mut launcher, |l| l.titles().contains(&"Incoming".to_string()));
+    launcher.press(Key::Escape);
+    launcher.type_over("incoming");
+    wait_until(&mut launcher, |l| l.titles().first().is_some_and(|t| t == "Incoming"));
+
+    let mut launcher = restarted_with_builtins(launcher);
+    launcher.hotkey();
+
+    assert_eq!(section(&launcher, "Favorites"), ["Incoming"]);
+}

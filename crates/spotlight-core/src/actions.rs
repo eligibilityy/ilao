@@ -3,6 +3,7 @@ use std::time::Duration;
 use crate::{
     ActionPanel, ActionRow, Effect, Input, Key, Launcher, PRIMARY, RootResult, SECONDARY, Shortcut, Source, Target,
     Timer, Toast,
+    favorites::is_launchers_own,
     protocol::{
         ActionRun, Answer, ClipboardContent, CommandRun, Confirmation, PluginFailure, Ranking, Request, RunId,
         WindowChange,
@@ -55,7 +56,7 @@ impl Launcher {
     fn acted_on(&self) -> Option<RootResult> {
         match &self.action_panel {
             Some(panel) => Some(panel.result.clone()),
-            None => self.results.get(self.selected).cloned(),
+            None => self.results.get(self.selected).cloned().map(|r| self.with_launchers_actions(r)),
         }
     }
 
@@ -64,7 +65,9 @@ impl Launcher {
             return self.toggle_action_panel();
         }
         if *shortcut == Shortcut::ctrl("Enter") {
-            return self.run_acted_on(if self.in_form() { PRIMARY } else { SECONDARY });
+            let index = if self.in_form() { PRIMARY } else { SECONDARY };
+            let launchers_own = self.acted_on().and_then(|r| r.actions.get(index).map(is_launchers_own));
+            return if launchers_own == Some(true) { vec![] } else { self.run_acted_on(index) };
         }
         if *shortcut == Shortcut::shift("Tab") && self.in_form() {
             self.focus_previous_field();
@@ -72,9 +75,11 @@ impl Launcher {
         }
         let Some(result) = self.acted_on() else { return vec![] };
         let own_shortcut = |(index, a): &(usize, &crate::protocol::ActionSpec)| {
-            *index > SECONDARY && a.shortcut.as_ref() == Some(shortcut)
+            (*index > SECONDARY || is_launchers_own(a)) && a.shortcut.as_ref() == Some(shortcut)
         };
-        match result.actions.iter().enumerate().find(own_shortcut).map(|(index, _)| index) {
+        let launchers_first = result.actions.iter().enumerate().rev().filter(|(_, a)| is_launchers_own(a));
+        let plugins = result.actions.iter().enumerate().filter(|(_, a)| !is_launchers_own(a));
+        match launchers_first.chain(plugins).find(own_shortcut).map(|(index, _)| index) {
             Some(index) => self.run_action(result, index),
             None => vec![],
         }
@@ -123,6 +128,7 @@ impl Launcher {
             return vec![];
         }
         if let Some(result) = self.results.get(self.selected).cloned() {
+            let result = self.with_launchers_actions(result);
             self.action_panel = Some(OpenActionPanel { result, filter: String::new(), selected: 0 });
         }
         vec![]
@@ -144,6 +150,7 @@ impl Launcher {
                 title: a.title.clone(),
                 icon: a.icon.clone(),
                 shortcut: match index {
+                    _ if is_launchers_own(a) => a.shortcut.clone(),
                     PRIMARY => Some(self.primary_shortcut()),
                     SECONDARY if in_form => None,
                     SECONDARY => Some(Shortcut::ctrl("Enter")),
@@ -206,6 +213,10 @@ impl Launcher {
 
     fn run_confirmed(&mut self, result: RootResult, index: usize) -> Vec<Effect> {
         let Some(action) = result.actions.get(index) else { return vec![] };
+        if is_launchers_own(action) {
+            let action = action.id.clone();
+            return self.run_launchers_action(&result, &action);
+        }
         if let Source::Command { plugin, command_id } = &result.source
             && let Some(command) = self.view_command(*plugin, command_id)
         {

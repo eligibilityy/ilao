@@ -1,5 +1,6 @@
 mod actions;
 mod command_hotkeys;
+mod favorites;
 mod form;
 mod frecency;
 mod icons;
@@ -935,26 +936,31 @@ impl Launcher {
     fn remember(&mut self, result: &RootResult) {
         let query = if result.ranking == Ranking::ByTitle { self.query.as_str() } else { "" };
         self.frecency.pick(&result.row.id, query, self.now);
-        if let Source::PluginResult { plugin, result_id } = &result.source {
-            let seen = frecency::Seen {
-                plugin: self.plugins[*plugin].manifest().id,
-                result: ResultSpec {
-                    id: result_id.clone(),
-                    title: result.row.title.clone(),
-                    subtitle: result.row.subtitle.clone(),
-                    icon: result.row.icon.clone(),
-                    ranking: result.ranking,
-                    actions: result.actions.clone(),
-                    completion: result.completion.clone(),
-                    detail: None,
-                    search_terms: result.search_terms.clone(),
-                    answer: result.row.answer,
-                    section: None,
-                    accessories: result.row.accessories.clone(),
-                },
-            };
+        if let Some(seen) = self.seen_as(result) {
+            self.frecency.favorites_mut().refresh(&result.row.id, seen.clone());
             self.frecency.see(&result.row.id, seen);
         }
+    }
+
+    pub(crate) fn seen_as(&self, result: &RootResult) -> Option<frecency::Seen> {
+        let Source::PluginResult { plugin, result_id } = &result.source else { return None };
+        Some(frecency::Seen {
+            plugin: self.plugins[*plugin].manifest().id,
+            result: ResultSpec {
+                id: result_id.clone(),
+                title: result.row.title.clone(),
+                subtitle: result.row.subtitle.clone(),
+                icon: result.row.icon.clone(),
+                ranking: result.ranking,
+                actions: result.actions.iter().filter(|a| !favorites::is_launchers_own(a)).cloned().collect(),
+                completion: result.completion.clone(),
+                detail: None,
+                search_terms: result.search_terms.clone(),
+                answer: result.row.answer,
+                section: None,
+                accessories: result.row.accessories.clone(),
+            },
+        })
     }
 
     fn select_top(&mut self) {

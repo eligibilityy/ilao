@@ -2,7 +2,7 @@ use std::{collections::HashMap, time::Duration};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Timestamp, protocol::ResultSpec};
+use crate::{Timestamp, favorites::Favorites, protocol::ResultSpec};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Frecency {
@@ -12,6 +12,8 @@ pub struct Frecency {
     seen: HashMap<String, Seen>,
     #[serde(default)]
     queries: HashMap<String, Vec<String>>,
+    #[serde(default)]
+    favorites: Favorites,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -66,6 +68,14 @@ impl Frecency {
             return &[];
         }
         self.queries.get(id).map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn favorites(&self) -> &Favorites {
+        &self.favorites
+    }
+
+    pub(crate) fn favorites_mut(&mut self) -> &mut Favorites {
+        &mut self.favorites
     }
 
     pub(crate) fn see(&mut self, id: &str, seen: Seen) {

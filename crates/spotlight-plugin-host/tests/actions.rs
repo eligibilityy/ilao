@@ -99,6 +99,7 @@ fn ctrl_k_opens_the_action_panel_listing_every_action_with_its_shortcut() {
             ("Pin Note".to_string(), Some(Shortcut::ctrl("Enter"))),
             ("Share Note".to_string(), None),
             ("Delete Note".to_string(), Some(Shortcut::ctrl_shift("D"))),
+            ("Add to Favorites".to_string(), Some(Shortcut::ctrl_shift("F"))),
         ]
     );
     assert!(launcher.screen().visible);
@@ -196,7 +197,10 @@ fn an_app_offers_open_run_as_administrator_open_file_location_and_copy_path() {
 
     launcher.press_shortcut(Shortcut::ctrl("K"));
 
-    assert_eq!(action_titles(&launcher), ["Open", "Run as Administrator", "Open File Location", "Copy Path"]);
+    assert_eq!(
+        action_titles(&launcher),
+        ["Open", "Run as Administrator", "Open File Location", "Copy Path", "Add to Favorites"]
+    );
 }
 
 #[test]
@@ -215,7 +219,7 @@ fn ctrl_enter_runs_an_app_as_administrator() {
 fn open_file_location_shows_the_app_in_explorer() {
     let mut launcher = apps_open("discord");
 
-    let effects = effects_of(&mut launcher, |l| l.press_shortcut(Shortcut::ctrl_shift("F")));
+    let effects = effects_of(&mut launcher, |l| l.press_shortcut(Shortcut::ctrl_shift("L")));
 
     assert_eq!(
         effects,
@@ -248,7 +252,7 @@ fn a_store_app_can_only_be_opened() {
 
     launcher.press_shortcut(Shortcut::ctrl("K"));
 
-    assert_eq!(action_titles(&launcher), ["Open"]);
+    assert_eq!(action_titles(&launcher), ["Open", "Add to Favorites"]);
 }
 
 #[test]

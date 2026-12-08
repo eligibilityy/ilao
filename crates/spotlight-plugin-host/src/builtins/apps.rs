@@ -61,7 +61,7 @@ fn actions(app: &App) -> Vec<ActionSpec> {
         ActionSpec::new(RUN_AS_ADMINISTRATOR, "Run as Administrator").with_icon(Symbol::Shield),
         ActionSpec::new(OPEN_FILE_LOCATION, "Open File Location")
             .with_icon(Symbol::Folder)
-            .with_shortcut(Shortcut::ctrl_shift("F")),
+            .with_shortcut(Shortcut::ctrl_shift("L")),
         ActionSpec::new(COPY_PATH, "Copy Path").with_icon(Symbol::Copy).with_shortcut(Shortcut::ctrl_shift("C")),
     ]
 }

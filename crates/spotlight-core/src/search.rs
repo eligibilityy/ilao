@@ -132,6 +132,7 @@ impl Launcher {
         let (late, all_in) = (pending.shown, pending.waiting.is_empty());
 
         let arrived = self.plugin_results(plugin, results);
+        let effects = self.refresh_favorites(&arrived);
         if late {
             self.insert_below_selection(arrived);
         } else if let Some(pending) = self.pending.as_mut() {
@@ -143,7 +144,7 @@ impl Launcher {
         if all_in {
             self.pending = None;
         }
-        vec![]
+        effects
     }
 
     fn insert_below_selection(&mut self, late: Vec<RootResult>) {
@@ -178,12 +179,13 @@ impl Launcher {
     }
 
     fn show_sections(&mut self, candidates: Vec<RootResult>, answering_later: &[usize]) {
+        let favorites = self.favorite_results(&candidates, answering_later);
         let recent = self.remembered_results(&candidates, answering_later);
-        let is_recent = |c: &RootResult| recent.iter().any(|r| r.row.id == c.row.id);
+        let shown_above = |c: &RootResult| favorites.iter().chain(&recent).any(|r| r.row.id == c.row.id);
         let (mut commands, mut others): (Vec<RootResult>, Vec<RootResult>) =
             candidates.into_iter().partition(|c| matches!(c.source, Source::Command { .. }));
-        commands.retain(|c| !is_recent(c));
-        others.retain(|c| !is_recent(c));
+        commands.retain(|c| !shown_above(c));
+        others.retain(|c| !shown_above(c));
         let names: Vec<String> = self.plugins.iter().map(|p| p.manifest().name.to_lowercase()).collect();
         let used = |c: &RootResult| self.frecency.score(&c.row.id, self.now);
         commands.sort_by(|a, b| {
@@ -202,6 +204,7 @@ impl Launcher {
                 results.extend(rows);
             }
         };
+        add("Favorites".into(), favorites);
         add("Recent".into(), recent);
         add("Commands".into(), commands);
         while let Some(plugin) = others.first().map(|r| r.source.plugin()) {
@@ -213,10 +216,20 @@ impl Launcher {
         self.results = results;
     }
 
+    fn favorite_results(&self, candidates: &[RootResult], answering_later: &[usize]) -> Vec<RootResult> {
+        let favorites = self.frecency.favorites();
+        let shown = favorites.ids().filter_map(|id| {
+            let current = candidates.iter().find(|c| c.row.id == id).cloned();
+            current.or_else(|| self.as_saved(favorites.saved(id)?, answering_later))
+        });
+        shown.collect()
+    }
+
     fn remembered_results(&self, candidates: &[RootResult], answering_later: &[usize]) -> Vec<RootResult> {
         self.frecency
             .most_frecent(self.now)
             .into_iter()
+            .filter(|id| !self.frecency.favorites().contains(id))
             .filter_map(|id| {
                 let current = candidates.iter().find(|c| c.row.id == id);
                 current.cloned().or_else(|| self.as_last_seen(&id, answering_later))
@@ -226,7 +239,10 @@ impl Launcher {
     }
 
     fn as_last_seen(&self, id: &str, answering_later: &[usize]) -> Option<RootResult> {
-        let seen = self.frecency.seen(id)?;
+        self.as_saved(self.frecency.seen(id)?, answering_later)
+    }
+
+    fn as_saved(&self, seen: &crate::frecency::Seen, answering_later: &[usize]) -> Option<RootResult> {
         let plugin = self.plugin_index(&seen.plugin).filter(|p| answering_later.contains(p))?;
         self.plugin_results(plugin, vec![seen.result.clone()]).pop()
     }
