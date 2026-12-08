@@ -216,3 +216,34 @@ fn move_up_and_down_are_offered_only_where_they_can_go() {
     launcher.type_over("paint");
     assert_eq!(moves(action_titles(&mut launcher)), Vec::<String>::new());
 }
+
+#[test]
+fn a_favorite_command_turned_off_is_hidden_until_it_is_on_again() {
+    let mut launcher = launcher_with(FakeCatalog::with(APPS));
+    launcher.hotkey();
+    favorite(&mut launcher, "quit spotlight");
+
+    launcher.settings_file(r#"{ "disabled": ["spotlight/quit"] }"#);
+    reopened(&mut launcher);
+    assert_eq!(section(&launcher, "Favorites"), Vec::<String>::new());
+
+    launcher.settings_file("{}");
+    reopened(&mut launcher);
+    assert_eq!(section(&launcher, "Favorites"), ["Quit Spotlight"]);
+}
+
+#[test]
+fn a_favorite_app_that_is_uninstalled_is_hidden_until_it_returns() {
+    let catalog = FakeCatalog::with(APPS);
+    let mut launcher = launcher_with(catalog.clone());
+    launcher.hotkey();
+    favorite(&mut launcher, "paint");
+
+    catalog.uninstall("Paint");
+    reopened(&mut launcher);
+    assert_eq!(section(&launcher, "Favorites"), Vec::<String>::new());
+
+    catalog.install("Paint");
+    reopened(&mut launcher);
+    assert_eq!(section(&launcher, "Favorites"), ["Paint"]);
+}

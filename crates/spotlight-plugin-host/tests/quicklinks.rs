@@ -129,11 +129,14 @@ fn run_from_action_panel(launcher: &mut Harness, title: &str) {
 fn the_action_panel_offers_copying_and_deleting() {
     let mut launcher = launcher_with_builtins();
     found(&mut launcher, "downloads", "Downloads");
-    assert_eq!(action_titles(&mut launcher), ["Open", "Reveal in Explorer", "Copy Address", "Delete Quicklink"]);
+    assert_eq!(
+        action_titles(&mut launcher),
+        ["Open", "Reveal in Explorer", "Copy Address", "Delete Quicklink", "Add to Favorites"]
+    );
 
     let (mut launcher, _data) = launcher_with_saved("web-actions", GITHUB);
     found(&mut launcher, "github", "GitHub Notifications");
-    assert_eq!(action_titles(&mut launcher), ["Open", "Copy Address", "Delete Quicklink"]);
+    assert_eq!(action_titles(&mut launcher), ["Open", "Copy Address", "Delete Quicklink", "Add to Favorites"]);
 }
 
 #[test]
