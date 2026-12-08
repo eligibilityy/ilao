@@ -45,8 +45,12 @@ The **View** the hotkey opens: one search box that matches **Commands** by name,
 _Avoid_: Main search, home, global search
 
 **Frecency**:
-How often and how recently the user picked a **Result** or **Command**, as one number that grows with each pick and fades with time. It lifts favorites in **Root Search**.
+How often and how recently the user picked a **Result** or **Command**, as one number that grows with each pick and fades with time. It lifts what the user picks most in **Root Search**.
 _Avoid_: Popularity, usage count, history
+
+**Favorite**:
+A **Result** the user chose to keep at the top of **Root Search** when nothing is typed, in the order they chose. Any **Result** of **Root Search** can be one except a **Fallback Command**, an answer worked out from what was typed, or a **Result** inside a **View**.
+_Avoid_: Pin, star, bookmark
 
 **Fallback Command**:
 A **Command** offered at the bottom of **Root Search** that acts on whatever was typed, such as "Search Google for …".
@@ -66,7 +70,7 @@ _Avoid_: Search shortcut, web keyword, search engine
 
 **Quicklink**:
 A named shortcut the user saves to a folder, a file or a web address, found by its name in **Root Search** and opened from there. Unlike a **Bang**, it takes nothing typed after it.
-_Avoid_: Bookmark, favorite, alias
+_Avoid_: Bookmark, alias
 
 **App**:
 Anything listed in the Windows Start menu's "All apps" (desktop programs and Store apps alike), under the name and icon Windows shows there, plus any program the user pinned to the taskbar or put a shortcut to on the Desktop.
