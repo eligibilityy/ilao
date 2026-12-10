@@ -1,4 +1,4 @@
-import { Action, ActionPanel, Detail, List, copy, definePlugin, fetch, open, push, useState } from "@spotlight/api";
+import { Action, ActionPanel, Detail, List, copy, definePlugin, fetch, open, push, useState } from "@ilao/api";
 
 interface Entry {
   word: string;

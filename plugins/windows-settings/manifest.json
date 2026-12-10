@@ -1,5 +1,5 @@
 {
-  "$schema": "../../crates/spotlight-core/plugins/manifest.schema.json",
+  "$schema": "../../crates/ilao-core/plugins/manifest.schema.json",
   "id": "windows-settings",
   "name": "Windows Settings",
   "apiVersion": 1,

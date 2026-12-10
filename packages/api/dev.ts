@@ -4,10 +4,10 @@ import { existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync }
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
-const APP_DATA = join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "dev.spotlight.launcher");
+const APP_DATA = join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "dev.ilao.launcher");
 
 const pluginFolder = resolve(process.argv[2] ?? process.cwd());
-const pluginsFolder = process.env.SPOTLIGHT_PLUGINS_FOLDER ?? join(APP_DATA, "plugins");
+const pluginsFolder = process.env.ILAO_PLUGINS_FOLDER ?? join(APP_DATA, "plugins");
 const manifestPath = join(pluginFolder, "manifest.json");
 
 if (!existsSync(manifestPath)) {

@@ -12,7 +12,7 @@ import {
   useState,
   type Icon,
   type ResultSpec,
-} from "@spotlight/api";
+} from "@ilao/api";
 import {
   siDuckduckgo,
   siGithub,

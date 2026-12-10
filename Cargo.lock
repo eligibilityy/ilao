@@ -1778,6 +1778,59 @@ dependencies = [
 ]
 
 [[package]]
+name = "ilao-app"
+version = "0.1.0"
+dependencies = [
+ "ilao-core",
+ "ilao-plugin-host",
+ "ilao-windows",
+ "notify-debouncer-mini",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-single-instance",
+ "webview2-com",
+ "windows-core 0.62.2",
+]
+
+[[package]]
+name = "ilao-core"
+version = "0.1.0"
+dependencies = [
+ "jsonschema",
+ "nucleo-matcher",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "ts-rs",
+]
+
+[[package]]
+name = "ilao-plugin-host"
+version = "0.1.0"
+dependencies = [
+ "fend-core",
+ "ilao-core",
+ "rquickjs",
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
+name = "ilao-windows"
+version = "0.1.0"
+dependencies = [
+ "ilao-core",
+ "ilao-plugin-host",
+ "png",
+ "windows 0.101.0",
+]
+
+[[package]]
 name = "indexmap"
 version = "1.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3640,59 +3693,6 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps 7.0.8",
-]
-
-[[package]]
-name = "spotlight-app"
-version = "0.1.0"
-dependencies = [
- "notify-debouncer-mini",
- "percent-encoding",
- "serde",
- "serde_json",
- "spotlight-core",
- "spotlight-plugin-host",
- "spotlight-windows",
- "tauri",
- "tauri-build",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-single-instance",
- "webview2-com",
- "windows-core 0.62.2",
-]
-
-[[package]]
-name = "spotlight-core"
-version = "0.1.0"
-dependencies = [
- "jsonschema",
- "nucleo-matcher",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "ts-rs",
-]
-
-[[package]]
-name = "spotlight-plugin-host"
-version = "0.1.0"
-dependencies = [
- "fend-core",
- "rquickjs",
- "serde",
- "serde_json",
- "spotlight-core",
- "ureq",
-]
-
-[[package]]
-name = "spotlight-windows"
-version = "0.1.0"
-dependencies = [
- "png",
- "spotlight-core",
- "spotlight-plugin-host",
- "windows 0.101.0",
 ]
 
 [[package]]

@@ -1,4 +1,4 @@
-import { Action, ActionPanel, Form, List, definePlugin, pop, storage, useEffect, useState } from "@spotlight/api";
+import { Action, ActionPanel, Form, List, definePlugin, pop, storage, useEffect, useState } from "@ilao/api";
 
 interface Snippet {
   id: string;

@@ -1,0 +1,1117 @@
+mod actions;
+mod alarms;
+mod command_hotkeys;
+mod favorites;
+mod form;
+mod frecency;
+mod icons;
+mod mouse;
+pub mod protocol;
+mod ranking;
+mod reload;
+mod search;
+pub mod settings;
+mod settings_pages;
+mod settings_views;
+#[cfg(feature = "testing")]
+pub mod testing;
+pub mod theme;
+mod views;
+
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+pub use form::{Field, Form};
+pub use frecency::Frecency;
+use protocol::{
+    ActionSpec, FieldValue, Plugin, PluginFailure, QueryId, Ranking, Request, ResultSpec, RunId, SettingValues,
+    ViewSpec,
+};
+pub use protocol::{
+    AppFolder, ClipboardContent, Confirmation, Conversion, Copied, Quantity, Rect, SystemAction, WindowChange,
+};
+pub use reload::Reload;
+use serde::{Deserialize, Serialize};
+pub use settings::Settings;
+pub use settings_pages::{Category, Control, ControlKind, SettingsPages, SettingsRow, SettingsScreen, SidebarItem};
+pub use theme::{Appearance, Backdrop, Colors, Theme};
+
+pub const ROOT_SEARCH_DEADLINE: Duration = Duration::from_millis(8);
+
+pub const KEEP_PLACE_FOR: Duration = Duration::from_secs(90);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Timestamp(pub u64);
+
+impl Timestamp {
+    pub fn since(self, earlier: Timestamp) -> Duration {
+        Duration::from_millis(self.0.saturating_sub(earlier.0))
+    }
+
+    pub fn plus(self, by: Duration) -> Timestamp {
+        Timestamp(self.0 + by.as_millis() as u64)
+    }
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(tag = "type", content = "value", rename_all = "camelCase")]
+pub enum Input {
+    Hotkey,
+    QueryChanged(String),
+    Key(Key),
+    Shortcut(Shortcut),
+    ActionFilterChanged(String),
+    FieldChanged {
+        field: String,
+        value: FieldValue,
+    },
+    Clicked(Target),
+    DoubleClicked(Target),
+    RightClicked(Target),
+    FocusLost,
+    TrayQuit,
+    #[serde(skip)]
+    TrayClicked,
+    #[serde(skip)]
+    TraySettings,
+    #[serde(skip)]
+    ClipboardChanged {
+        copied: Copied,
+        excluded: bool,
+    },
+    LaunchedAgain,
+    #[serde(skip)]
+    RootSearchResults {
+        plugin: String,
+        query: QueryId,
+        results: Vec<ResultSpec>,
+    },
+    #[serde(skip)]
+    RootSearchFailed {
+        plugin: String,
+        query: QueryId,
+        failure: PluginFailure,
+    },
+    #[serde(skip)]
+    ViewResults {
+        plugin: String,
+        query: QueryId,
+        list: ViewSpec,
+    },
+    #[serde(skip)]
+    ViewFailed {
+        plugin: String,
+        query: QueryId,
+        failure: PluginFailure,
+    },
+    #[serde(skip)]
+    Answered {
+        plugin: String,
+        run: RunId,
+        requests: Vec<Request>,
+    },
+    #[serde(skip)]
+    RunFailed {
+        plugin: String,
+        run: RunId,
+        failure: PluginFailure,
+    },
+    #[serde(skip)]
+    HotkeyUnavailable(String),
+    /// Windows gave the launcher this hotkey, as an `Effect::RegisterHotkey` asked.
+    #[serde(skip)]
+    HotkeyRegistered(String),
+    /// Windows gave the launcher a Command's Hotkey, as an `Effect::RegisterCommandHotkey` asked.
+    #[serde(skip)]
+    CommandHotkeyRegistered(String),
+    /// Another app holds a Command's Hotkey.
+    #[serde(skip)]
+    CommandHotkeyUnavailable(String),
+    /// A Command's Hotkey was pressed, anywhere in Windows.
+    #[serde(skip)]
+    CommandHotkeyPressed(String),
+    /// Windows couldn't open what an `Effect::Open`, `OpenWith`, `ShowInExplorer`, `LaunchApp` or
+    /// `LaunchAppAsAdministrator` named, given as the effect gave it.
+    #[serde(skip)]
+    OpenFailed {
+        target: String,
+    },
+    /// Whether Windows will start ilao when the user signs in, at startup and after each change.
+    #[serde(skip)]
+    StartAtLogin(StartAtLogin),
+    /// The settings file as it is now, at startup and whenever it's saved. None when there is none.
+    #[serde(skip)]
+    SettingsFile(Option<String>),
+    /// The settings file is there but couldn't be read.
+    #[serde(skip)]
+    SettingsUnreadable(String),
+    #[serde(skip)]
+    TimerFired(Timer),
+    #[serde(skip)]
+    WindowsAppearance(Appearance),
+    #[serde(skip)]
+    ThemesFolder(BTreeMap<String, String>),
+    /// What the file dialog for a FilePicker field answered. No paths means it was cancelled.
+    #[serde(skip)]
+    FilesChosen {
+        field: String,
+        paths: Vec<String>,
+    },
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(tag = "type", content = "index", rename_all = "camelCase")]
+pub enum Target {
+    Result(usize),
+    Action(usize),
+    PrimaryAction,
+    ActionsButton,
+    Elsewhere,
+    Confirm,
+    Cancel,
+    Field(usize),
+    Back,
+    Sidebar(usize),
+    Control([usize; 2]),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Timer {
+    Alarm(u32),
+    RootSearchDeadline(QueryId),
+    Busy(RunId),
+    Idle(Timestamp),
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Key {
+    Enter,
+    Escape,
+    Up,
+    Down,
+    Left,
+    Right,
+    Tab,
+    Space,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Shortcut {
+    pub ctrl: bool,
+    pub shift: bool,
+    pub alt: bool,
+    pub key: String,
+}
+
+impl Shortcut {
+    pub fn plain(key: &str) -> Self {
+        Self { ctrl: false, shift: false, alt: false, key: key.into() }
+    }
+
+    pub fn ctrl(key: &str) -> Self {
+        Self { ctrl: true, ..Self::plain(key) }
+    }
+
+    pub fn shift(key: &str) -> Self {
+        Self { shift: true, ..Self::plain(key) }
+    }
+
+    pub fn ctrl_shift(key: &str) -> Self {
+        Self { shift: true, ..Self::ctrl(key) }
+    }
+
+    pub fn alt(key: &str) -> Self {
+        Self { alt: true, ..Self::plain(key) }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Effect {
+    Show,
+    Hide { give_focus_back: bool },
+    LaunchApp { id: String },
+    LaunchAppAsAdministrator { id: String },
+    ShowInExplorer { path: String },
+    CopyToClipboard { text: String },
+    Open { target: String },
+    OpenWith { path: String },
+    Paste { text: String },
+    System { action: SystemAction },
+    PasteContent { content: ClipboardContent },
+    CopyContent { content: ClipboardContent },
+    Suspend,
+    Quit,
+    Notify { title: String, message: String },
+    Remind { title: String, message: String },
+    ChooseFiles { field: String, multiple: bool, folders: bool },
+    StartTimer { timer: Timer, after: Duration },
+    SaveFrecency(Frecency),
+    SetWindowLook { backdrop: Backdrop, appearance: Appearance },
+    RegisterHotkey { hotkey: String },
+    SaveSettings { text: String },
+    RegisterCommandHotkey { hotkey: String },
+    UnregisterCommandHotkey { hotkey: String },
+    SetStartAtLogin { on: bool },
+    OpenFolder { folder: AppFolder },
+    OpenSettingsFile,
+    Hud { message: String },
+    Window { window: u64, change: WindowChange },
+    EndProcess { process: u32 },
+    SetDarkMode { dark: bool },
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenModel {
+    pub visible: bool,
+    pub busy: bool,
+    pub view: View,
+    pub action_panel: Option<ActionPanel>,
+    pub action_panel_shortcut: Shortcut,
+    pub toast: Option<Toast>,
+    pub confirmation: Option<Confirmation>,
+    /// Only `confirmation` shows, without the search box or Results behind it, in a window shrunk to it.
+    pub only_confirmation: bool,
+    /// Settings is open, in a window larger than the launcher's.
+    pub wide: bool,
+    pub theme: Theme,
+}
+
+/// What the Shell's HUD window draws for an `Effect::Hud`. A newer `id` replaces an older one.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Hud {
+    pub id: u32,
+    pub message: String,
+    pub theme: Theme,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Toast {
+    pub title: String,
+    pub message: String,
+    pub kind: ToastKind,
+}
+
+/// Whether a toast tells of a problem or of something done.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ToastKind {
+    Problem,
+    Done,
+}
+
+impl Toast {
+    pub fn problem(title: &str, message: &str) -> Self {
+        Toast { title: title.into(), message: message.into(), kind: ToastKind::Problem }
+    }
+
+    pub fn done(title: &str, message: &str) -> Self {
+        Toast { title: title.into(), message: message.into(), kind: ToastKind::Done }
+    }
+
+    fn failure(plugin_name: &str, failure: &PluginFailure) -> Self {
+        let message = failure.describe();
+        let verb = if failure.stopped() { "stopped" } else { "failed" };
+        Toast::problem(&format!("{plugin_name} {verb}"), &message)
+    }
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionPanel {
+    pub filter: String,
+    pub actions: Vec<ActionRow>,
+    pub selected: Option<usize>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ActionRow {
+    pub id: String,
+    pub title: String,
+    pub icon: Option<Icon>,
+    pub shortcut: Option<Shortcut>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum View {
+    RootSearch(ListView),
+    Command(CommandView),
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandView {
+    pub title: String,
+    #[serde(flatten)]
+    pub list: ListView,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListView {
+    pub query: String,
+    pub query_revision: u32,
+    pub results: Vec<ResultRow>,
+    pub sections: Vec<Section>,
+    pub selected: Option<usize>,
+    pub primary_action: Option<String>,
+    pub primary_shortcut: Shortcut,
+    pub layout: Layout,
+    pub detail: Option<Detail>,
+    pub form: Option<Form>,
+    pub settings: Option<SettingsScreen>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StartAtLogin {
+    On,
+    Off,
+    #[default]
+    NotInstalled,
+}
+
+/// A heading drawn above the Result at `start`, until the next one.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Section {
+    pub title: String,
+    pub start: usize,
+}
+
+impl Section {
+    pub(crate) fn new(title: &str, start: usize) -> Self {
+        Self { title: title.into(), start }
+    }
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Layout {
+    List {
+        #[serde(default)]
+        detail_pane: bool,
+    },
+    Grid {
+        columns: u8,
+    },
+    Detail,
+    Form,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Layout::List { detail_pane: false }
+    }
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Detail {
+    pub markdown: String,
+    #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<Vec<MetadataEntry>>", optional))]
+    pub metadata: Vec<MetadataEntry>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MetadataEntry {
+    pub label: String,
+    pub text: String,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ResultRow {
+    pub id: String,
+    pub title: String,
+    pub subtitle: String,
+    pub icon: Option<Icon>,
+    pub answer: bool,
+    pub conversion: Option<Conversion>,
+    pub keyword: Option<String>,
+    pub accessories: Vec<Accessory>,
+    /// Where the row comes from, shown once something is typed: "Command", or the name of the Plugin that added it.
+    pub source: Option<String>,
+}
+
+/// A small piece of information drawn at the right of a list row.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Accessory {
+    /// Muted text, such as "12 MB".
+    Text { text: String },
+    /// A small rounded label, tinted with `color` when it has one.
+    Tag {
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        color: Option<Color>,
+    },
+    /// Key caps, such as `["Ctrl", "Alt", "V"]`.
+    Keys { keys: Vec<String> },
+    /// Whether something is on, drawn as a small switch.
+    State { on: bool },
+    /// The time left until `until`, in milliseconds since 1970, counting down as it's shown.
+    Countdown {
+        #[cfg_attr(test, ts(type = "number"))]
+        until: Timestamp,
+    },
+}
+
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Icon {
+    App {
+        id: String,
+    },
+    File {
+        path: String,
+    },
+    Image {
+        path: String,
+    },
+    Symbol {
+        symbol: Symbol,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        color: Option<Color>,
+    },
+    Emoji {
+        emoji: String,
+    },
+    /// A one-colour logo: SVG path data in a 24×24 box, drawn white on a tile of `color`.
+    Brand {
+        path: String,
+        color: Color,
+    },
+    /// A letter on a tile of `color`, for a Plugin with no icon of its own.
+    Letter {
+        letter: String,
+        color: Color,
+    },
+}
+
+impl Icon {
+    pub fn symbol(symbol: Symbol) -> Self {
+        Icon::Symbol { symbol, color: None }
+    }
+}
+
+/// A colour written `#rgb` or `#rrggbb`.
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, type = "string"))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Color(String);
+
+impl std::str::FromStr for Color {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let digits = text.strip_prefix('#').unwrap_or_default();
+        if matches!(digits.len(), 3 | 6) && digits.chars().all(|c| c.is_ascii_hexdigit()) {
+            Ok(Color(text.to_ascii_lowercase()))
+        } else {
+            Err(format!("\"{text}\" isn't a colour; write it as #rgb or #rrggbb"))
+        }
+    }
+}
+
+impl TryFrom<String> for Color {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        text.parse()
+    }
+}
+
+impl From<Color> for String {
+    fn from(color: Color) -> Self {
+        color.0
+    }
+}
+
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Symbol {
+    Window,
+    Shield,
+    Folder,
+    Copy,
+    Globe,
+    Text,
+    Settings,
+    Clipboard,
+    Search,
+    Power,
+    Moon,
+    Sun,
+    Lock,
+    Trash,
+    Refresh,
+    Smile,
+    Quote,
+    Calculator,
+    File,
+    Image,
+    Plus,
+    Pencil,
+    ExternalLink,
+    Check,
+    Close,
+    Info,
+    Play,
+    Keyboard,
+    Palette,
+    List,
+    ToggleLeft,
+    ToggleRight,
+    Type,
+    ClipboardPaste,
+    ListX,
+    CircleX,
+    OctagonX,
+    ArrowRight,
+    Link,
+    Timer,
+    Pause,
+    Restart,
+    Book,
+    WindowLeftHalf,
+    WindowRightHalf,
+    WindowTopHalf,
+    WindowBottomHalf,
+    WindowMaximize,
+    WindowAlmostMaximize,
+    WindowCenter,
+    WindowRestore,
+    WindowNextDisplay,
+}
+
+impl ScreenModel {
+    pub fn root_search(&self) -> &ListView {
+        match &self.view {
+            View::RootSearch(list) => list,
+            View::Command(view) => panic!("expected Root Search, but {} is open", view.title),
+        }
+    }
+
+    pub fn list(&self) -> &ListView {
+        match &self.view {
+            View::RootSearch(list) => list,
+            View::Command(view) => &view.list,
+        }
+    }
+}
+
+pub struct Launcher {
+    plugins: Vec<Box<dyn Plugin>>,
+    visible: bool,
+    query: String,
+    query_revision: u32,
+    results: Vec<RootResult>,
+    empty_sections: Vec<Section>,
+    selected: usize,
+    next_query: u32,
+    pending: Option<search::Pending>,
+    next_run: u32,
+    running: Option<actions::Running>,
+    busy: bool,
+    frecency: Frecency,
+    now: Timestamp,
+    action_panel: Option<actions::OpenActionPanel>,
+    panel_closed_by_click: bool,
+    confirming: Option<actions::Confirming>,
+    opened: Vec<actions::Opened>,
+    reselect: Option<String>,
+    hidden_at: Option<Timestamp>,
+    windows_appearance: Appearance,
+    theme_files: BTreeMap<String, String>,
+    theme: Theme,
+    theme_problem: Option<String>,
+    window_look: Option<(Backdrop, Appearance)>,
+    toast: Option<Toast>,
+    choosing_files: bool,
+    views: Vec<views::OpenView>,
+    view_query: Option<QueryId>,
+    settings: Settings,
+    settings_problem: Option<String>,
+    plugin_settings_problem: Option<String>,
+    unread_saves: Vec<String>,
+    delivered_settings: BTreeMap<String, SettingValues>,
+    hotkey: settings::HotkeyState,
+    command_hotkeys: command_hotkeys::CommandHotkeys,
+    start_at_login: StartAtLogin,
+    settings_plugin: usize,
+    settings_snapshot: Arc<Mutex<settings_views::SettingsSnapshot>>,
+    alarms: alarms::Alarms,
+}
+
+const RECENT_LIMIT: usize = 5;
+
+impl Launcher {
+    pub fn new(mut plugins: Vec<Box<dyn Plugin>>, frecency: Frecency) -> Self {
+        let settings_snapshot = Arc::new(Mutex::new(settings_views::SettingsSnapshot::default()));
+        let settings_plugin = plugins.len();
+        plugins.push(Box::new(settings_views::SettingsPlugin::new(settings_snapshot.clone())));
+        let mut launcher = Self {
+            plugins,
+            visible: false,
+            query: String::new(),
+            query_revision: 0,
+            results: vec![],
+            empty_sections: vec![],
+            selected: 0,
+            next_query: 0,
+            pending: None,
+            next_run: 0,
+            running: None,
+            busy: false,
+            frecency,
+            now: Timestamp(0),
+            action_panel: None,
+            panel_closed_by_click: false,
+            confirming: None,
+            opened: vec![],
+            reselect: None,
+            hidden_at: None,
+            windows_appearance: Appearance::Dark,
+            theme_files: BTreeMap::new(),
+            theme: theme::shipped(Appearance::Dark),
+            theme_problem: None,
+            window_look: None,
+            toast: None,
+            choosing_files: false,
+            views: vec![],
+            view_query: None,
+            settings: Settings::default(),
+            settings_problem: None,
+            plugin_settings_problem: None,
+            unread_saves: vec![],
+            delivered_settings: BTreeMap::new(),
+            hotkey: settings::HotkeyState::default(),
+            command_hotkeys: command_hotkeys::CommandHotkeys::default(),
+            start_at_login: StartAtLogin::NotInstalled,
+            settings_plugin,
+            settings_snapshot,
+            alarms: alarms::Alarms::default(),
+        };
+        launcher.settings_changed();
+        launcher
+    }
+
+    pub fn handle(&mut self, input: Input, now: Timestamp) -> Vec<Effect> {
+        let mut effects = self.take_in(input, now);
+        if self.window_look.is_some() {
+            effects.extend(self.follow_shown_theme());
+        }
+        effects
+    }
+
+    fn take_in(&mut self, input: Input, now: Timestamp) -> Vec<Effect> {
+        self.now = now;
+        if let Input::Key(_) | Input::Shortcut(_) = input {
+            self.stop_waiting();
+        }
+        let panel_closed_by_click = std::mem::take(&mut self.panel_closed_by_click);
+        if input.is_key() || input.is_click() {
+            self.reselect = None;
+        }
+        if input.is_key() || input.is_click() || matches!(input, Input::QueryChanged(_) | Input::ActionFilterChanged(_))
+        {
+            self.toast = None;
+        }
+        if let Some(effects) = self.answer_confirmation(&input) {
+            return effects;
+        }
+        match input {
+            Input::Hotkey if self.choosing_files => vec![],
+            Input::Hotkey if self.visible => self.hide(true),
+            Input::Hotkey => self.show(),
+            Input::QueryChanged(text) => {
+                self.action_panel = None;
+                self.abandon_run();
+                if let Some(effects) = self.open_by_keyword(&text) {
+                    return effects;
+                }
+                let (text, keyword_dropped) = self.without_keyword(text);
+                if keyword_dropped {
+                    return self.set_query(text);
+                }
+                self.query = text;
+                self.select_top();
+                self.search()
+            }
+            Input::Key(key) if self.action_panel.is_some() => self.action_panel_key(key),
+            Input::Key(key) if self.in_settings() => self.settings_key(key),
+            Input::DoubleClicked(_) if panel_closed_by_click => vec![],
+            Input::DoubleClicked(target) => self.double_clicked(target),
+            Input::Clicked(target) => self.clicked(target),
+            Input::RightClicked(target) => self.right_clicked(target),
+            Input::ActionFilterChanged(text) => {
+                self.filter_actions(text);
+                vec![]
+            }
+            Input::FieldChanged { field, value } => {
+                if let Some(effects) = self.settings_field_changed(&field, value.clone()) {
+                    return effects;
+                }
+                self.change_field(&field, value);
+                vec![]
+            }
+            Input::FilesChosen { field, paths } => {
+                self.choosing_files = false;
+                if !paths.is_empty() {
+                    self.change_field(&field, FieldValue::Files(paths));
+                }
+                vec![]
+            }
+            Input::Key(Key::Enter) if self.in_form() => vec![],
+            Input::Key(Key::Tab) if self.in_form() => {
+                self.focus_next_field();
+                vec![]
+            }
+            Input::Key(Key::Enter) if self.hold_enter_for_bang() => vec![],
+            Input::Key(Key::Enter) => self.run_acted_on(PRIMARY),
+            Input::Shortcut(shortcut) => self.shortcut_pressed(&shortcut),
+            Input::Key(Key::Escape) if self.in_command_view() => self.go_back(),
+            Input::Key(Key::Escape) => self.hide(true),
+            Input::Key(Key::Tab) => match self.results.get(self.selected).and_then(|r| r.completion.clone()) {
+                Some(completion) => self.set_query(completion),
+                None => vec![],
+            },
+            Input::Key(key @ (Key::Up | Key::Down | Key::Left | Key::Right)) => {
+                self.move_selection(key);
+                vec![]
+            }
+            Input::Key(Key::Space) => vec![],
+            Input::FocusLost if self.choosing_files => vec![],
+            Input::FocusLost if self.visible => self.hide(true),
+            Input::FocusLost => vec![],
+            Input::TrayQuit => vec![Effect::Quit],
+            Input::TraySettings => self.open_settings(),
+            Input::ClipboardChanged { excluded: true, .. } => vec![],
+            Input::ClipboardChanged { copied, .. } => {
+                for plugin in 0..self.plugins.len() {
+                    let manifest = self.plugins[plugin].manifest();
+                    let reads = manifest.permissions.contains(&protocol::Permission::ClipboardRead);
+                    if reads && self.settings.enabled(&manifest.id) {
+                        self.plugins[plugin].clipboard_changed(&copied, self.now);
+                    }
+                }
+                vec![]
+            }
+            Input::LaunchedAgain | Input::TrayClicked => self.show(),
+            Input::RootSearchResults { plugin, query, results } => self.answer_arrived(&plugin, query, results),
+            Input::RootSearchFailed { plugin, query, failure } => self.root_search_failed(&plugin, query, &failure),
+            Input::ViewResults { plugin, query, list } => {
+                self.view_results_arrived(&plugin, query, list);
+                vec![]
+            }
+            Input::ViewFailed { plugin, query, failure } => {
+                self.view_failed(&plugin, query, &failure);
+                vec![]
+            }
+            Input::Answered { plugin, run, requests } => self.answered(&plugin, run, requests),
+            Input::RunFailed { plugin, run, failure } => {
+                self.run_failed(&plugin, run, &failure);
+                vec![]
+            }
+            Input::TimerFired(Timer::Busy(run)) => {
+                self.busy_timer_fired(run);
+                vec![]
+            }
+            Input::HotkeyUnavailable(hotkey) => self.hotkey_unavailable(hotkey),
+            Input::HotkeyRegistered(hotkey) => self.hotkey_registered(hotkey),
+            Input::CommandHotkeyRegistered(hotkey) => self.command_hotkey_registered(hotkey),
+            Input::CommandHotkeyUnavailable(hotkey) => self.command_hotkey_unavailable(hotkey),
+            Input::CommandHotkeyPressed(hotkey) => self.command_hotkey_pressed(&hotkey),
+            Input::OpenFailed { target } => self.open_failed(&target),
+            Input::StartAtLogin(state) => {
+                self.start_at_login = state;
+                self.settings_changed();
+                vec![]
+            }
+            Input::SettingsFile(text) => self.settings_file_read(text),
+            Input::SettingsUnreadable(problem) => self.settings_unreadable(problem),
+            Input::TimerFired(Timer::Idle(hid_at)) if !self.visible && self.hidden_at == Some(hid_at) => {
+                self.leave_command_views();
+                let mut effects = self.set_query(String::new());
+                effects.push(Effect::Suspend);
+                effects
+            }
+            Input::TimerFired(Timer::Idle(_)) => vec![],
+            Input::TimerFired(Timer::Alarm(key)) => self.alarm_went_off(key),
+            Input::TimerFired(Timer::RootSearchDeadline(query)) => {
+                self.deadline_passed(query);
+                vec![]
+            }
+            Input::WindowsAppearance(appearance) => {
+                self.windows_appearance = appearance;
+                self.retheme()
+            }
+            Input::ThemesFolder(files) => {
+                self.theme_files = files;
+                let effects = self.retheme();
+                self.settings_changed();
+                effects
+            }
+        }
+    }
+
+    fn show(&mut self) -> Vec<Effect> {
+        let hidden_for = self.hidden_at.filter(|_| !self.visible).map(|at| self.now.since(at));
+        let moved_on = hidden_for.is_some_and(|hidden_for| hidden_for >= KEEP_PLACE_FOR);
+        self.visible = true;
+        let mut effects = vec![Effect::Show];
+        if moved_on {
+            self.leave_command_views();
+            effects.extend(self.set_query(String::new()));
+        } else {
+            self.reselect = self.results.get(self.selected).map(|r| r.row.id.clone());
+            effects.extend(self.search());
+        }
+        effects
+    }
+
+    fn hide(&mut self, give_focus_back: bool) -> Vec<Effect> {
+        self.visible = false;
+        self.hidden_at = Some(self.now);
+        self.choosing_files = false;
+        self.action_panel = None;
+        self.confirming = None;
+        self.toast = None;
+        self.abandon_run();
+        self.cancel_pending();
+        vec![
+            Effect::Hide { give_focus_back },
+            Effect::StartTimer { timer: Timer::Idle(self.now), after: KEEP_PLACE_FOR },
+        ]
+    }
+
+    pub(crate) fn resolved_theme(&self, chosen: Option<&str>) -> (Theme, Option<String>) {
+        let chosen = chosen.map(|name| format!("{}.json", name.to_lowercase()));
+        let active = chosen.clone().unwrap_or_else(|| theme::active_file_name(self.windows_appearance).into());
+        let default = || theme::shipped(self.windows_appearance);
+        match self.theme_files.get(&active).map(|text| theme::from_file(text)) {
+            Some(Ok(theme)) => (theme, None),
+            Some(Err(mistake)) => (default(), Some(format!("{active}: {mistake}"))),
+            None if chosen.is_some() => (default(), Some(format!("{active} isn't in the themes folder"))),
+            None => (default(), None),
+        }
+    }
+
+    fn follow_shown_theme(&mut self) -> Option<Effect> {
+        let shown = self.shown_theme();
+        let look = (shown.backdrop, shown.appearance);
+        if self.window_look == Some(look) {
+            return None;
+        }
+        self.window_look = Some(look);
+        Some(Effect::SetWindowLook { backdrop: look.0, appearance: look.1 })
+    }
+
+    fn retheme(&mut self) -> Vec<Effect> {
+        let mut effects = vec![];
+        let (theme, problem) = self.resolved_theme(self.settings.theme.clone().as_deref());
+        if problem.is_some() && problem != self.theme_problem {
+            effects.push(broken_theme(problem.as_deref().unwrap_or_default(), &theme));
+        }
+        self.theme_problem = problem;
+        self.theme = theme;
+        effects.extend(self.follow_shown_theme());
+        effects
+    }
+
+    pub fn theme(&self) -> &Theme {
+        &self.theme
+    }
+
+    pub fn screen(&self) -> ScreenModel {
+        ScreenModel {
+            visible: self.visible,
+            busy: self.busy,
+            view: self.view_screen(),
+            action_panel: self.action_panel_screen(),
+            action_panel_shortcut: actions::action_panel_shortcut(),
+            toast: self.toast.clone(),
+            confirmation: self.confirmation_screen(),
+            only_confirmation: self.asking_alone(),
+            wide: self.in_settings(),
+            theme: self.shown_theme(),
+        }
+    }
+
+    fn list_screen(&self) -> ListView {
+        let labelled = !self.in_command_view() && !self.query.is_empty();
+        let results: Vec<ResultRow> = self
+            .results
+            .iter()
+            .map(|r| ResultRow { source: labelled.then(|| self.source_label(&r.source)), ..r.row.clone() })
+            .collect();
+        let settings = self.settings_screen();
+        let in_sidebar = settings.as_ref().is_some_and(|s| !s.in_page);
+        let selected = (!results.is_empty() && !in_sidebar).then_some(self.selected);
+        let primary_action = self.settings_primary_action().unwrap_or_else(|| {
+            self.results.get(self.selected).and_then(|r| r.actions.get(PRIMARY)).map(|a| a.title.clone())
+        });
+        let layout = self.layout();
+        let shows_detail = matches!(layout, Layout::List { detail_pane: true } | Layout::Detail);
+        let detail = self.results.get(self.selected).and_then(|r| r.detail.clone()).filter(|_| shows_detail);
+        ListView {
+            query: self.query.clone(),
+            query_revision: self.query_revision,
+            sections: self.sections(results.len()),
+            results,
+            selected,
+            primary_action,
+            primary_shortcut: self.primary_shortcut(),
+            layout,
+            detail,
+            form: self.form_screen(),
+            settings,
+        }
+    }
+
+    fn source_label(&self, source: &Source) -> String {
+        match source {
+            Source::Command { .. } | Source::Fallback { .. } => "Command".into(),
+            Source::PluginResult { plugin, .. } | Source::ViewResult { plugin, .. } => self.manifest_of(*plugin).name,
+        }
+    }
+
+    fn remember(&mut self, result: &RootResult) {
+        let query = if result.ranking == Ranking::ByTitle { self.query.as_str() } else { "" };
+        self.frecency.pick(&result.row.id, query, self.now);
+        if let Some(seen) = self.saved_copy_of(result) {
+            self.frecency.favorites_mut().refresh(&result.row.id, seen.clone());
+            self.frecency.see(&result.row.id, seen);
+        }
+    }
+
+    pub(crate) fn saved_copy_of(&self, result: &RootResult) -> Option<frecency::Seen> {
+        let Source::PluginResult { plugin, result_id } = &result.source else { return None };
+        Some(frecency::Seen {
+            plugin: self.plugins[*plugin].manifest().id,
+            result: ResultSpec {
+                id: result_id.clone(),
+                title: result.row.title.clone(),
+                subtitle: result.row.subtitle.clone(),
+                icon: result.row.icon.clone(),
+                ranking: result.ranking,
+                actions: result.actions.iter().filter(|a| !favorites::is_launchers_own(a)).cloned().collect(),
+                completion: result.completion.clone(),
+                detail: None,
+                search_terms: result.search_terms.clone(),
+                answer: result.row.answer,
+                conversion: result.row.conversion.clone(),
+                section: None,
+                accessories: result.row.accessories.clone(),
+            },
+        })
+    }
+
+    fn select_top(&mut self) {
+        self.selected = 0;
+        self.reselect = None;
+    }
+
+    fn set_query(&mut self, query: String) -> Vec<Effect> {
+        self.query = query;
+        self.query_revision = self.query_revision.wrapping_add(1);
+        self.select_top();
+        self.search()
+    }
+}
+
+impl Input {
+    fn is_key(&self) -> bool {
+        matches!(self, Input::Key(_) | Input::Shortcut(_))
+    }
+
+    fn is_click(&self) -> bool {
+        matches!(self, Input::Clicked(_) | Input::DoubleClicked(_) | Input::RightClicked(_))
+    }
+}
+
+fn hotkey_unavailable(hotkey: &str) -> Effect {
+    Effect::Notify {
+        title: format!("ilao can't use {hotkey}"),
+        message: format!(
+            "Another app is using {hotkey}. Click ilao's tray icon to open it for now, or close that app and start ilao again."
+        ),
+    }
+}
+
+fn broken_theme(problem: &str, instead: &Theme) -> Effect {
+    let instead = match instead.appearance {
+        Appearance::Light => "Light",
+        Appearance::Dark => "Dark",
+    };
+    Effect::Notify {
+        title: "ilao's Theme has a mistake".into(),
+        message: format!("{problem}. Using the built-in {instead} Theme until it's fixed."),
+    }
+}
+
+#[derive(Clone)]
+struct RootResult {
+    row: ResultRow,
+    source: Source,
+    ranking: Ranking,
+    actions: Vec<ActionSpec>,
+    completion: Option<String>,
+    detail: Option<Detail>,
+    search_terms: Vec<String>,
+    section: Option<String>,
+}
+
+const PRIMARY: usize = 0;
+const SECONDARY: usize = 1;
+
+#[derive(Clone)]
+enum Source {
+    Command { plugin: usize, command_id: String },
+    PluginResult { plugin: usize, result_id: String },
+    ViewResult { plugin: usize, result_id: String },
+    Fallback { plugin: usize, command_id: String },
+}
+
+impl Source {
+    fn plugin(&self) -> usize {
+        match self {
+            Source::Command { plugin, .. }
+            | Source::PluginResult { plugin, .. }
+            | Source::ViewResult { plugin, .. }
+            | Source::Fallback { plugin, .. } => *plugin,
+        }
+    }
+}

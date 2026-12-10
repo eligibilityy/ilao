@@ -1,6 +1,6 @@
-# Spotlight
+# ilao
 
-A keyboard-driven launcher for Windows: one hotkey opens a search box from which the user finds and runs things. Everything it can do comes from **Plugins**, and its look comes from a **Theme**. "Spotlight" is the working name until release (a candidate release name is "Ilao").
+A keyboard-driven launcher for Windows: one hotkey opens a search box from which the user finds and runs things. Everything it can do comes from **Plugins**, and its look comes from a **Theme**. Its name is written "ilao", all lowercase, even at the start of a sentence. It was called "Spotlight" until 2026-12-10.
 
 ## Language
 
@@ -21,7 +21,7 @@ A **Plugin** that ships with the launcher, built on the same plugin protocol as 
 _Avoid_: Core feature, native feature
 
 **Command**:
-One entry point a **Plugin** offers, such as "Search Clipboard" or "Quit Spotlight".
+One entry point a **Plugin** offers, such as "Search Clipboard" or "Quit ilao".
 _Avoid_: Action (that is a different thing), script, feature
 
 **View**:

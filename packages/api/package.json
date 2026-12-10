@@ -1,10 +1,10 @@
 {
-  "name": "@spotlight/api",
+  "name": "@ilao/api",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "bin": {
-    "spotlight-dev": "./dev.ts"
+    "ilao-dev": "./dev.ts"
   },
   "exports": {
     ".": "./src/index.ts",

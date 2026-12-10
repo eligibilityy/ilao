@@ -1,4 +1,4 @@
-import { definePlugin, open, type ResultSpec } from "@spotlight/api";
+import { definePlugin, open, type ResultSpec } from "@ilao/api";
 
 interface SettingsPage {
   title: string;

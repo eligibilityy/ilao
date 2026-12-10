@@ -9,9 +9,9 @@ publish = false
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
-spotlight-core = { path = "crates/spotlight-core" }
-spotlight-plugin-host = { path = "crates/spotlight-plugin-host" }
-spotlight-windows = { path = "crates/spotlight-windows" }
+ilao-core = { path = "crates/ilao-core" }
+ilao-plugin-host = { path = "crates/ilao-plugin-host" }
+ilao-windows = { path = "crates/ilao-windows" }
 
 # See https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

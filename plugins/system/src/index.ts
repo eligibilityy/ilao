@@ -1,4 +1,4 @@
-import { definePlugin, system } from "@spotlight/api";
+import { definePlugin, system } from "@ilao/api";
 
 export default definePlugin({
   commands: {

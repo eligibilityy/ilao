@@ -1,14 +1,14 @@
 {
-  "name": "@spotlight/plugin-emoji",
+  "name": "@ilao/plugin-emoji",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "spotlight-dev",
+    "dev": "ilao-dev",
     "generate": "bun scripts/generate.ts"
   },
   "dependencies": {
-    "@spotlight/api": "workspace:*"
+    "@ilao/api": "workspace:*"
   },
   "devDependencies": {
     "emojibase-data": "16"

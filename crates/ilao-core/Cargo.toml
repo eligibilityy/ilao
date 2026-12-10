@@ -1,0 +1,19 @@
+[package]
+name = "ilao-core"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+nucleo-matcher = "0.3.1"
+serde.workspace = true
+serde_json = "1.0.154"
+
+[features]
+# Exposes the test harness so other crates' tests can drive the launcher.
+testing = []
+
+[dev-dependencies]
+jsonschema = { version = "0.64.1", default-features = false }
+schemars = "1"
+ts-rs = "12.0.1"

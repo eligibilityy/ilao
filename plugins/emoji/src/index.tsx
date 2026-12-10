@@ -1,4 +1,4 @@
-import { Action, ActionPanel, Grid, copy, definePlugin, paste, storage, useState } from "@spotlight/api";
+import { Action, ActionPanel, Grid, copy, definePlugin, paste, storage, useState } from "@ilao/api";
 import data from "./emoji.json";
 
 interface Emoji {

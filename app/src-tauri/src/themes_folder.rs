@@ -6,11 +6,11 @@ use std::{
     time::Duration,
 };
 
+use ilao_core::theme;
 use notify_debouncer_mini::{
     DebounceEventResult, Debouncer, new_debouncer,
     notify::{RecommendedWatcher, RecursiveMode},
 };
-use spotlight_core::theme;
 
 pub const FOLDER_NAME: &str = "themes";
 
@@ -78,7 +78,7 @@ mod tests {
     use super::*;
 
     fn folder(test: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("spotlight-test-themes-{test}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("ilao-test-themes-{test}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);
         folder
     }

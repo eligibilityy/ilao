@@ -15,11 +15,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use spotlight_core::{
+use ilao_core::{
     AppFolder, Appearance, Backdrop, ClipboardContent, Effect, Hud, Input, Launcher, ScreenModel, Timestamp,
 };
-use spotlight_plugin_host::{Folders, Loaded, Reloader, load_plugins, typescript::Deliver};
-use spotlight_windows::{
+use ilao_plugin_host::{Folders, Loaded, Reloader, load_plugins, typescript::Deliver};
+use ilao_windows::{
     appearance,
     apps::{self, IconLoader, WindowsAppCatalog},
     clipboard, clipboard_watcher,
@@ -241,7 +241,7 @@ fn apply(app: &AppHandle, effect: Effect) {
         }
         Effect::OpenSettingsFile => {
             let path = &shell.settings_file;
-            let starter = format!("{{ \"$schema\": \"./{}\" }}\n", spotlight_core::settings::SCHEMA_FILE_NAME);
+            let starter = format!("{{ \"$schema\": \"./{}\" }}\n", ilao_core::settings::SCHEMA_FILE_NAME);
             match if path.exists() { Ok(()) } else { settings_file::save(path, &starter) } {
                 Ok(()) => apps::open(path.display().to_string(), || {}),
                 Err(e) => eprintln!("could not write {}: {e}", path.display()),
@@ -567,7 +567,7 @@ pub fn run() {
                 Box::new(catalog),
                 Box::new(files::Everything),
                 Arc::new(WindowsDesktop::new(ours, previous_app.clone())),
-                Arc::new(spotlight_plugin_host::Web::default()),
+                Arc::new(ilao_plugin_host::Web::default()),
                 &folders,
                 deliver_on_main_thread(app.handle()),
             );
@@ -616,7 +616,7 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running Spotlight");
+        .expect("error while running ilao");
 }
 
 fn follow_themes(app: &AppHandle, folder: std::path::PathBuf) {
@@ -708,16 +708,16 @@ fn prewarm(w: &WebviewWindow) {
 }
 
 fn start_at_login() -> StartAtLogin {
-    StartAtLogin::new("Spotlight")
+    StartAtLogin::new("ilao")
 }
 
 const MANAGES_START_AT_LOGIN: bool = !cfg!(debug_assertions);
 
-fn login_state() -> spotlight_core::StartAtLogin {
+fn login_state() -> ilao_core::StartAtLogin {
     match (MANAGES_START_AT_LOGIN, start_at_login().is_on()) {
-        (false, _) => spotlight_core::StartAtLogin::NotInstalled,
-        (true, true) => spotlight_core::StartAtLogin::On,
-        (true, false) => spotlight_core::StartAtLogin::Off,
+        (false, _) => ilao_core::StartAtLogin::NotInstalled,
+        (true, true) => ilao_core::StartAtLogin::On,
+        (true, false) => ilao_core::StartAtLogin::Off,
     }
 }
 
@@ -726,7 +726,7 @@ struct TrayLoginItem(CheckMenuItem<tauri::Wry>);
 fn login_changed(app: &AppHandle) {
     let state = login_state();
     if let Some(item) = app.try_state::<TrayLoginItem>() {
-        let _ = item.0.set_checked(state == spotlight_core::StartAtLogin::On);
+        let _ = item.0.set_checked(state == ilao_core::StartAtLogin::On);
     }
     dispatch(app, Input::StartAtLogin(state));
 }
@@ -741,7 +741,7 @@ fn turn_on_start_at_login() -> bool {
     match start_at_login().turn_on(&command) {
         Ok(()) => true,
         Err(e) => {
-            eprintln!("could not set Spotlight to start at login: {e}");
+            eprintln!("could not set ilao to start at login: {e}");
             false
         }
     }
@@ -759,13 +759,13 @@ fn set_up_start_at_login(done: &std::path::Path) {
     } else if let Some(command) = login_command()
         && let Err(e) = start_at_login().repoint(&command)
     {
-        eprintln!("could not point the start-at-login entry at Spotlight: {e}");
+        eprintln!("could not point the start-at-login entry at ilao: {e}");
     }
 }
 
 fn add_tray(app: &tauri::App) -> tauri::Result<()> {
     let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Spotlight", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit ilao", true, None::<&str>)?;
     let login = CheckMenuItem::with_id(
         app,
         "login",
@@ -776,8 +776,9 @@ fn add_tray(app: &tauri::App) -> tauri::Result<()> {
     )?;
     let menu = Menu::with_items(app, &[&settings, &login, &quit])?;
     app.manage(TrayLoginItem(login));
-    let mut tray = TrayIconBuilder::new()
-        .tooltip("Spotlight")
+    let tray = TrayIconBuilder::new()
+        .icon(tray_icon(appearance::taskbar_uses_dark_mode()))
+        .tooltip("ilao")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
@@ -799,11 +800,21 @@ fn add_tray(app: &tauri::App) -> tauri::Result<()> {
             }
             _ => {}
         });
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
-    tray.build(app)?;
+    let tray = tray.build(app)?;
+    appearance::watch_taskbar(move |dark| {
+        if let Err(e) = tray.set_icon(Some(tray_icon(dark))) {
+            eprintln!("can't change the tray icon: {e}");
+        }
+    });
     Ok(())
+}
+
+fn tray_icon(taskbar_is_dark: bool) -> tauri::image::Image<'static> {
+    if taskbar_is_dark {
+        tauri::include_image!("icons/tray-white.png")
+    } else {
+        tauri::include_image!("icons/tray-black.png")
+    }
 }
 
 fn now() -> Timestamp {

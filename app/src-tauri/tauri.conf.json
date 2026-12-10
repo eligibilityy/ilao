@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Spotlight",
+  "productName": "ilao",
   "version": "0.1.0",
-  "identifier": "dev.spotlight.launcher",
+  "identifier": "dev.ilao.launcher",
   "build": {
     "beforeDevCommand": "bun run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Spotlight",
+        "title": "ilao",
         "width": 750,
         "height": 475,
         "decorations": false,
@@ -27,7 +27,7 @@
       },
       {
         "label": "hud",
-        "title": "Spotlight HUD",
+        "title": "ilao HUD",
         "url": "hud.html",
         "width": 480,
         "height": 72,

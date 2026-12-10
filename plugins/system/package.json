@@ -1,12 +1,12 @@
 {
-  "name": "@spotlight/plugin-system",
+  "name": "@ilao/plugin-system",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "spotlight-dev"
+    "dev": "ilao-dev"
   },
   "dependencies": {
-    "@spotlight/api": "workspace:*"
+    "@ilao/api": "workspace:*"
   }
 }

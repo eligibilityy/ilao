@@ -4,11 +4,11 @@ use std::{
     time::Duration,
 };
 
+use ilao_core::protocol;
 use notify_debouncer_mini::{
     DebounceEventResult, Debouncer, new_debouncer,
     notify::{RecommendedWatcher, RecursiveMode},
 };
-use spotlight_core::protocol;
 
 const QUIET_FOR: Duration = Duration::from_millis(100);
 
@@ -41,7 +41,7 @@ mod tests {
 
     #[test]
     fn saving_a_bundle_in_a_plugin_folder_is_reported_within_a_second() {
-        let folder = std::env::temp_dir().join(format!("spotlight-test-plugins-watch-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("ilao-test-plugins-watch-{}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(folder.join("greeter")).unwrap();
         let (sender, received) = mpsc::channel();

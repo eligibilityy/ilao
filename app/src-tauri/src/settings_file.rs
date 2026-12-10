@@ -5,11 +5,11 @@ use std::{
     time::Duration,
 };
 
+use ilao_core::{Input, settings};
 use notify_debouncer_mini::{
     DebounceEventResult, DebouncedEventBatch, Debouncer, new_debouncer,
     notify::{RecommendedWatcher, RecursiveMode},
 };
-use spotlight_core::{Input, settings};
 
 pub const FILE_NAME: &str = "settings.json";
 
@@ -68,7 +68,7 @@ mod tests {
 
     #[test]
     fn saving_the_settings_file_is_reported_within_a_second_and_other_files_are_not() {
-        let folder = std::env::temp_dir().join(format!("spotlight-test-settings-watch-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("ilao-test-settings-watch-{}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();
         let path = folder.join(FILE_NAME);

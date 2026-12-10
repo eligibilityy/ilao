@@ -5,7 +5,7 @@ use std::{
     thread,
 };
 
-use spotlight_core::Frecency;
+use ilao_core::Frecency;
 
 pub const FILE_NAME: &str = "frecency.json";
 
@@ -62,7 +62,7 @@ mod tests {
     use super::*;
 
     fn folder(test: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("spotlight-test-{test}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("ilao-test-{test}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);
         folder
     }

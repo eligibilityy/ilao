@@ -1,6 +1,6 @@
 [package]
-name = "spotlight-app"
-description = "Spotlight: the Tauri Shell around the Launcher Core"
+name = "ilao-app"
+description = "ilao: the Tauri Shell around the Launcher Core"
 edition.workspace = true
 version.workspace = true
 publish.workspace = true
@@ -8,7 +8,7 @@ publish.workspace = true
 [lib]
 # The `_lib` suffix avoids a name clash with the binary on Windows
 # (https://github.com/rust-lang/cargo/issues/8519).
-name = "spotlight_app_lib"
+name = "ilao_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -21,9 +21,9 @@ tauri-plugin-single-instance = "2"
 serde.workspace = true
 serde_json = "1"
 percent-encoding = "2"
-spotlight-core.workspace = true
-spotlight-plugin-host.workspace = true
-spotlight-windows.workspace = true
+ilao-core.workspace = true
+ilao-plugin-host.workspace = true
+ilao-windows.workspace = true
 notify-debouncer-mini = "0.8.0"
 webview2-com = "0.39"
 windows-core = "0.62"

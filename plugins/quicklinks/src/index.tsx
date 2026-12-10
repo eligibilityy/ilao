@@ -12,7 +12,7 @@ import {
   useState,
   type ActionSpec,
   type ResultSpec,
-} from "@spotlight/api";
+} from "@ilao/api";
 
 interface Quicklink {
   id: string;

@@ -54,26 +54,26 @@ export function definePlugin(plugin: PluginDefinition): PluginDefinition {
 
 /** Needs the `open` Permission. Opens a URL with any scheme Windows handles, or a file. */
 export function open(target: string): void {
-  __spotlight.open(target);
+  __ilao.open(target);
 }
 
 /** Needs the `open` Permission. Opens the folder holding a file or folder in Explorer, with it selected. */
 export function showInExplorer(path: string): void {
-  __spotlight.showInExplorer(path);
+  __ilao.showInExplorer(path);
 }
 
 /** Needs the `clipboard-write` Permission. */
 export function copy(text: string): void {
-  __spotlight.copy(text);
+  __ilao.copy(text);
 }
 
 export function setQuery(text: string): void {
-  __spotlight.setQuery(text);
+  __ilao.setQuery(text);
 }
 
 /** Needs the `paste` Permission. Pastes into the app the user was in before opening the launcher. */
 export function paste(text: string): void {
-  __spotlight.paste(text);
+  __ilao.paste(text);
 }
 
 /**
@@ -81,12 +81,12 @@ export function paste(text: string): void {
  * such as "Copied to Clipboard". Copying shows that one on its own; calling this replaces it.
  */
 export function hud(message: string): void {
-  __spotlight.hud(message);
+  __ilao.hud(message);
 }
 
 /** Needs the `system` Permission. Hides the launcher, then locks, sleeps, restarts and so on. */
 export function system(action: SystemAction): void {
-  __spotlight.system(action);
+  __ilao.system(action);
 }
 
 /**
@@ -94,7 +94,7 @@ export function system(action: SystemAction): void {
  * one's default. Read them when they're needed, since the user may change them at any time.
  */
 export function settings<T extends object = Record<string, SettingValue>>(): T {
-  return JSON.parse(__spotlight.settings()) as T;
+  return JSON.parse(__ilao.settings()) as T;
 }
 
 export interface KeyValueStore {
@@ -124,16 +124,16 @@ function store(
 
 /** This Plugin's own data, kept across restarts. Other Plugins can't read it. */
 export const storage: KeyValueStore = store(
-  (key) => __spotlight.storageGet(key),
-  (key, json) => __spotlight.storageSet(key, json),
-  (key) => __spotlight.storageRemove(key),
+  (key) => __ilao.storageGet(key),
+  (key, json) => __ilao.storageSet(key, json),
+  (key) => __ilao.storageRemove(key),
 );
 
 /** Like `storage`, but for data the Plugin can rebuild: it lives in a cache folder that may be cleared. */
 export const cache: KeyValueStore = store(
-  (key) => __spotlight.cacheGet(key),
-  (key, json) => __spotlight.cacheSet(key, json),
-  (key) => __spotlight.cacheRemove(key),
+  (key) => __ilao.cacheGet(key),
+  (key, json) => __ilao.cacheSet(key, json),
+  (key) => __ilao.cacheRemove(key),
 );
 
 export interface FetchOptions {
@@ -157,7 +157,7 @@ export interface FetchResponse {
  */
 export async function fetch(url: string, options: FetchOptions = {}): Promise<FetchResponse> {
   const headers = Object.entries(options.headers ?? {});
-  const answer = JSON.parse(__spotlight.fetch(JSON.stringify({ url, ...options, headers }))) as {
+  const answer = JSON.parse(__ilao.fetch(JSON.stringify({ url, ...options, headers }))) as {
     status: number;
     body: string;
   };

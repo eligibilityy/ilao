@@ -1,4 +1,4 @@
-declare const __spotlight: {
+declare const __ilao: {
   open(target: string): void;
   showInExplorer(path: string): void;
   copy(text: string): void;

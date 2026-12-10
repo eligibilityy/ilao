@@ -1,6 +1,6 @@
 # Developing a Plugin
 
-A Plugin is a folder with a `manifest.json` (see `crates/spotlight-core/plugins/manifest.schema.json`) and its TypeScript under `src/index.tsx` or `src/index.ts`, written against `@spotlight/api`.
+A Plugin is a folder with a `manifest.json` (see `crates/ilao-core/plugins/manifest.schema.json`) and its TypeScript under `src/index.tsx` or `src/index.ts`, written against `@ilao/api`.
 
 Give the Plugin and each of its Commands a `description`: one short sentence saying what it does, shown in Settings beside them.
 
@@ -11,7 +11,7 @@ Give the Plugin and each of its Commands a `description`: one short sentence say
 
 ## The dev command
 
-With Spotlight running, in the Plugin's folder:
+With ilao running, in the Plugin's folder:
 
 ```sh
 bun run dev
@@ -19,20 +19,20 @@ bun run dev
 
 Or, for a folder whose `package.json` has no `dev` script, `bun packages/api/dev.ts <plugin folder>` from the repository root.
 
-It bundles the Plugin with Bun into Spotlight's plugins folder (`%APPDATA%\dev.spotlight.launcher\plugins\<id>`), then bundles it again on every save of `src/` or `manifest.json`. Spotlight notices the new bundle and reloads only that Plugin, without restarting. If one of its Views is open, it draws again from the start.
+It bundles the Plugin with Bun into ilao's plugins folder (`%APPDATA%\dev.ilao.launcher\plugins\<id>`), then bundles it again on every save of `src/` or `manifest.json`. ilao notices the new bundle and reloads only that Plugin, without restarting. If one of its Views is open, it draws again from the start.
 
 When it goes wrong, the previous version keeps running:
 
 - A bundle that fails to build is reported in the dev command's terminal, and nothing is written.
-- A bundle that builds but fails to load (it throws while starting, say) is reported by a Windows notification from Spotlight.
+- A bundle that builds but fails to load (it throws while starting, say) is reported by a Windows notification from Ilao.
 
-A Plugin in the plugins folder replaces the Built-in Plugin with the same id, so running the dev command in `plugins/snippets` tries out changes to the Snippets Plugin. Delete its folder from the plugins folder and restart Spotlight to go back to the built-in one.
+A Plugin in the plugins folder replaces the Built-in Plugin with the same id, so running the dev command in `plugins/snippets` tries out changes to the Snippets Plugin. Delete its folder from the plugins folder and restart ilao to go back to the built-in one.
 
-Set `SPOTLIGHT_PLUGINS_FOLDER` to bundle somewhere else.
+Set `ILAO_PLUGINS_FOLDER` to bundle somewhere else.
 
 ## Settings
 
-A Plugin declares its own settings in its Manifest, and Spotlight draws a form for them under Settings → the Plugin → "<Plugin> Settings". Each setting has an `id`, a `title`, a `kind` (`text`, `number` with optional inclusive `min` and `max`, `checkbox` or `dropdown` with `options`) and an optional `default`:
+A Plugin declares its own settings in its Manifest, and ilao draws a form for them under Settings → the Plugin → "<Plugin> Settings". Each setting has an `id`, a `title`, a `kind` (`text`, `number` with optional inclusive `min` and `max`, `checkbox` or `dropdown` with `options`) and an optional `default`:
 
 ```json
 "settings": [
@@ -41,13 +41,13 @@ A Plugin declares its own settings in its Manifest, and Spotlight draws a form f
 ]
 ```
 
-The Plugin reads them with `settings()` from `@spotlight/api`. It gets an object with one value per setting: what the user set, or the default. Read it when it's needed, not once at startup, since the user can change it at any time:
+The Plugin reads them with `settings()` from `@ilao/api`. It gets an object with one value per setting: what the user set, or the default. Read it when it's needed, not once at startup, since the user can change it at any time:
 
 ```ts
 const { greeting } = settings<{ greeting: string; days: number }>();
 ```
 
-The values are kept in Spotlight's settings file (`%APPDATA%\dev.spotlight.launcher\settings.json`, schema beside it) under `plugins.<id>`. A hand-edited value that doesn't fit its setting is reported, and the default is used instead.
+The values are kept in ilao's settings file (`%APPDATA%\dev.ilao.launcher\settings.json`, schema beside it) under `plugins.<id>`. A hand-edited value that doesn't fit its setting is reported, and the default is used instead.
 
 ## Icons
 
@@ -61,7 +61,7 @@ A Plugin's Manifest may give it an `icon` and a `color` (`#rgb` or `#rrggbb`), a
 
 A Command or Result without an icon shows its Plugin's; a Plugin without one shows the first letter of its name. Symbols without a colour of their own are drawn on the Plugin's colour, and a Plugin without a `color` gets one picked from its id. A Manifest icon may also be an `emoji`, a `brand`, or an `image` file in the Plugin's own folder (`{ "type": "image", "path": "icon.png" }`). An unknown symbol, a colour that isn't hex, or an image outside the folder stops the Plugin from loading.
 
-A Result or Action may have an `icon`: an `app`, a `file`, an `image`, an `emoji`, or a `symbol` from Spotlight's own list (`Symbol` in `@spotlight/api`, drawn from [Lucide](https://lucide.dev), plus pictures of screen regions for window management). A symbol may carry a `color`, written `#rgb` or `#rrggbb`. In a list it's drawn white on a rounded tile of that colour; in the Action Panel it tints the glyph:
+A Result or Action may have an `icon`: an `app`, a `file`, an `image`, an `emoji`, or a `symbol` from ilao's own list (`Symbol` in `@ilao/api`, drawn from [Lucide](https://lucide.dev), plus pictures of screen regions for window management). A symbol may carry a `color`, written `#rgb` or `#rrggbb`. In a list it's drawn white on a rounded tile of that colour; in the Action Panel it tints the glyph:
 
 ```ts
 { type: "symbol", symbol: "clipboard", color: "#8e4ec6" }
@@ -103,7 +103,7 @@ Grid cells don't show them. A tag colour that isn't hex makes the View fail with
 
 ## Recording a key combination
 
-`Form.HotkeyField` records a key combination instead of taking typed text: focused, it shows the chord pressed as key caps, and its value is the chord written like `Ctrl+Shift+K`. Backspace clears it; Tab, Esc and Ctrl+Enter keep their usual meaning in the Form. It only records: registering the combination with Windows is up to Spotlight's own Settings.
+`Form.HotkeyField` records a key combination instead of taking typed text: focused, it shows the chord pressed as key caps, and its value is the chord written like `Ctrl+Shift+K`. Backspace clears it; Tab, Esc and Ctrl+Enter keep their usual meaning in the Form. It only records: registering the combination with Windows is up to ilao's own Settings.
 
 ```tsx
 <Form.HotkeyField id="hotkey" title="Hotkey" />
@@ -117,7 +117,7 @@ A symbol that isn't on the list, or a colour that isn't hex, makes the View fail
 
 ## Fetching from the web
 
-With the `network` Permission, `fetch(url, { method, headers, body })` from `@spotlight/api` sends a request and resolves to `{ status, ok, text(), json() }`. Any status is an answer; it rejects only when none came, such as after 10 seconds. Waiting doesn't count against the Plugin's time limit. There's no streaming and none of the browser's other `fetch` options.
+With the `network` Permission, `fetch(url, { method, headers, body })` from `@ilao/api` sends a request and resolves to `{ status, ok, text(), json() }`. Any status is an answer; it rejects only when none came, such as after 10 seconds. Waiting doesn't count against the Plugin's time limit. There's no streaming and none of the browser's other `fetch` options.
 
 ```ts
 const response = await fetch(

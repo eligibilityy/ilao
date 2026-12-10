@@ -31,7 +31,7 @@ mod tests {
     use super::*;
 
     fn folder(test: &str) -> std::path::PathBuf {
-        let folder = std::env::temp_dir().join(format!("spotlight-image-files-{test}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("ilao-image-files-{test}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         folder
     }

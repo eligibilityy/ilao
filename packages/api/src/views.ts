@@ -141,7 +141,7 @@ export const Form: Component<FormProps> & {
   DatePicker: Component<FieldProps<string>>;
   /** Paths of files chosen in the Windows file dialog. */
   FilePicker: Component<FilePickerProps>;
-  /** A key combination, recorded by pressing it, such as `Ctrl+Shift+K`. Backspace clears it. Only a combination Spotlight could use as a Hotkey is kept. */
+  /** A key combination, recorded by pressing it, such as `Ctrl+Shift+K`. Backspace clears it. Only a combination ilao could use as a Hotkey is kept. */
   HotkeyField: Component<FieldProps<string>>;
 } = Object.assign(drawn<FormProps>("form"), {
   TextField: field<TextFieldProps>(() => ({ type: "text" })),
@@ -201,10 +201,10 @@ export const Action: Component<ActionProps> & {
     jsx(Action as Component<never>, { ...rest, onAction: () => push(target) }),
   /** Needs the `paste` Permission. Pastes into the app the user was in before opening the launcher. */
   Paste: ({ content, title = "Paste", icon = symbol("clipboardPaste"), ...rest }: ContentActionProps) =>
-    jsx(Action as Component<never>, { title, icon, ...rest, onAction: () => __spotlight.paste(content) }),
+    jsx(Action as Component<never>, { title, icon, ...rest, onAction: () => __ilao.paste(content) }),
   /** Needs the `clipboard-write` Permission. */
   CopyToClipboard: ({ content, title = "Copy to Clipboard", icon = symbol("copy"), ...rest }: ContentActionProps) =>
-    jsx(Action as Component<never>, { title, icon, ...rest, onAction: () => __spotlight.copy(content) }),
+    jsx(Action as Component<never>, { title, icon, ...rest, onAction: () => __ilao.copy(content) }),
 });
 
 function symbol(name: SymbolName): Icon {
@@ -338,12 +338,12 @@ export function push(view: Node): void {
   if (levels.length === 0) throw new Error("push() can only be called while a View is open");
   levels.push({ root: view, instances: new Map() });
   dirty = true;
-  __spotlight.pushView();
+  __ilao.pushView();
 }
 
 /** Goes back from a View the Plugin pushed, such as after a Form is saved. */
 export function pop(): void {
-  __spotlight.popView();
+  __ilao.popView();
 }
 
 function flush(): string {
