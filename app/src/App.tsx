@@ -178,7 +178,7 @@ export default function App() {
           <input
             ref={search}
             className="search"
-            placeholder={title ?? "Search apps, commands and more..."}
+            placeholder={title ?? "What do you need?"}
             spellCheck={false}
             autoFocus
             value={text}
