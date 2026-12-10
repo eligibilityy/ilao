@@ -7,7 +7,7 @@ use windows::Win32::{
     UI::{
         Shell::{DefSubclassProc, SetWindowSubclass},
         WindowsAndMessaging::{
-            HWND_TOPMOST, SC_KEYMENU, SPI_GETCLIENTAREAANIMATION, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+            HWND_TOPMOST, SC_KEYMENU, SPI_GETCLIENTAREAANIMATION, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
             SWP_SHOWWINDOW, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowPos, SystemParametersInfoW, WM_SYSCOMMAND,
         },
     },
@@ -54,6 +54,14 @@ pub fn place(ours: isize, x: i32, y: i32, width: i32, height: i32) {
     }
 }
 
+pub fn resize(ours: isize, width: i32, height: i32) {
+    // SAFETY: plain Win32 call on our own window; a stale handle just makes it fail.
+    unsafe {
+        let _ =
+            SetWindowPos(HWND(ours as *mut _), None, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+}
+
 pub fn animations_on() -> bool {
     let mut on = windows::core::BOOL(1);
     // SAFETY: SPI_GETCLIENTAREAANIMATION writes one BOOL to the pointer given.
@@ -88,4 +96,37 @@ unsafe extern "system" fn drop_keyboard_menu(
         return LRESULT(0);
     }
     unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+}
+
+/// The device pixels closest to `logical` at or below it that come to a whole number of CSS pixels at `scale`, so the page is laid out exactly as big as the window.
+pub fn whole_css_pixels(logical: f64, scale: f64) -> i32 {
+    let most = (logical * scale + 1e-6).floor() as i32;
+    let whole = |device: &i32| {
+        let css = *device as f64 / scale;
+        (css - css.round()).abs() < 1e-6
+    };
+    (most.saturating_sub(100).max(1)..=most).rev().find(whole).unwrap_or(most)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::whole_css_pixels;
+
+    #[test]
+    fn at_100_percent_the_size_is_unchanged() {
+        assert_eq!(whole_css_pixels(750.0, 1.0), 750);
+    }
+
+    #[test]
+    fn at_125_percent_the_size_is_a_multiple_of_5_device_pixels() {
+        assert_eq!(whole_css_pixels(750.0, 1.25), 935);
+        assert_eq!(whole_css_pixels(475.0, 1.25), 590);
+        assert_eq!(whole_css_pixels(920.0, 1.25), 1150);
+    }
+
+    #[test]
+    fn at_150_and_175_percent_it_lands_on_whole_css_pixels() {
+        assert_eq!(whole_css_pixels(475.0, 1.5), 711);
+        assert_eq!(whole_css_pixels(475.0, 1.75), 826);
+    }
 }

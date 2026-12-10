@@ -30,7 +30,7 @@ use ilao_windows::{
     window::{animations_on, disable_alt_menu, place, set_cloaked, show_on_top_without_focus},
 };
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent,
     http::{Response, StatusCode, header},
     menu::{CheckMenuItem, Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -54,7 +54,7 @@ struct Shell {
     launcher: Mutex<Launcher>,
     frecency_saver: frecency_file::Saver,
     home: Mutex<PhysicalPosition<i32>>,
-    size: Mutex<LogicalSize<f64>>,
+    size: Mutex<Option<LogicalSize<f64>>>,
     resizes: AtomicU32,
     previous_app: Arc<Mutex<Option<isize>>>,
     painted: AtomicBool,
@@ -351,16 +351,16 @@ fn fit_to_screen(app: &AppHandle, screen: &ScreenModel) {
         (false, true) => SETTINGS_SIZE,
         (false, false) => LAUNCHER_SIZE,
     };
-    if std::mem::replace(&mut *app.state::<Shell>().size.lock().unwrap(), size) == size {
+    if app.state::<Shell>().size.lock().unwrap().replace(size) == Some(size) {
         return;
     }
     let w = main_window(app);
+    let to_size = device_size(&w, size);
     if !screen.visible {
-        let _ = w.set_size(size);
+        ilao_windows::window::resize(hwnd_of(&w), to_size.width, to_size.height);
         return;
     }
     let to = home_of(app, &w);
-    let to_size = size.to_physical::<i32>(w.scale_factor().unwrap_or(1.0));
     let resize = app.state::<Shell>().resizes.fetch_add(1, Ordering::AcqRel) + 1;
     let from = w.outer_position().ok().zip(w.outer_size().ok());
     let Some((from, from_size)) = from.filter(|_| !screen.only_confirmation && animations_on()) else {
@@ -392,13 +392,18 @@ fn fit_to_screen(app: &AppHandle, screen: &ScreenModel) {
     });
 }
 
+fn device_size(w: &WebviewWindow, size: LogicalSize<f64>) -> PhysicalSize<i32> {
+    let scale = w.scale_factor().unwrap_or(1.0);
+    let whole = |logical| ilao_windows::window::whole_css_pixels(logical, scale);
+    PhysicalSize::new(whole(size.width), whole(size.height))
+}
+
 const RESIZE_TIME: std::time::Duration = std::time::Duration::from_millis(180);
 
 fn home_of(app: &AppHandle, w: &WebviewWindow) -> PhysicalPosition<i32> {
     let home = *app.state::<Shell>().home.lock().unwrap();
-    let scale = w.scale_factor().unwrap_or(1.0);
-    let launcher_width = LAUNCHER_SIZE.to_physical::<i32>(scale).width;
-    let size = app.state::<Shell>().size.lock().unwrap().to_physical::<i32>(scale);
+    let launcher_width = device_size(w, LAUNCHER_SIZE).width;
+    let size = device_size(w, app.state::<Shell>().size.lock().unwrap().unwrap_or(LAUNCHER_SIZE));
     let x = home.x + (launcher_width - size.width) / 2;
     let bottom =
         w.current_monitor().ok().flatten().map(|m| m.work_area().position.y + m.work_area().size.height as i32);
@@ -582,7 +587,7 @@ pub fn run() {
                 launcher: Mutex::new(Launcher::new(plugins, frecency_file::load(&frecency_path))),
                 frecency_saver: frecency_file::Saver::new(frecency_path),
                 home: Mutex::new(PhysicalPosition::new(0, 0)),
-                size: Mutex::new(LAUNCHER_SIZE),
+                size: Mutex::new(None),
                 resizes: AtomicU32::new(0),
                 previous_app,
                 painted: AtomicBool::new(false),
