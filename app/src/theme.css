@@ -125,7 +125,6 @@ input::placeholder {
   height: 42px;
   padding: 0 12px;
   border-radius: 12px;
-  corner-shape: squircle;
   content-visibility: auto;
   contain-intrinsic-size: auto 42px;
   scroll-margin-block: 4px 8px;
@@ -299,7 +298,6 @@ input::placeholder {
   margin-bottom: 4px;
   border: 1px solid var(--sl-border);
   border-radius: 12px;
-  corner-shape: squircle;
   background: var(--sl-bar);
   font-variant-numeric: tabular-nums;
 }
@@ -675,7 +673,6 @@ kbd {
   height: 34px;
   padding: 0 10px;
   border-radius: 8px;
-  corner-shape: squircle;
 }
 .action .icon {
   width: 18px;
