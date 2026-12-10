@@ -1,4 +1,4 @@
-import { Fragment, type Ref } from "react";
+import { Fragment, type ReactNode, type Ref } from "react";
 import type { Accessory } from "./bindings/Accessory";
 import type { ResultRow } from "./bindings/ResultRow";
 import type { Input } from "./bindings/Input";
@@ -11,11 +11,13 @@ import { mouseTarget } from "./mouse";
 export function ResultList({
   list,
   inView,
+  hints,
   ref,
   send,
 }: {
   list: ListView;
   inView: boolean;
+  hints?: ReactNode;
   ref: Ref<HTMLDivElement>;
   send: (input: Input) => void;
 }) {
@@ -30,7 +32,7 @@ export function ResultList({
             <Row
               row={r}
               selected={i === list.selected}
-              list={list}
+              hints={i === list.selected ? hints : undefined}
               {...mouseTarget({ type: "result", index: i }, send)}
             />
           </Fragment>
@@ -48,25 +50,29 @@ export function ResultList({
 function Row({
   row,
   selected,
-  list,
+  hints,
   ...mouse
-}: { row: ResultRow; selected: boolean; list: ListView } & ReturnType<typeof mouseTarget>) {
+}: { row: ResultRow; selected: boolean; hints?: ReactNode } & ReturnType<typeof mouseTarget>) {
   if (row.answer) {
-    return <AnswerCard row={row} selected={selected} {...mouse} />;
+    return <AnswerCard row={row} selected={selected} hints={hints} {...mouse} />;
   }
   return (
     <div className={selected ? "result selected" : "result"} {...mouse}>
       <IconView icon={row.icon} tile />
       <span className="title">{row.title}</span>
       {row.subtitle && <span className="subtitle">{row.subtitle}</span>}
-      {(row.accessories.length > 0 || row.keyword || row.source) && (
-        <span className="accessories">
-          {row.accessories.map((a, i) => (
-            <AccessoryView key={i} accessory={a} />
-          ))}
-          {row.keyword && <kbd className="keyword">{row.keyword}</kbd>}
-          {row.source && <span className="source">{row.source}</span>}
-        </span>
+      {hints ? (
+        <span className="row-hints">{hints}</span>
+      ) : (
+        (row.accessories.length > 0 || row.keyword || row.source) && (
+          <span className="accessories">
+            {row.accessories.map((a, i) => (
+              <AccessoryView key={i} accessory={a} />
+            ))}
+            {row.keyword && <kbd className="keyword">{row.keyword}</kbd>}
+            {row.source && <span className="source">{row.source}</span>}
+          </span>
+        )
       )}
     </div>
   );

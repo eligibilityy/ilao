@@ -1,6 +1,9 @@
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
-    Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute},
+    Graphics::Dwm::{
+        DWMWA_BORDER_COLOR, DWMWA_CLOAK, DWMWA_COLOR_DEFAULT, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE,
+        DWMWCP_DEFAULT, DWMWCP_DONOTROUND, DwmSetWindowAttribute,
+    },
     UI::{
         Shell::{DefSubclassProc, SetWindowSubclass},
         WindowsAndMessaging::{
@@ -15,6 +18,17 @@ pub fn set_cloaked(ours: isize, cloaked: bool) {
     // SAFETY: plain Win32 call with a 4-byte value; a stale handle just makes it fail.
     unsafe {
         let _ = DwmSetWindowAttribute(HWND(ours as *mut _), DWMWA_CLOAK, &value as *const i32 as *const _, 4);
+    }
+}
+
+pub fn set_own_corners(ours: isize, own: bool) {
+    let corners = if own { DWMWCP_DONOTROUND } else { DWMWCP_DEFAULT };
+    let border = if own { DWMWA_COLOR_NONE } else { DWMWA_COLOR_DEFAULT };
+    // SAFETY: plain Win32 calls with 4-byte values; a stale handle just makes them fail.
+    unsafe {
+        let h = HWND(ours as *mut _);
+        let _ = DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, &corners as *const _ as *const _, 4);
+        let _ = DwmSetWindowAttribute(h, DWMWA_BORDER_COLOR, &border as *const u32 as *const _, 4);
     }
 }
 

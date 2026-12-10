@@ -11,12 +11,16 @@ fn the_launcher_follows_windows_light_or_dark_mode() {
     let theme = launcher.screen().theme;
     assert_eq!(theme.appearance, Appearance::Light);
     assert_eq!(theme.colors.text, "#1b1b1f");
+    assert_eq!(theme.backdrop, Backdrop::Solid);
+    assert_eq!(theme.colors.backdrop, "#f3f3f1");
 
     launcher.windows_appearance(Appearance::Dark);
     let theme = launcher.screen().theme;
     assert_eq!(theme.appearance, Appearance::Dark);
     assert_eq!(theme.colors.text, "#f2f2f2");
-    assert_eq!(theme.backdrop, Backdrop::Acrylic);
+    assert_eq!(theme.backdrop, Backdrop::Solid);
+    assert_eq!(theme.colors.backdrop, "#1b1b1d");
+    assert_eq!(theme.colors.selection, "#303034");
 }
 
 fn window_looks(launcher: &Harness) -> Vec<(Backdrop, Appearance)> {
@@ -34,14 +38,14 @@ fn the_window_backdrop_is_set_at_startup_and_whenever_it_changes() {
     let mut launcher = launcher();
 
     launcher.windows_appearance(Appearance::Dark);
-    assert_eq!(window_looks(&launcher), [(Backdrop::Acrylic, Appearance::Dark)]);
+    assert_eq!(window_looks(&launcher), [(Backdrop::Solid, Appearance::Dark)]);
 
     launcher.windows_appearance(Appearance::Dark);
     launcher.hotkey();
     assert_eq!(window_looks(&launcher).len(), 1, "nothing changed");
 
     launcher.windows_appearance(Appearance::Light);
-    assert_eq!(window_looks(&launcher)[1], (Backdrop::Acrylic, Appearance::Light));
+    assert_eq!(window_looks(&launcher)[1], (Backdrop::Solid, Appearance::Light));
 }
 
 #[test]
@@ -85,6 +89,8 @@ fn a_light_theme_file_fills_in_from_the_built_in_light_theme() {
     let theme = launcher.screen().theme;
     assert_eq!(theme.appearance, Appearance::Light);
     assert_eq!(theme.colors.text, "#1b1b1f");
+    assert_eq!(theme.backdrop, Backdrop::Solid);
+    assert_eq!(theme.colors.backdrop, "#f3f3f1");
 }
 
 fn messages(launcher: &Harness) -> Vec<String> {

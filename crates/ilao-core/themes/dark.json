@@ -2,18 +2,18 @@
   "$schema": "./theme.schema.json",
   "name": "Dark",
   "appearance": "dark",
-  "backdrop": "acrylic",
+  "backdrop": "solid",
   "colors": {
-    "backdrop": "#202020",
-    "background": "rgba(24, 24, 28, 0.55)",
-    "surface": "rgba(38, 38, 44, 0.97)",
-    "bar": "rgba(0, 0, 0, 0.12)",
+    "backdrop": "#1b1b1d",
+    "background": "#1b1b1d",
+    "surface": "#26262a",
+    "bar": "#222225",
     "text": "#f2f2f2",
     "textSecondary": "#9a9a9a",
     "accent": "#5b8def",
-    "selection": "rgba(255, 255, 255, 0.1)",
-    "border": "rgba(255, 255, 255, 0.08)",
-    "keyCap": "rgba(255, 255, 255, 0.1)",
+    "selection": "#303034",
+    "border": "#2e2e32",
+    "keyCap": "#2f2f33",
     "shadow": "rgba(0, 0, 0, 0.5)"
   }
 }

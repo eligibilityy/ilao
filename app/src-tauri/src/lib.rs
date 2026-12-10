@@ -59,6 +59,7 @@ struct Shell {
     previous_app: Arc<Mutex<Option<isize>>>,
     painted: AtomicBool,
     suspended: AtomicBool,
+    own_corners: Mutex<Option<bool>>,
     hud_painted: AtomicBool,
     latest_hud: AtomicU32,
     hotkey: Mutex<Option<Shortcut>>,
@@ -324,6 +325,12 @@ fn set_window_look(w: &WebviewWindow, backdrop: Backdrop, appearance: Appearance
         Backdrop::Solid => None,
     };
     let _ = w.set_effects(effect.map(|effect| EffectsBuilder::new().effect(effect).build()));
+    let own = backdrop == Backdrop::Solid;
+    let shell = w.state::<Shell>();
+    if shell.own_corners.lock().unwrap().replace(own) != Some(own) {
+        let _ = w.set_shadow(!own);
+    }
+    ilao_windows::window::set_own_corners(hwnd_of(w), own);
 }
 
 type FolderWatcher = notify_debouncer_mini::Debouncer<notify_debouncer_mini::notify::RecommendedWatcher>;
@@ -580,6 +587,7 @@ pub fn run() {
                 previous_app,
                 painted: AtomicBool::new(false),
                 suspended: AtomicBool::new(false),
+                own_corners: Mutex::new(None),
                 hud_painted: AtomicBool::new(false),
                 latest_hud: AtomicU32::new(0),
                 hotkey: Mutex::new(None),

@@ -9,6 +9,7 @@ import { DetailView } from "./DetailView";
 import { FormView } from "./FormView";
 import { GridView } from "./GridView";
 import { IconView } from "./IconView";
+import { Logo } from "./Logo";
 import { ResultList } from "./ResultList";
 import { SettingsView } from "./SettingsView";
 import { keyInput } from "./keys";
@@ -124,10 +125,33 @@ export default function App() {
   const form = settings ? null : root.form;
 
   const current = root.selected != null ? root.results[root.selected] : undefined;
+  const hintsInRow = !settings && !form && root.layout.type === "list" && !root.layout.detailPane;
+  const toast = screen.toast && (
+    <span className={`toast ${screen.toast.kind}`} role={screen.toast.kind === "problem" ? "alert" : "status"}>
+      <span className="toast-icon" aria-hidden="true">
+        {screen.toast.kind === "problem" ? "\uE7BA" : "\uE73E"}
+      </span>
+      <span className="toast-title">{screen.toast.title}</span>
+      <span className="toast-message">{screen.toast.message}</span>
+    </span>
+  );
+  const primary = root.primaryAction && (
+    <span className="footer-primary" {...mouseTarget({ type: "primaryAction" }, send)}>
+      {root.primaryAction} <Keys shortcut={root.primaryShortcut} />
+    </span>
+  );
+  const actions = (
+    <span
+      className={screen.actionPanel ? "footer-actions open" : "footer-actions"}
+      {...mouseTarget({ type: "actionsButton" }, send)}
+    >
+      Actions <Keys shortcut={screen.actionPanelShortcut} />
+    </span>
+  );
 
   return (
     <main
-      className={fromSettings ? "launcher from-settings" : "launcher"}
+      className={["launcher", fromSettings && "from-settings", hintsInRow && "hints-in-row"].filter(Boolean).join(" ")}
       onAnimationEnd={(e) => {
         if (e.animationName === "launcher-in") setFromSettings(false);
       }}
@@ -146,7 +170,7 @@ export default function App() {
             dangerouslySetInnerHTML={{ __html: backSvg }}
           />
         ) : (
-          <span className="search-glyph">{""}</span>
+          <Logo className="search-logo" />
         )}
         {form ? (
           <span className="view-title">{title}</span>
@@ -187,41 +211,41 @@ export default function App() {
           <DetailView detail={root.detail} />
         </div>
       ) : (
-        <ResultList ref={list} list={root} inView={title !== null} send={send} />
-      )}
-      <footer className="footer">
-        <span className="footer-result">
-          {screen.toast && (
-            <span className={`toast ${screen.toast.kind}`} role={screen.toast.kind === "problem" ? "alert" : "status"}>
-              <span className="toast-icon" aria-hidden="true">
-                {screen.toast.kind === "problem" ? "" : ""}
-              </span>
-              <span className="toast-title">{screen.toast.title}</span>
-              <span className="toast-message">{screen.toast.message}</span>
-            </span>
-          )}
-          {!screen.toast && current && !current.answer && !form && (
+        <ResultList
+          ref={list}
+          list={root}
+          inView={title !== null}
+          hints={
             <>
-              <IconView icon={current.icon} tile />
-              {current.title}
+              {primary}
+              {actions}
+            </>
+          }
+          send={send}
+        />
+      )}
+      {hintsInRow ? (
+        toast && <div className="toast-float">{toast}</div>
+      ) : (
+        <footer className="footer">
+          <span className="footer-result">
+            {toast}
+            {!screen.toast && current && !current.answer && !form && (
+              <>
+                <IconView icon={current.icon} tile />
+                {current.title}
+              </>
+            )}
+          </span>
+          {primary && (
+            <>
+              {primary}
+              <span className="footer-divider" />
             </>
           )}
-        </span>
-        {root.primaryAction && (
-          <>
-            <span className="footer-primary" {...mouseTarget({ type: "primaryAction" }, send)}>
-              {root.primaryAction} <Keys shortcut={root.primaryShortcut} />
-            </span>
-            <span className="footer-divider" />
-          </>
-        )}
-        <span
-          className={screen.actionPanel ? "footer-actions open" : "footer-actions"}
-          {...mouseTarget({ type: "actionsButton" }, send)}
-        >
-          Actions <Keys shortcut={screen.actionPanelShortcut} />
-        </span>
-      </footer>
+          {actions}
+        </footer>
+      )}
       {panel.shown && (
         <ActionPanel
           key={panel.opened}

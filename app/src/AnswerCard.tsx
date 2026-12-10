@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Quantity } from "../../packages/api/src/bindings/Quantity";
 import type { ResultRow } from "./bindings/ResultRow";
 import type { mouseTarget } from "./mouse";
@@ -6,8 +7,9 @@ import { SYMBOLS } from "./symbols";
 export function AnswerCard({
   row,
   selected,
+  hints,
   ...mouse
-}: { row: ResultRow; selected: boolean } & ReturnType<typeof mouseTarget>) {
+}: { row: ResultRow; selected: boolean; hints?: ReactNode } & ReturnType<typeof mouseTarget>) {
   const asked = row.conversion?.asked;
   const answer = row.conversion?.answer;
   const note = row.accessories.find((a) => a.type === "text");
@@ -19,6 +21,7 @@ export function AnswerCard({
       </span>
       <Side text={answer ? written(answer) : row.title} label={answer && named(answer)} />
       {note && <span className="answer-note">{note.text}</span>}
+      <span className="row-hints">{hints}</span>
     </div>
   );
 }
