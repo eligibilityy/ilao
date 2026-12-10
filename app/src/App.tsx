@@ -140,7 +140,7 @@ export default function App() {
       {root.primaryAction} <Keys shortcut={root.primaryShortcut} />
     </span>
   );
-  const actions = (
+  const actions = root.hasActions && (
     <span
       className={screen.actionPanel ? "hint-actions open" : "hint-actions"}
       {...mouseTarget({ type: "actionsButton" }, send)}
@@ -239,12 +239,8 @@ export default function App() {
               </>
             )}
           </span>
-          {primary && (
-            <>
-              {primary}
-              <span className="footer-divider" />
-            </>
-          )}
+          {primary}
+          {primary && actions && <span className="footer-divider" />}
           {actions}
         </footer>
       )}

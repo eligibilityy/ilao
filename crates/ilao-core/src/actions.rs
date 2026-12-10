@@ -145,11 +145,14 @@ impl Launcher {
         if self.action_panel.take().is_some() {
             return vec![];
         }
-        if let Some(result) = self.results.get(self.selected).cloned() {
-            let result = self.with_launchers_actions(result);
+        if let Some(result) = self.acted_on().filter(|r| !r.actions.is_empty()) {
             self.action_panel = Some(OpenActionPanel { result, filter: String::new(), selected: 0 });
         }
         vec![]
+    }
+
+    pub(crate) fn has_actions(&self) -> bool {
+        self.acted_on().is_some_and(|r| !r.actions.is_empty())
     }
 
     pub(crate) fn primary_shortcut(&self) -> Shortcut {

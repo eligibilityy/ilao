@@ -589,6 +589,7 @@ fn reset_to_default_is_in_the_action_panel_of_a_changed_row() {
     go_to(&mut launcher, "Clipboard History");
     focus(&mut launcher, "Pause Clipboard History", 0);
     launcher.press(Key::Up);
+    assert!(launcher.screen().list().has_actions);
 
     launcher.press_shortcut(Shortcut::ctrl("K"));
     launcher.type_text("Reset Keyword");
@@ -597,6 +598,32 @@ fn reset_to_default_is_in_the_action_panel_of_a_changed_row() {
     let saved = launcher.saved_settings().unwrap();
     assert_eq!(saved.keywords.get("clipboard-history/clipboard-history"), None);
     assert!(matches!(&settings(&launcher).controls[1][0].kind, ControlKind::Text { value, .. } if value == "clip"));
+}
+
+#[test]
+fn a_row_with_nothing_to_undo_has_no_action_panel() {
+    let mut launcher = launcher_with_builtins();
+    open_settings(&mut launcher);
+    go_to(&mut launcher, "Clipboard History");
+    focus(&mut launcher, "Pause Clipboard History", 0);
+    assert!(!launcher.screen().list().has_actions);
+
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+    assert_eq!(launcher.screen().action_panel, None);
+    launcher.click(Target::ActionsButton);
+    assert_eq!(launcher.screen().action_panel, None);
+}
+
+#[test]
+fn the_sidebar_has_no_action_panel() {
+    let mut launcher = launcher_with_builtins();
+    launcher.settings_file(r#"{ "keywords": { "clipboard-history/clipboard-history": "cb" } }"#);
+    open_settings(&mut launcher);
+    go_to(&mut launcher, "Clipboard History");
+    assert!(!launcher.screen().list().has_actions);
+
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+    assert_eq!(launcher.screen().action_panel, None);
 }
 
 #[test]

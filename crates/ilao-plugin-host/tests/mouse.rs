@@ -160,6 +160,7 @@ fn clicking_the_back_arrow_leaves_the_view() {
 #[test]
 fn with_the_action_panel_open_the_back_arrow_only_closes_it() {
     let mut launcher = launcher_with_builtins();
+    launcher.settings_file(r#"{ "hotkey": "Ctrl+Space" }"#);
     run(&mut launcher, "Open Settings");
     launcher.press(ilao_core::Key::Tab);
     launcher.press_shortcut(Shortcut::ctrl("K"));
