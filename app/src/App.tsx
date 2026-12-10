@@ -136,13 +136,13 @@ export default function App() {
     </span>
   );
   const primary = root.primaryAction && (
-    <span className="footer-primary" {...mouseTarget({ type: "primaryAction" }, send)}>
+    <span className="hint-primary" {...mouseTarget({ type: "primaryAction" }, send)}>
       {root.primaryAction} <Keys shortcut={root.primaryShortcut} />
     </span>
   );
   const actions = (
     <span
-      className={screen.actionPanel ? "footer-actions open" : "footer-actions"}
+      className={screen.actionPanel ? "hint-actions open" : "hint-actions"}
       {...mouseTarget({ type: "actionsButton" }, send)}
     >
       Actions <Keys shortcut={screen.actionPanelShortcut} />
@@ -216,10 +216,12 @@ export default function App() {
           list={root}
           inView={title !== null}
           hints={
-            <>
-              {primary}
-              {actions}
-            </>
+            hintsInRow && (
+              <>
+                {primary}
+                {actions}
+              </>
+            )
           }
           send={send}
         />

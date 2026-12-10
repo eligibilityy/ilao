@@ -32,7 +32,7 @@ export function ResultList({
             <Row
               row={r}
               selected={i === list.selected}
-              hints={i === list.selected ? hints : undefined}
+              hints={hints ? (i === list.selected ? hints : null) : undefined}
               {...mouseTarget({ type: "result", index: i }, send)}
             />
           </Fragment>

@@ -21,7 +21,7 @@ export function AnswerCard({
       </span>
       <Side text={answer ? written(answer) : row.title} label={answer && named(answer)} />
       {note && <span className="answer-note">{note.text}</span>}
-      <span className="row-hints">{hints}</span>
+      {hints !== undefined && <span className="row-hints">{hints}</span>}
     </div>
   );
 }

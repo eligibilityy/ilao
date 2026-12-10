@@ -13,3 +13,4 @@ The launcher's look follows Apple's concentric corners: the window is a 20px squ
 - A Solid window has no shadow, so its edge is the Theme's `border` colour.
 - The window's shadow changes only when the backdrop switches between Solid and the others, never on every look change.
 - A Solid Theme's `background` is painted over its `backdrop` colour, so a see-through `background` still gives an opaque window.
+- Rows and panels are rounded the same whatever the backdrop, so in an Acrylic or Mica Theme they sit inside Windows' tighter 8px corners.
