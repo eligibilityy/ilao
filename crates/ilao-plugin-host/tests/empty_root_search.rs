@@ -25,7 +25,8 @@ fn titles(titles: &[&str]) -> Vec<String> {
     titles.iter().map(|t| t.to_string()).collect()
 }
 
-const COMMANDS: &[&str] = &["Open Plugins Folder", "Open Settings", "Open Themes Folder", "Quit ilao", "Timers"];
+const COMMANDS: &[&str] =
+    &["Open Plugins Folder", "Open Settings", "Open Themes Folder", "Quit ilao", "Set Up ilao", "Timers"];
 
 #[test]
 fn with_nothing_picked_yet_it_lists_every_command_then_every_app_alphabetically() {
@@ -56,7 +57,14 @@ fn recent_shows_at_most_five_picks_and_commands_skip_the_ones_already_there() {
         shown[1],
         (
             "Commands".into(),
-            titles(&["Open Themes Folder", "Open Plugins Folder", "Open Settings", "Quit ilao", "Timers"])
+            titles(&[
+                "Open Themes Folder",
+                "Open Plugins Folder",
+                "Open Settings",
+                "Quit ilao",
+                "Set Up ilao",
+                "Timers"
+            ])
         )
     );
 
@@ -66,7 +74,10 @@ fn recent_shows_at_most_five_picks_and_commands_skip_the_ones_already_there() {
 
     let shown = sections(&launcher);
     assert_eq!(shown[0], ("Recent".into(), titles(&["Open Themes Folder", "A5", "A4", "A3", "A2"])));
-    assert_eq!(shown[1], ("Commands".into(), titles(&["Open Plugins Folder", "Open Settings", "Quit ilao", "Timers"])));
+    assert_eq!(
+        shown[1],
+        ("Commands".into(), titles(&["Open Plugins Folder", "Open Settings", "Quit ilao", "Set Up ilao", "Timers"]))
+    );
 }
 
 #[test]

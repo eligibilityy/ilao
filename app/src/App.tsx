@@ -10,6 +10,7 @@ import { GridView } from "./GridView";
 import { Logo } from "./Logo";
 import { ResultList } from "./ResultList";
 import { SettingsView } from "./SettingsView";
+import { Practice, SetupPages } from "./Setup";
 import { keyInput } from "./keys";
 import { mouseTarget } from "./mouse";
 import { send } from "./send";
@@ -130,6 +131,10 @@ export default function App() {
       <span className="toast-message">{screen.toast.message}</span>
     </span>
   );
+  const { setup } = screen;
+  if (setup && ["welcome", "hotkey", "preferences"].includes(setup.step)) {
+    return <SetupPages setup={setup} toast={toast} />;
+  }
   const primary = root.primaryAction && (
     <span className="hint-primary" {...mouseTarget({ type: "primaryAction" }, send)}>
       {root.primaryAction} <Keys shortcut={root.primaryShortcut} />
@@ -222,6 +227,7 @@ export default function App() {
         </div>
       )}
       {toast && <div className="toast-float">{toast}</div>}
+      {setup && <Practice setup={setup} />}
       {panel.shown && (
         <ActionPanel
           key={panel.opened}

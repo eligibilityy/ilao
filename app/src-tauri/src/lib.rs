@@ -4,6 +4,7 @@ mod image_files;
 mod log_file;
 mod plugins_folder;
 mod settings_file;
+mod setup_file;
 mod themes_folder;
 mod webview;
 
@@ -50,8 +51,6 @@ const PARKED: PhysicalPosition<i32> = PhysicalPosition { x: -32000, y: -32000 };
 
 const HUD_ABOVE_TASKBAR: i32 = 64;
 
-const START_AT_LOGIN_SET_UP: &str = "start-at-login-set-up";
-
 const ICON_PIXELS: i32 = 48;
 
 const PLUGINS_FOLDER: &str = "plugins";
@@ -74,6 +73,8 @@ struct Shell {
     hotkey: Mutex<Option<Shortcut>>,
     command_hotkeys: Mutex<BTreeMap<String, Shortcut>>,
     settings_file: PathBuf,
+    app_data: PathBuf,
+    needs_setup: bool,
     themes_folder: PathBuf,
     plugins_folder: PathBuf,
 }
@@ -270,6 +271,7 @@ fn apply(app: &AppHandle, effect: Effect) {
         Effect::SetDarkMode { dark } => {
             std::thread::spawn(move || desktop::set_dark_mode(dark));
         }
+        Effect::SetupFinished => setup_file::done(&shell.app_data),
         Effect::Quit => {
             give_focus_back(&shell, ours);
             app.exit(0);
@@ -668,6 +670,7 @@ pub fn run() {
                 &folders,
                 deliver_on_main_thread(app.handle()),
             );
+            let needs_setup = setup_file::needed(&app_data);
             let (frecency, frecency_saver) = frecency_file::open(app_data.join(frecency_file::FILE_NAME));
             app.manage(Shell {
                 launcher: Mutex::new(Launcher::new(plugins, frecency)),
@@ -685,6 +688,8 @@ pub fn run() {
                 hotkey: Mutex::new(None),
                 command_hotkeys: Mutex::new(BTreeMap::new()),
                 settings_file: app_data.join(settings_file::FILE_NAME),
+                app_data: app_data.clone(),
+                needs_setup,
                 themes_folder: app_data.join(themes_folder::FOLDER_NAME),
                 plugins_folder,
             });
@@ -721,7 +726,7 @@ pub fn run() {
             follow_plugins(app.handle(), folders.plugins.clone().expect("the plugins folder"), reloader);
             prewarm(&w);
             prewarm_hud(app.handle());
-            set_up_start_at_login(&app_data.join(START_AT_LOGIN_SET_UP));
+            repoint_start_at_login();
             add_tray(app)?;
             dispatch(app.handle(), Input::StartAtLogin(login_state()));
             Ok(())
@@ -805,6 +810,10 @@ fn prewarm(w: &WebviewWindow) {
             if !showing && focus::foreground() == ours {
                 focus::give_focus_away(ours, before);
             }
+            if shell.needs_setup {
+                setup_file::started(&shell.app_data);
+                dispatch(main.app_handle(), Input::FirstStart);
+            }
         });
     });
 }
@@ -838,27 +847,17 @@ fn login_command() -> Option<String> {
     Some(format!("\"{}\"", exe.display()))
 }
 
-fn turn_on_start_at_login() -> bool {
-    let Some(command) = login_command() else { return false };
-    match start_at_login().turn_on(&command) {
-        Ok(()) => true,
-        Err(e) => {
-            log::warn!("could not set ilao to start at login: {e}");
-            false
-        }
+fn turn_on_start_at_login() {
+    if let Some(command) = login_command()
+        && let Err(e) = start_at_login().turn_on(&command)
+    {
+        log::warn!("could not set ilao to start at login: {e}");
     }
 }
 
-fn set_up_start_at_login(done: &std::path::Path) {
-    if !MANAGES_START_AT_LOGIN {
-        return;
-    }
-    if !done.exists() {
-        if turn_on_start_at_login() {
-            let _ = std::fs::create_dir_all(done.parent().unwrap_or(done));
-            let _ = std::fs::write(done, "");
-        }
-    } else if let Some(command) = login_command()
+fn repoint_start_at_login() {
+    if MANAGES_START_AT_LOGIN
+        && let Some(command) = login_command()
         && let Err(e) = start_at_login().repoint(&command)
     {
         log::warn!("could not point the start-at-login entry at ilao: {e}");

@@ -216,6 +216,10 @@ impl Harness {
         self.send(Input::TraySettings);
     }
 
+    pub fn first_start(&mut self) {
+        self.send(Input::FirstStart);
+    }
+
     pub fn saved_settings(&self) -> Option<Settings> {
         self.effects.iter().rev().find_map(|e| match e {
             Effect::SaveSettings { text } => Some(Settings::parse(text).expect("saved settings read back")),

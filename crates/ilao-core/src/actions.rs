@@ -417,6 +417,7 @@ impl Launcher {
                     effects.push(Effect::OpenSettingsFile);
                     effects.extend(self.hide(false));
                 }
+                Request::SetUp => effects.extend(self.set_up()),
                 Request::Hud { message } => {
                     effects.extend(self.hide_once(true));
                     hud = Some(message);
@@ -458,6 +459,7 @@ fn hides_launcher(request: &Request) -> bool {
         request,
         Request::SetQuery { .. }
             | Request::QuitLauncher
+            | Request::SetUp
             | Request::PushView
             | Request::PopView
             | Request::ChangeSetting(_)

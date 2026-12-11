@@ -13,6 +13,7 @@ mod search;
 pub mod settings;
 mod settings_pages;
 mod settings_views;
+mod setup;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod theme;
@@ -37,6 +38,7 @@ pub use reload::Reload;
 use serde::{Deserialize, Serialize};
 pub use settings::Settings;
 pub use settings_pages::{Category, Control, ControlKind, SettingsPages, SettingsRow, SettingsScreen, SidebarItem};
+pub use setup::{SetupScreen, SetupStep, SetupTheme};
 pub use theme::{Appearance, Backdrop, Colors, Theme};
 
 pub const ROOT_SEARCH_DEADLINE: Duration = Duration::from_millis(8);
@@ -140,6 +142,9 @@ pub enum Input {
     OpenFailed {
         target: String,
     },
+    /// ilao runs for the first time on this PC.
+    #[serde(skip)]
+    FirstStart,
     /// Whether Windows will start ilao when the user signs in, at startup and after each change.
     #[serde(skip)]
     StartAtLogin(StartAtLogin),
@@ -237,36 +242,97 @@ impl Shortcut {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     Show,
-    Hide { give_focus_back: bool },
-    LaunchApp { id: String },
-    LaunchAppAsAdministrator { id: String },
-    ShowInExplorer { path: String },
-    CopyToClipboard { text: String },
-    Open { target: String },
-    OpenWith { path: String },
-    Paste { text: String },
-    System { action: SystemAction },
-    PasteContent { content: ClipboardContent },
-    CopyContent { content: ClipboardContent },
+    Hide {
+        give_focus_back: bool,
+    },
+    LaunchApp {
+        id: String,
+    },
+    LaunchAppAsAdministrator {
+        id: String,
+    },
+    ShowInExplorer {
+        path: String,
+    },
+    CopyToClipboard {
+        text: String,
+    },
+    Open {
+        target: String,
+    },
+    OpenWith {
+        path: String,
+    },
+    Paste {
+        text: String,
+    },
+    System {
+        action: SystemAction,
+    },
+    PasteContent {
+        content: ClipboardContent,
+    },
+    CopyContent {
+        content: ClipboardContent,
+    },
     Suspend,
     Quit,
-    Notify { title: String, message: String },
-    Remind { title: String, message: String },
-    ChooseFiles { field: String, multiple: bool, folders: bool },
-    StartTimer { timer: Timer, after: Duration },
+    Notify {
+        title: String,
+        message: String,
+    },
+    Remind {
+        title: String,
+        message: String,
+    },
+    ChooseFiles {
+        field: String,
+        multiple: bool,
+        folders: bool,
+    },
+    StartTimer {
+        timer: Timer,
+        after: Duration,
+    },
     SaveFrecency(Frecency),
-    SetWindowLook { backdrop: Backdrop, appearance: Appearance },
-    RegisterHotkey { hotkey: String },
-    SaveSettings { text: String },
-    RegisterCommandHotkey { hotkey: String },
-    UnregisterCommandHotkey { hotkey: String },
-    SetStartAtLogin { on: bool },
-    OpenFolder { folder: AppFolder },
+    SetWindowLook {
+        backdrop: Backdrop,
+        appearance: Appearance,
+    },
+    RegisterHotkey {
+        hotkey: String,
+    },
+    SaveSettings {
+        text: String,
+    },
+    RegisterCommandHotkey {
+        hotkey: String,
+    },
+    UnregisterCommandHotkey {
+        hotkey: String,
+    },
+    SetStartAtLogin {
+        on: bool,
+    },
+    OpenFolder {
+        folder: AppFolder,
+    },
     OpenSettingsFile,
-    Hud { message: String },
-    Window { window: u64, change: WindowChange },
-    EndProcess { process: u32 },
-    SetDarkMode { dark: bool },
+    Hud {
+        message: String,
+    },
+    Window {
+        window: u64,
+        change: WindowChange,
+    },
+    EndProcess {
+        process: u32,
+    },
+    SetDarkMode {
+        dark: bool,
+    },
+    /// The setup was finished or skipped, so it isn't shown at the next start.
+    SetupFinished,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -284,6 +350,7 @@ pub struct ScreenModel {
     pub only_confirmation: bool,
     /// Settings is open, in a window larger than the launcher's.
     pub wide: bool,
+    pub setup: Option<SetupScreen>,
     pub theme: Theme,
 }
 
@@ -686,6 +753,7 @@ pub struct Launcher {
     settings_plugin: usize,
     settings_snapshot: Arc<Mutex<settings_views::SettingsSnapshot>>,
     alarms: alarms::Alarms,
+    setup: Option<setup::Setup>,
 }
 
 const RECENT_LIMIT: usize = 5;
@@ -736,6 +804,7 @@ impl Launcher {
             settings_plugin,
             settings_snapshot,
             alarms: alarms::Alarms::default(),
+            setup: None,
         };
         launcher.settings_changed();
         launcher
@@ -743,6 +812,7 @@ impl Launcher {
 
     pub fn handle(&mut self, input: Input, now: Timestamp) -> Vec<Effect> {
         let mut effects = self.take_in(input, now);
+        self.follow_practice();
         if self.window_look.is_some() {
             effects.extend(self.follow_shown_theme());
         }
@@ -761,6 +831,9 @@ impl Launcher {
         if input.is_key() || input.is_click() || matches!(input, Input::QueryChanged(_) | Input::ActionFilterChanged(_))
         {
             self.toast = None;
+        }
+        if let Some(effects) = self.setup_input(&input) {
+            return effects;
         }
         if let Some(effects) = self.answer_confirmation(&input) {
             return effects;
@@ -868,6 +941,7 @@ impl Launcher {
             Input::CommandHotkeyUnavailable(hotkey) => self.command_hotkey_unavailable(hotkey),
             Input::CommandHotkeyPressed(hotkey) => self.command_hotkey_pressed(&hotkey),
             Input::OpenFailed { target } => self.open_failed(&target),
+            Input::FirstStart => self.set_up(),
             Input::StartAtLogin(state) => {
                 self.start_at_login = state;
                 self.settings_changed();
@@ -987,6 +1061,7 @@ impl Launcher {
             confirmation: self.confirmation_screen(),
             only_confirmation: self.asking_alone(),
             wide: self.in_settings(),
+            setup: self.setup_screen(),
             theme: self.shown_theme(),
         }
     }

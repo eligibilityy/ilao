@@ -108,6 +108,10 @@ _Avoid_: Skin, style
 The **Views** inside the launcher where the user changes the launcher's **Hotkey**, the **Theme**, which **Plugins** and **Commands** are on, **Keywords**, **Commands**' **Hotkeys** and each **Plugin**'s own values. A sidebar of categories (General, Themes, each **Plugin**, Advanced, About) sits beside the selected category's page, whose controls save as they change (ADR-0010).
 _Avoid_: preferences, settings window, and "Settings page" for the whole of Settings (a page is one category's)
 
+**Setup**:
+What ilao shows at its first start until the user finishes or skips it: pages for the **Hotkey**, the **Theme** and starting at login, then a short practice on the launcher itself, where nothing is opened. The "Set Up ilao" **Command** shows it again.
+_Avoid_: Onboarding, wizard, tour
+
 ### Inside the launcher
 
 **Launcher Core**:

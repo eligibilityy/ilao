@@ -14,6 +14,9 @@ impl Plugin for LauncherPlugin {
                 CommandSpec::new("quit", "Quit ilao")
                     .with_icon(Symbol::Power)
                     .described("Closes ilao until you start it again."),
+                CommandSpec::new("set-up", "Set Up ilao")
+                    .with_icon(Symbol::Play)
+                    .described("Shows the setup from ilao's first start again."),
                 CommandSpec::new("open-themes-folder", "Open Themes Folder")
                     .with_icon(Symbol::Folder)
                     .described("Shows the folder your Theme files live in."),
@@ -30,6 +33,7 @@ impl Plugin for LauncherPlugin {
     fn run_command(&mut self, run: &CommandRun) -> Answer {
         Answer::Now(match run.command_id.as_str() {
             "quit" => vec![Request::QuitLauncher],
+            "set-up" => vec![Request::SetUp],
             "open-themes-folder" => vec![Request::OpenFolder { folder: AppFolder::Themes }],
             "open-plugins-folder" => vec![Request::OpenFolder { folder: AppFolder::Plugins }],
             _ => vec![],

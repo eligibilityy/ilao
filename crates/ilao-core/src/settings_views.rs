@@ -556,7 +556,11 @@ fn keyword_problem(snapshot: &SettingsSnapshot, plugin: &str, command: &str, key
     taken.map(|(_, c)| format!("Already the Keyword for {}", c.title))
 }
 
-fn checked_hotkey(snapshot: &SettingsSnapshot, command: Option<&str>, entered: &str) -> Result<String, String> {
+pub(crate) fn checked_hotkey(
+    snapshot: &SettingsSnapshot,
+    command: Option<&str>,
+    entered: &str,
+) -> Result<String, String> {
     let hotkey = settings::normalize_hotkey(entered)?;
     hotkey_problem(snapshot, command, &hotkey).map_or(Ok(hotkey), Err)
 }

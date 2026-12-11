@@ -441,6 +441,7 @@ pub enum Request {
     ChangeSetting(crate::settings::SettingChange),
     OpenFolder { folder: AppFolder },
     OpenSettingsFile,
+    SetUp,
     Hud { message: String },
     Window { window: u64, change: WindowChange },
     EndProcess { process: u32 },
