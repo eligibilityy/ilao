@@ -2,7 +2,6 @@ use std::{
     collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
-    thread,
     time::Duration,
 };
 
@@ -11,6 +10,8 @@ use notify_debouncer_mini::{
     DebounceEventResult, Debouncer, new_debouncer,
     notify::{RecommendedWatcher, RecursiveMode},
 };
+
+use crate::busy_file::read_when_free;
 
 pub const FOLDER_NAME: &str = "themes";
 
@@ -47,15 +48,14 @@ pub fn read(folder: &Path) -> BTreeMap<String, String> {
 }
 
 fn read_file(path: &Path) -> Option<String> {
-    for _ in 0..10 {
-        match fs::read(path) {
-            Ok(bytes) => return Some(String::from_utf8_lossy(&bytes).into_owned()),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return None,
-            Err(_) => thread::sleep(Duration::from_millis(20)),
+    match read_when_free(path) {
+        Ok(bytes) => Some(String::from_utf8_lossy(&bytes).into_owned()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => {
+            log::warn!("could not read {}: {e}", path.display());
+            None
         }
     }
-    log::warn!("could not read {}", path.display());
-    None
 }
 
 pub fn watch(

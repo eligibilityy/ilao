@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Input } from "./bindings/Input";
 import type { ScreenModel } from "./bindings/ScreenModel";
 import { ActionPanel, Keys } from "./ActionPanel";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -14,13 +13,10 @@ import { ResultList } from "./ResultList";
 import { SettingsView } from "./SettingsView";
 import { keyInput } from "./keys";
 import { mouseTarget } from "./mouse";
+import { send } from "./send";
 import { applyTheme } from "./theme";
 import backSvg from "lucide-static/icons/arrow-left.svg?raw";
 import "./theme.css";
-
-function send(input: Input) {
-  invoke("input", { input });
-}
 
 function currentTitle(screen: ScreenModel): string {
   const view = screen.view;
@@ -48,9 +44,10 @@ export default function App() {
   const [timesShown, setTimesShown] = useState(0);
 
   useEffect(() => {
-    invoke<ScreenModel>("screen").then(setScreen);
+    const changes = listen<ScreenModel>("screen", (e) => setScreen(e.payload));
+    changes.then(() => invoke<ScreenModel>("screen")).then((first) => setScreen((newer) => newer ?? first));
     const unlisten = [
-      listen<ScreenModel>("screen", (e) => setScreen(e.payload)),
+      changes,
       listen("prepare-suspend", () =>
         requestAnimationFrame(() => requestAnimationFrame(() => invoke("ready_to_suspend"))),
       ),

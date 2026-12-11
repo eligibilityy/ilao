@@ -1,6 +1,7 @@
 import { Component, useEffect, type ErrorInfo, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { send } from "./send";
 
 export function reportFailure(problem: unknown, where = "") {
   const text = problem instanceof Error ? (problem.stack ?? String(problem)) : String(problem);
@@ -29,7 +30,7 @@ function Failed({ retry }: { retry: () => void }) {
     const changed = listen("screen", retry);
     const pressed = (e: KeyboardEvent) => {
       if (e.key === "Enter") retry();
-      if (e.key === "Escape") invoke("input", { input: { type: "key", value: "escape" } });
+      if (e.key === "Escape") send({ type: "key", value: "escape" });
     };
     window.addEventListener("keydown", pressed);
     return () => {

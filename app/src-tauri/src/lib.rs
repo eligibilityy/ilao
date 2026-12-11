@@ -1,3 +1,4 @@
+mod busy_file;
 mod frecency_file;
 mod image_files;
 mod log_file;
@@ -587,7 +588,6 @@ pub fn run() {
         })
         .setup(|app| {
             let app_data = app.path().app_data_dir()?;
-            let frecency_path = app_data.join(frecency_file::FILE_NAME);
             let plugins_folder = app_data.join(PLUGINS_FOLDER);
             if let Err(e) = plugins_folder::set_up(&plugins_folder) {
                 log::warn!("could not set up {}: {e}", plugins_folder.display());
@@ -607,9 +607,10 @@ pub fn run() {
                 &folders,
                 deliver_on_main_thread(app.handle()),
             );
+            let (frecency, frecency_saver) = frecency_file::open(app_data.join(frecency_file::FILE_NAME));
             app.manage(Shell {
-                launcher: Mutex::new(Launcher::new(plugins, frecency_file::load(&frecency_path))),
-                frecency_saver: frecency_file::Saver::new(frecency_path),
+                launcher: Mutex::new(Launcher::new(plugins, frecency)),
+                frecency_saver,
                 size: Mutex::new(LAUNCHER_SIZE),
                 monitor: Mutex::new(None),
                 shown: AtomicBool::new(false),
@@ -637,6 +638,7 @@ pub fn run() {
             });
             let w = main_window(app.handle());
             for problem in problems {
+                log::warn!("a Plugin wasn't loaded: {problem}");
                 notify::warn(hwnd_of(&w), "A Plugin wasn't loaded", &problem);
             }
             disable_alt_menu(hwnd_of(&w));

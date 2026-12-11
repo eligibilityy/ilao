@@ -8,11 +8,11 @@ export function IconView({ icon, tile = false }: { icon: Icon | null; tile?: boo
   if (!icon) return <span className="icon none" />;
   switch (icon.type) {
     case "app":
-      return <Picture key={icon.id} id={icon.id} instead="window" tile={tile} />;
+      return <Picture key={icon.id} id={icon.id} fallback="window" tile={tile} />;
     case "file":
-      return <Picture key={icon.path} id={`file:${icon.path}`} instead="file" tile={tile} />;
+      return <Picture key={icon.path} id={`file:${icon.path}`} fallback="file" tile={tile} />;
     case "image":
-      return <Picture key={icon.path} className="icon image" id={`thumb:${icon.path}`} instead="image" tile={tile} />;
+      return <Picture key={icon.path} className="icon image" id={`thumb:${icon.path}`} fallback="image" tile={tile} />;
     case "symbol":
       return (
         <span
@@ -45,17 +45,17 @@ export function IconView({ icon, tile = false }: { icon: Icon | null; tile?: boo
 
 function Picture({
   id,
-  instead,
+  fallback,
   tile,
   className = "icon",
 }: {
   id: string;
-  instead: Symbol;
+  fallback: Symbol;
   tile: boolean;
   className?: string;
 }) {
   const [missing, setMissing] = useState(false);
-  if (missing) return <IconView icon={{ type: "symbol", symbol: instead }} tile={tile} />;
+  if (missing) return <IconView icon={{ type: "symbol", symbol: fallback }} tile={tile} />;
   return (
     <img
       className={className}

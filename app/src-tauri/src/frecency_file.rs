@@ -3,49 +3,50 @@ use std::{
     path::{Path, PathBuf},
     sync::mpsc,
     thread,
-    time::Duration,
 };
 
 use ilao_core::Frecency;
 
+use crate::busy_file::read_when_free;
+
 pub const FILE_NAME: &str = "frecency.json";
 
-pub fn load(path: &Path) -> Frecency {
-    let problem = match read(path) {
+pub fn open(path: PathBuf) -> (Frecency, Saver) {
+    match load(&path) {
+        Some(frecency) => (frecency, Saver::new(path)),
+        None => (Frecency::default(), Saver(None)),
+    }
+}
+
+fn load(path: &Path) -> Option<Frecency> {
+    let problem = match read_when_free(path) {
         Ok(json) => match serde_json::from_slice(&json) {
-            Ok(frecency) => return frecency,
+            Ok(frecency) => return Some(frecency),
             Err(e) => e.to_string(),
         },
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Frecency::default(),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Some(Frecency::default()),
         Err(e) => e.to_string(),
     };
     let damaged = path.with_extension("damaged.json");
     match fs::rename(path, &damaged) {
         Ok(()) => {
-            log::warn!("{} can't be read ({problem}), so it was renamed to {}", path.display(), damaged.display())
+            log::warn!("{} can't be read ({problem}), so it was renamed to {}", path.display(), damaged.display());
+            Some(Frecency::default())
         }
-        Err(e) => log::warn!("{} can't be read ({problem}) or renamed: {e}", path.display()),
-    }
-    Frecency::default()
-}
-
-fn read(path: &Path) -> io::Result<Vec<u8>> {
-    let mut attempts_left = 10;
-    loop {
-        match fs::read(path) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound && attempts_left > 0 => {
-                attempts_left -= 1;
-                thread::sleep(Duration::from_millis(20));
-            }
-            read => return read,
+        Err(e) => {
+            log::warn!(
+                "{} can't be read ({problem}) or renamed ({e}), so nothing is saved to it until ilao restarts",
+                path.display()
+            );
+            None
         }
     }
 }
 
-pub struct Saver(mpsc::Sender<Frecency>);
+pub struct Saver(Option<mpsc::Sender<Frecency>>);
 
 impl Saver {
-    pub fn new(path: PathBuf) -> Self {
+    fn new(path: PathBuf) -> Self {
         let (sender, receiver) = mpsc::channel::<Frecency>();
         thread::spawn(move || {
             while let Ok(mut newest) = receiver.recv() {
@@ -57,11 +58,13 @@ impl Saver {
                 }
             }
         });
-        Self(sender)
+        Self(Some(sender))
     }
 
     pub fn save(&self, frecency: Frecency) {
-        let _ = self.0.send(frecency);
+        if let Some(saves) = &self.0 {
+            let _ = saves.send(frecency);
+        }
     }
 }
 
@@ -76,7 +79,10 @@ fn write(path: &Path, frecency: &Frecency) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
+    use std::{
+        os::windows::fs::OpenOptionsExt,
+        time::{Duration, Instant},
+    };
 
     use super::*;
 
@@ -93,20 +99,36 @@ mod tests {
     #[test]
     fn what_is_saved_is_loaded_back() {
         let path = folder("round-trip").join(FILE_NAME);
-        let saver = Saver::new(path.clone());
+        let (_, saver) = open(path.clone());
 
         saver.save(some_frecency());
 
         let started = Instant::now();
-        while load(&path) != some_frecency() {
+        while load(&path) != Some(some_frecency()) {
             assert!(started.elapsed() < Duration::from_secs(5), "never saved");
             thread::sleep(Duration::from_millis(10));
         }
     }
 
     #[test]
+    fn a_file_another_program_holds_is_never_saved_over() {
+        let folder = folder("held");
+        let path = folder.join(FILE_NAME);
+        write(&path, &some_frecency()).unwrap();
+        let held = fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
+
+        let (frecency, saver) = open(path.clone());
+        assert_eq!(frecency, Frecency::default());
+        drop(held);
+        saver.save(Frecency::default());
+        thread::sleep(Duration::from_millis(300));
+
+        assert_eq!(load(&path), Some(some_frecency()));
+    }
+
+    #[test]
     fn a_first_start_starts_fresh() {
-        assert_eq!(load(&folder("fresh").join(FILE_NAME)), Frecency::default());
+        assert_eq!(load(&folder("fresh").join(FILE_NAME)), Some(Frecency::default()));
     }
 
     #[test]
@@ -119,11 +141,11 @@ mod tests {
             fs::create_dir_all(&folder).unwrap();
             fs::write(&path, damaged).unwrap();
 
-            assert_eq!(load(&path), Frecency::default(), "{name}");
+            assert_eq!(load(&path), Some(Frecency::default()), "{name}");
             write(&path, &some_frecency()).unwrap();
 
             assert_eq!(fs::read(folder.join("frecency.damaged.json")).unwrap(), damaged, "{name}");
-            assert_eq!(load(&path), some_frecency(), "{name}");
+            assert_eq!(load(&path), Some(some_frecency()), "{name}");
         }
     }
 }

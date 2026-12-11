@@ -1,7 +1,6 @@
 use std::{
     fs, io,
     path::{Path, PathBuf},
-    thread,
     time::Duration,
 };
 
@@ -10,6 +9,8 @@ use notify_debouncer_mini::{
     DebounceEventResult, DebouncedEventBatch, Debouncer, new_debouncer,
     notify::{RecommendedWatcher, RecursiveMode},
 };
+
+use crate::busy_file::read_when_free;
 
 pub const FILE_NAME: &str = "settings.json";
 
@@ -25,19 +26,11 @@ pub fn set_up(folder: &Path) -> io::Result<()> {
 }
 
 pub fn read(path: &Path) -> Input {
-    let mut last_error = None;
-    for _ in 0..10 {
-        match fs::read(path) {
-            Ok(bytes) => return Input::SettingsFile(Some(String::from_utf8_lossy(&bytes).into_owned())),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Input::SettingsFile(None),
-            Err(e) => {
-                last_error = Some(e);
-                thread::sleep(Duration::from_millis(20));
-            }
-        }
+    match read_when_free(path) {
+        Ok(bytes) => Input::SettingsFile(Some(String::from_utf8_lossy(&bytes).into_owned())),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Input::SettingsFile(None),
+        Err(e) => Input::SettingsUnreadable(format!("{}: {e}", path.display())),
     }
-    let error = last_error.map_or_else(String::new, |e| e.to_string());
-    Input::SettingsUnreadable(format!("{}: {error}", path.display()))
 }
 
 pub fn save(path: &Path, text: &str) -> io::Result<()> {

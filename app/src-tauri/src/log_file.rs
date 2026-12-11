@@ -16,10 +16,10 @@ pub fn set_up(app_data: &Path) {
         return;
     }
     log::set_max_level(LevelFilter::Warn);
-    let print = std::panic::take_hook();
+    let previous_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic| {
         log::error!("{panic}");
-        print(panic);
+        previous_hook(panic);
     }));
 }
 
