@@ -38,7 +38,7 @@ pub fn watch(on_copy: impl Fn(Copied) + Send + 'static) {
         .spawn(move || {
             ON_COPY.with(|slot| *slot.borrow_mut() = Some(Box::new(on_copy)));
             if let Err(e) = listen() {
-                eprintln!("could not watch the clipboard: {e}");
+                log::warn!("could not watch the clipboard: {e}");
             }
         })
         .expect("the clipboard watcher thread starts");

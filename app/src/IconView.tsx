@@ -1,16 +1,18 @@
+import { useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import type { Icon } from "./bindings/Icon";
+import type { Symbol } from "./bindings/Symbol";
 import { SYMBOLS } from "./symbols";
 
 export function IconView({ icon, tile = false }: { icon: Icon | null; tile?: boolean }) {
   if (!icon) return <span className="icon none" />;
   switch (icon.type) {
     case "app":
-      return <img className="icon" src={convertFileSrc(icon.id, "icon")} alt="" loading="lazy" />;
+      return <Picture key={icon.id} id={icon.id} instead="window" tile={tile} />;
     case "file":
-      return <img className="icon" src={convertFileSrc(`file:${icon.path}`, "icon")} alt="" loading="lazy" />;
+      return <Picture key={icon.path} id={`file:${icon.path}`} instead="file" tile={tile} />;
     case "image":
-      return <img className="icon image" src={convertFileSrc(`thumb:${icon.path}`, "icon")} alt="" loading="lazy" />;
+      return <Picture key={icon.path} className="icon image" id={`thumb:${icon.path}`} instead="image" tile={tile} />;
     case "symbol":
       return (
         <span
@@ -39,6 +41,30 @@ export function IconView({ icon, tile = false }: { icon: Icon | null; tile?: boo
     case "emoji":
       return <span className="icon emoji">{icon.emoji}</span>;
   }
+}
+
+function Picture({
+  id,
+  instead,
+  tile,
+  className = "icon",
+}: {
+  id: string;
+  instead: Symbol;
+  tile: boolean;
+  className?: string;
+}) {
+  const [missing, setMissing] = useState(false);
+  if (missing) return <IconView icon={{ type: "symbol", symbol: instead }} tile={tile} />;
+  return (
+    <img
+      className={className}
+      src={convertFileSrc(id, "icon")}
+      alt=""
+      loading="lazy"
+      onError={() => setMissing(true)}
+    />
+  );
 }
 
 function inkOn(color: string): string {

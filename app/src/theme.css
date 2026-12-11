@@ -1545,3 +1545,24 @@ kbd {
 .settings-notes dd {
   margin: 0;
 }
+
+.launcher.failed {
+  background: var(--sl-background, #1b1b1d);
+  color: var(--sl-text, #f2f2f2);
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.failed h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.failed p {
+  margin: 0;
+  font-size: 13px;
+}
+.failed kbd {
+  background: var(--sl-key-cap, #3a3a3f);
+  color: inherit;
+}

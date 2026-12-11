@@ -6,6 +6,7 @@ fn main() {
         "ready_to_suspend",
         "hud_painted",
         "hud_done",
+        "page_failed",
     ])))
     .expect("failed to run tauri-build");
 }

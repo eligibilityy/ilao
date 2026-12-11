@@ -76,7 +76,7 @@ impl WindowsAppCatalog {
                     (state.on_read)(&apps);
                     *state.apps.lock().unwrap() = apps;
                 }
-                Err(e) => eprintln!("could not read All apps: {e}"),
+                Err(e) => log::warn!("could not read All apps: {e}"),
             }
             *state.read_at.lock().unwrap() = Some(Instant::now());
             state.reading.store(false, Ordering::Release);
@@ -102,7 +102,7 @@ pub fn launch(id: String, failed: impl FnOnce() + Send + 'static) {
             let result =
                 unsafe { ShellExecuteW(None, w!("open"), &target, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
             if result.0 as usize <= 32 {
-                eprintln!("could not launch {id}: ShellExecute returned {}", result.0 as usize);
+                log::warn!("could not launch {id}: ShellExecute returned {}", result.0 as usize);
                 failed();
             }
             Ok(())
@@ -118,7 +118,7 @@ pub fn open(target: String, failed: impl FnOnce() + Send + 'static) {
             let result =
                 unsafe { ShellExecuteW(None, w!("open"), &file, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
             if result.0 as usize <= 32 {
-                eprintln!("could not open {target}: ShellExecute returned {}", result.0 as usize);
+                log::warn!("could not open {target}: ShellExecute returned {}", result.0 as usize);
                 failed();
             }
             Ok(())
@@ -140,7 +140,7 @@ pub fn launch_as_administrator(id: String, failed: impl FnOnce() + Send + 'stati
             };
             // SAFETY: `info` and the strings it points to outlive the call.
             if let Err(e) = unsafe { ShellExecuteExW(&mut info) } {
-                eprintln!("could not run {id} as administrator: {e}");
+                log::warn!("could not run {id} as administrator: {e}");
                 fail_unless_cancelled(&e, failed);
             }
             Ok(())
@@ -161,7 +161,7 @@ pub fn show_in_explorer(path: String, failed: impl FnOnce() + Send + 'static) {
             }
         });
         if let Err(e) = shown {
-            eprintln!("could not show {path} in Explorer: {e}");
+            log::warn!("could not show {path} in Explorer: {e}");
             failed();
         }
     });

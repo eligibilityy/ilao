@@ -160,7 +160,7 @@ impl Fetcher {
                 }
                 self.known.lock().unwrap().rates = Some(rates);
             }
-            Err(problem) => eprintln!("could not fetch exchange rates: {problem}"),
+            Err(problem) => log::warn!("could not fetch exchange rates: {problem}"),
         }
     }
 }

@@ -54,7 +54,7 @@ pub fn watch(
     let mut debouncer = new_debouncer(QUIET_FOR, move |events: DebounceEventResult| match events {
         Ok(DebouncedEventBatch::Events(events)) if events.iter().all(|e| e.path.file_name() != path.file_name()) => {}
         Ok(_) => changed(read(&path)),
-        Err(e) => eprintln!("watching the settings file: {e}"),
+        Err(e) => log::warn!("watching the settings file: {e}"),
     })?;
     debouncer.watcher().watch(&folder, RecursiveMode::NonRecursive)?;
     Ok(debouncer)

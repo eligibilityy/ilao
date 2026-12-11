@@ -22,7 +22,7 @@ use windows::{
 pub fn run(action: SystemAction) {
     std::thread::spawn(move || {
         if let Err(e) = carry_out(action) {
-            eprintln!("could not {action:?}: {e}");
+            log::warn!("could not {action:?}: {e}");
         }
     });
 }

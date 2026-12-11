@@ -42,7 +42,7 @@ impl Store {
             fs::rename(&unfinished, file)
         })();
         if let Err(e) = written {
-            eprintln!("could not save {}: {e}", file.display());
+            log::warn!("could not save {}: {e}", file.display());
         }
     }
 }
@@ -51,9 +51,9 @@ fn read(file: &Path) -> BTreeMap<String, Value> {
     let Ok(text) = fs::read_to_string(file) else { return BTreeMap::new() };
     serde_json::from_str(&text).unwrap_or_else(|e| {
         let damaged = file.with_extension("damaged.json");
-        eprintln!("{} can't be read ({e}), so it was renamed to {}", file.display(), damaged.display());
+        log::warn!("{} can't be read ({e}), so it was renamed to {}", file.display(), damaged.display());
         if let Err(e) = fs::rename(file, &damaged) {
-            eprintln!("could not rename {}: {e}", file.display());
+            log::warn!("could not rename {}: {e}", file.display());
         }
         BTreeMap::new()
     })

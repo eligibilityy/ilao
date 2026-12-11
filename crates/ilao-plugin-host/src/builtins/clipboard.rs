@@ -121,7 +121,7 @@ impl ClipboardHistoryPlugin {
     fn save(&mut self) {
         let json = serde_json::to_string(&self.entries).expect("entries serialize");
         if let Err(e) = self.store.set(KEY.into(), &json) {
-            eprintln!("could not save Clipboard History: {e}");
+            log::warn!("could not save Clipboard History: {e}");
         }
     }
 
@@ -257,7 +257,7 @@ impl Plugin for ClipboardHistoryPlugin {
         if run.command_id == PAUSE_COMMAND {
             self.paused = !self.paused;
             if let Err(e) = self.store.set(PAUSED_KEY.into(), &self.paused.to_string()) {
-                eprintln!("could not save whether Clipboard History is paused: {e}");
+                log::warn!("could not save whether Clipboard History is paused: {e}");
             }
         }
         Answer::Now(vec![])
@@ -288,7 +288,7 @@ impl Plugin for ClipboardHistoryPlugin {
                 let written = fs::create_dir_all(path.parent().expect("images have a folder"))
                     .and_then(|()| fs::write(&path, png));
                 if let Err(e) = written {
-                    eprintln!("could not keep a copied image: {e}");
+                    log::warn!("could not keep a copied image: {e}");
                     return;
                 }
                 Stored::Image { file, width: *width, height: *height }

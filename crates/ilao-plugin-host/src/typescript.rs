@@ -313,7 +313,7 @@ impl Worker {
                     (self.deliver)(match answer {
                         Ok(results) => Input::RootSearchResults { plugin, query, results },
                         Err(failure) => {
-                            eprintln!("Plugin {plugin} failed in rootSearch: {failure:?}");
+                            log::warn!("Plugin {plugin} failed in rootSearch: {failure:?}");
                             Input::RootSearchFailed { plugin, query, failure }
                         }
                     });
@@ -413,7 +413,7 @@ impl Worker {
         (self.deliver)(match list {
             Ok(list) => Input::ViewResults { plugin, query, list },
             Err(failure) => {
-                eprintln!("Plugin {plugin} failed to show its View: {failure:?}");
+                log::warn!("Plugin {plugin} failed to show its View: {failure:?}");
                 Input::ViewFailed { plugin, query, failure }
             }
         });
@@ -424,7 +424,7 @@ impl Worker {
         (self.deliver)(match outcome {
             Ok(requests) => Input::Answered { plugin, run, requests },
             Err(failure) => {
-                eprintln!("Plugin {plugin} failed: {failure:?}");
+                log::warn!("Plugin {plugin} failed: {failure:?}");
                 Input::RunFailed { plugin, run, failure }
             }
         });
@@ -451,7 +451,7 @@ impl Worker {
         })?;
         Ok(match answer {
             Some(json) => serde_json::from_str(&json)
-                .inspect_err(|e| eprintln!("Plugin {id} gave Results that don't fit: {e}"))
+                .inspect_err(|e| log::warn!("Plugin {id} gave Results that don't fit: {e}"))
                 .unwrap_or_default(),
             None => vec![],
         })

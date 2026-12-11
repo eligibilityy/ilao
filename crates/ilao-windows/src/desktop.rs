@@ -152,7 +152,7 @@ pub fn end_process(process: u32) {
     unsafe {
         let Ok(handle) = OpenProcess(PROCESS_TERMINATE, false, process) else { return };
         if let Err(e) = TerminateProcess(handle, 1) {
-            eprintln!("could not end process {process}: {e}");
+            log::warn!("could not end process {process}: {e}");
         }
         let _ = CloseHandle(handle);
     }
@@ -173,7 +173,7 @@ pub fn set_dark_mode(dark: bool) {
             )
         };
         if written != ERROR_SUCCESS {
-            eprintln!("could not set {name}: {written:?}");
+            log::warn!("could not set {name}: {written:?}");
         }
     }
     // SAFETY: broadcasts a setting change with a short timeout, so a hung app can't block us.

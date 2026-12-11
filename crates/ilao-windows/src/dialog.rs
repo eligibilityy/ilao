@@ -13,7 +13,7 @@ pub fn choose_files(owner: isize, multiple: bool, folders: bool) -> Vec<String> 
         Ok(paths) => paths,
         Err(e) if e.code() == ERROR_CANCELLED.to_hresult() => vec![],
         Err(e) => {
-            eprintln!("could not show the file dialog: {e}");
+            log::warn!("could not show the file dialog: {e}");
             vec![]
         }
     }

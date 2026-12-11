@@ -3,6 +3,7 @@ use std::{
     path::{Path, PathBuf},
     sync::mpsc,
     thread,
+    time::Duration,
 };
 
 use ilao_core::Frecency;
@@ -10,15 +11,33 @@ use ilao_core::Frecency;
 pub const FILE_NAME: &str = "frecency.json";
 
 pub fn load(path: &Path) -> Frecency {
-    match fs::read_to_string(path) {
-        Ok(json) => serde_json::from_str(&json).unwrap_or_else(|e| {
-            eprintln!("ignoring unreadable {}: {e}", path.display());
-            Frecency::default()
-        }),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Frecency::default(),
-        Err(e) => {
-            eprintln!("could not read {}: {e}", path.display());
-            Frecency::default()
+    let problem = match read(path) {
+        Ok(json) => match serde_json::from_slice(&json) {
+            Ok(frecency) => return frecency,
+            Err(e) => e.to_string(),
+        },
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Frecency::default(),
+        Err(e) => e.to_string(),
+    };
+    let damaged = path.with_extension("damaged.json");
+    match fs::rename(path, &damaged) {
+        Ok(()) => {
+            log::warn!("{} can't be read ({problem}), so it was renamed to {}", path.display(), damaged.display())
+        }
+        Err(e) => log::warn!("{} can't be read ({problem}) or renamed: {e}", path.display()),
+    }
+    Frecency::default()
+}
+
+fn read(path: &Path) -> io::Result<Vec<u8>> {
+    let mut attempts_left = 10;
+    loop {
+        match fs::read(path) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound && attempts_left > 0 => {
+                attempts_left -= 1;
+                thread::sleep(Duration::from_millis(20));
+            }
+            read => return read,
         }
     }
 }
@@ -34,7 +53,7 @@ impl Saver {
                     newest = newer;
                 }
                 if let Err(e) = write(&path, &newest) {
-                    eprintln!("could not save {}: {e}", path.display());
+                    log::warn!("could not save {}: {e}", path.display());
                 }
             }
         });
@@ -57,7 +76,7 @@ fn write(path: &Path, frecency: &Frecency) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     use super::*;
 
@@ -86,12 +105,25 @@ mod tests {
     }
 
     #[test]
-    fn a_first_start_or_a_damaged_file_starts_fresh() {
-        let folder = folder("fresh");
-        assert_eq!(load(&folder.join(FILE_NAME)), Frecency::default());
+    fn a_first_start_starts_fresh() {
+        assert_eq!(load(&folder("fresh").join(FILE_NAME)), Frecency::default());
+    }
 
-        fs::create_dir_all(&folder).unwrap();
-        fs::write(folder.join(FILE_NAME), "{ not json").unwrap();
-        assert_eq!(load(&folder.join(FILE_NAME)), Frecency::default());
+    #[test]
+    fn a_damaged_file_is_set_aside_and_survives_the_next_save() {
+        for (name, damaged) in
+            [("not-json", &b"{ not json"[..]), ("not-utf8", &b"{\"scores\": \xff"[..]), ("zeros", &[0; 64])]
+        {
+            let folder = folder(name);
+            let path = folder.join(FILE_NAME);
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(&path, damaged).unwrap();
+
+            assert_eq!(load(&path), Frecency::default(), "{name}");
+            write(&path, &some_frecency()).unwrap();
+
+            assert_eq!(fs::read(folder.join("frecency.damaged.json")).unwrap(), damaged, "{name}");
+            assert_eq!(load(&path), some_frecency(), "{name}");
+        }
     }
 }

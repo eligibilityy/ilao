@@ -42,7 +42,7 @@ fn show(owner: isize, title: &str, message: &str, kind: NOTIFY_ICON_INFOTIP_FLAG
 
     // SAFETY: `data` is a fully set up NOTIFYICONDATAW that outlives the call.
     if !unsafe { Shell_NotifyIconW(NIM_ADD, &data) }.as_bool() {
-        eprintln!("could not show a notification: {title}");
+        log::warn!("could not show a notification: {title}");
         return;
     }
     std::thread::spawn(move || {

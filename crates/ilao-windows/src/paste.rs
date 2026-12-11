@@ -18,7 +18,7 @@ const WAIT_FOR_KEYS: Duration = Duration::from_secs(1);
 pub fn paste(ours: isize, content: ClipboardContent) {
     thread::spawn(move || {
         if let Err(e) = clipboard::copy_content(ours, &content) {
-            eprintln!("could not put what to paste on the clipboard: {e}");
+            log::warn!("could not put what to paste on the clipboard: {e}");
             return;
         }
         let started = Instant::now();
@@ -26,7 +26,7 @@ pub fn paste(ours: isize, content: ClipboardContent) {
             thread::sleep(Duration::from_millis(10));
         }
         if focus::foreground() == ours || focus::foreground() == 0 {
-            eprintln!("no app took focus back, so nothing was pasted");
+            log::warn!("no app took focus back, so nothing was pasted");
             return;
         }
         let started = Instant::now();
@@ -57,6 +57,6 @@ fn press_ctrl_v() {
     // SAFETY: plain Win32 call with a correctly sized array of keyboard inputs.
     let sent = unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
     if sent as usize != inputs.len() {
-        eprintln!("Windows took only {sent} of the {} key presses for Ctrl+V", inputs.len());
+        log::warn!("Windows took only {sent} of the {} key presses for Ctrl+V", inputs.len());
     }
 }

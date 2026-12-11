@@ -1,5 +1,6 @@
 mod frecency_file;
 mod image_files;
+mod log_file;
 mod plugins_folder;
 mod settings_file;
 mod themes_folder;
@@ -88,6 +89,11 @@ fn dispatch(app: &AppHandle, input: Input) {
     update(app, |launcher| launcher.handle(input, now()));
 }
 
+fn dispatch_on_main_thread(app: &AppHandle, input: Input) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || dispatch(&handle, input));
+}
+
 fn update(app: &AppHandle, change: impl FnOnce(&mut Launcher) -> Vec<Effect>) {
     let Some(shell) = app.try_state::<Shell>() else { return };
     let (effects, screen) = {
@@ -104,18 +110,12 @@ fn update(app: &AppHandle, change: impl FnOnce(&mut Launcher) -> Vec<Effect>) {
 
 fn tell_failed(app: &AppHandle, target: String) -> impl FnOnce() + Send + 'static {
     let app = app.clone();
-    move || {
-        let handle = app.clone();
-        let _ = app.run_on_main_thread(move || dispatch(&handle, Input::OpenFailed { target }));
-    }
+    move || dispatch_on_main_thread(&app, Input::OpenFailed { target })
 }
 
 fn deliver_on_main_thread(app: &AppHandle) -> Deliver {
     let app = app.clone();
-    Arc::new(move |input| {
-        let handle = app.clone();
-        let _ = app.run_on_main_thread(move || dispatch(&handle, input));
-    })
+    Arc::new(move |input| dispatch_on_main_thread(&app, input))
 }
 
 fn apply(app: &AppHandle, effect: Effect) {
@@ -151,7 +151,7 @@ fn apply(app: &AppHandle, effect: Effect) {
         Effect::CopyContent { content } => {
             std::thread::spawn(move || {
                 if let Err(e) = clipboard::copy_content(ours, &content) {
-                    eprintln!("could not copy to the clipboard: {e}");
+                    log::warn!("could not copy to the clipboard: {e}");
                 }
             });
         }
@@ -159,14 +159,14 @@ fn apply(app: &AppHandle, effect: Effect) {
         Effect::SaveFrecency(frecency) => shell.frecency_saver.save(frecency),
         Effect::CopyToClipboard { text } => {
             if let Err(e) = clipboard::copy_text(ours, &text) {
-                eprintln!("could not copy to the clipboard: {e}");
+                log::warn!("could not copy to the clipboard: {e}");
             }
         }
         Effect::StartTimer { timer, after } => {
             let app = app.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(after);
-                dispatch(&app, Input::TimerFired(timer));
+                dispatch_on_main_thread(&app, Input::TimerFired(timer));
             });
         }
         Effect::Notify { title, message } => notify::warn(ours, &title, &message),
@@ -185,7 +185,7 @@ fn apply(app: &AppHandle, effect: Effect) {
                 let input = match register_hotkey(&app, &hotkey) {
                     Ok(()) => Input::HotkeyRegistered(hotkey),
                     Err(e) => {
-                        eprintln!("could not register {hotkey}: {e}");
+                        log::warn!("could not register {hotkey}: {e}");
                         Input::HotkeyUnavailable(hotkey)
                     }
                 };
@@ -198,7 +198,7 @@ fn apply(app: &AppHandle, effect: Effect) {
                 let input = match register_command_hotkey(&app, &hotkey) {
                     Ok(()) => Input::CommandHotkeyRegistered(hotkey),
                     Err(e) => {
-                        eprintln!("could not register {hotkey}: {e}");
+                        log::warn!("could not register {hotkey}: {e}");
                         Input::CommandHotkeyUnavailable(hotkey)
                     }
                 };
@@ -212,7 +212,7 @@ fn apply(app: &AppHandle, effect: Effect) {
                 if let Some(shortcut) = held
                     && let Err(e) = app.global_shortcut().unregister(shortcut)
                 {
-                    eprintln!("could not let go of {hotkey}: {e}");
+                    log::warn!("could not let go of {hotkey}: {e}");
                 }
             });
         }
@@ -231,7 +231,7 @@ fn apply(app: &AppHandle, effect: Effect) {
         }
         Effect::SaveSettings { text } => {
             if let Err(e) = settings_file::save(&shell.settings_file, &text) {
-                eprintln!("could not save {}: {e}", shell.settings_file.display());
+                log::warn!("could not save {}: {e}", shell.settings_file.display());
             }
         }
         Effect::OpenFolder { folder } => {
@@ -241,7 +241,7 @@ fn apply(app: &AppHandle, effect: Effect) {
             };
             match set_up(path) {
                 Ok(()) => apps::open(path.display().to_string(), || {}),
-                Err(e) => eprintln!("could not set up {}: {e}", path.display()),
+                Err(e) => log::warn!("could not set up {}: {e}", path.display()),
             }
         }
         Effect::OpenSettingsFile => {
@@ -249,7 +249,7 @@ fn apply(app: &AppHandle, effect: Effect) {
             let starter = format!("{{ \"$schema\": \"./{}\" }}\n", ilao_core::settings::SCHEMA_FILE_NAME);
             match if path.exists() { Ok(()) } else { settings_file::save(path, &starter) } {
                 Ok(()) => apps::open(path.display().to_string(), || {}),
-                Err(e) => eprintln!("could not write {}: {e}", path.display()),
+                Err(e) => log::warn!("could not write {}: {e}", path.display()),
             }
         }
         Effect::Hud { message } => {
@@ -314,7 +314,7 @@ fn register_hotkey(app: &AppHandle, hotkey: &str) -> Result<(), String> {
     if let Some(old) = current.replace(shortcut)
         && let Err(e) = app.global_shortcut().unregister(old)
     {
-        eprintln!("could not let go of the old hotkey: {e}");
+        log::warn!("could not let go of the old hotkey: {e}");
     }
     Ok(())
 }
@@ -440,12 +440,12 @@ fn resume_then(app: &AppHandle, then: impl FnOnce(&AppHandle) + Send + 'static) 
     let resumed = app.clone();
     let queued = main_window(app).with_webview(move |page| {
         if let Err(e) = webview::resume(&page.controller()) {
-            eprintln!("could not resume the page: {e}");
+            log::warn!("could not resume the page: {e}");
         }
         then(&resumed);
     });
     if let Err(e) = queued {
-        eprintln!("could not reach the page to resume it: {e}");
+        log::warn!("could not reach the page to resume it: {e}");
     }
 }
 
@@ -458,6 +458,11 @@ fn give_focus_back(shell: &Shell, ours: isize) {
 #[tauri::command]
 fn screen(shell: tauri::State<Shell>) -> ScreenModel {
     shell.launcher.lock().unwrap().screen()
+}
+
+#[tauri::command]
+fn page_failed(problem: String) {
+    log::error!("the page failed: {problem}");
 }
 
 #[tauri::command]
@@ -476,7 +481,7 @@ fn ready_to_suspend(app: AppHandle) {
     }
     let _ = main_window(&app).with_webview(|page| {
         if let Err(e) = webview::suspend(&page.controller()) {
-            eprintln!("could not suspend the page: {e}");
+            log::warn!("could not suspend the page: {e}");
         }
     });
 }
@@ -530,6 +535,10 @@ fn input(app: AppHandle, input: Input) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        log_file::set_up(&PathBuf::from(local).join(&context.config().identifier));
+    }
     let icons = IconLoader::new(ICON_PIXELS);
     let catalog = WindowsAppCatalog::new({
         let icons = icons.clone();
@@ -562,7 +571,15 @@ pub fn run() {
                 }),
             );
         })
-        .invoke_handler(tauri::generate_handler![screen, input, painted, ready_to_suspend, hud_painted, hud_done])
+        .invoke_handler(tauri::generate_handler![
+            screen,
+            input,
+            painted,
+            ready_to_suspend,
+            hud_painted,
+            hud_done,
+            page_failed
+        ])
         .on_window_event(|window, event| {
             if let WindowEvent::Focused(false) = event {
                 dispatch(window.app_handle(), Input::FocusLost);
@@ -573,7 +590,7 @@ pub fn run() {
             let frecency_path = app_data.join(frecency_file::FILE_NAME);
             let plugins_folder = app_data.join(PLUGINS_FOLDER);
             if let Err(e) = plugins_folder::set_up(&plugins_folder) {
-                eprintln!("could not set up {}: {e}", plugins_folder.display());
+                log::warn!("could not set up {}: {e}", plugins_folder.display());
             }
             let folders = Folders {
                 plugins: Some(plugins_folder.clone()),
@@ -611,9 +628,7 @@ pub fn run() {
             });
             let watcher_app = app.handle().clone();
             clipboard_watcher::watch(move |copied| {
-                let app = watcher_app.clone();
-                let _ = watcher_app
-                    .run_on_main_thread(move || dispatch(&app, Input::ClipboardChanged { copied, excluded: false }));
+                dispatch_on_main_thread(&watcher_app, Input::ClipboardChanged { copied, excluded: false });
             });
             let woken = app.handle().clone();
             power::on_wake(move || {
@@ -637,7 +652,7 @@ pub fn run() {
             dispatch(app.handle(), Input::StartAtLogin(login_state()));
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running ilao");
 }
 
@@ -645,32 +660,31 @@ fn follow_themes(app: &AppHandle, folder: std::path::PathBuf) {
     let appearance_of = |dark| if dark { Appearance::Dark } else { Appearance::Light };
     dispatch(app, Input::WindowsAppearance(appearance_of(appearance::apps_use_dark_mode())));
     let handle = app.clone();
-    appearance::watch(move |dark| dispatch(&handle, Input::WindowsAppearance(appearance_of(dark))));
+    appearance::watch(move |dark| dispatch_on_main_thread(&handle, Input::WindowsAppearance(appearance_of(dark))));
 
     if let Err(e) = themes_folder::set_up(&folder) {
-        eprintln!("could not set up {}: {e}", folder.display());
+        log::warn!("could not set up {}: {e}", folder.display());
     }
     dispatch(app, Input::ThemesFolder(themes_folder::read(&folder)));
     let handle = app.clone();
-    let watcher = themes_folder::watch(folder, move |files| dispatch(&handle, Input::ThemesFolder(files)))
-        .inspect_err(|e| eprintln!("can't apply saved Themes: {e}"))
-        .ok();
+    let watcher = themes_folder::watch(folder, move |files| {
+        dispatch_on_main_thread(&handle, Input::ThemesFolder(files));
+    })
+    .inspect_err(|e| log::warn!("can't apply saved Themes: {e}"))
+    .ok();
     app.manage(ThemesWatcher(watcher));
 }
 
 fn follow_settings(app: &AppHandle, folder: &std::path::Path) {
     if let Err(e) = settings_file::set_up(folder) {
-        eprintln!("could not set up {}: {e}", folder.display());
+        log::warn!("could not set up {}: {e}", folder.display());
     }
     let path = folder.join(settings_file::FILE_NAME);
     dispatch(app, settings_file::read(&path));
     let handle = app.clone();
-    let watcher = settings_file::watch(path, move |input| {
-        let app = handle.clone();
-        let _ = handle.run_on_main_thread(move || dispatch(&app, input));
-    })
-    .inspect_err(|e| eprintln!("can't apply hand edits to the settings: {e}"))
-    .ok();
+    let watcher = settings_file::watch(path, move |input| dispatch_on_main_thread(&handle, input))
+        .inspect_err(|e| log::warn!("can't apply hand edits to the settings: {e}"))
+        .ok();
     app.manage(SettingsWatcher(watcher));
 }
 
@@ -682,7 +696,7 @@ fn follow_plugins(app: &AppHandle, folder: std::path::PathBuf, mut reloader: Rel
             let _ = handle.run_on_main_thread(move || update(&app, |launcher| launcher.reload(reload, now())));
         }
     })
-    .inspect_err(|e| eprintln!("can't reload saved Plugins: {e}"))
+    .inspect_err(|e| log::warn!("can't reload saved Plugins: {e}"))
     .ok();
     app.manage(PluginsWatcher(watcher));
 }
@@ -755,7 +769,7 @@ fn turn_on_start_at_login() -> bool {
     match start_at_login().turn_on(&command) {
         Ok(()) => true,
         Err(e) => {
-            eprintln!("could not set ilao to start at login: {e}");
+            log::warn!("could not set ilao to start at login: {e}");
             false
         }
     }
@@ -773,7 +787,7 @@ fn set_up_start_at_login(done: &std::path::Path) {
     } else if let Some(command) = login_command()
         && let Err(e) = start_at_login().repoint(&command)
     {
-        eprintln!("could not point the start-at-login entry at ilao: {e}");
+        log::warn!("could not point the start-at-login entry at ilao: {e}");
     }
 }
 
@@ -817,7 +831,7 @@ fn add_tray(app: &tauri::App) -> tauri::Result<()> {
     let tray = tray.build(app)?;
     appearance::watch_taskbar(move |dark| {
         if let Err(e) = tray.set_icon(Some(tray_icon(dark))) {
-            eprintln!("can't change the tray icon: {e}");
+            log::warn!("can't change the tray icon: {e}");
         }
     });
     Ok(())

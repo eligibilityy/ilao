@@ -27,7 +27,7 @@ pub fn watch(
 ) -> notify_debouncer_mini::notify::Result<Debouncer<RecommendedWatcher>> {
     let mut debouncer = new_debouncer(QUIET_FOR, move |events: DebounceEventResult| match events {
         Ok(_) => changed(),
-        Err(e) => eprintln!("watching the plugins folder: {e}"),
+        Err(e) => log::warn!("watching the plugins folder: {e}"),
     })?;
     debouncer.watcher().watch(&folder, RecursiveMode::Recursive)?;
     Ok(debouncer)

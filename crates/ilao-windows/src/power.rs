@@ -24,7 +24,7 @@ pub fn on_wake(on_wake: impl Fn() + Send + Sync + 'static) {
         )
     };
     if result != ERROR_SUCCESS {
-        eprintln!("could not listen for the PC waking: {result:?}");
+        log::warn!("could not listen for the PC waking: {result:?}");
     }
 }
 

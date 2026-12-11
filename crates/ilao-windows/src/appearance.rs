@@ -58,12 +58,12 @@ fn watch_mode(read: fn() -> bool, changed: impl Fn(bool) + Send + 'static) {
         let opened =
             unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, &HSTRING::from(PERSONALIZE), None, KEY_NOTIFY, &mut key) };
         if opened != ERROR_SUCCESS {
-            eprintln!("can't follow Windows' light and dark mode: {opened:?}");
+            log::warn!("can't follow Windows' light and dark mode: {opened:?}");
             return;
         }
         // SAFETY: an unnamed auto-reset event, owned by this thread until it ends.
         let Ok(signal) = (unsafe { CreateEventW(None, false, false, None) }) else {
-            eprintln!("can't follow Windows' light and dark mode: no event");
+            log::warn!("can't follow Windows' light and dark mode: no event");
             return;
         };
         let mut dark = None;
@@ -71,7 +71,7 @@ fn watch_mode(read: fn() -> bool, changed: impl Fn(bool) + Send + 'static) {
             // SAFETY: `key` is open and `signal` is a valid event.
             let armed = unsafe { RegNotifyChangeKeyValue(key, false, REG_NOTIFY_CHANGE_LAST_SET, Some(signal), true) };
             if armed != ERROR_SUCCESS {
-                eprintln!("stopped following Windows' light and dark mode: {armed:?}");
+                log::warn!("stopped following Windows' light and dark mode: {armed:?}");
                 break;
             }
             let now = read();

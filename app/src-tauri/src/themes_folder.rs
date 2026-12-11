@@ -54,7 +54,7 @@ fn read_file(path: &Path) -> Option<String> {
             Err(_) => thread::sleep(Duration::from_millis(20)),
         }
     }
-    eprintln!("could not read {}", path.display());
+    log::warn!("could not read {}", path.display());
     None
 }
 
@@ -65,7 +65,7 @@ pub fn watch(
     let watched = folder.clone();
     let mut debouncer = new_debouncer(QUIET_FOR, move |events: DebounceEventResult| match events {
         Ok(_) => changed(read(&folder)),
-        Err(e) => eprintln!("watching the themes folder: {e}"),
+        Err(e) => log::warn!("watching the themes folder: {e}"),
     })?;
     debouncer.watcher().watch(&watched, RecursiveMode::NonRecursive)?;
     Ok(debouncer)
