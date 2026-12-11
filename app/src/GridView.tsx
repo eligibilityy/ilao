@@ -21,12 +21,13 @@ export function GridView({
         <div
           key={r.id}
           className={i === list.selected ? "cell selected" : "cell"}
+          aria-label={r.title}
           {...mouseTarget({ type: "result", index: i }, send)}
         >
           <div className="cell-content">
             <IconView icon={r.icon} />
           </div>
-          <span className="cell-title">{r.title}</span>
+          {r.icon?.type !== "emoji" && <span className="cell-title">{r.title}</span>}
           {r.subtitle && <span className="cell-subtitle">{r.subtitle}</span>}
         </div>
       ))}
