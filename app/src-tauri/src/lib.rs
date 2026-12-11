@@ -512,8 +512,9 @@ fn screen(shell: tauri::State<Shell>) -> ScreenModel {
 
 #[tauri::command]
 fn frame(app: AppHandle) -> Option<Frame> {
+    let shell = app.try_state::<Shell>()?;
     let Placed { monitor, window, launcher } = placed(&app)?;
-    draws_own_corners(&app.state::<Shell>()).then(|| frame_in(monitor, window, launcher, Duration::ZERO))
+    draws_own_corners(&shell).then(|| frame_in(monitor, window, launcher, Duration::ZERO))
 }
 
 #[tauri::command]
