@@ -270,9 +270,13 @@ impl Launcher {
     }
 
     pub(crate) fn form_screen(&self) -> Option<Form> {
+        self.shown_form().map(FormState::screen)
+    }
+
+    pub(crate) fn shown_form(&self) -> Option<&FormState> {
         let view = self.views.last()?;
         let editing = view.settings.as_ref().and_then(|s| s.editing()).filter(|_| self.query.is_empty());
-        editing.or(view.form.as_ref()).map(FormState::screen)
+        editing.or(view.form.as_ref())
     }
 
     pub(crate) fn form_values(&self) -> Option<BTreeMap<String, FieldValue>> {

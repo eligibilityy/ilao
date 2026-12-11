@@ -15,6 +15,7 @@ export function HotkeyRecorder({
   id,
   className,
   ref,
+  value,
   resting,
   onRecord,
   onOtherKey,
@@ -23,6 +24,7 @@ export function HotkeyRecorder({
   id?: string;
   className: string;
   ref: Ref<HTMLDivElement>;
+  value: string;
   resting: ReactNode;
   onRecord: (chord: string) => void;
   onOtherKey: (e: KeyboardEvent) => void;
@@ -31,6 +33,12 @@ export function HotkeyRecorder({
 }) {
   const [held, setHeld] = useState<string[]>([]);
   const [complete, setComplete] = useState(false);
+  const [shown, setShown] = useState(value);
+  if (value !== shown) {
+    setShown(value);
+    setHeld([]);
+    setComplete(true);
+  }
 
   const down = (e: KeyboardEvent) => {
     const chord = hotkeyChord(e.nativeEvent);

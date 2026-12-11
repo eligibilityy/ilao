@@ -77,6 +77,10 @@ impl FormState {
         self.fields.get(index)
     }
 
+    pub(crate) fn recording(&self) -> Option<&FieldSpec> {
+        self.field(self.focused).filter(|f| f.kind == FieldKind::Hotkey)
+    }
+
     pub(crate) fn refuses(&self) -> bool {
         !self.refused.is_empty()
     }

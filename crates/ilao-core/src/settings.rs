@@ -382,6 +382,10 @@ impl Launcher {
         vec![Effect::RegisterHotkey { hotkey: wanted }]
     }
 
+    pub(crate) fn launcher_hotkey(&self) -> Option<&str> {
+        self.hotkey.registered.as_deref()
+    }
+
     pub(crate) fn hotkey_registered(&mut self, hotkey: String) -> Vec<Effect> {
         self.hotkey.registered = Some(hotkey.clone());
         self.hotkey.refused = None;

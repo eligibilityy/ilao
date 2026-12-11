@@ -196,3 +196,14 @@ fn a_folder_picker_asks_windows_for_a_folder() {
     let sent = serde_json::to_string(&[r"C:\Users\Eli\Reports"]).unwrap();
     assert!(launcher.effects().contains(&Effect::CopyToClipboard { text: sent }), "{:?}", launcher.effects());
 }
+
+#[test]
+fn ilaos_own_hotkey_is_recorded_in_a_focused_hotkey_field() {
+    let mut launcher = opened("bind");
+    launcher.hotkey_registered("Alt+Space");
+
+    launcher.hotkey();
+
+    assert!(launcher.screen().visible);
+    assert_eq!(hotkey_field(&launcher).value, FieldValue::text("Alt+Space"));
+}

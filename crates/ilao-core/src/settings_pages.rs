@@ -289,8 +289,7 @@ impl Launcher {
     pub(crate) fn settings_primary_action(&self) -> Option<Option<String>> {
         let state = self.settings_state().filter(|_| self.query.is_empty())?;
         if let Some(form) = &state.editing {
-            let records = form.field(0).is_some_and(|f| f.kind == FieldKind::Hotkey);
-            return Some((!records).then(|| "Save".into()));
+            return Some(form.recording().is_none().then(|| "Save".into()));
         }
         Some(self.focused_control().map(|c| label(&c.kind)))
     }

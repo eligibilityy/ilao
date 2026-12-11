@@ -329,3 +329,74 @@ fn a_question_asked_by_hotkey_with_the_launcher_open_shows_over_it() {
 
     assert!(!launcher.screen().only_confirmation);
 }
+
+#[test]
+fn ilaos_own_hotkey_pressed_while_recording_is_recorded_instead_of_hiding_ilao() {
+    let mut launcher = launcher_with_hotkeys(&[]);
+    hotkey_form_for_clipboard(&mut launcher);
+
+    launcher.hotkey();
+
+    assert!(launcher.screen().visible);
+    assert_eq!(field_error(&launcher).as_deref(), Some("Already ilao's Hotkey"));
+
+    launcher.hotkey();
+    assert!(!launcher.screen().visible, "it works again once the recording is over");
+}
+
+#[test]
+fn a_commands_hotkey_pressed_while_recording_is_recorded_instead_of_running_it() {
+    let mut launcher = launcher_with_hotkeys(&[(CLIPBOARD, "Ctrl+Alt+V")]);
+    launcher.command_hotkey_registered("Ctrl+Alt+V");
+    run(&mut launcher, "Open Settings");
+    launcher.press(Key::Tab);
+    launcher.press(Key::Enter);
+
+    launcher.press_command_hotkey("Ctrl+Alt+V");
+
+    assert_eq!(view_title(&launcher), "Settings");
+    assert_eq!(field_error(&launcher).as_deref(), Some("Already the Hotkey for Clipboard History"));
+
+    launcher.press_command_hotkey("Ctrl+Alt+V");
+    assert_eq!(view_title(&launcher), "Clipboard History", "it works again once the recording is over");
+}
+
+#[test]
+fn pressing_the_hotkey_a_command_already_has_keeps_it() {
+    let mut launcher = launcher_with_hotkeys(&[(CLIPBOARD, "Ctrl+Alt+V")]);
+    launcher.command_hotkey_registered("Ctrl+Alt+V");
+    hotkey_form_for_clipboard(&mut launcher);
+
+    launcher.press_command_hotkey("Ctrl+Alt+V");
+
+    assert_eq!(field_error(&launcher), None);
+    assert_eq!(hotkey_control(&launcher).kind, ControlKind::Hotkey { value: Some("Ctrl+Alt+V".into()), dimmed: false });
+    assert_eq!(let_go_of(&launcher), [] as [&str; 0]);
+}
+
+#[test]
+fn hotkeys_work_as_usual_while_editing_a_keyword_and_after_cancelling_a_recording() {
+    let mut launcher = launcher_with_hotkeys(&[]);
+    clipboard_command_in_settings(&mut launcher);
+    launcher.press(Key::Enter);
+    launcher.hotkey();
+    assert!(!launcher.screen().visible, "a Keyword isn't a recording");
+
+    let mut launcher = launcher_with_hotkeys(&[]);
+    hotkey_form_for_clipboard(&mut launcher);
+    launcher.press(Key::Escape);
+    launcher.hotkey();
+    assert!(!launcher.screen().visible);
+}
+
+#[test]
+fn a_recording_left_by_clicking_another_app_doesnt_keep_ilao_from_opening() {
+    let mut launcher = launcher_with_hotkeys(&[]);
+    hotkey_form_for_clipboard(&mut launcher);
+    launcher.lose_focus();
+
+    launcher.hotkey();
+
+    assert!(launcher.screen().visible);
+    assert_eq!(field_error(&launcher), None);
+}

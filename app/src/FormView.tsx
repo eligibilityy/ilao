@@ -139,6 +139,7 @@ function Control({
           ref={focusable}
           id={common.id}
           className="form-input form-hotkey"
+          value={chord}
           resting={chord ? <Keys chord={chord} /> : <span className="form-hotkey-empty">Press a key combination</span>}
           onRecord={change}
           onOtherKey={keys}

@@ -1,6 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Effect, Launcher, PRIMARY, Toast, protocol::CommandMode, settings::normalize_hotkey};
+use crate::{
+    Effect, Input, Launcher, PRIMARY, Toast,
+    form::FormState,
+    protocol::{CommandMode, FieldValue},
+    settings::normalize_hotkey,
+};
 
 #[derive(Debug, Default)]
 pub(crate) struct CommandHotkeys {
@@ -145,6 +150,21 @@ impl Launcher {
                 }]
             }
             None => vec![],
+        }
+    }
+
+    pub(crate) fn recorded(&self, input: Input) -> Input {
+        let pressed = match &input {
+            Input::Hotkey => self.launcher_hotkey(),
+            Input::CommandHotkeyPressed(hotkey) => Some(hotkey.as_str()),
+            _ => None,
+        };
+        let recording = self.shown_form().and_then(FormState::recording);
+        match (pressed, recording) {
+            (Some(hotkey), Some(field)) if self.visible && self.action_panel.is_none() => {
+                Input::FieldChanged { field: field.id.clone(), value: FieldValue::Text(hotkey.into()) }
+            }
+            _ => input,
         }
     }
 

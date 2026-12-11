@@ -753,7 +753,7 @@ impl Launcher {
         if let Some(effects) = self.answer_confirmation(&input) {
             return effects;
         }
-        match input {
+        match self.recorded(input) {
             Input::Hotkey if self.choosing_files => vec![],
             Input::Hotkey if self.visible => self.hide(true),
             Input::Hotkey => self.show(),

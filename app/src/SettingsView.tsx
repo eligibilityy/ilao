@@ -308,6 +308,7 @@ function Editor({ field, send }: { field: Field; send: Send }) {
         <HotkeyRecorder
           ref={(e) => e?.focus()}
           className="chip hotkey recording"
+          value={String(field.value)}
           resting="Press keys…"
           onRecord={change}
           onOtherKey={stop}
