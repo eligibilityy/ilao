@@ -58,12 +58,13 @@ fn focus(launcher: &mut Harness, row: &str, control: usize) {
     if !settings(launcher).in_page {
         launcher.press(Key::Tab);
     }
+    let (back, on) = if settings(launcher).columns > 1 { (Key::Left, Key::Right) } else { (Key::Up, Key::Down) };
     while launcher.screen().list().selected.is_some_and(|at| at > 0) {
-        launcher.press(Key::Up);
+        launcher.press(back);
     }
     while selected_title(launcher) != row {
         let before = launcher.screen().list().selected;
-        launcher.press(Key::Down);
+        launcher.press(on);
         assert_ne!(launcher.screen().list().selected, before, "no {row} in {:?}", launcher.titles());
     }
     while settings(launcher).control > 0 {
@@ -394,6 +395,14 @@ fn a_recorded_hotkey_is_registered_at_once_and_saved_once_windows_gives_it() {
 }
 
 #[test]
+fn recording_a_hotkey_has_nothing_to_save_by_hand() {
+    let mut launcher = launcher();
+    hotkey_editor(&mut launcher);
+
+    assert_eq!(launcher.screen().list().primary_action, None);
+}
+
+#[test]
 fn a_hotkey_another_app_uses_is_rejected_with_a_message() {
     let mut launcher = launcher();
     hotkey_editor(&mut launcher);
@@ -480,11 +489,75 @@ fn the_appearance_page_lists_the_themes_and_a_focused_one_is_tried_on() {
     assert_eq!(launcher.screen().theme.colors.accent, "#ff3366", "tried on");
     assert_eq!(launcher.saved_settings(), None, "but not kept");
 
-    launcher.press(Key::Up);
+    launcher.press(Key::Left);
     assert_ne!(launcher.screen().theme.colors.accent, "#ff3366");
-    launcher.press(Key::Down);
+    launcher.press(Key::Right);
     launcher.press(Key::Escape);
     assert_eq!(launcher.screen().theme.colors.accent, dark, "leaving the page puts the kept one back");
+}
+
+#[test]
+fn the_arrows_move_through_the_themes_as_a_grid_and_left_of_the_first_is_the_sidebar() {
+    let mut launcher = with_midnight();
+    launcher.press(Key::Tab);
+    assert_eq!(settings(&launcher).columns, 3);
+
+    launcher.press(Key::Right);
+    assert_eq!(selected_title(&launcher), "Dark");
+    launcher.press(Key::Down);
+    assert_eq!(selected_title(&launcher), "Midnight", "the last one, when nothing is right below");
+    launcher.press(Key::Down);
+    assert_eq!(selected_title(&launcher), "Midnight");
+    launcher.press(Key::Up);
+    assert_eq!(selected_title(&launcher), "Follow Windows");
+    launcher.press(Key::Up);
+    assert_eq!(selected_title(&launcher), "Follow Windows");
+    launcher.press(Key::Right);
+    launcher.press(Key::Right);
+    launcher.press(Key::Down);
+    launcher.press(Key::Left);
+    assert_eq!(selected_title(&launcher), "Light");
+
+    launcher.press(Key::Left);
+    launcher.press(Key::Left);
+    assert!(settings(&launcher).in_page);
+    launcher.press(Key::Left);
+    assert!(!settings(&launcher).in_page);
+}
+
+#[test]
+fn down_stays_put_in_the_last_row_of_themes() {
+    let mut launcher = launcher();
+    launcher.themes_folder(&theme::SHIPPED);
+    open_settings(&mut launcher);
+    go_to(&mut launcher, "Themes");
+    launcher.press(Key::Tab);
+
+    launcher.press(Key::Down);
+
+    assert_eq!(selected_title(&launcher), "Follow Windows");
+}
+
+fn preview(launcher: &Harness, row: &str) -> Vec<String> {
+    match &kinds(launcher, row)[0] {
+        ControlKind::Theme { preview, .. } => preview.iter().map(|c| c.accent.clone()).collect(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn each_theme_is_previewed_in_its_own_colors_and_follow_windows_in_light_and_dark() {
+    let [light, dark] = [Appearance::Light, Appearance::Dark].map(|a| theme::shipped(a).colors.accent);
+    let mut launcher = with_midnight();
+    assert_eq!(preview(&launcher, "Midnight"), ["#ff3366"]);
+    assert_eq!(preview(&launcher, "Light"), std::slice::from_ref(&light));
+    assert_eq!(preview(&launcher, "Follow Windows"), [light.clone(), dark]);
+
+    let own_dark = r##"{ "name": "Dark", "appearance": "dark", "colors": { "accent": "#00ff00" } }"##;
+    launcher.themes_folder(&[("dark.json", own_dark)]);
+
+    assert_eq!(preview(&launcher, "Dark"), ["#00ff00"]);
+    assert_eq!(preview(&launcher, "Follow Windows"), [light, "#00ff00".into()], "the folder's copies");
 }
 
 #[test]

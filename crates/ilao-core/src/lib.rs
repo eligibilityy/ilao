@@ -919,15 +919,23 @@ impl Launcher {
     }
 
     pub(crate) fn resolved_theme(&self, chosen: Option<&str>) -> (Theme, Option<String>) {
-        let chosen = chosen.map(|name| format!("{}.json", name.to_lowercase()));
-        let active = chosen.clone().unwrap_or_else(|| theme::active_file_name(self.windows_appearance).into());
-        let default = || theme::shipped(self.windows_appearance);
-        match self.theme_files.get(&active).map(|text| theme::from_file(text)) {
-            Some(Ok(theme)) => (theme, None),
-            Some(Err(mistake)) => (default(), Some(format!("{active}: {mistake}"))),
-            None if chosen.is_some() => (default(), Some(format!("{active} isn't in the themes folder"))),
-            None => (default(), None),
-        }
+        let Some(chosen) = chosen else { return self.windows_theme(self.windows_appearance) };
+        let file = format!("{}.json", chosen.to_lowercase());
+        self.theme_in(&file, self.windows_appearance).unwrap_or_else(|| {
+            (theme::shipped(self.windows_appearance), Some(format!("{file} isn't in the themes folder")))
+        })
+    }
+
+    pub(crate) fn windows_theme(&self, appearance: Appearance) -> (Theme, Option<String>) {
+        self.theme_in(theme::active_file_name(appearance), appearance)
+            .unwrap_or_else(|| (theme::shipped(appearance), None))
+    }
+
+    fn theme_in(&self, file: &str, otherwise: Appearance) -> Option<(Theme, Option<String>)> {
+        Some(match theme::from_file(self.theme_files.get(file)?) {
+            Ok(theme) => (theme, None),
+            Err(mistake) => (theme::shipped(otherwise), Some(format!("{file}: {mistake}"))),
+        })
     }
 
     fn follow_shown_theme(&mut self) -> Option<Effect> {

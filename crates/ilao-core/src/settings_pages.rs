@@ -8,6 +8,7 @@ use crate::{
     protocol::{ActionRun, ActionSpec, Answer, DropdownOption, FieldKind, FieldSpec, FieldValue, ResultSpec, RunId},
     ranking,
     settings_views::plugin_category,
+    theme::Colors,
 };
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -22,6 +23,7 @@ pub struct Category {
     pub icon: Option<Icon>,
     pub group: Option<String>,
     pub dimmed: bool,
+    pub columns: usize,
     pub rows: Vec<SettingsRow>,
     pub notes: Vec<MetadataEntry>,
 }
@@ -51,12 +53,33 @@ impl Control {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ControlKind {
-    Switch { on: bool, disabled: bool },
-    Text { title: String, value: String, placeholder: Option<String> },
-    Hotkey { value: Option<String>, dimmed: bool },
-    Dropdown { title: String, options: Vec<DropdownOption>, value: String },
-    Button { title: String },
-    Theme { file: Option<String>, current: bool },
+    Switch {
+        on: bool,
+        disabled: bool,
+    },
+    Text {
+        title: String,
+        value: String,
+        placeholder: Option<String>,
+    },
+    Hotkey {
+        value: Option<String>,
+        dimmed: bool,
+    },
+    Dropdown {
+        title: String,
+        options: Vec<DropdownOption>,
+        value: String,
+    },
+    Button {
+        title: String,
+    },
+    Theme {
+        file: Option<String>,
+        current: bool,
+        /// The colors to preview it in: the Theme's own, or Light's then Dark's for Follow Windows.
+        preview: Vec<Colors>,
+    },
 }
 
 /// Settings' sidebar and the selected category's page. The page's rows are the list's Results, and
@@ -70,6 +93,8 @@ pub struct SettingsScreen {
     pub dimmed: bool,
     /// The page has the keyboard rather than the sidebar.
     pub in_page: bool,
+    /// How many rows sit side by side: 1 for a list, more for a grid.
+    pub columns: usize,
     pub controls: Vec<Vec<Control>>,
     /// The focused control of the selected row.
     pub control: usize,
@@ -248,6 +273,7 @@ impl Launcher {
             category: state.category,
             dimmed: page.is_some_and(|c| c.dimmed),
             in_page: state.in_page,
+            columns: page.map_or(1, |c| c.columns),
             controls: page.map(|c| c.rows.iter().map(|r| r.controls.clone()).collect()).unwrap_or_default(),
             control: state.control,
             editing: state.editing.is_some(),
@@ -262,8 +288,9 @@ impl Launcher {
 
     pub(crate) fn settings_primary_action(&self) -> Option<Option<String>> {
         let state = self.settings_state().filter(|_| self.query.is_empty())?;
-        if state.editing.is_some() {
-            return Some(Some("Save".into()));
+        if let Some(form) = &state.editing {
+            let records = form.field(0).is_some_and(|f| f.kind == FieldKind::Hotkey);
+            return Some((!records).then(|| "Save".into()));
         }
         Some(self.focused_control().map(|c| label(&c.kind)))
     }
@@ -273,7 +300,7 @@ impl Launcher {
             return None;
         }
         match &self.focused_control()?.kind {
-            ControlKind::Theme { file, current: false } => Some(file.clone()),
+            ControlKind::Theme { file, current: false, .. } => Some(file.clone()),
             _ => None,
         }
     }
@@ -311,6 +338,7 @@ impl Launcher {
         let state = self.settings_state().expect("Settings");
         let (in_page, rows, control) = (state.in_page, state.page().map_or(0, |c| c.rows.len()), state.control);
         let controls = state.controls(self.selected).len();
+        let columns = state.page().map_or(1, |c| c.columns);
         match (in_page, key) {
             (false, Key::Up | Key::Down) => {
                 let state = self.settings_state_mut().expect("Settings");
@@ -329,6 +357,18 @@ impl Launcher {
                 vec![]
             }
             (false, Key::Escape) => self.go_back(),
+            (true, Key::Up | Key::Down | Key::Left | Key::Right) if columns > 1 => {
+                let (at, last) = (self.selected, rows.saturating_sub(1));
+                match key {
+                    Key::Left if at == 0 => self.settings_state_mut().expect("Settings").in_page = false,
+                    Key::Left => self.selected = at - 1,
+                    Key::Right => self.selected = (at + 1).min(last),
+                    Key::Up => self.selected = at.checked_sub(columns).unwrap_or(at),
+                    _ if at / columns < last / columns => self.selected = (at + columns).min(last),
+                    _ => {}
+                }
+                vec![]
+            }
             (true, Key::Up | Key::Down) => {
                 self.move_selection(key);
                 let controls = self.settings_state().expect("Settings").controls(self.selected).len();

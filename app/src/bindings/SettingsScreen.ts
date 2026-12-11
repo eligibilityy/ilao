@@ -11,7 +11,11 @@ export type SettingsScreen = { sidebar: Array<SidebarItem>, category: number, di
 /**
  * The page has the keyboard rather than the sidebar.
  */
-inPage: boolean, controls: Array<Array<Control>>, 
+inPage: boolean, 
+/**
+ * How many rows sit side by side: 1 for a list, more for a grid.
+ */
+columns: number, controls: Array<Array<Control>>, 
 /**
  * The focused control of the selected row.
  */

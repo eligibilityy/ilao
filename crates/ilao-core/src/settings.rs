@@ -3,9 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Effect, Launcher, Toast,
+    Appearance, Effect, Launcher, Toast,
     protocol::{CommandSpec, Manifest, SettingKind, SettingSpec, SettingValue, SettingValues},
-    settings_views::{self, SettingsSnapshot},
+    settings_views::{self, SettingsSnapshot, ThemeChoice},
 };
 
 pub const SCHEMA: &str = include_str!("../settings/settings.schema.json");
@@ -279,15 +279,18 @@ impl Launcher {
             let file = file.strip_suffix(".json")?.to_string();
             let name = serde_json::from_str::<serde_json::Value>(text).ok();
             let name = name.as_ref().and_then(|v| v.get("name")?.as_str().map(String::from));
-            Some((file.clone(), name.filter(|n| !n.is_empty()).unwrap_or(file)))
+            let name = name.filter(|n| !n.is_empty()).unwrap_or_else(|| file.clone());
+            Some(ThemeChoice { colors: self.resolved_theme(Some(&file)).0.colors, file, name })
         });
         let mut themes: Vec<_> = themes.collect();
-        themes.sort_by_key(|(_, name)| name.to_lowercase());
+        themes.sort_by_key(|t| t.name.to_lowercase());
+        let windows_themes = [Appearance::Light, Appearance::Dark].map(|a| self.windows_theme(a).0.colors).into();
         *self.settings_snapshot.lock().unwrap() = SettingsSnapshot {
             settings: self.settings.clone(),
             hotkey: self.hotkey.registered.clone().unwrap_or_else(|| self.settings.hotkey()),
             plugins: plugins.map(|p| self.plugins[p].manifest()).collect(),
             themes,
+            windows_themes,
             start_at_login: self.start_at_login,
             lost_hotkeys: self.command_hotkeys.lost(),
         };

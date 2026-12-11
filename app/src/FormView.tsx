@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Field } from "./bindings/Field";
 import type { Form } from "./bindings/Form";
 import type { Input } from "./bindings/Input";
-import { formKeyInput, hotkeyChord } from "./keys";
-import { Keys } from "./SettingsView";
+import { HotkeyRecorder, Keys } from "./HotkeyRecorder";
+import { formKeyInput } from "./keys";
 
 type Send = (input: Input) => void;
 
@@ -134,16 +134,15 @@ function Control({
       );
     case "hotkey": {
       const chord = String(field.value);
-      const record = (e: React.KeyboardEvent) => {
-        const recorded = hotkeyChord(e.nativeEvent);
-        if (recorded === undefined) return keys(e);
-        e.preventDefault();
-        if (recorded !== null) change(recorded);
-      };
       return (
-        <div ref={focusable} id={common.id} className="form-input form-hotkey" tabIndex={0} onKeyDown={record}>
-          {chord ? <Keys chord={chord} /> : <span className="form-hotkey-empty">Press a key combination</span>}
-        </div>
+        <HotkeyRecorder
+          ref={focusable}
+          id={common.id}
+          className="form-input form-hotkey"
+          resting={chord ? <Keys chord={chord} /> : <span className="form-hotkey-empty">Press a key combination</span>}
+          onRecord={change}
+          onOtherKey={keys}
+        />
       );
     }
     case "filePicker": {

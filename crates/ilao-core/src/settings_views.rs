@@ -12,6 +12,7 @@ use crate::{
     },
     settings::{self, SettingChange, Settings, command_key},
     settings_pages::{CHOOSE, Category, Control, ControlKind, OPEN, SAVE, SettingsPages, SettingsRow, TOGGLE},
+    theme::Colors,
 };
 
 pub(crate) const ID: &str = "ilao-settings";
@@ -22,9 +23,17 @@ pub(crate) struct SettingsSnapshot {
     pub settings: Settings,
     pub hotkey: String,
     pub plugins: Vec<Manifest>,
-    pub themes: Vec<(String, String)>,
+    pub themes: Vec<ThemeChoice>,
+    pub windows_themes: Vec<Colors>,
     pub start_at_login: StartAtLogin,
     pub lost_hotkeys: BTreeMap<String, Option<String>>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ThemeChoice {
+    pub file: String,
+    pub name: String,
+    pub colors: Colors,
 }
 
 pub(crate) struct SettingsPlugin {
@@ -32,6 +41,7 @@ pub(crate) struct SettingsPlugin {
     errors: BTreeMap<String, String>,
 }
 
+const THEME_COLUMNS: usize = 3;
 const HOTKEY: &str = "hotkey";
 const START_AT_LOGIN: &str = "start-at-login";
 const FOLLOW_WINDOWS: &str = "follow-windows";
@@ -271,7 +281,16 @@ fn with_actions(mut row: SettingsRow, actions: Vec<ActionSpec>) -> SettingsRow {
 }
 
 fn category(id: &str, title: &str, icon: Icon, rows: Vec<SettingsRow>) -> Category {
-    Category { id: id.into(), title: title.into(), icon: Some(icon), group: None, dimmed: false, rows, notes: vec![] }
+    Category {
+        id: id.into(),
+        title: title.into(),
+        icon: Some(icon),
+        group: None,
+        dimmed: false,
+        columns: 1,
+        rows,
+        notes: vec![],
+    }
 }
 
 fn switch(id: &str, on: bool) -> Control {
@@ -306,16 +325,18 @@ fn general(snapshot: &SettingsSnapshot) -> Category {
 
 fn appearance(snapshot: &SettingsSnapshot) -> Category {
     let chosen = snapshot.settings.theme.as_deref().map(str::to_lowercase);
-    let theme = |id: &str, title: &str, subtitle: &str, file: Option<&str>| {
+    let theme = |id: &str, title: &str, subtitle: &str, file: Option<&str>, preview: Vec<Colors>| {
         let current = chosen.as_deref() == file;
-        let control = Control::new(id, ControlKind::Theme { file: file.map(String::from), current });
+        let control = Control::new(id, ControlKind::Theme { file: file.map(String::from), current, preview });
         row(id, title, subtitle, Some(Icon::symbol(Symbol::Palette)), vec![control])
     };
-    let mut rows = vec![theme(FOLLOW_WINDOWS, "Follow Windows", "Light or Dark, as Windows is", None)];
-    for (file, name) in &snapshot.themes {
-        rows.push(theme(&format!("theme/{file}"), name, &format!("{file}.json"), Some(file)));
+    let windows = snapshot.windows_themes.clone();
+    let mut rows = vec![theme(FOLLOW_WINDOWS, "Follow Windows", "Light or Dark, as Windows is", None, windows)];
+    for ThemeChoice { file, name, colors } in &snapshot.themes {
+        let subtitle = format!("{file}.json");
+        rows.push(theme(&format!("theme/{file}"), name, &subtitle, Some(file), vec![colors.clone()]));
     }
-    category("appearance", "Themes", Icon::symbol(Symbol::Palette), rows)
+    Category { columns: THEME_COLUMNS, ..category("appearance", "Themes", Icon::symbol(Symbol::Palette), rows) }
 }
 
 fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
@@ -389,6 +410,7 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
         icon: Some(icons::icon_for(manifest, None)),
         group: Some("Plugins".into()),
         dimmed: !enabled,
+        columns: 1,
         rows,
         notes,
     }
@@ -473,7 +495,7 @@ fn about(snapshot: &SettingsSnapshot) -> Category {
         _ => "Installed",
     };
     let version = format!("Version {} · {build}", env!("CARGO_PKG_VERSION"));
-    let mut rows = vec![row("ilao", "ilao", &version, Some(Icon::symbol(Symbol::Search)), vec![])];
+    let mut rows = vec![row("ilao", "ilao", &version, Some(Icon::symbol(Symbol::Info)), vec![])];
     for (name, what, _) in CREDITS {
         let id = format!("credit/{name}");
         let button = Control::new(&id, ControlKind::Button { title: "Website".into() });

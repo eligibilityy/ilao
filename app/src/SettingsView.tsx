@@ -1,14 +1,20 @@
-import { Fragment, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import type { Control } from "./bindings/Control";
 import type { Field } from "./bindings/Field";
 import type { Input } from "./bindings/Input";
 import type { ListView } from "./bindings/ListView";
 import type { SettingsScreen } from "./bindings/SettingsScreen";
+import type { SidebarItem } from "./bindings/SidebarItem";
+import { HotkeyRecorder, Keys } from "./HotkeyRecorder";
 import { IconView } from "./IconView";
-import { hotkeyChord } from "./keys";
 import { mouseTarget } from "./mouse";
+import { ThemePreview } from "./ThemePreview";
+import logo from "../src-tauri/icons/ilao.svg";
 
 type Send = (input: Input) => void;
+
+const ABOUT = "about";
+const LAUNCHER_HOTKEY = "hotkey";
 
 function classes(...names: (string | false)[]) {
   return names.filter(Boolean).join(" ");
@@ -17,109 +23,156 @@ function classes(...names: (string | false)[]) {
 export function SettingsView({
   list,
   settings,
+  hints,
   ref,
   send,
 }: {
   list: ListView;
   settings: SettingsScreen;
+  hints: ReactNode;
   ref: Ref<HTMLDivElement>;
   send: Send;
 }) {
-  const sidebar = useRef<HTMLElement>(null);
+  const plugins = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    sidebar.current?.querySelector(".current")?.scrollIntoView({ block: "nearest" });
+    plugins.current?.querySelector(".current")?.scrollIntoView({ block: "nearest" });
   }, [settings.category]);
-  const page = settings.sidebar[settings.category];
+  const category = settings.sidebar[settings.category];
   const editor = settings.editing ? list.form?.fields[0] : undefined;
   const groups = cards(list);
-  const hero = groups.length > 1 && !groups[0].title && groups[0].rows.length === 1 ? groups.shift() : undefined;
+  const own =
+    groups.length > 1 && !groups[0].title && groups[0].rows.length === 1 ? groups.shift()!.rows[0] : undefined;
+  const grid = settings.columns > 1;
 
-  const rowView = (i: number) => {
-    const row = list.results[i];
+  const rowParts = (i: number) => {
     const selected = settings.inPage && i === list.selected;
     const controls = settings.controls[i] ?? [];
     const error = (selected && editor?.error) || controls.find((c) => c.error)?.error;
-    const controlViews = controls.map((control, j) => {
-      const focused = selected && j === settings.control;
+    return {
+      row: list.results[i],
+      controls: controls.map((control, j) => {
+        const focused = selected && j === settings.control;
+        return (
+          <ControlView
+            key={control.id}
+            control={control}
+            focused={focused}
+            editor={focused ? editor : undefined}
+            send={send}
+            {...mouseTarget({ type: "control", index: [i, j] }, send)}
+          />
+        );
+      }),
+      error: error && (
+        <span className="settings-error" role="alert">
+          {error}
+        </span>
+      ),
+      selected: selected && "selected",
+      mouse: mouseTarget({ type: "result", index: i }, send),
+    };
+  };
+
+  const header = () => {
+    const parts = own !== undefined ? rowParts(own) : undefined;
+    if (category?.id === ABOUT) {
       return (
-        <ControlView
-          key={control.id}
-          control={control}
-          focused={focused}
-          editor={focused ? editor : undefined}
-          send={send}
-          {...mouseTarget({ type: "control", index: [i, j] }, send)}
-        />
-      );
-    });
-    const errorView = error && (
-      <span className="settings-error" role="alert">
-        {error}
-      </span>
-    );
-    if (hero && i === hero.rows[0]) {
-      return (
-        <header
-          key={row.id}
-          className={classes("settings-hero", selected && "selected")}
-          {...mouseTarget({ type: "result", index: i }, send)}
-        >
-          <IconView icon={row.icon} tile />
-          <h1>{row.title}</h1>
-          {row.subtitle && <p>{row.subtitle}</p>}
-          {errorView}
-          {controlViews.length > 0 && <div className="settings-hero-controls">{controlViews}</div>}
+        <header className={classes("settings-about", parts?.selected ?? false)} {...parts?.mouse}>
+          <img src={logo} alt="" />
+          <h1>{parts?.row.title}</h1>
+          <p>{parts?.row.subtitle}</p>
         </header>
       );
     }
     return (
-      <div
-        key={row.id}
-        className={classes("settings-row", selected && "selected")}
-        {...mouseTarget({ type: "result", index: i }, send)}
-      >
-        <IconView icon={row.icon} />
+      <header className={classes("settings-header", parts?.selected ?? false)} {...parts?.mouse}>
+        <IconView icon={category?.icon ?? null} tile />
+        <div className="settings-text">
+          <h1>{category?.title}</h1>
+          {parts?.row.subtitle && <p>{parts.row.subtitle}</p>}
+          {parts?.error}
+        </div>
+        {parts?.controls}
+      </header>
+    );
+  };
+
+  const rowView = (i: number) => {
+    const { row, controls, error, selected, mouse } = rowParts(i);
+    return (
+      <div key={row.id} className={classes("settings-row", selected)} {...mouse}>
         <div className="settings-text">
           <span className="title">{row.title}</span>
           {row.subtitle && <span className="settings-subtitle">{row.subtitle}</span>}
-          {errorView}
+          {error}
         </div>
-        <div className="settings-controls">{controlViews}</div>
+        <div className="settings-controls">{controls}</div>
       </div>
     );
   };
 
+  const themeView = (i: number) => {
+    const { row, controls, selected, mouse } = rowParts(i);
+    const theme = settings.controls[i]?.map((c) => c.kind).find((k) => k.type === "theme");
+    return (
+      <div key={row.id} className={classes("theme-card", selected, !!theme?.current && "kept")} {...mouse}>
+        <ThemePreview preview={theme?.preview ?? []} />
+        <div className="theme-name">
+          <span className="title">{row.title}</span>
+          {controls}
+        </div>
+      </div>
+    );
+  };
+
+  const sidebarItem = (item: SidebarItem, i: number) => {
+    const current = i === settings.category;
+    return (
+      <div
+        key={item.id}
+        className={classes(
+          "settings-item",
+          current && "current",
+          current && !settings.inPage && "focused",
+          item.dimmed && "dimmed",
+        )}
+        aria-current={current ? "page" : undefined}
+        {...mouseTarget({ type: "sidebar", index: i }, send)}
+      >
+        {item.id === ABOUT ? <img className="icon" src={logo} alt="" /> : <IconView icon={item.icon} tile />}
+        <span className="title">{item.title}</span>
+        {item.dimmed && <span className="settings-off">Off</span>}
+      </div>
+    );
+  };
+  const items = settings.sidebar.map((item, i) => ({ grouped: item.group !== null, view: sidebarItem(item, i) }));
+  const first = items.findIndex((item) => item.grouped);
+
+  const recording = editor?.kind.type === "hotkey" ? editor : undefined;
+  const shownHints = recording ? <RecorderHints field={recording} send={send} /> : settings.inPage && hints;
+
   return (
     <div className="settings">
-      <nav ref={sidebar} className="settings-sidebar" aria-label="Settings">
-        {settings.sidebar.map((item, i) => {
-          const heading = item.group && item.group !== settings.sidebar[i - 1]?.group;
-          return (
-            <Fragment key={item.id}>
-              {heading && <h2 className="settings-group">{item.group}</h2>}
-              <div
-                className={classes(
-                  "settings-item",
-                  i === settings.category && "current",
-                  i === settings.category && !settings.inPage && "focused",
-                  item.dimmed && "dimmed",
-                )}
-                aria-current={i === settings.category ? "page" : undefined}
-                {...mouseTarget({ type: "sidebar", index: i }, send)}
-              >
-                <IconView icon={item.icon} tile />
-                <span className="title">{item.title}</span>
-              </div>
-            </Fragment>
-          );
-        })}
+      <nav className="settings-sidebar" aria-label="Settings">
+        <div>{items.filter((item, i) => !item.grouped && i < first).map((item) => item.view)}</div>
+        <div ref={plugins} className="settings-plugins">
+          <h2>{settings.sidebar[first]?.group}</h2>
+          {items.filter((item) => item.grouped).map((item) => item.view)}
+        </div>
+        <div>{items.filter((item, i) => !item.grouped && i > first).map((item) => item.view)}</div>
       </nav>
-      <div key={page?.id} ref={ref} className={classes("settings-page", settings.dimmed && "dimmed")}>
-        {hero ? rowView(hero.rows[0]) : page && <h1 className="settings-heading">{page.title}</h1>}
+      <div key={category?.id} ref={ref} className={classes("settings-page", settings.dimmed && "dimmed")}>
+        {header()}
         {groups.map((group) => (
           <section key={group.rows[0]} className="settings-section">
-            {group.title && <h2 className="settings-section-title">{group.title}</h2>}
-            <div className="settings-card">{group.rows.map(rowView)}</div>
+            {group.title && <h2>{group.title}</h2>}
+            {grid ? (
+              <div className="theme-grid" style={{ gridTemplateColumns: `repeat(${settings.columns}, 1fr)` }}>
+                {group.rows.map(themeView)}
+              </div>
+            ) : (
+              <div className="settings-card">{group.rows.map(rowView)}</div>
+            )}
           </section>
         ))}
         {settings.notes.length > 0 && (
@@ -133,7 +186,31 @@ export function SettingsView({
           </dl>
         )}
       </div>
+      {shownHints && <div className="settings-hints row-hints">{shownHints}</div>}
     </div>
+  );
+}
+
+function RecorderHints({ field, send }: { field: Field; send: Send }) {
+  const hint = (label: string, key: string, input: Input) => (
+    <span
+      className="hint-actions"
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={(e) => {
+        e.stopPropagation();
+        send(input);
+      }}
+    >
+      {label} <Keys chord={key} />
+    </span>
+  );
+  return (
+    <>
+      {field.value && field.id !== LAUNCHER_HOTKEY
+        ? hint("Remove", "Backspace", { type: "fieldChanged", value: { field: field.id, value: "" } })
+        : null}
+      {hint("Cancel", "Esc", { type: "key", value: "escape" })}
+    </>
   );
 }
 
@@ -209,16 +286,6 @@ function ControlView({
   }
 }
 
-export function Keys({ chord }: { chord: string }) {
-  return (
-    <span className="keys">
-      {chord.split("+").map((key) => (
-        <kbd key={key}>{key}</kbd>
-      ))}
-    </span>
-  );
-}
-
 function Editor({ field, send }: { field: Field; send: Send }) {
   const [text, setText] = useState(String(field.value));
   const change = (value: string) => send({ type: "fieldChanged", value: { field: field.id, value } });
@@ -236,24 +303,17 @@ function Editor({ field, send }: { field: Field; send: Send }) {
     onClick: (e: React.MouseEvent) => e.stopPropagation(),
   };
   switch (field.kind.type) {
-    case "hotkey": {
-      const record = (e: React.KeyboardEvent) => {
-        e.stopPropagation();
-        const recorded = hotkeyChord(e.nativeEvent);
-        e.preventDefault();
-        if (recorded === undefined) {
-          if (e.key === "Escape") send({ type: "key", value: "escape" });
-          return;
-        }
-        if (recorded !== null) change(recorded);
-      };
-      const chord = String(field.value);
+    case "hotkey":
       return (
-        <span className="chip hotkey recording" tabIndex={0} ref={(e) => e?.focus()} onKeyDown={record} {...keep}>
-          {chord ? <Keys chord={chord} /> : "Press keys…"}
-        </span>
+        <HotkeyRecorder
+          ref={(e) => e?.focus()}
+          className="chip hotkey recording"
+          resting="Press keys…"
+          onRecord={change}
+          onOtherKey={stop}
+          {...keep}
+        />
       );
-    }
     case "dropdown":
       return (
         <select

@@ -76,18 +76,26 @@ const HOTKEY_KEYS: Record<string, string> = {
   ArrowRight: "Right",
 };
 
+export function isModifier(e: KeyboardEvent): boolean {
+  return MODIFIERS.has(e.key);
+}
+
+export function heldKeys(e: KeyboardEvent, withKey = !isModifier(e)): string[] {
+  const keys = [];
+  if (e.ctrlKey) keys.push("Ctrl");
+  if (e.altKey) keys.push("Alt");
+  if (e.shiftKey) keys.push("Shift");
+  if (e.metaKey) keys.push("Win");
+  if (withKey) keys.push(HOTKEY_KEYS[e.key] ?? keyName(e));
+  return keys;
+}
+
 export function hotkeyChord(e: KeyboardEvent): string | null | undefined {
   if (e.isComposing) return null;
   const bare = !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey;
   if ((e.key === "Tab" && !e.ctrlKey && !e.altKey) || (e.key === "Escape" && bare)) return undefined;
   if (e.key === "Enter" && e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) return undefined;
-  if (MODIFIERS.has(e.key)) return null;
+  if (isModifier(e)) return null;
   if (bare && (e.key === "Backspace" || e.key === "Delete")) return "";
-  const parts = [];
-  if (e.ctrlKey) parts.push("Ctrl");
-  if (e.altKey) parts.push("Alt");
-  if (e.shiftKey) parts.push("Shift");
-  if (e.metaKey) parts.push("Win");
-  parts.push(HOTKEY_KEYS[e.key] ?? keyName(e));
-  return parts.join("+");
+  return heldKeys(e).join("+");
 }

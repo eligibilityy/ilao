@@ -135,6 +135,7 @@ export default function App() {
       <span className="toast-message">{screen.toast.message}</span>
     </span>
   );
+  const footer = !settings && !hintsInRow;
   const primary = root.primaryAction && (
     <span className="hint-primary" {...mouseTarget({ type: "primaryAction" }, send)}>
       {root.primaryAction} <Keys shortcut={root.primaryShortcut} />
@@ -149,9 +150,16 @@ export default function App() {
     </span>
   );
 
+  const hints = (
+    <>
+      {primary}
+      {actions}
+    </>
+  );
+
   return (
     <main
-      className={["launcher", fromSettings && "from-settings", hintsInRow && "hints-in-row"].filter(Boolean).join(" ")}
+      className={["launcher", fromSettings && "from-settings", !footer && "no-footer"].filter(Boolean).join(" ")}
       onAnimationEnd={(e) => {
         if (e.animationName === "launcher-in") setFromSettings(false);
       }}
@@ -178,7 +186,7 @@ export default function App() {
           <input
             ref={search}
             className="search"
-            placeholder={title ?? "What do you need?"}
+            placeholder={settings ? "Search settings…" : (title ?? "What do you need?")}
             spellCheck={false}
             autoFocus
             value={text}
@@ -198,7 +206,13 @@ export default function App() {
         <div className={screen.busy ? "loading-bar busy" : "loading-bar"} role="progressbar" aria-label="Working" />
       </header>
       {settings ? (
-        <SettingsView ref={list} list={root} settings={settings} send={send} />
+        <SettingsView
+          ref={list}
+          list={root}
+          settings={settings}
+          hints={(root.primaryAction || root.hasActions) && hints}
+          send={send}
+        />
       ) : form ? (
         <FormView key={timesShown} form={form} active={!screen.actionPanel && !screen.confirmation} send={send} />
       ) : root.layout.type === "detail" ? (
@@ -211,22 +225,9 @@ export default function App() {
           <DetailView detail={root.detail} />
         </div>
       ) : (
-        <ResultList
-          ref={list}
-          list={root}
-          inView={title !== null}
-          hints={
-            hintsInRow && (
-              <>
-                {primary}
-                {actions}
-              </>
-            )
-          }
-          send={send}
-        />
+        <ResultList ref={list} list={root} inView={title !== null} hints={hintsInRow && hints} send={send} />
       )}
-      {hintsInRow ? (
+      {!footer ? (
         toast && <div className="toast-float">{toast}</div>
       ) : (
         <footer className="footer">
