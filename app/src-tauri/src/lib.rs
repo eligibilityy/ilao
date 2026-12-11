@@ -26,7 +26,9 @@ use ilao_windows::{
     apps::{self, IconLoader, WindowsAppCatalog},
     clipboard, clipboard_watcher,
     desktop::{self, WindowsDesktop},
-    dialog, files, focus, notify, paste,
+    dialog, files, focus,
+    keys::{BesidesAlt, held_besides_alt},
+    notify, paste,
     placement::{Area, Down, Monitor, Shape, on_display_change, primary_monitor},
     power,
     startup::StartAtLogin,
@@ -702,6 +704,16 @@ pub fn run() {
             }
             disable_alt_menu(hwnd_of(&w));
             draw_no_frame(hwnd_of(&w));
+            let handle = app.handle().clone();
+            w.with_webview(move |page| {
+                let pressed = move || {
+                    let BesidesAlt { ctrl, shift, win } = held_besides_alt();
+                    let _ = handle.emit("alt-space", (ctrl, shift, win));
+                };
+                if let Err(e) = webview::on_alt_space(&page.controller(), pressed) {
+                    log::warn!("can't pass Alt+Space on to the page: {e}");
+                }
+            })?;
             let (handle, ours) = (app.handle().clone(), hwnd_of(&w));
             on_display_change(ours, move || settle(&handle, ours));
             follow_themes(app.handle(), app_data.join(themes_folder::FOLDER_NAME));

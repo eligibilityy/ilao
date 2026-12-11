@@ -4,13 +4,13 @@ use std::{
 };
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput,
-    VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT, VK_V,
+    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_CONTROL,
+    VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT, VK_V,
 };
 
 use ilao_core::ClipboardContent;
 
-use crate::{clipboard, focus};
+use crate::{clipboard, focus, keys::held};
 
 const WAIT_FOR_FOCUS: Duration = Duration::from_millis(500);
 const WAIT_FOR_KEYS: Duration = Duration::from_secs(1);
@@ -35,11 +35,6 @@ pub fn paste(ours: isize, content: ClipboardContent) {
         }
         press_ctrl_v();
     });
-}
-
-fn held(keys: &[VIRTUAL_KEY]) -> bool {
-    // SAFETY: plain Win32 call; the high bit says the key is down now.
-    keys.iter().any(|&key| unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0)
 }
 
 fn press_ctrl_v() {

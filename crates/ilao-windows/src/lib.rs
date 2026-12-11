@@ -17,6 +17,8 @@ pub mod files;
 #[cfg(windows)]
 pub mod focus;
 #[cfg(windows)]
+pub mod keys;
+#[cfg(windows)]
 pub mod notify;
 #[cfg(windows)]
 pub mod paste;
