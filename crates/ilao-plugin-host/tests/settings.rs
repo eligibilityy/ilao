@@ -739,7 +739,7 @@ fn typing_in_settings_finds_any_row_and_enter_opens_its_page_with_it_focused() {
     launcher.type_over("quit");
 
     assert_eq!(launcher.titles(), ["Quit ilao"]);
-    assert_eq!(launcher.screen().list().results[0].subtitle, "ilao");
+    assert_eq!(launcher.screen().list().results[0].subtitle, "Command in ilao");
     assert_eq!(launcher.screen().list().settings, None, "a plain list while searching");
     launcher.press(Key::Enter);
     assert_eq!(launcher.screen().list().query, "");
@@ -757,7 +757,22 @@ fn searching_settings_ranks_by_title_and_breaks_ties_general_then_plugins_then_c
 
     let rows = launcher.screen().list().results.clone();
     let found: Vec<(&str, &str)> = rows.iter().map(|r| (r.title.as_str(), r.subtitle.as_str())).collect();
-    assert_eq!(found, [("Themes Folder", "Advanced"), ("Open Themes Folder", "ilao")]);
+    assert_eq!(found, [("Themes Folder", "Advanced"), ("Open Themes Folder", "Command in ilao")]);
+}
+
+#[test]
+fn searching_settings_tells_a_plugin_its_commands_and_its_settings_apart() {
+    let mut launcher = launcher_with_builtins();
+    open_settings(&mut launcher);
+    let mut found = |query: &str| -> Vec<(String, String)> {
+        launcher.type_over(query);
+        launcher.screen().list().results.iter().map(|r| (r.title.clone(), r.subtitle.clone())).collect()
+    };
+
+    let timers = found("timers");
+    assert_eq!(timers[0], ("Timers".into(), "Plugin".into()));
+    assert_eq!(timers[1], ("Timers".into(), "Command in Timers".into()));
+    assert_eq!(found("keep copies")[0].1, "Setting in Clipboard History");
 }
 
 #[test]

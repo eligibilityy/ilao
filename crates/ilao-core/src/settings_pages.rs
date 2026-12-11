@@ -118,6 +118,8 @@ pub(crate) const TOGGLE: &str = "toggle";
 pub(crate) const SAVE: &str = "save";
 pub(crate) const CHOOSE: &str = "choose";
 pub(crate) const OPEN: &str = "open";
+pub(crate) const COMMANDS: &str = "Commands";
+pub(crate) const SETTINGS: &str = "Settings";
 
 pub(crate) struct SettingsState {
     pages: SettingsPages,
@@ -234,8 +236,12 @@ impl Launcher {
                 .map(|(c, r)| {
                     let category = &categories[*c];
                     let result = &category.rows[*r].result;
-                    let subtitle =
-                        if *r == 0 && category.group.is_some() { "Plugin".into() } else { category.title.clone() };
+                    let subtitle = match result.section.as_deref() {
+                        _ if category.group.is_none() => category.title.clone(),
+                        Some(COMMANDS) => format!("Command in {}", category.title),
+                        Some(SETTINGS) => format!("Setting in {}", category.title),
+                        _ => "Plugin".into(),
+                    };
                     ResultSpec { subtitle, accessories: vec![], section: None, ..result.clone() }
                 })
                 .collect();

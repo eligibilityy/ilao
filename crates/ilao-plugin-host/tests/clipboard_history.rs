@@ -262,7 +262,7 @@ fn a_removed_image_leaves_nothing_stored() {
     launcher.advance(DAY * 31);
     open_history(&mut launcher, "");
 
-    assert_eq!(launcher.titles(), Vec::<String>::new());
+    assert_eq!(launcher.titles(), ["Nothing copied yet"]);
     assert!(!app_data.everything_stored().contains("not really a png"));
 }
 
@@ -318,7 +318,7 @@ fn pausing_survives_a_restart() {
     launcher.copied(text("secret"));
 
     open_history(&mut launcher, "");
-    assert_eq!(launcher.titles(), Vec::<String>::new());
+    assert_eq!(launcher.titles(), ["Clipboard History is paused"]);
 }
 
 #[test]
@@ -351,7 +351,7 @@ fn clear_history_asks_first_then_removes_everything() {
     launcher.press(Key::Enter);
     launcher.wait_for_run_answer();
 
-    assert_eq!(launcher.titles(), Vec::<String>::new());
+    assert_eq!(launcher.titles(), ["Nothing copied yet"]);
     assert!(!app_data.everything_stored().contains("not really a png"));
     assert!(!app_data.everything_stored().contains("one"));
 }
@@ -404,4 +404,36 @@ fn a_file_size_just_under_a_megabyte_reads_as_a_megabyte() {
 
     let metadata = launcher.screen().list().detail.clone().expect("a detail pane").metadata;
     assert_eq!(metadata.last().map(|m| m.text.as_str()), Some("1 MB"));
+}
+
+#[test]
+fn an_empty_history_says_so_and_has_nothing_to_paste() {
+    let mut launcher = launcher_with_builtins();
+    open_history(&mut launcher, "");
+
+    let list = launcher.screen().list().clone();
+    assert_eq!(launcher.titles(), ["Nothing copied yet"]);
+    assert_eq!(list.results[0].subtitle, "What you copy shows up here");
+    assert_eq!(list.primary_action, None);
+
+    launcher.copied(text("hello"));
+    wait_until(&mut launcher, |l| l.titles() == ["hello"]);
+}
+
+#[test]
+fn an_empty_history_that_is_paused_says_how_to_resume_it() {
+    let mut launcher = launcher_with_builtins();
+    common::run(&mut launcher, "Pause Clipboard History");
+    open_history(&mut launcher, "");
+
+    assert_eq!(launcher.titles(), ["Clipboard History is paused"]);
+    assert_eq!(launcher.screen().list().results[0].subtitle, "Run Resume Clipboard History to keep what you copy");
+}
+
+#[test]
+fn searching_an_empty_history_finds_nothing() {
+    let mut launcher = launcher_with_builtins();
+    open_history(&mut launcher, "hello");
+
+    assert!(launcher.titles().is_empty());
 }

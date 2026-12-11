@@ -7,7 +7,6 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { DetailView } from "./DetailView";
 import { FormView } from "./FormView";
 import { GridView } from "./GridView";
-import { IconView } from "./IconView";
 import { Logo } from "./Logo";
 import { ResultList } from "./ResultList";
 import { SettingsView } from "./SettingsView";
@@ -121,7 +120,6 @@ export default function App() {
   const settings = root.settings;
   const form = settings ? null : root.form;
 
-  const current = root.selected != null ? root.results[root.selected] : undefined;
   const hintsInRow = !settings && !form && root.layout.type === "list" && !root.layout.detailPane;
   const toast = screen.toast && (
     <span className={`toast ${screen.toast.kind}`} role={screen.toast.kind === "problem" ? "alert" : "status"}>
@@ -132,7 +130,6 @@ export default function App() {
       <span className="toast-message">{screen.toast.message}</span>
     </span>
   );
-  const footer = !settings && !hintsInRow;
   const primary = root.primaryAction && (
     <span className="hint-primary" {...mouseTarget({ type: "primaryAction" }, send)}>
       {root.primaryAction} <Keys shortcut={root.primaryShortcut} />
@@ -147,7 +144,7 @@ export default function App() {
     </span>
   );
 
-  const hints = (
+  const hints = (primary || actions) && (
     <>
       {primary}
       {actions}
@@ -156,7 +153,7 @@ export default function App() {
 
   return (
     <main
-      className={["launcher", fromSettings && "from-settings", !footer && "no-footer"].filter(Boolean).join(" ")}
+      className={["launcher", fromSettings && "from-settings"].filter(Boolean).join(" ")}
       onAnimationEnd={(e) => {
         if (e.animationName === "launcher-in") setFromSettings(false);
       }}
@@ -203,13 +200,7 @@ export default function App() {
         <div className={screen.busy ? "loading-bar busy" : "loading-bar"} role="progressbar" aria-label="Working" />
       </header>
       {settings ? (
-        <SettingsView
-          ref={list}
-          list={root}
-          settings={settings}
-          hints={(root.primaryAction || root.hasActions) && hints}
-          send={send}
-        />
+        <SettingsView ref={list} list={root} settings={settings} hints={hints} send={send} />
       ) : form ? (
         <FormView key={timesShown} form={form} active={!screen.actionPanel && !screen.confirmation} send={send} />
       ) : root.layout.type === "detail" ? (
@@ -224,24 +215,13 @@ export default function App() {
       ) : (
         <ResultList ref={list} list={root} inView={title !== null} hints={hintsInRow && hints} send={send} />
       )}
-      {!footer ? (
-        toast && <div className="toast-float">{toast}</div>
-      ) : (
-        <footer className="footer">
-          <span className="footer-result">
-            {toast}
-            {!screen.toast && current && !current.answer && !form && (
-              <>
-                <IconView icon={current.icon} tile />
-                {current.title}
-              </>
-            )}
-          </span>
-          {primary}
-          {primary && actions && <span className="footer-divider" />}
-          {actions}
-        </footer>
+      {!settings && !hintsInRow && hints && (
+        <div className="floating-hints row-hints">
+          {root.layout.type === "grid" && <span className="floating-title">{currentTitle(screen)}</span>}
+          {hints}
+        </div>
       )}
+      {toast && <div className="toast-float">{toast}</div>}
       {panel.shown && (
         <ActionPanel
           key={panel.opened}

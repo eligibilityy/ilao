@@ -24,6 +24,7 @@ const PAUSED_KEY: &str = "paused";
 const PASTE: &str = "paste";
 const COPY: &str = "copy";
 const DELETE: &str = "delete";
+const NOTHING_KEPT: &str = "nothing-kept";
 const CLEAR: &str = "clear";
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const DEFAULT_RETENTION_DAYS: f64 = 30.0;
@@ -146,6 +147,16 @@ impl ClipboardHistoryPlugin {
 
     fn view(&self, text: &str) -> ViewSpec {
         let words: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
+        if self.entries.is_empty() && words.is_empty() {
+            let (title, subtitle) = match self.paused {
+                true => ("Clipboard History is paused", "Run Resume Clipboard History to keep what you copy"),
+                false => ("Nothing copied yet", "What you copy shows up here"),
+            };
+            return ViewSpec::searched(vec![ResultSpec {
+                subtitle: subtitle.into(),
+                ..ResultSpec::new(NOTHING_KEPT, title)
+            }]);
+        }
         let results = self
             .entries
             .iter()

@@ -11,7 +11,9 @@ use crate::{
         ViewQuery, ViewSpec,
     },
     settings::{self, SettingChange, Settings, command_key},
-    settings_pages::{CHOOSE, Category, Control, ControlKind, OPEN, SAVE, SettingsPages, SettingsRow, TOGGLE},
+    settings_pages::{
+        CHOOSE, COMMANDS, Category, Control, ControlKind, OPEN, SAVE, SETTINGS, SettingsPages, SettingsRow, TOGGLE,
+    },
     theme::Colors,
 };
 
@@ -353,14 +355,14 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
     );
     let mut rows = vec![own];
     for command in &manifest.commands {
-        rows.push(under("Commands", command_row(snapshot, manifest, command)));
+        rows.push(under(COMMANDS, command_row(snapshot, manifest, command)));
     }
     for fallback in &manifest.fallbacks {
         let row_id = format!("fallback/{id}/{}", fallback.id);
         let on = settings.enabled(&command_key(id, &fallback.id));
         let icon = Some(icons::icon_for(manifest, fallback.icon.clone()));
         let fallback = row(&row_id, &fallback_title(fallback), "Fallback Command", icon, vec![switch(&row_id, on)]);
-        rows.push(under("Commands", fallback));
+        rows.push(under(COMMANDS, fallback));
     }
     let values = plugin_values(snapshot, id);
     for spec in &manifest.settings {
@@ -394,7 +396,7 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
             actions.push(ActionSpec::new(RESET, "Reset to Default").with_icon(Symbol::Restart));
         }
         let setting = row(&row_id, &spec.title, &label, Some(Icon::symbol(Symbol::Settings)), vec![control]);
-        rows.push(under("Settings", with_actions(setting, actions)));
+        rows.push(under(SETTINGS, with_actions(setting, actions)));
     }
     let mut notes = vec![];
     if !manifest.permissions.is_empty() {

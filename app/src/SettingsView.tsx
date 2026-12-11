@@ -186,7 +186,7 @@ export function SettingsView({
           </dl>
         )}
       </div>
-      {shownHints && <div className="settings-hints row-hints">{shownHints}</div>}
+      {shownHints && <div className="floating-hints row-hints">{shownHints}</div>}
     </div>
   );
 }
