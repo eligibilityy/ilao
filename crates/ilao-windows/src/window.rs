@@ -9,7 +9,8 @@ use windows::Win32::{
         Shell::{DefSubclassProc, SetWindowSubclass},
         WindowsAndMessaging::{
             HWND_TOPMOST, SC_KEYMENU, SPI_GETCLIENTAREAANIMATION, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
-            SWP_SHOWWINDOW, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowPos, SystemParametersInfoW, WM_SYSCOMMAND,
+            SWP_SHOWWINDOW, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowPos, SystemParametersInfoW, WM_NCACTIVATE,
+            WM_NCPAINT, WM_SYSCOMMAND,
         },
     },
 };
@@ -80,6 +81,34 @@ pub fn animations_on() -> bool {
     on.as_bool()
 }
 
+/// Keeps Windows from drawing its own frame. It draws an old one, with a title bar, on any window cut to a shape.
+pub fn draw_no_frame(ours: isize) {
+    // SAFETY: subclasses our own window on its own thread. The procedure below drops or
+    // changes only the messages that draw the frame.
+    unsafe {
+        let _ = SetWindowSubclass(HWND(ours as *mut _), Some(skip_frame), 3, 0);
+    }
+}
+
+const WM_NCUAHDRAWCAPTION: u32 = 0xAE;
+const WM_NCUAHDRAWFRAME: u32 = 0xAF;
+const DRAW_NOTHING: LPARAM = LPARAM(-1);
+
+unsafe extern "system" fn skip_frame(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _id: usize,
+    _data: usize,
+) -> LRESULT {
+    match msg {
+        WM_NCPAINT | WM_NCUAHDRAWCAPTION | WM_NCUAHDRAWFRAME => LRESULT(0),
+        WM_NCACTIVATE => unsafe { DefSubclassProc(hwnd, msg, wparam, DRAW_NOTHING) },
+        _ => unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) },
+    }
+}
+
 pub fn disable_alt_menu(ours: isize) {
     // SAFETY: subclasses our own window on its own thread. The procedure below only
     // drops one message and passes everything else on unchanged.
@@ -100,4 +129,66 @@ unsafe extern "system" fn drop_keyboard_menu(
         return LRESULT(0);
     }
     unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{cell::RefCell, rc::Rc};
+    use windows::{
+        Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, SendMessageW, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW,
+        },
+        core::w,
+    };
+
+    #[test]
+    fn windows_draws_no_frame_of_its_own_on_a_window_cut_to_a_shape() {
+        let seen = Rc::new(RefCell::new(Vec::<(u32, isize)>::new()));
+        unsafe extern "system" fn below(
+            hwnd: HWND,
+            msg: u32,
+            wparam: WPARAM,
+            lparam: LPARAM,
+            _id: usize,
+            seen: usize,
+        ) -> LRESULT {
+            if msg == WM_NCPAINT || msg == WM_NCACTIVATE {
+                unsafe { &*(seen as *const RefCell<Vec<(u32, isize)>>) }.borrow_mut().push((msg, lparam.0));
+                return LRESULT(1);
+            }
+            unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+        }
+        // SAFETY: a window this test creates, uses and destroys on its own thread; `seen` outlives it.
+        unsafe {
+            let window = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("STATIC"),
+                None,
+                WS_OVERLAPPEDWINDOW,
+                0,
+                0,
+                200,
+                200,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            let ours = window.0 as isize;
+            let _ = SetWindowSubclass(window, Some(below), 7, Rc::as_ptr(&seen) as usize);
+            draw_no_frame(ours);
+            show_only(ours, Some(Area { x: 50, y: 50, width: 100, height: 100 }));
+            seen.borrow_mut().clear();
+
+            SendMessageW(window, WM_NCPAINT, Some(WPARAM(1)), None);
+            assert_eq!(*seen.borrow(), []);
+
+            let answer = SendMessageW(window, WM_NCACTIVATE, Some(WPARAM(1)), None);
+            assert_eq!(*seen.borrow(), [(WM_NCACTIVATE, -1)], "passed on, asking for nothing to be drawn");
+            assert_eq!(answer, LRESULT(1));
+            let _ = DestroyWindow(window);
+        }
+    }
 }

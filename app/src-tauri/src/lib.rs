@@ -31,7 +31,9 @@ use ilao_windows::{
     power,
     startup::StartAtLogin,
     system,
-    window::{animations_on, disable_alt_menu, place, set_cloaked, show_on_top_without_focus, show_only},
+    window::{
+        animations_on, disable_alt_menu, draw_no_frame, place, set_cloaked, show_on_top_without_focus, show_only,
+    },
 };
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
@@ -699,6 +701,7 @@ pub fn run() {
                 notify::warn(hwnd_of(&w), "A Plugin wasn't loaded", &problem);
             }
             disable_alt_menu(hwnd_of(&w));
+            draw_no_frame(hwnd_of(&w));
             let (handle, ours) = (app.handle().clone(), hwnd_of(&w));
             on_display_change(ours, move || settle(&handle, ours));
             follow_themes(app.handle(), app_data.join(themes_folder::FOLDER_NAME));

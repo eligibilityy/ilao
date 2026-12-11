@@ -9,6 +9,7 @@ Opening Settings grows the launcher and closing it shrinks it back. The Shell us
 
 ## Consequences
 
+- Windows draws an old-style frame, title bar included, on a window cut to a shape, and it showed for one frame whenever the cut was lifted. `draw_no_frame` drops the messages that draw it.
 - Mica and Acrylic fill the whole window, so with those Themes the Shell still resizes the window step by step.
 - For about half a second after a change of size the cut is lifted, and clicks in the see-through part are lost.
 - Anything else that changes the launcher's size has to add its `Shape` to the ones the window makes room for.
