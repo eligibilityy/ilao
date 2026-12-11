@@ -287,6 +287,18 @@ pub struct ScreenModel {
     pub theme: Theme,
 }
 
+/// Where the page draws the launcher, in CSS pixels, in a window with room for every size it takes. `time` is how many
+/// milliseconds it takes to get there.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Frame {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub time: u32,
+}
+
 /// What the Shell's HUD window draws for an `Effect::Hud`. A newer `id` replaces an older one.
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, PartialEq, Serialize)]

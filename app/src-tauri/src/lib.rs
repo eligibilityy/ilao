@@ -18,7 +18,7 @@ use std::{
 };
 
 use ilao_core::{
-    AppFolder, Appearance, Backdrop, ClipboardContent, Effect, Hud, Input, Launcher, ScreenModel, Timestamp,
+    AppFolder, Appearance, Backdrop, ClipboardContent, Effect, Frame, Hud, Input, Launcher, ScreenModel, Timestamp,
 };
 use ilao_plugin_host::{Folders, Loaded, Reloader, load_plugins, typescript::Deliver};
 use ilao_windows::{
@@ -27,14 +27,14 @@ use ilao_windows::{
     clipboard, clipboard_watcher,
     desktop::{self, WindowsDesktop},
     dialog, files, focus, notify, paste,
-    placement::{Area, Monitor, on_display_change, primary_monitor},
+    placement::{Area, Down, Monitor, Shape, on_display_change, primary_monitor},
     power,
     startup::StartAtLogin,
     system,
-    window::{animations_on, disable_alt_menu, place, set_cloaked, show_on_top_without_focus},
+    window::{animations_on, disable_alt_menu, place, set_cloaked, show_on_top_without_focus, show_only},
 };
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
+    AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
     http::{Response, StatusCode, header},
     menu::{CheckMenuItem, Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -57,7 +57,7 @@ const PLUGIN_CACHE_FOLDER: &str = "plugin-cache";
 struct Shell {
     launcher: Mutex<Launcher>,
     frecency_saver: frecency_file::Saver,
-    size: Mutex<LogicalSize<f64>>,
+    shape: Mutex<Shape>,
     monitor: Mutex<Option<Monitor>>,
     shown: AtomicBool,
     resizes: AtomicU32,
@@ -334,6 +334,7 @@ fn set_window_look(w: &WebviewWindow, backdrop: Backdrop, appearance: Appearance
     let shell = w.state::<Shell>();
     if shell.own_corners.lock().unwrap().replace(own) != Some(own) {
         let _ = w.set_shadow(!own);
+        settle(w.app_handle(), hwnd_of(w));
     }
     ilao_windows::window::set_own_corners(hwnd_of(w), own);
 }
@@ -346,18 +347,18 @@ struct PluginsWatcher(#[allow(dead_code)] Option<FolderWatcher>);
 
 struct SettingsWatcher(#[allow(dead_code)] Option<FolderWatcher>);
 
-const LAUNCHER_SIZE: LogicalSize<f64> = LogicalSize::new(750.0, 475.0);
-const CONFIRMATION_SIZE: LogicalSize<f64> = LogicalSize::new(380.0, 168.0);
-const SETTINGS_SIZE: LogicalSize<f64> = LogicalSize::new(920.0, 620.0);
+const LAUNCHER: Shape = Shape { width: 750.0, height: 475.0, down: Down::AFifth };
+const CONFIRMATION: Shape = Shape { width: 380.0, height: 168.0, down: Down::AFifth };
+const SETTINGS: Shape = Shape { width: 920.0, height: 620.0, down: Down::Half };
 
 fn fit_to_screen(app: &AppHandle, screen: &ScreenModel) {
-    let size = match (screen.only_confirmation, screen.wide) {
-        (true, _) => CONFIRMATION_SIZE,
-        (false, true) => SETTINGS_SIZE,
-        (false, false) => LAUNCHER_SIZE,
+    let shape = match (screen.only_confirmation, screen.wide) {
+        (true, _) => CONFIRMATION,
+        (false, true) => SETTINGS,
+        (false, false) => LAUNCHER,
     };
     let shell = app.state::<Shell>();
-    if std::mem::replace(&mut *shell.size.lock().unwrap(), size) == size {
+    if std::mem::replace(&mut *shell.shape.lock().unwrap(), shape) == shape {
         return;
     }
     let shown = shell.shown.load(Ordering::Acquire);
@@ -368,11 +369,26 @@ fn fit_to_screen(app: &AppHandle, screen: &ScreenModel) {
     let ours = hwnd_of(&w);
     let from = w.outer_position().ok().zip(w.outer_size().ok());
     let animated = shown && !screen.only_confirmation && animations_on();
-    let (true, Some((from, from_size)), Some(to)) = (animated, from, shown_area(app)) else {
+    let (true, Some((from, from_size)), Some(Placed { monitor, window, launcher: to })) = (animated, from, placed(app))
+    else {
         return settle(app, ours);
     };
     let resize = shell.resizes.fetch_add(1, Ordering::AcqRel) + 1;
     let app = app.clone();
+    if draws_own_corners(&shell) {
+        show_only(ours, None);
+        let _ = app.emit("frame", frame_in(monitor, window, to, FRAME_TIME));
+        std::thread::spawn(move || {
+            std::thread::sleep(FRAME_TIME + FRAME_SLACK);
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if handle.state::<Shell>().resizes.load(Ordering::Acquire) == resize {
+                    settle(&handle, ours);
+                }
+            });
+        });
+        return;
+    }
     std::thread::spawn(move || {
         let start = std::time::Instant::now();
         let cancelled = || app.state::<Shell>().resizes.load(Ordering::Acquire) != resize;
@@ -400,23 +416,56 @@ fn fit_to_screen(app: &AppHandle, screen: &ScreenModel) {
     });
 }
 
-fn shown_area(app: &AppHandle) -> Option<Area> {
+struct Placed {
+    monitor: Monitor,
+    window: Area,
+    launcher: Area,
+}
+
+fn placed(app: &AppHandle) -> Option<Placed> {
     let shell = app.state::<Shell>();
-    let size = *shell.size.lock().unwrap();
-    let mut monitor = shell.monitor.lock().unwrap();
-    *monitor = primary_monitor().or(*monitor);
-    monitor.map(|monitor| monitor.place(size.width, size.height))
+    let shape = *shell.shape.lock().unwrap();
+    let mut known = shell.monitor.lock().unwrap();
+    *known = primary_monitor().or(*known);
+    let monitor = (*known)?;
+    let launcher = monitor.place(shape);
+    let window = match draws_own_corners(&shell) {
+        true => monitor.room_for(&[LAUNCHER, CONFIRMATION, SETTINGS]),
+        false => launcher,
+    };
+    Some(Placed { monitor, window, launcher })
+}
+
+fn draws_own_corners(shell: &Shell) -> bool {
+    *shell.own_corners.lock().unwrap() == Some(true)
+}
+
+fn frame_in(monitor: Monitor, window: Area, launcher: Area, time: Duration) -> Frame {
+    let part = launcher.within(window);
+    let css = |device: i32| f64::from(device) / monitor.scale;
+    Frame {
+        x: css(part.x),
+        y: css(part.y),
+        width: css(part.width),
+        height: css(part.height),
+        time: time.as_millis() as u32,
+    }
 }
 
 fn settle(app: &AppHandle, ours: isize) {
     let shell = app.state::<Shell>();
     shell.resizes.fetch_add(1, Ordering::AcqRel);
-    let Some(area) = shown_area(app) else { return };
-    let (x, y) = if shell.shown.load(Ordering::Acquire) { (area.x, area.y) } else { (PARKED.x, PARKED.y) };
-    place(ours, x, y, area.width, area.height);
+    let Some(Placed { monitor, window, launcher }) = placed(app) else { return };
+    let (x, y) = if shell.shown.load(Ordering::Acquire) { (window.x, window.y) } else { (PARKED.x, PARKED.y) };
+    place(ours, x, y, window.width, window.height);
+    let own = draws_own_corners(&shell);
+    show_only(ours, own.then(|| launcher.within(window)));
+    let _ = app.emit("frame", own.then(|| frame_in(monitor, window, launcher, Duration::ZERO)));
 }
 
-const RESIZE_TIME: std::time::Duration = std::time::Duration::from_millis(180);
+const RESIZE_TIME: Duration = Duration::from_millis(180);
+const FRAME_TIME: Duration = Duration::from_millis(260);
+const FRAME_SLACK: Duration = Duration::from_millis(200);
 
 fn move_home(app: &AppHandle) {
     let w = main_window(app);
@@ -459,6 +508,12 @@ fn give_focus_back(shell: &Shell, ours: isize) {
 #[tauri::command]
 fn screen(shell: tauri::State<Shell>) -> ScreenModel {
     shell.launcher.lock().unwrap().screen()
+}
+
+#[tauri::command]
+fn frame(app: AppHandle) -> Option<Frame> {
+    let Placed { monitor, window, launcher } = placed(&app)?;
+    draws_own_corners(&app.state::<Shell>()).then(|| frame_in(monitor, window, launcher, Duration::ZERO))
 }
 
 #[tauri::command]
@@ -579,7 +634,8 @@ pub fn run() {
             ready_to_suspend,
             hud_painted,
             hud_done,
-            page_failed
+            page_failed,
+            frame
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::Focused(false) = event {
@@ -611,7 +667,7 @@ pub fn run() {
             app.manage(Shell {
                 launcher: Mutex::new(Launcher::new(plugins, frecency)),
                 frecency_saver,
-                size: Mutex::new(LAUNCHER_SIZE),
+                shape: Mutex::new(LAUNCHER),
                 monitor: Mutex::new(None),
                 shown: AtomicBool::new(false),
                 resizes: AtomicU32::new(0),
@@ -707,8 +763,8 @@ fn prewarm(w: &WebviewWindow) {
     let ours = hwnd_of(w);
     let before = focus::foreground_other_than(ours);
     set_cloaked(ours, true);
-    if let Some(area) = shown_area(w.app_handle()) {
-        place(ours, area.x, area.y, area.width, area.height);
+    if let Some(Placed { window, .. }) = placed(w.app_handle()) {
+        place(ours, window.x, window.y, window.width, window.height);
     }
     let _ = w.show();
 

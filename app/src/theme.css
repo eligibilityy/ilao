@@ -23,6 +23,20 @@ html[data-backdrop="solid"] .launcher {
   background: linear-gradient(var(--sl-background), var(--sl-background)), var(--sl-backdrop);
 }
 
+html[data-frame] .launcher {
+  position: absolute;
+  left: var(--frame-x);
+  top: var(--frame-y);
+  width: calc(var(--frame-width) - 2px);
+  height: calc(var(--frame-height) - 2px);
+  transition-property: left, top, width, height;
+  transition-duration: var(--frame-time);
+  transition-timing-function: var(--sl-ease-move);
+}
+html[data-frame] .settings {
+  width: calc(var(--frame-width) - 4px);
+}
+
 input {
   border: none;
   outline: none;
@@ -1058,23 +1072,19 @@ kbd {
   position: relative;
   grid-template: minmax(0, 1fr) / 212px minmax(0, 1fr);
   min-height: 0;
-  animation: settings-in 240ms var(--sl-ease-out);
+  animation: settings-in var(--sl-duration-slow) var(--sl-ease-in-out);
 }
 .launcher.from-settings > :not(.search-bar) {
-  animation: launcher-in 240ms var(--sl-ease-out);
+  animation: launcher-in var(--sl-duration-slow) var(--sl-ease-in-out);
 }
 @keyframes settings-in {
   from {
     opacity: 0;
-    filter: blur(8px);
-    transform: translateY(6px);
   }
 }
 @keyframes launcher-in {
   from {
     opacity: 0;
-    filter: blur(8px);
-    transform: translateY(-6px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1189,10 +1199,6 @@ kbd {
   flex: none;
   width: 40px;
   height: 40px;
-}
-.settings-header .icon.tile svg {
-  width: 22px;
-  height: 22px;
 }
 .settings-header h1 {
   font-size: 17px;

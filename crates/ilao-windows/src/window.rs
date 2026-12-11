@@ -4,6 +4,7 @@ use windows::Win32::{
         DWMWA_BORDER_COLOR, DWMWA_CLOAK, DWMWA_COLOR_DEFAULT, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE,
         DWMWCP_DEFAULT, DWMWCP_DONOTROUND, DwmSetWindowAttribute,
     },
+    Graphics::Gdi::{CreateRectRgn, SetWindowRgn},
     UI::{
         Shell::{DefSubclassProc, SetWindowSubclass},
         WindowsAndMessaging::{
@@ -12,6 +13,8 @@ use windows::Win32::{
         },
     },
 };
+
+use crate::placement::Area;
 
 pub fn set_cloaked(ours: isize, cloaked: bool) {
     let value: i32 = cloaked.into();
@@ -51,6 +54,15 @@ pub fn place(ours: isize, x: i32, y: i32, width: i32, height: i32) {
     // SAFETY: plain Win32 call on our own window; a stale handle just makes it fail.
     unsafe {
         let _ = SetWindowPos(HWND(ours as *mut _), None, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+}
+
+/// Cuts the window down to `part`, measured from its own corner: the rest isn't drawn and clicks there go to what is behind it.
+pub fn show_only(ours: isize, part: Option<Area>) {
+    // SAFETY: plain Win32 calls on our own window. Windows owns the region once it is set.
+    unsafe {
+        let region = part.map(|p| CreateRectRgn(p.x, p.y, p.x + p.width, p.y + p.height));
+        SetWindowRgn(HWND(ours as *mut _), region, true);
     }
 }
 
