@@ -19,6 +19,8 @@ pub mod notify;
 #[cfg(windows)]
 pub mod paste;
 #[cfg(windows)]
+pub mod placement;
+#[cfg(windows)]
 pub mod power;
 #[cfg(windows)]
 pub mod startup;

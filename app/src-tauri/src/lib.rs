@@ -24,13 +24,15 @@ use ilao_windows::{
     apps::{self, IconLoader, WindowsAppCatalog},
     clipboard, clipboard_watcher,
     desktop::{self, WindowsDesktop},
-    dialog, files, focus, notify, paste, power,
+    dialog, files, focus, notify, paste,
+    placement::{Area, Monitor, on_display_change, primary_monitor},
+    power,
     startup::StartAtLogin,
     system,
     window::{animations_on, disable_alt_menu, place, set_cloaked, show_on_top_without_focus},
 };
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
     http::{Response, StatusCode, header},
     menu::{CheckMenuItem, Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -53,8 +55,9 @@ const PLUGIN_CACHE_FOLDER: &str = "plugin-cache";
 struct Shell {
     launcher: Mutex<Launcher>,
     frecency_saver: frecency_file::Saver,
-    home: Mutex<PhysicalPosition<i32>>,
-    size: Mutex<Option<LogicalSize<f64>>>,
+    size: Mutex<LogicalSize<f64>>,
+    monitor: Mutex<Option<Monitor>>,
+    shown: AtomicBool,
     resizes: AtomicU32,
     previous_app: Arc<Mutex<Option<isize>>>,
     painted: AtomicBool,
@@ -132,7 +135,8 @@ fn apply(app: &AppHandle, effect: Effect) {
             let _ = app.emit("prepare-suspend", ());
         }
         Effect::Hide { give_focus_back: back } => {
-            let _ = w.set_position(PARKED);
+            shell.shown.store(false, Ordering::Release);
+            settle(app, ours);
             if back {
                 give_focus_back(&shell, ours);
             }
@@ -351,29 +355,27 @@ fn fit_to_screen(app: &AppHandle, screen: &ScreenModel) {
         (false, true) => SETTINGS_SIZE,
         (false, false) => LAUNCHER_SIZE,
     };
-    if app.state::<Shell>().size.lock().unwrap().replace(size) == Some(size) {
+    let shell = app.state::<Shell>();
+    if std::mem::replace(&mut *shell.size.lock().unwrap(), size) == size {
+        return;
+    }
+    let shown = shell.shown.load(Ordering::Acquire);
+    if shown && !screen.visible {
         return;
     }
     let w = main_window(app);
-    let to_size = device_size(&w, size);
-    if !screen.visible {
-        ilao_windows::window::resize(hwnd_of(&w), to_size.width, to_size.height);
-        return;
-    }
-    let to = home_of(app, &w);
-    let resize = app.state::<Shell>().resizes.fetch_add(1, Ordering::AcqRel) + 1;
+    let ours = hwnd_of(&w);
     let from = w.outer_position().ok().zip(w.outer_size().ok());
-    let Some((from, from_size)) = from.filter(|_| !screen.only_confirmation && animations_on()) else {
-        place(hwnd_of(&w), to.x, to.y, to_size.width, to_size.height);
-        return;
+    let animated = shown && !screen.only_confirmation && animations_on();
+    let (true, Some((from, from_size)), Some(to)) = (animated, from, shown_area(app)) else {
+        return settle(app, ours);
     };
-    let (ours, app) = (hwnd_of(&w), app.clone());
+    let resize = shell.resizes.fetch_add(1, Ordering::AcqRel) + 1;
+    let app = app.clone();
     std::thread::spawn(move || {
         let start = std::time::Instant::now();
-        loop {
-            if app.state::<Shell>().resizes.load(Ordering::Acquire) != resize {
-                return;
-            }
+        let cancelled = || app.state::<Shell>().resizes.load(Ordering::Acquire) != resize;
+        while !cancelled() {
             let t = (start.elapsed().as_secs_f64() / RESIZE_TIME.as_secs_f64()).min(1.0);
             let eased = 1.0 - (1.0 - t).powi(3);
             let step = |a: i32, b: i32| a + ((b - a) as f64 * eased).round() as i32;
@@ -381,9 +383,14 @@ fn fit_to_screen(app: &AppHandle, screen: &ScreenModel) {
                 ours,
                 step(from.x, to.x),
                 step(from.y, to.y),
-                step(from_size.width as i32, to_size.width),
-                step(from_size.height as i32, to_size.height),
+                step(from_size.width as i32, to.width),
+                step(from_size.height as i32, to.height),
             );
+            if cancelled() {
+                let handle = app.clone();
+                let _ = app.run_on_main_thread(move || settle(&handle, ours));
+                return;
+            }
             if t >= 1.0 {
                 return;
             }
@@ -392,28 +399,28 @@ fn fit_to_screen(app: &AppHandle, screen: &ScreenModel) {
     });
 }
 
-fn device_size(w: &WebviewWindow, size: LogicalSize<f64>) -> PhysicalSize<i32> {
-    let scale = w.scale_factor().unwrap_or(1.0);
-    let whole = |logical| ilao_windows::window::whole_css_pixels(logical, scale);
-    PhysicalSize::new(whole(size.width), whole(size.height))
+fn shown_area(app: &AppHandle) -> Option<Area> {
+    let shell = app.state::<Shell>();
+    let size = *shell.size.lock().unwrap();
+    let mut monitor = shell.monitor.lock().unwrap();
+    *monitor = primary_monitor().or(*monitor);
+    monitor.map(|monitor| monitor.place(size.width, size.height))
+}
+
+fn settle(app: &AppHandle, ours: isize) {
+    let shell = app.state::<Shell>();
+    shell.resizes.fetch_add(1, Ordering::AcqRel);
+    let Some(area) = shown_area(app) else { return };
+    let (x, y) = if shell.shown.load(Ordering::Acquire) { (area.x, area.y) } else { (PARKED.x, PARKED.y) };
+    place(ours, x, y, area.width, area.height);
 }
 
 const RESIZE_TIME: std::time::Duration = std::time::Duration::from_millis(180);
 
-fn home_of(app: &AppHandle, w: &WebviewWindow) -> PhysicalPosition<i32> {
-    let home = *app.state::<Shell>().home.lock().unwrap();
-    let launcher_width = device_size(w, LAUNCHER_SIZE).width;
-    let size = device_size(w, app.state::<Shell>().size.lock().unwrap().unwrap_or(LAUNCHER_SIZE));
-    let x = home.x + (launcher_width - size.width) / 2;
-    let bottom =
-        w.current_monitor().ok().flatten().map(|m| m.work_area().position.y + m.work_area().size.height as i32);
-    let y = bottom.map_or(home.y, |bottom| home.y.min(bottom - size.height - 16).max(0));
-    PhysicalPosition::new(x, y)
-}
-
 fn move_home(app: &AppHandle) {
     let w = main_window(app);
-    let _ = w.set_position(home_of(app, &w));
+    app.state::<Shell>().shown.store(true, Ordering::Release);
+    settle(app, hwnd_of(&w));
     let _ = w.set_focus();
     focus::take_focus(hwnd_of(&w));
     let _ = app.emit("focus-search", ());
@@ -586,8 +593,9 @@ pub fn run() {
             app.manage(Shell {
                 launcher: Mutex::new(Launcher::new(plugins, frecency_file::load(&frecency_path))),
                 frecency_saver: frecency_file::Saver::new(frecency_path),
-                home: Mutex::new(PhysicalPosition::new(0, 0)),
-                size: Mutex::new(None),
+                size: Mutex::new(LAUNCHER_SIZE),
+                monitor: Mutex::new(None),
+                shown: AtomicBool::new(false),
                 resizes: AtomicU32::new(0),
                 previous_app,
                 painted: AtomicBool::new(false),
@@ -616,8 +624,9 @@ pub fn run() {
             for problem in problems {
                 notify::warn(hwnd_of(&w), "A Plugin wasn't loaded", &problem);
             }
-            place_home(app.handle(), &w)?;
             disable_alt_menu(hwnd_of(&w));
+            let (handle, ours) = (app.handle().clone(), hwnd_of(&w));
+            on_display_change(ours, move || settle(&handle, ours));
             follow_themes(app.handle(), app_data.join(themes_folder::FOLDER_NAME));
             follow_settings(app.handle(), &app_data);
             follow_plugins(app.handle(), folders.plugins.clone().expect("the plugins folder"), reloader);
@@ -678,21 +687,13 @@ fn follow_plugins(app: &AppHandle, folder: std::path::PathBuf, mut reloader: Rel
     app.manage(PluginsWatcher(watcher));
 }
 
-fn place_home(app: &AppHandle, w: &WebviewWindow) -> tauri::Result<()> {
-    if let Some(m) = app.primary_monitor()? {
-        let size = w.outer_size()?;
-        let x = m.position().x + (m.size().width as i32 - size.width as i32) / 2;
-        let y = m.position().y + m.size().height as i32 / 5;
-        *app.state::<Shell>().home.lock().unwrap() = PhysicalPosition::new(x, y);
-    }
-    Ok(())
-}
-
 fn prewarm(w: &WebviewWindow) {
     let ours = hwnd_of(w);
     let before = focus::foreground_other_than(ours);
     set_cloaked(ours, true);
-    let _ = w.set_position(*w.state::<Shell>().home.lock().unwrap());
+    if let Some(area) = shown_area(w.app_handle()) {
+        place(ours, area.x, area.y, area.width, area.height);
+    }
     let _ = w.show();
 
     let w = w.clone();
@@ -709,7 +710,7 @@ fn prewarm(w: &WebviewWindow) {
             let launcher = shell.launcher.lock().unwrap();
             let showing = launcher.screen().visible;
             if !showing {
-                let _ = main.set_position(PARKED);
+                settle(main.app_handle(), ours);
             }
             set_cloaked(ours, false);
             drop(launcher);
