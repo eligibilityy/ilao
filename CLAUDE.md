@@ -4,6 +4,8 @@ ilao is a keyboard launcher in the spirit of Raycast: super easy to use and ligh
 
 Format before committing: `cargo fmt --all` (Rust, `rustfmt.toml`) and `bun run format` in `app/` (TypeScript, Prettier; generated `app/src/bindings` are skipped).
 
+Make the installer with `bun run release` in `app/`, never plain `tauri build`: it keeps this PC's paths out of the program.
+
 ## Agent skills
 
 ### Issue tracker
