@@ -50,17 +50,20 @@ function Welcome() {
     <>
       <img src={logo} width={104} height={104} alt="" />
       <h1>Welcome to ilao</h1>
-      <p>Press one hotkey to open apps, find files, do calculations or paste something you copied earlier.</p>
+      <p>
+        A lightweight app launcher that includes a bunch of productivity tools to help you streamline your workflow.
+      </p>
     </>
   );
 }
 
 function Hotkey({ setup }: { setup: SetupScreen }) {
-  const { hotkey, wantedHotkey, tried, recording, error } = setup;
+  const { hotkey, wantedHotkey, presses, recording, error } = setup;
+  const tried = presses > 0;
   const taken = hotkey === null;
   return (
     <>
-      <h1>{tried ? "The hotkey works" : "Your hotkey"}</h1>
+      <h1>{tried ? "The hotkey works" : "Set your hotkey"}</h1>
       <p>
         {recording
           ? "Hold Ctrl, Alt or Win and press another key."
@@ -68,7 +71,7 @@ function Hotkey({ setup }: { setup: SetupScreen }) {
             ? `Another app uses ${wantedHotkey}. Choose a different hotkey for ilao.`
             : tried
               ? "It shows and hides ilao from any app."
-              : "Press it now to hide ilao, then press it again to show ilao."}
+              : "Press it now to try it."}
       </p>
       {recording ? (
         <HotkeyRecorder
@@ -83,7 +86,7 @@ function Hotkey({ setup }: { setup: SetupScreen }) {
           }}
         />
       ) : (
-        <div className={["setup-hotkey", tried && "tried", taken && "taken"].filter(Boolean).join(" ")}>
+        <div key={presses} className={["setup-hotkey", tried && "tried", taken && "taken"].filter(Boolean).join(" ")}>
           <Keys chord={hotkey ?? wantedHotkey} />
         </div>
       )}

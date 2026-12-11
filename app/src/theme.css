@@ -1664,11 +1664,14 @@ kbd {
   color: var(--sl-text);
   font-size: 24px;
   line-height: 64px;
-  transition:
-    background-color var(--sl-duration-slow),
-    border-color var(--sl-duration-slow);
+}
+@keyframes hotkey-pressed {
+  40% {
+    transform: scale(0.92);
+  }
 }
 .setup-hotkey.tried kbd {
+  animation: hotkey-pressed 220ms var(--sl-ease-out);
   border-color: var(--sl-brand);
   background: color-mix(in srgb, var(--sl-surface), var(--sl-brand) 18%);
 }

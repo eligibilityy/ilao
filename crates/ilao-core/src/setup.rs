@@ -40,8 +40,8 @@ pub struct SetupScreen {
     /// The hotkey Windows gave ilao. None when another app has it.
     pub hotkey: Option<String>,
     pub wanted_hotkey: String,
-    /// The user hid ilao and showed it again with the hotkey.
-    pub tried: bool,
+    /// How many times the user pressed the hotkey to try it.
+    pub presses: u32,
     pub recording: bool,
     pub error: Option<String>,
     pub themes: Vec<SetupTheme>,
@@ -62,7 +62,7 @@ pub struct SetupTheme {
 #[derive(Debug)]
 pub(crate) struct Setup {
     at: usize,
-    tried: bool,
+    presses: u32,
     recording: bool,
     error: Option<String>,
     start_at_login: bool,
@@ -82,7 +82,7 @@ impl Setup {
 impl Launcher {
     pub(crate) fn set_up(&mut self) -> Vec<Effect> {
         let start_at_login = true;
-        self.setup = Some(Setup { at: 0, tried: false, recording: false, error: None, start_at_login, result: None });
+        self.setup = Some(Setup { at: 0, presses: 0, recording: false, error: None, start_at_login, result: None });
         self.action_panel = None;
         self.leave_command_views();
         let mut effects = self.set_query(String::new());
@@ -120,7 +120,7 @@ impl Launcher {
             steps: STEPS.len(),
             hotkey: self.launcher_hotkey().map(String::from),
             wanted_hotkey: self.settings.hotkey(),
-            tried: setup.tried,
+            presses: setup.presses,
             recording: setup.recording,
             error: setup.error.clone(),
             themes: themes.into(),
@@ -130,7 +130,6 @@ impl Launcher {
     }
 
     pub(crate) fn setup_input(&mut self, input: &Input) -> Option<Vec<Effect>> {
-        let visible = self.visible;
         let setup = self.setup.as_mut()?;
         match input {
             Input::FocusLost | Input::CommandHotkeyPressed(_) => return Some(vec![]),
@@ -143,9 +142,11 @@ impl Launcher {
                 setup.recording = false;
                 return Some(vec![]);
             }
-            Input::Hotkey => {
-                setup.tried |= !visible && setup.step() == SetupStep::Hotkey;
-                return None;
+            Input::Hotkey if self.visible => {
+                if setup.step() == SetupStep::Hotkey {
+                    setup.presses += 1;
+                }
+                return Some(vec![Effect::Show]);
             }
             _ => {}
         }
@@ -205,7 +206,7 @@ impl Launcher {
         let Some(setup) = self.setup.as_mut() else { return vec![] };
         match checked {
             Ok(hotkey) => {
-                (setup.recording, setup.tried, setup.error) = (false, false, None);
+                (setup.recording, setup.presses, setup.error) = (false, 0, None);
                 self.change_setting(SettingChange::Hotkey(hotkey))
             }
             Err(problem) => {

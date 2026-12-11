@@ -12,9 +12,9 @@ export type SetupScreen = { step: SetupStep, at: number, steps: number,
  */
 hotkey: string | null, wantedHotkey: string, 
 /**
- * The user hid ilao and showed it again with the hotkey.
+ * How many times the user pressed the hotkey to try it.
  */
-tried: boolean, recording: boolean, error: string | null, themes: Array<SetupTheme>, 
+presses: number, recording: boolean, error: string | null, themes: Array<SetupTheme>, 
 /**
  * Whether ilao will start when the user signs in. None in a development build.
  */

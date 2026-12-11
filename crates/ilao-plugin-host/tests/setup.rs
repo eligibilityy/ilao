@@ -79,18 +79,34 @@ fn enter_goes_on_and_escape_goes_back_or_skips_from_the_first_page() {
 }
 
 #[test]
-fn hiding_and_showing_ilao_with_the_hotkey_proves_it_works() {
+fn the_hotkey_is_tried_without_hiding_ilao_and_every_press_counts() {
     let mut launcher = at(SetupStep::Hotkey);
     assert_eq!(setup(&launcher).hotkey.as_deref(), Some("Alt+Space"));
-    assert!(!setup(&launcher).tried);
+    assert_eq!(setup(&launcher).presses, 0);
 
     launcher.hotkey();
-    assert!(!launcher.screen().visible);
-    launcher.hotkey();
-
     assert!(launcher.screen().visible);
-    assert_eq!(step(&launcher), SetupStep::Hotkey);
-    assert!(setup(&launcher).tried);
+    assert_eq!((step(&launcher), setup(&launcher).presses), (SetupStep::Hotkey, 1));
+    launcher.hotkey();
+    assert_eq!(setup(&launcher).presses, 2);
+
+    launcher.press(Key::Tab);
+    launcher.fill("hotkey", FieldValue::text("Ctrl+Space"));
+    assert_eq!(setup(&launcher).presses, 0, "a new one is tried anew");
+}
+
+#[test]
+fn the_hotkey_never_hides_ilao_during_the_setup_and_brings_it_to_the_front() {
+    for now in [SetupStep::Welcome, SetupStep::Preferences, SetupStep::Open] {
+        let mut launcher = at(now);
+        let shown = |l: &Harness| l.effects().iter().filter(|e| **e == Effect::Show).count();
+        let before = shown(&launcher);
+
+        launcher.hotkey();
+
+        assert!(launcher.screen().visible, "{now:?}");
+        assert_eq!((step(&launcher), shown(&launcher)), (now, before + 1));
+    }
 }
 
 #[test]
