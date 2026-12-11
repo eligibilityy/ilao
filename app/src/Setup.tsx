@@ -63,15 +63,13 @@ function Hotkey({ setup }: { setup: SetupScreen }) {
   const taken = hotkey === null;
   return (
     <>
-      <h1>{tried ? "The hotkey works" : "Set your hotkey"}</h1>
+      <h1>Set your hotkey</h1>
       <p>
         {recording
           ? "Hold Ctrl, Alt or Win and press another key."
           : taken
             ? `Another app uses ${wantedHotkey}. Choose a different hotkey for ilao.`
-            : tried
-              ? "It shows and hides ilao from any app."
-              : "Press it now to try it."}
+            : "This hotkey will open ilao from anywhere. You can change it here or later in settings."}
       </p>
       {recording ? (
         <HotkeyRecorder
@@ -155,7 +153,7 @@ export function Practice({ setup }: { setup: SetupScreen }) {
         <span>
           {step === "find" && (
             <>
-              Type the name of an app, such as <b>calc</b>.
+              Try typing <b>note</b>
             </>
           )}
           {step === "open" && (
