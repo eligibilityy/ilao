@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import "./areal-mono/areal-mono.css";
 import { PageFailure, reportFailure } from "./PageFailure";
 import { followAltSpace } from "./altSpace";
 import { followFrame } from "./frame";
