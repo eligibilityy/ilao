@@ -1,0 +1,65 @@
+---
+import { Logo } from "../../../app/src/Logo";
+import DownloadButton from "./DownloadButton.astro";
+---
+
+<section class="section page cta">
+  <div class="cta-card" data-reveal>
+    <Logo className="cta-logo" />
+    <h2>Press <kbd class="kbd big" data-press-d>D</kbd> to get ilao.</h2>
+    <p>One hotkey, and the rest of your PC is a few letters away.</p>
+    <DownloadButton />
+  </div>
+</section>
+
+<style>
+  .cta {
+    padding-top: 32px;
+  }
+  .cta-card {
+    display: grid;
+    justify-items: center;
+    gap: 20px;
+    padding: 96px 32px;
+    border-radius: var(--radius-lg);
+    background: var(--soft);
+    text-align: center;
+  }
+  .cta-card :global(.cta-logo) {
+    width: 56px;
+    height: 56px;
+    color: var(--brand);
+    animation: bob 5s var(--ease) infinite;
+  }
+  h2 {
+    font-size: clamp(34px, 5vw, 52px);
+  }
+  .big {
+    min-width: 1.3em;
+    height: 1.3em;
+    padding: 0 0.25em;
+    border-radius: 0.28em;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 0.85em;
+    font-weight: 600;
+    vertical-align: 0.06em;
+    box-shadow: var(--shadow-sm), inset 0 -2px 0 rgb(0 0 0 / 0.06), inset 0 0 0 1px var(--line);
+  }
+  .big:global(.pressed) {
+    transform: translateY(2px);
+  }
+  p {
+    color: var(--muted);
+    font-size: 18px;
+  }
+  @keyframes bob {
+    0%,
+    100% {
+      transform: translateY(0) rotate(0);
+    }
+    50% {
+      transform: translateY(-6px) rotate(-6deg);
+    }
+  }
+</style>

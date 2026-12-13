@@ -1,0 +1,17 @@
+---
+import { DOWNLOAD_URL } from "../site";
+import Icon from "./Icon.astro";
+
+interface Props {
+  small?: boolean;
+  label?: string;
+}
+
+const { small = false, label = "Download for Windows" } = Astro.props;
+---
+
+<a class:list={["button", { small }]} href={DOWNLOAD_URL} data-download>
+  {!small && <Icon name="download" />}
+  {label}
+  <kbd class="kbd" aria-label="Shortcut: D">D</kbd>
+</a>

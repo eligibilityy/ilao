@@ -1,0 +1,41 @@
+---
+import { Logo } from "../../../app/src/Logo";
+---
+
+<footer class="page footer">
+  <a class="brand" href="/">
+    <Logo className="footer-logo" />
+    ilao
+  </a>
+  <p>Made for Windows, one keystroke at a time. © {new Date().getFullYear()}</p>
+</footer>
+
+<style>
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: 40px 56px;
+    border-top: 1px solid var(--line);
+    color: var(--faint);
+    font-size: 14px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .brand :global(.footer-logo) {
+    width: 20px;
+    height: 20px;
+    color: var(--brand);
+  }
+  @media (max-width: 560px) {
+    .footer {
+      flex-direction: column;
+    }
+  }
+</style>

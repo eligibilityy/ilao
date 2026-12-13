@@ -1,0 +1,138 @@
+---
+import { Code } from "astro:components";
+import Icon from "./Icon.astro";
+
+const plugin = `import { Action, ActionPanel, List } from "@ilao/api";
+import { copy, definePlugin, useState } from "@ilao/api";
+
+function Shout() {
+  const [text, setText] = useState("");
+  const loud = text.toUpperCase();
+  return (
+    <List onSearchTextChange={setText}>
+      <List.Item
+        id="shout"
+        title={loud || "Type something"}
+        actions={
+          <ActionPanel>
+            <Action title="Copy" onAction={() => copy(loud)} />
+          </ActionPanel>
+        }
+      />
+    </List>
+  );
+}
+
+export default definePlugin({ commands: { shout: Shout } });`;
+
+const points = [
+  { icon: "feather", title: "TypeScript and React", text: "Write views with the components you know. ilao draws them in your theme." },
+  { icon: "shieldCheck", title: "Asks before it acts", text: "A plugin lists what it needs, like the network or the clipboard, before any of its code runs." },
+  { icon: "zap", title: "Never slows the launcher", text: "Plugins run in their own sandbox, so a slow one can't freeze your search." },
+] as const;
+---
+
+<section id="plugins" class="section page">
+  <div class="section-head" data-reveal>
+    <h2>Build your own</h2>
+    <p>Every feature in ilao is a plugin, built on the same API you get. If ilao doesn't do it yet, you can teach it.</p>
+  </div>
+  <div class="build">
+    <div class="code" data-reveal style="--d: 1">
+      <div class="code-bar">
+        <span class="dots"><i></i><i></i><i></i></span>
+        <span class="file">shout/src/index.tsx</span>
+      </div>
+      <Code code={plugin} lang="tsx" theme="github-light" />
+    </div>
+    <ul class="points">
+      {
+        points.map((p, i) => (
+          <li data-reveal style={`--d: ${i + 2}`}>
+            <span class="icon-tile">
+              <Icon name={p.icon} />
+            </span>
+            <div>
+              <h3>{p.title}</h3>
+              <p>{p.text}</p>
+            </div>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</section>
+
+<style>
+  .build {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    align-items: center;
+    gap: 56px;
+  }
+  .code {
+    min-width: 0;
+    overflow: hidden;
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--shadow), inset 0 0 0 1px var(--line);
+  }
+  .code-bar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 42px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .dots {
+    display: flex;
+    gap: 6px;
+  }
+  .dots i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--line);
+  }
+  .file {
+    color: var(--faint);
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .code :global(pre) {
+    margin: 0;
+    padding: 20px 22px;
+    overflow-x: auto;
+    background: transparent !important;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .points {
+    display: grid;
+    gap: 28px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .points li {
+    display: flex;
+    gap: 16px;
+  }
+  .points .icon-tile {
+    flex: none;
+  }
+  .points h3 {
+    margin-bottom: 4px;
+  }
+  .points p {
+    color: var(--muted);
+    font-size: 15px;
+  }
+  @media (max-width: 900px) {
+    .build {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

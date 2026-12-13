@@ -1,0 +1,62 @@
+---
+import dark from "../../../crates/ilao-core/themes/dark.json";
+import light from "../../../crates/ilao-core/themes/light.json";
+import MiniLauncher from "./MiniLauncher.astro";
+
+const rows = [
+  { icon: "palette", color: "#d6409f", title: "Change Theme" },
+  { icon: "smile", color: "#f5a524", title: "Search Emoji", keyword: "emoji" },
+  { icon: "panels", color: "#0091ff", title: "Left Half" },
+] as const;
+---
+
+<section id="themes" class="section page">
+  <div class="section-head" data-reveal>
+    <h2>Make it yours</h2>
+    <p>Light and Dark come with ilao, and each one is a small file of colors you can change. Pick a new hotkey too.</p>
+  </div>
+  <div class="themes">
+    <figure class="theme light" data-reveal style="--d: 1">
+      <MiniLauncher query="theme" rows={[...rows]} colors={light.colors} hint="Open" />
+      <figcaption>Light</figcaption>
+    </figure>
+    <figure class="theme dark" data-reveal style="--d: 2">
+      <MiniLauncher query="theme" rows={[...rows]} colors={dark.colors} hint="Open" />
+      <figcaption>Dark</figcaption>
+    </figure>
+  </div>
+</section>
+
+<style>
+  .themes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .theme {
+    display: grid;
+    justify-items: center;
+    gap: 20px;
+    margin: 0;
+    padding: 56px 32px 28px;
+    border-radius: var(--radius-lg);
+  }
+  .theme.light {
+    background: linear-gradient(160deg, #fff4ea, #fbe3d3);
+  }
+  .theme.dark {
+    background: linear-gradient(160deg, #2a2a33, #15151a);
+  }
+  figcaption {
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .dark figcaption {
+    color: #a0a0a8;
+  }
+  @media (max-width: 860px) {
+    .themes {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

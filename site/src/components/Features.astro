@@ -1,0 +1,227 @@
+---
+import MiniLauncher from "./MiniLauncher.astro";
+---
+
+<section class="section page features">
+  <article class="feature">
+    <div class="feature-text" data-reveal>
+      <span class="eyebrow">Clipboard History</span>
+      <h2>Everything you copied, still there.</h2>
+      <p>
+        Type <kbd class="kbd">clip</kbd> to see what you copied today: text, links and images. Pick one and ilao
+        pastes it straight into the app you were in.
+      </p>
+    </div>
+    <div class="feature-visual" data-reveal style="--d: 2">
+      <MiniLauncher
+        query="clip"
+        rows={[
+          { icon: "clipboard", color: "#e5484d", title: "Meeting moved to 3:30, same room" },
+          { icon: "link", color: "#2f6fde", title: "https://github.com/ilao", note: "2 min ago" },
+          { icon: "palette", color: "#e07f44", title: "#e07f44", note: "8 min ago" },
+          { icon: "textCursor", color: "#6b6b70", title: "42 Wallaby Way, Sydney", note: "1 hour ago" },
+        ]}
+      />
+    </div>
+  </article>
+
+  <article class="feature flip">
+    <div class="feature-text" data-reveal>
+      <span class="eyebrow">Window Management</span>
+      <h2>Windows where you want them.</h2>
+      <p>
+        Left half, right half, maximize, center, or the next display. Give the ones you use most a hotkey of their own
+        and never drag a window edge again.
+      </p>
+    </div>
+    <div class="feature-visual" data-reveal style="--d: 2">
+      <div class="desktop" aria-hidden="true">
+        <div class="window">
+          <span class="dots"><i></i><i></i><i></i></span>
+        </div>
+        <ol class="steps">
+          <li>Left Half</li>
+          <li>Right Half</li>
+          <li>Maximize</li>
+          <li>Center</li>
+        </ol>
+      </div>
+    </div>
+  </article>
+
+  <article class="feature">
+    <div class="feature-text" data-reveal>
+      <span class="eyebrow">Snippets & Quicklinks</span>
+      <h2>Type less, every day.</h2>
+      <p>
+        Save the text you write again and again, and paste it from anywhere. Name your folders and sites, and open them
+        with a word, or send a search straight to a site with a bang like <kbd class="kbd">!yt</kbd>.
+      </p>
+    </div>
+    <div class="feature-visual" data-reveal style="--d: 2">
+      <MiniLauncher
+        query="snip"
+        rows={[
+          { icon: "textCursor", color: "#30a46c", title: "Email signature" },
+          { icon: "textCursor", color: "#30a46c", title: "Home address", keyword: "addr" },
+          { icon: "link", color: "#2f6fde", title: "Meeting link", keyword: "meet" },
+          { icon: "globe", color: "#2f6fde", title: "Search YouTube", keyword: "!yt" },
+        ]}
+      />
+    </div>
+  </article>
+</section>
+
+<style>
+  .features {
+    display: grid;
+    gap: 40px;
+    padding-top: 32px;
+  }
+  .feature {
+    display: grid;
+    grid-template-columns: 1fr 1.1fr;
+    align-items: center;
+    gap: 64px;
+    padding: 56px;
+    border-radius: var(--radius-lg);
+    background: var(--soft);
+  }
+  .feature.flip .feature-text {
+    order: 2;
+  }
+  .feature-text {
+    min-width: 0;
+    display: grid;
+    gap: 16px;
+  }
+  .feature-text h2 {
+    font-size: clamp(28px, 3.4vw, 38px);
+  }
+  .feature-text p {
+    color: var(--muted);
+    font-size: 17px;
+  }
+  .feature-text .kbd {
+    height: 22px;
+    font-family: var(--mono);
+    font-size: 13px;
+    vertical-align: 1px;
+  }
+  .feature-visual {
+    display: grid;
+    place-items: center;
+    min-height: 300px;
+  }
+
+  .desktop {
+    position: relative;
+    width: 100%;
+    max-width: 460px;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: linear-gradient(160deg, #eaf2ff, #f6efff);
+    box-shadow: 0 16px 40px rgb(0 0 0 / 0.08);
+  }
+  .window {
+    position: absolute;
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.06),
+      0 10px 24px rgb(30 40 80 / 0.14);
+    animation: snap 10s var(--ease) infinite;
+  }
+  .dots {
+    display: flex;
+    gap: 5px;
+    padding: 10px 12px;
+  }
+  .dots i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--line);
+  }
+  .steps {
+    position: absolute;
+    inset: auto 0 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .steps li {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgb(27 27 31 / 0.82);
+    color: #fff;
+    font-size: 12px;
+    white-space: nowrap;
+    opacity: 0;
+    translate: -50% 4px;
+    animation: step 10s var(--ease) infinite;
+    backdrop-filter: blur(8px);
+  }
+  .steps li:nth-child(2) {
+    animation-delay: 2.5s;
+  }
+  .steps li:nth-child(3) {
+    animation-delay: 5s;
+  }
+  .steps li:nth-child(4) {
+    animation-delay: 7.5s;
+  }
+  @keyframes snap {
+    0%,
+    20% {
+      inset: 8px 50% 8px 8px;
+    }
+    25%,
+    45% {
+      inset: 8px 8px 8px 50%;
+    }
+    50%,
+    70% {
+      inset: 8px;
+    }
+    75%,
+    95% {
+      inset: 18% 22%;
+    }
+    100% {
+      inset: 8px 50% 8px 8px;
+    }
+  }
+  @keyframes step {
+    0% {
+      opacity: 0;
+      translate: -50% 4px;
+    }
+    3%,
+    20% {
+      opacity: 1;
+      translate: -50% 0;
+    }
+    25%,
+    100% {
+      opacity: 0;
+      translate: -50% -4px;
+    }
+  }
+
+  @media (max-width: 860px) {
+    .feature {
+      grid-template-columns: 1fr;
+      gap: 40px;
+      padding: 32px 24px;
+    }
+    .feature.flip .feature-text {
+      order: 0;
+    }
+  }
+</style>

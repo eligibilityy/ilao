@@ -1,0 +1,75 @@
+---
+import type { IconName } from "../icons";
+import Icon from "./Icon.astro";
+
+const pillars: { icon: IconName; title: string; text: string }[] = [
+  { icon: "command", title: "One hotkey", text: "Alt Space opens ilao over whatever you're doing. Esc puts it away." },
+  { icon: "keyboard", title: "Keyboard first", text: "Type a few letters, press Enter. Every action has a shortcut, and the mouse still works." },
+  { icon: "zap", title: "Learns what you use", text: "What you pick often rises to the top, so the next time takes one keystroke." },
+  { icon: "puzzle", title: "Plugins do the rest", text: "Everything ilao does is a plugin, and you can write your own in TypeScript." },
+];
+---
+
+<section id="features" class="section page">
+  <div class="section-head" data-reveal>
+    <h2>Made for flow</h2>
+    <p>Stay on the keyboard and stay in the work. ilao gets out of the way as fast as it came.</p>
+  </div>
+  <div class="pillars">
+    {
+      pillars.map((p, i) => (
+        <article class="pillar" data-reveal style={`--d: ${i + 1}`}>
+          <span class="icon-tile">
+            <Icon name={p.icon} />
+          </span>
+          <h3>{p.title}</h3>
+          <p>{p.text}</p>
+        </article>
+      ))
+    }
+  </div>
+</section>
+
+<style>
+  .pillars {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+  }
+  .pillar {
+    display: grid;
+    align-content: start;
+    gap: 10px;
+    padding: 28px 24px;
+    border-radius: var(--radius);
+    background: var(--soft);
+    transition:
+      transform 0.5s var(--ease),
+      background-color 0.4s var(--ease),
+      box-shadow 0.5s var(--ease);
+  }
+  .pillar:hover {
+    transform: translateY(-3px);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+  .pillar .icon-tile {
+    margin-bottom: 8px;
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+  }
+  .pillar p {
+    color: var(--muted);
+    font-size: 15px;
+  }
+  @media (max-width: 900px) {
+    .pillars {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+  @media (max-width: 520px) {
+    .pillars {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

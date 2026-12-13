@@ -1,0 +1,77 @@
+---
+import type { IconName } from "../icons";
+import Icon from "./Icon.astro";
+
+const features: [IconName, string][] = [
+  ["appWindow", "Apps"],
+  ["folder", "File Search"],
+  ["clipboard", "Clipboard History"],
+  ["calculator", "Calculator & Units"],
+  ["smile", "Emoji"],
+  ["textCursor", "Snippets"],
+  ["link", "Quicklinks"],
+  ["globe", "Bangs"],
+  ["panels", "Window Management"],
+  ["layoutGrid", "Switch Windows"],
+  ["timer", "Timers"],
+  ["bookOpen", "Dictionary"],
+  ["power", "System"],
+  ["settings", "Windows Settings"],
+];
+---
+
+<section class="section page included">
+  <div class="section-head" data-reveal>
+    <h2>What's included</h2>
+    <p>Everything below comes with ilao. No account, and nothing else to install.</p>
+  </div>
+  <ul class="chips">
+    {
+      features.map(([icon, name], i) => (
+        <li class="chip" data-reveal style={`--d: ${Math.floor(i / 3)}`}>
+          <Icon name={icon} />
+          {name}
+        </li>
+      ))
+    }
+  </ul>
+</section>
+
+<style>
+  .included {
+    padding-top: 32px;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 0;
+    list-style: none;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 16px 0 14px;
+    border-radius: 999px;
+    background: var(--surface);
+    box-shadow: var(--shadow-sm), inset 0 0 0 1px var(--line);
+    font-size: 15px;
+    transition:
+      transform 0.4s var(--ease),
+      box-shadow 0.4s var(--ease);
+  }
+  .chip:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow), inset 0 0 0 1px var(--line);
+  }
+  .chip :global(svg) {
+    width: 17px;
+    height: 17px;
+    color: var(--muted);
+  }
+</style>
