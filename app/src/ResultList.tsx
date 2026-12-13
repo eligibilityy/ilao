@@ -62,7 +62,14 @@ function Row({
       <span className="title">{row.title}</span>
       {row.subtitle && <span className="subtitle">{row.subtitle}</span>}
       {hints ? (
-        <span className="row-hints">{hints}</span>
+        <span className="row-hints">
+          {row.accessories
+            .filter((a) => a.type === "countdown")
+            .map((a, i) => (
+              <AccessoryView key={i} accessory={a} />
+            ))}
+          {hints}
+        </span>
       ) : (
         (row.accessories.length > 0 || row.keyword || row.source) && (
           <span className="accessories">
