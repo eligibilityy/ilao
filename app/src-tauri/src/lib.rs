@@ -1,4 +1,5 @@
 mod busy_file;
+mod delivery;
 mod frecency_file;
 mod image_files;
 mod log_file;
@@ -121,7 +122,7 @@ fn tell_failed(app: &AppHandle, target: String) -> impl FnOnce() + Send + 'stati
 
 fn deliver_on_main_thread(app: &AppHandle) -> Deliver {
     let app = app.clone();
-    Arc::new(move |input| dispatch_on_main_thread(&app, input))
+    delivery::queued(move |input| dispatch_on_main_thread(&app, input))
 }
 
 fn apply(app: &AppHandle, effect: Effect) {
