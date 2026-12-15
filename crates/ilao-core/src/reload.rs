@@ -19,12 +19,14 @@ impl Launcher {
                     Some(index) => {
                         self.plugins[index] = plugin;
                         self.drop_working_toasts(&id);
-                        self.reopen_view_of(index);
                     }
                     None => self.plugins.push(plugin),
                 }
                 self.delivered_settings.remove(&id);
                 let mut effects = self.send_plugin_settings();
+                if let Some(index) = self.plugin_index(&id) {
+                    self.reopen_view_of(index);
+                }
                 effects.extend(self.follow_command_hotkeys());
                 self.settings_changed();
                 effects

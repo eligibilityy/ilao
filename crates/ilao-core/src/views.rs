@@ -233,6 +233,17 @@ impl Launcher {
         }
     }
 
+    pub(crate) fn forget_typed_passwords(&mut self) {
+        for view in &mut self.views {
+            if let Some(form) = &mut view.form {
+                form.forget_passwords();
+            }
+            if let Some(settings) = &mut view.settings {
+                settings.stop_editing_password();
+            }
+        }
+    }
+
     pub(crate) fn reopen_view_of(&mut self, plugin: usize) {
         while self.views.last().is_some_and(|v| v.plugin == plugin && v.pushed.is_some()) {
             self.views.pop();

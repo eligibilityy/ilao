@@ -17,8 +17,8 @@ pub fn read(path: &Path) -> Passwords {
     });
     let mut passwords = Passwords::new();
     for (plugin, settings) in encrypted {
-        for (setting, encrypted) in settings {
-            match decrypted(&encrypted) {
+        for (setting, password) in settings {
+            match decrypted(&password) {
                 Some(password) => {
                     passwords.entry(plugin.clone()).or_default().insert(setting, password);
                 }
@@ -46,10 +46,15 @@ pub fn save(path: &Path, plugin: &str, setting: &str, password: Option<&Password
 
 fn read_encrypted(path: &Path) -> io::Result<Encrypted> {
     match read_when_free(path) {
-        Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_else(|_| {
-            log::warn!("{} isn't what ilao wrote, so its passwords count as empty", path.display());
-            Encrypted::new()
-        })),
+        Ok(bytes) => match serde_json::from_slice(&bytes) {
+            Ok(encrypted) => Ok(encrypted),
+            Err(_) => {
+                let damaged = path.with_extension("damaged.json");
+                log::warn!("{} isn't what ilao wrote, so it was renamed to {}", path.display(), damaged.display());
+                fs::rename(path, &damaged)?;
+                Ok(Encrypted::new())
+            }
+        },
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Encrypted::new()),
         Err(e) => Err(e),
     }
@@ -117,7 +122,7 @@ mod tests {
     }
 
     #[test]
-    fn a_file_that_isnt_ilaos_counts_as_empty_and_can_be_saved_over() {
+    fn a_damaged_file_counts_as_empty_and_is_kept_aside() {
         let path = file("broken");
         fs::write(&path, "[").unwrap();
         assert_eq!(read_back(&path), []);
@@ -125,5 +130,6 @@ mod tests {
         save(&path, "github", "token", Some(&Password::new("abc"))).unwrap();
 
         assert_eq!(read_back(&path), [entry("github", "token", "abc")]);
+        assert_eq!(fs::read_to_string(path.with_extension("damaged.json")).unwrap(), "[");
     }
 }

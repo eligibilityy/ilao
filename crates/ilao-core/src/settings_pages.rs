@@ -155,6 +155,10 @@ impl SettingsState {
         self.page().and_then(|c| c.rows.get(row)).map_or(&[], |r| &r.controls)
     }
 
+    pub(crate) fn stop_editing_password(&mut self) {
+        self.editing.take_if(|form| form.has_password());
+    }
+
     pub(crate) fn editing(&self) -> Option<&FormState> {
         self.editing.as_ref()
     }

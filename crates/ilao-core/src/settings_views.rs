@@ -1,11 +1,10 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{Arc, Mutex},
 };
 
 use crate::{
     Icon, MetadataEntry, Password, StartAtLogin, Symbol, icons,
-    passwords::setting_key,
     protocol::{
         ActionRun, ActionSpec, Answer, AppFolder, CommandMode, CommandSpec, FallbackSpec, FieldValue, Manifest,
         Permission, Plugin, Request, ResultSpec, SettingKind, SettingSpec, SettingValue, SettingValues, ViewAnswer,
@@ -30,7 +29,7 @@ pub(crate) struct SettingsSnapshot {
     pub windows_themes: Vec<Colors>,
     pub start_at_login: StartAtLogin,
     pub lost_hotkeys: BTreeMap<String, Option<String>>,
-    pub passwords_set: Vec<String>,
+    pub passwords_set: BTreeSet<(String, String)>,
 }
 
 #[derive(Debug, Clone)]
@@ -54,6 +53,7 @@ const PLUGINS_FOLDER: &str = "plugins-folder";
 const THEMES_FOLDER: &str = "themes-folder";
 const RESET: &str = "reset";
 const REMOVE_HOTKEY: &str = "remove-hotkey";
+const CLEAR_PASSWORD: &str = "clear-password";
 const CREDITS: &[(&str, &str, &str)] = &[
     ("fend", "Calculator", "https://github.com/printfn/fend"),
     ("Frankfurter", "Exchange rates", "https://frankfurter.dev"),
@@ -101,13 +101,12 @@ impl SettingsPlugin {
             }
             (SAVE, Some(RowId::Setting(plugin, setting))) => {
                 let Some(spec) = snapshot.setting(plugin, setting) else { return Answer::Now(vec![]) };
-                if spec.kind.is_password() {
-                    return match text(entered) {
-                        typed if typed.is_empty() => Answer::Now(vec![]),
-                        typed => Answer::Now(vec![password_change(plugin, setting, Some(Password::new(typed)))]),
-                    };
+                match text(entered.clone()) {
+                    _ if !spec.kind.is_password() => entered_value(spec, entered.as_ref())
+                        .map(|value| with_plugin_value(snapshot, plugin, setting, value)),
+                    typed if typed.is_empty() => return Answer::Now(vec![]),
+                    typed => Ok(password_change(plugin, setting, Some(Password::new(typed)))),
                 }
-                entered_value(spec, entered.as_ref()).map(|value| with_plugin_value(snapshot, plugin, setting, value))
             }
             (CHOOSE, _) if id == FOLLOW_WINDOWS => Ok(SettingChange::Theme(None)),
             (CHOOSE, Some(RowId::Theme(file))) => Ok(SettingChange::Theme(Some(file.into()))),
@@ -132,11 +131,9 @@ impl SettingsPlugin {
             (REMOVE_HOTKEY, Some(RowId::Command(plugin, command))) => {
                 Ok(SettingChange::CommandHotkey { command: command_key(plugin, command), hotkey: None })
             }
+            (CLEAR_PASSWORD, Some(RowId::Setting(plugin, setting))) => Ok(password_change(plugin, setting, None)),
             (RESET, Some(RowId::Setting(plugin, setting))) => {
                 let Some(spec) = snapshot.setting(plugin, setting) else { return Answer::Now(vec![]) };
-                if spec.kind.is_password() {
-                    return Answer::Now(vec![password_change(plugin, setting, None)]);
-                }
                 Ok(with_plugin_value(snapshot, plugin, setting, settings::default_of(spec)))
             }
             _ => return Answer::Now(vec![]),
@@ -271,8 +268,8 @@ fn with_plugin_value(snapshot: &SettingsSnapshot, plugin: &str, setting: &str, v
     SettingChange::PluginSettings { plugin: plugin.into(), values }
 }
 
-fn password_change(plugin: &str, setting: &str, password: Option<Password>) -> Request {
-    Request::ChangeSetting(SettingChange::Password { plugin: plugin.into(), setting: setting.into(), password })
+fn password_change(plugin: &str, setting: &str, password: Option<Password>) -> SettingChange {
+    SettingChange::Password { plugin: plugin.into(), setting: setting.into(), password }
 }
 
 fn written(value: &SettingValue) -> String {
@@ -383,7 +380,7 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
     for spec in &manifest.settings {
         let row_id = format!("setting/{id}/{}", spec.id);
         let value = values.get(&spec.id).cloned().unwrap_or_else(|| settings::default_of(spec));
-        let password_set = spec.kind.is_password() && snapshot.passwords_set.contains(&setting_key(id, &spec.id));
+        let password_set = spec.kind.is_password() && snapshot.passwords_set.contains(&(id.clone(), spec.id.clone()));
         let control = match &spec.kind {
             SettingKind::Checkbox { .. } => switch(&row_id, value == SettingValue::Checked(true)),
             SettingKind::Dropdown { options } => Control::new(
@@ -420,7 +417,7 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
             actions.push(ActionSpec::new(RESET, "Reset to Default").with_icon(Symbol::Restart));
         }
         if password_set {
-            actions.push(ActionSpec::new(RESET, &format!("Clear {}", spec.title)).with_icon(Symbol::CircleX));
+            actions.push(ActionSpec::new(CLEAR_PASSWORD, &format!("Clear {}", spec.title)).with_icon(Symbol::CircleX));
         }
         let setting = row(&row_id, &spec.title, &label, Some(Icon::symbol(Symbol::Settings)), vec![control]);
         rows.push(under(SETTINGS, with_actions(setting, actions)));

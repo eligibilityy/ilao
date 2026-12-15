@@ -1,4 +1,7 @@
-use std::{collections::BTreeMap, fmt};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
 
 use crate::{
     Effect, Launcher,
@@ -24,12 +27,7 @@ impl fmt::Debug for Password {
     }
 }
 
-/// Each password setting the user has set, by the Plugin's id and then the setting's.
 pub type Passwords = BTreeMap<String, BTreeMap<String, Password>>;
-
-pub(crate) fn setting_key(plugin: &str, setting: &str) -> String {
-    format!("{plugin}/{setting}")
-}
 
 impl Launcher {
     pub(crate) fn add_passwords(&self, manifest: &Manifest, values: &mut SettingValues) {
@@ -41,11 +39,11 @@ impl Launcher {
         }
     }
 
-    pub(crate) fn passwords_set(&self) -> Vec<String> {
-        let of_plugin = |(plugin, passwords): (&String, &BTreeMap<String, Password>)| -> Vec<String> {
-            passwords.keys().map(|setting| setting_key(plugin, setting)).collect()
+    pub(crate) fn passwords_set(&self) -> BTreeSet<(String, String)> {
+        let each = |(plugin, passwords): (&String, &BTreeMap<String, Password>)| {
+            passwords.keys().map(|setting| (plugin.clone(), setting.clone())).collect::<Vec<_>>()
         };
-        self.passwords.iter().flat_map(of_plugin).collect()
+        self.passwords.iter().flat_map(each).collect()
     }
 
     pub(crate) fn set_password(&mut self, plugin: String, setting: String, password: Option<Password>) -> Vec<Effect> {

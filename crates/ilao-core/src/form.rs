@@ -59,6 +59,16 @@ impl FormState {
         self.edited.insert(id.into(), value);
     }
 
+    pub(crate) fn has_password(&self) -> bool {
+        self.fields.iter().any(|f| f.kind == FieldKind::Password)
+    }
+
+    pub(crate) fn forget_passwords(&mut self) {
+        for field in self.fields.iter().filter(|f| f.kind == FieldKind::Password) {
+            self.edited.remove(&field.id);
+        }
+    }
+
     pub(crate) fn focus(&mut self, index: usize) {
         if index < self.fields.len() {
             self.focused = index;

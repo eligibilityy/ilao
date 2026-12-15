@@ -63,6 +63,7 @@ impl Settings {
         if !value.is_object() {
             return Err("it should hold a JSON object, in { }".into());
         }
+        check_plugins(&value)?;
         let mut settings: Settings = serde_json::from_str(text).map_err(|e| e.to_string())?;
         settings.theme = settings.theme.map(|theme| theme.to_lowercase());
         for hotkey in settings.hotkey.iter().chain(settings.hotkeys.values()) {
@@ -91,6 +92,20 @@ impl Settings {
             None => command.keyword.clone(),
         }
     }
+}
+
+fn check_plugins(file: &serde_json::Value) -> Result<(), String> {
+    let Some(plugins) = file.get("plugins") else { return Ok(()) };
+    let plugins = plugins.as_object().ok_or("\"plugins\" should hold each Plugin's settings by its id, in { }")?;
+    for (id, values) in plugins {
+        let values = values
+            .as_object()
+            .ok_or_else(|| format!("\"{id}\" in \"plugins\" should hold that Plugin's settings, in {{ }}"))?;
+        if let Some((setting, _)) = values.iter().find(|(_, v)| !(v.is_string() || v.is_number() || v.is_boolean())) {
+            return Err(format!("\"{setting}\" of \"{id}\" in \"plugins\" should be text, a number, true or false"));
+        }
+    }
+    Ok(())
 }
 
 pub fn command_key(plugin_id: &str, command_id: &str) -> String {
@@ -368,17 +383,20 @@ impl Launcher {
 
     pub(crate) fn save_changed_settings(&mut self, settings: Settings) -> Vec<Effect> {
         let mut effects = self.adopt(settings);
-        effects.push(self.save_settings());
+        effects.extend(self.save_settings());
         effects
     }
 
-    fn save_settings(&mut self) -> Effect {
-        let text = self.settings_without_passwords().to_file();
+    fn save_settings(&mut self) -> Vec<Effect> {
+        self.settings = self.settings_without_passwords();
+        let mut effects = self.send_plugin_settings();
+        let text = self.settings.to_file();
         self.unread_saves.push(text.clone());
         if self.unread_saves.len() > MOST_UNREAD_SAVES {
             self.unread_saves.remove(0);
         }
-        Effect::SaveSettings { text }
+        effects.push(Effect::SaveSettings { text });
+        effects
     }
 
     fn settings_without_passwords(&self) -> Settings {
@@ -421,7 +439,7 @@ impl Launcher {
             && asked.in_settings_view
         {
             self.settings.hotkey = Some(hotkey);
-            effects.push(self.save_settings());
+            effects.extend(self.save_settings());
         }
         self.settings_changed();
         effects
@@ -462,15 +480,14 @@ impl Launcher {
                 self.delivered_settings.insert(manifest.id, values);
             }
         }
-        let problem = (!problems.is_empty()).then(|| problems.join(". ") + ".");
-        if problem == self.plugin_settings_problem {
+        let new: Vec<String> =
+            problems.iter().filter(|p| !self.plugin_settings_problems.contains(p)).cloned().collect();
+        self.plugin_settings_problems = problems;
+        if new.is_empty() {
             return vec![];
         }
-        self.plugin_settings_problem = problem.clone();
-        problem
-            .map(|message| Effect::Notify { title: "Some Plugin settings can't be used".into(), message })
-            .into_iter()
-            .collect()
+        let message = new.join(". ") + ".";
+        vec![Effect::Notify { title: "Some Plugin settings can't be used".into(), message }]
     }
 
     pub(crate) fn manifest_of(&self, plugin: usize) -> Manifest {

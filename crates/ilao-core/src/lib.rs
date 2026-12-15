@@ -339,7 +339,6 @@ pub enum Effect {
     SaveSettings {
         text: String,
     },
-    /// None forgets it.
     SavePassword {
         plugin: String,
         setting: String,
@@ -841,7 +840,7 @@ pub struct Launcher {
     settings: Settings,
     passwords: Passwords,
     settings_problem: Option<String>,
-    plugin_settings_problem: Option<String>,
+    plugin_settings_problems: Vec<String>,
     unread_saves: Vec<String>,
     delivered_settings: BTreeMap<String, SettingValues>,
     hotkey: settings::HotkeyState,
@@ -898,7 +897,7 @@ impl Launcher {
             settings: Settings::default(),
             passwords: Passwords::new(),
             settings_problem: None,
-            plugin_settings_problem: None,
+            plugin_settings_problems: vec![],
             unread_saves: vec![],
             delivered_settings: BTreeMap::new(),
             hotkey: settings::HotkeyState::default(),
@@ -1122,6 +1121,7 @@ impl Launcher {
         self.close_dropdown();
         self.confirming = None;
         self.toast = None;
+        self.forget_typed_passwords();
         self.abandon_run();
         self.cancel_pending();
         vec![

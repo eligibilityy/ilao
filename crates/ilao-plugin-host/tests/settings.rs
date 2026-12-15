@@ -1166,3 +1166,84 @@ fn a_password_in_the_settings_file_is_reported_and_taken_out_at_the_next_save() 
         assert_eq!(notified(&launcher), told, "told once");
     }
 }
+
+const HAND_WRITTEN: &str = r#"{ "plugins": { "keeper": { "token": "hunter2" } } }"#;
+
+fn change_another_setting(launcher: &mut Harness) {
+    launcher.open_settings_from_tray();
+    go_to(launcher, "Snoop");
+    focus(launcher, "Peek", 2);
+    launcher.press(Key::Space);
+}
+
+#[test]
+fn a_password_put_in_the_wrong_place_by_hand_isnt_shown_in_the_report() {
+    for text in [
+        r#"{ "plugins": { "keeper/token": "hunter2" } }"#,
+        r#"{ "plugins": "hunter2" }"#,
+        r#"{ "plugins": { "keeper": { "token": ["hunter2"] } } }"#,
+    ] {
+        let (mut launcher, _) = with_keeper();
+        launcher.settings_file(text);
+
+        let told = notified(&launcher);
+        assert!(told.contains("mistake") && told.contains("plugins") && !told.contains("hunter2"), "{told}");
+    }
+}
+
+#[test]
+fn a_password_put_back_in_the_settings_file_is_reported_again() {
+    let (mut launcher, _) = with_keeper();
+    launcher.settings_file(HAND_WRITTEN);
+    change_another_setting(&mut launcher);
+    assert_eq!(notified(&launcher).lines().count(), 1);
+
+    launcher.settings_file(HAND_WRITTEN);
+
+    assert_eq!(notified(&launcher).lines().count(), 2);
+}
+
+#[test]
+fn a_password_taken_out_of_the_settings_file_doesnt_come_back_as_text() {
+    let (mut launcher, deliver) = with_keeper();
+    launcher.settings_file(HAND_WRITTEN);
+    change_another_setting(&mut launcher);
+
+    let manifest = KEEPER_MANIFEST.replace("password", "text").replace("ignored", "");
+    let plugin = TypeScriptPlugin::new(serde_json::from_str(&manifest).unwrap(), KEEPER.into(), deliver);
+    launcher.reload(Reload::Loaded(Box::new(plugin)));
+
+    assert_eq!(read_by(&mut launcher, "peek"), ["name: ", "token: "]);
+}
+
+#[test]
+fn a_reloaded_plugins_open_view_is_drawn_with_its_settings() {
+    let (mut launcher, deliver) = with_keeper();
+    launcher.passwords(&[("keeper", "token", SECRET)]);
+    launcher.settings_file(r#"{ "plugins": { "keeper": { "name": "me" } } }"#);
+    read_by(&mut launcher, "peek");
+
+    launcher.reload(Reload::Loaded(Box::new(keeper("keeper", deliver))));
+    launcher.settle();
+
+    assert_eq!(launcher.titles(), ["name: em", BACKWARDS]);
+}
+
+#[test]
+fn a_half_typed_password_is_forgotten_when_the_launcher_hides() {
+    let (mut launcher, _) = with_keeper();
+    launcher.no_settings_file();
+    open_keeper(&mut launcher);
+    focus(&mut launcher, "Token", 0);
+    launcher.press(Key::Enter);
+    let field = editing_field(&launcher).id;
+    launcher.fill(&field, FieldValue::text("hunt"));
+
+    launcher.lose_focus();
+    launcher.hotkey();
+
+    assert!(!settings(&launcher).editing);
+    launcher.press(Key::Enter);
+    launcher.press(Key::Enter);
+    assert_eq!(saved_passwords(&launcher), []);
+}
