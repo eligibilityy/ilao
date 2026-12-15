@@ -100,9 +100,7 @@ impl Launcher {
             return vec![];
         }
         let Some(result) = self.acted_on() else { return vec![] };
-        let own_shortcut = |(index, a): &(usize, &crate::protocol::ActionSpec)| {
-            (*index > PRIMARY || is_launchers_own(a)) && a.shortcut.as_ref() == Some(shortcut)
-        };
+        let own_shortcut = |(_, a): &(usize, &crate::protocol::ActionSpec)| a.shortcut.as_ref() == Some(shortcut);
         let launchers_first = result.actions.iter().enumerate().rev().filter(|(_, a)| is_launchers_own(a));
         let plugins = result.actions.iter().enumerate().filter(|(_, a)| !is_launchers_own(a));
         match launchers_first.chain(plugins).find(own_shortcut).map(|(index, _)| index) {

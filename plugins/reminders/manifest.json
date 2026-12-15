@@ -10,7 +10,7 @@
     {
       "id": "reminders",
       "title": "Reminders",
-      "description": "Lists your reminders, to tick one off or add your own.",
+      "description": "Lists your Reminders, to tick one off or add your own.",
       "mode": "view",
       "keyword": "rem"
     }

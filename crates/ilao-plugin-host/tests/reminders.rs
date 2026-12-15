@@ -59,7 +59,7 @@ fn section(title: &str, reminders: &[&str]) -> (String, Vec<String>) {
     (title.into(), reminders.iter().map(|r| r.to_string()).collect())
 }
 
-fn notes_of(launcher: &Harness, title: &str) -> Vec<String> {
+fn accessories_of(launcher: &Harness, title: &str) -> Vec<String> {
     let screen = launcher.screen();
     let row = screen.list().results.iter().find(|r| r.title == title).expect("the reminder");
     let texts = row.accessories.iter().map(|a| match a {
@@ -116,13 +116,75 @@ fn typing_in_the_view_and_pressing_enter_adds_a_reminder() {
 }
 
 #[test]
-fn adding_is_offered_below_the_reminders_that_match() {
-    let (_data, mut launcher) = seeded("match", r#"[{ title: "Buy milk" }, { title: "Call Ada" }]"#);
+fn adding_is_offered_below_open_reminders_that_match_but_above_finished_ones() {
+    let (_data, mut launcher) = seeded(
+        "match",
+        r#"[{ title: "Buy milk" }, { title: "Call Ada" }, { title: "Milk the cow", doneAt: daysAgo(1) }]"#,
+    );
 
     launcher.type_over("milk");
     launcher.settle();
+    assert_eq!(launcher.titles(), ["Buy milk", "Add Reminder \"milk\"", "Milk the cow"]);
 
-    assert_eq!(launcher.titles(), ["Buy milk", "Add Reminder \"milk\""]);
+    launcher.type_over("milk the cow");
+    launcher.settle();
+    launcher.press(Key::Enter);
+    launcher.settle();
+    let open = section("No Date", &["Buy milk", "Call Ada", "milk the cow"]);
+    assert_eq!(sections(&launcher), [open, section("Done", &["Milk the cow"])]);
+}
+
+#[test]
+fn enter_right_after_typing_waits_for_the_new_rows() {
+    let (_data, mut launcher) = seeded("quick", r#"[{ title: "Buy milk" }]"#);
+
+    launcher.type_over("Call Ada");
+    launcher.press(Key::Enter);
+    launcher.settle();
+
+    assert_eq!(sections(&launcher), [section("No Date", &["Buy milk", "Call Ada"])]);
+}
+
+#[test]
+fn a_waiting_enter_is_forgotten_when_the_user_types_on_or_hides() {
+    for hides in [false, true] {
+        let (_data, mut launcher) = seeded(&format!("typed-on-{hides}"), r#"[{ title: "Buy milk" }]"#);
+        launcher.type_over("Call");
+        launcher.press(Key::Enter);
+        if hides {
+            launcher.lose_focus();
+            launcher.hotkey();
+        } else {
+            launcher.type_over("Call Ada");
+        }
+        launcher.settle();
+
+        launcher.type_over("");
+        launcher.settle();
+        assert_eq!(launcher.titles(), ["Buy milk"]);
+    }
+}
+
+#[test]
+fn a_second_enter_doesnt_act_on_the_view_the_first_one_opened() {
+    let (_data, mut launcher) = seeded("double", r#"[{ title: "Buy milk" }]"#);
+    launcher.press(Key::Escape);
+    launcher.type_over("reminders");
+    launcher.settle();
+    launcher.press(Key::Enter);
+    launcher.press(Key::Enter);
+    launcher.settle();
+
+    assert_eq!(sections(&launcher), [section("No Date", &["Buy milk"])]);
+}
+
+#[test]
+fn the_shortcut_for_adding_works_in_the_empty_view_too() {
+    let mut launcher = opened();
+
+    launcher.press_shortcut(Shortcut::ctrl("N"));
+
+    wait_until(&mut launcher, in_form);
 }
 
 #[test]
@@ -173,11 +235,11 @@ fn reminders_are_grouped_by_day_and_sorted_by_date_then_priority() {
             section("Done", &["finished last", "finished first"]),
         ]
     );
-    assert_eq!(notes_of(&launcher, "long ago"), ["Sat 29 Feb 2020"]);
-    assert_eq!(notes_of(&launcher, "yesterday"), ["Yesterday"]);
-    assert_eq!(notes_of(&launcher, "tomorrow, high"), ["High", "Tomorrow"]);
-    assert_eq!(notes_of(&launcher, "today, medium"), ["Medium"]);
-    assert_eq!(notes_of(&launcher, "someday"), [] as [String; 0]);
+    assert_eq!(accessories_of(&launcher, "long ago"), ["Sat 29 Feb 2020"]);
+    assert_eq!(accessories_of(&launcher, "yesterday"), ["Yesterday"]);
+    assert_eq!(accessories_of(&launcher, "tomorrow, high"), ["High", "Tomorrow"]);
+    assert_eq!(accessories_of(&launcher, "today, medium"), ["Medium"]);
+    assert_eq!(accessories_of(&launcher, "someday"), [] as [String; 0]);
 }
 
 #[test]
@@ -228,7 +290,7 @@ fn a_form_adds_a_reminder_with_a_date_and_a_priority() {
 
     assert!(!in_form(&launcher));
     assert_eq!(sections(&launcher), [section("Upcoming", &["Renew passport"])]);
-    assert_eq!(notes_of(&launcher, "Renew passport"), ["High", "Wed 2 Jan 2999"]);
+    assert_eq!(accessories_of(&launcher, "Renew passport"), ["High", "Wed 2 Jan 2999"]);
     assert_eq!(launcher.screen().list().query, "");
 }
 

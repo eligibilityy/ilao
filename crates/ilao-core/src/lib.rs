@@ -937,6 +937,7 @@ impl Launcher {
         }
         if input.is_key() || input.is_click() || input.is_typing() {
             self.toast = None;
+            self.forget_held_enter();
             click_spent = std::mem::take(&mut self.click_spent);
         }
         if let Some(effects) = self.setup_input(&input) {
@@ -960,12 +961,15 @@ impl Launcher {
                     return effects;
                 }
                 let (text, keyword_dropped) = self.without_keyword(text);
-                if keyword_dropped {
-                    return self.set_query(text);
-                }
-                self.query = text;
-                self.select_top();
-                self.search()
+                let effects = if keyword_dropped {
+                    self.set_query(text)
+                } else {
+                    self.query = text;
+                    self.select_top();
+                    self.search()
+                };
+                self.typed_in_view();
+                effects
             }
             Input::Key(key) if self.action_panel.is_some() => self.action_panel_key(key),
             Input::Key(key) if self.dropdown_open() => self.dropdown_key(key),
@@ -1001,7 +1005,7 @@ impl Launcher {
                 self.focus_next_field();
                 vec![]
             }
-            Input::Key(Key::Enter) if self.hold_enter_for_bang() => vec![],
+            Input::Key(Key::Enter) if self.hold_enter_for_bang() || self.hold_enter_for_view() => vec![],
             Input::Key(Key::Enter) => self.run_acted_on(PRIMARY),
             Input::Shortcut(shortcut) => self.shortcut_pressed(&shortcut),
             Input::Key(Key::Escape) if self.in_command_view() => self.go_back(),
@@ -1034,10 +1038,7 @@ impl Launcher {
             Input::LaunchedAgain | Input::TrayClicked => self.show(),
             Input::RootSearchResults { plugin, query, results } => self.answer_arrived(&plugin, query, results),
             Input::RootSearchFailed { plugin, query, failure } => self.root_search_failed(&plugin, query, &failure),
-            Input::ViewResults { plugin, query, list } => {
-                self.view_results_arrived(&plugin, query, list);
-                vec![]
-            }
+            Input::ViewResults { plugin, query, list } => self.view_results_arrived(&plugin, query, list),
             Input::ViewFailed { plugin, query, failure } => {
                 self.view_failed(&plugin, query, &failure);
                 vec![]
@@ -1128,6 +1129,7 @@ impl Launcher {
         self.confirming = None;
         self.toast = None;
         self.forget_typed_passwords();
+        self.forget_held_enter();
         self.abandon_run();
         self.cancel_pending();
         vec![

@@ -89,6 +89,7 @@ function Control({
           {...common}
           className="form-input"
           type={kind.type}
+          max={kind.type === "date" ? "9999-12-31" : undefined}
           placeholder={field.placeholder ?? undefined}
           value={text}
           onChange={(e) => typed(e.target.value)}

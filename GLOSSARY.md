@@ -88,6 +88,10 @@ _Avoid_: Bookmark, alias
 Anything listed in the Windows Start menu's "All apps" (desktop programs and Store apps alike), under the name and icon Windows shows there, plus any program the user pinned to the taskbar or put a shortcut to on the Desktop.
 _Avoid_: Program, application, shortcut
 
+**Reminder**:
+Something the user has to do, with perhaps a due day and a priority. It only waits in its list: unlike a **Countdown Timer**, it never alerts.
+_Avoid_: To-do, task
+
 **Snippet**:
 A saved piece of text the user finds in the launcher and pastes into the app they were using.
 _Avoid_: Template, text expansion, macro

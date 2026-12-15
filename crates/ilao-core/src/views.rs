@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    CommandView, Effect, Form, Key, Launcher, Layout, RootResult, Section, Source, Timer, Toast, View,
+    CommandView, Effect, Form, Key, Launcher, Layout, PRIMARY, RootResult, Section, Source, Timer, Toast, View,
     actions::BUSY_AFTER,
     dropdown::ViewDropdown,
     form::FormState,
@@ -33,6 +33,8 @@ pub(crate) struct OpenView {
     pub(crate) asking: Option<Asking>,
     pushed: Option<u32>,
     answered: Option<QueryId>,
+    typed: Option<QueryId>,
+    enter_held: bool,
     returned_to: bool,
     stays_on_top: bool,
 }
@@ -58,6 +60,8 @@ impl OpenView {
             asking: None,
             pushed: None,
             answered: None,
+            typed: None,
+            enter_held: false,
             returned_to: false,
             stays_on_top: false,
         }
@@ -76,6 +80,7 @@ impl OpenView {
         self.empty = None;
         self.dropdown = None;
         (self.filtering, self.loading, self.may_find_more, self.answered) = (false, false, true, None);
+        (self.typed, self.enter_held) = (None, false);
     }
 }
 
@@ -252,9 +257,32 @@ impl Launcher {
         vec![]
     }
 
-    pub(crate) fn view_results_arrived(&mut self, plugin_id: &str, query: QueryId, list: ViewSpec) {
-        if self.answers_open_view(plugin_id, query) {
-            self.view_list_arrived(query, list);
+    pub(crate) fn view_results_arrived(&mut self, plugin_id: &str, query: QueryId, list: ViewSpec) -> Vec<Effect> {
+        if !self.answers_open_view(plugin_id, query) {
+            return vec![];
+        }
+        self.view_list_arrived(query, list);
+        let view = self.views.last_mut().expect("an open View");
+        view.typed = None;
+        if std::mem::take(&mut view.enter_held) { self.run_acted_on(PRIMARY) } else { vec![] }
+    }
+
+    pub(crate) fn typed_in_view(&mut self) {
+        let query = self.view_query;
+        if let Some(view) = self.views.last_mut() {
+            view.typed = query.filter(|_| view.answered != query);
+        }
+    }
+
+    pub(crate) fn hold_enter_for_view(&mut self) -> bool {
+        let Some(view) = self.views.last_mut().filter(|v| v.typed.is_some()) else { return false };
+        view.enter_held = true;
+        true
+    }
+
+    pub(crate) fn forget_held_enter(&mut self) {
+        if let Some(view) = self.views.last_mut() {
+            view.enter_held = false;
         }
     }
 

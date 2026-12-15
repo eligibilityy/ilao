@@ -60,6 +60,16 @@ fn an_empty_root_search_has_no_fallback_commands() {
 }
 
 #[test]
+fn spaces_alone_get_no_fallback_commands() {
+    let web = WebSearch::default();
+    let mut launcher = launcher_with(&web);
+    launcher.hotkey();
+    launcher.type_text("  ");
+
+    assert!(!launcher.titles().iter().any(|t| t.starts_with("Search the Web")));
+}
+
+#[test]
 fn a_fallback_command_runs_with_the_whole_query() {
     let web = WebSearch::default();
     let mut launcher = launcher_with(&web);

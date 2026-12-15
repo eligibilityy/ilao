@@ -11,10 +11,22 @@ import {
   pop,
   setQuery,
   showToast,
+  useEffect,
   useState,
 } from "@ilao/api";
 import { dayFromToday, dayTitle } from "./days.ts";
-import { type Details, type Priority, type Reminder, added, changed, inSections, load, save } from "./reminders.ts";
+import {
+  type Details,
+  type Priority,
+  type Reminder,
+  type Section,
+  added,
+  changed,
+  inSections,
+  isDone,
+  loadUnexpired,
+  save,
+} from "./reminders.ts";
 
 const PRIORITIES: Record<Priority, { title: string; color: string }> = {
   high: { title: "High", color: "#e5484d" },
@@ -34,10 +46,11 @@ function matches(reminder: Reminder, search: string): boolean {
     .every((word) => title.includes(word));
 }
 
-function accessories({ due, priority, doneAt }: Reminder): Accessory[] {
+function accessories(reminder: Reminder): Accessory[] {
+  const { due, priority } = reminder;
   const shown: Accessory[] = [];
   if (priority) shown.push({ type: "tag", text: PRIORITIES[priority].title, color: PRIORITIES[priority].color });
-  if (due && (doneAt !== undefined || due !== dayFromToday(0))) shown.push({ type: "text", text: dayTitle(due) });
+  if (due && (isDone(reminder) || due !== dayFromToday(0))) shown.push({ type: "text", text: dayTitle(due) });
   return shown;
 }
 
@@ -96,18 +109,21 @@ function ReminderForm({
 }
 
 function Reminders() {
-  const [reminders, setReminders] = useState(load);
+  const [reminders, setReminders] = useState(loadUnexpired);
   const [search, setSearch] = useState("");
   const typed = search.trim();
-  const update = (change: (reminders: Reminder[]) => Reminder[]) => setReminders(save(change(load())));
+  useEffect(() => {
+    save(reminders);
+  }, []);
+  const update = (change: (reminders: Reminder[]) => Reminder[]) => setReminders(save(change(loadUnexpired())));
   const add = (details: Details) => {
     update((all) => added(all, details));
     setQuery("");
     showToast({ style: "done", title: "Reminder added" });
   };
-  const tick = ({ id, doneAt }: Reminder) => {
-    const done = doneAt === undefined;
-    update((all) => changed(all, id, { doneAt: done ? Date.now() : undefined }));
+  const tick = (reminder: Reminder) => {
+    const done = !isDone(reminder);
+    update((all) => changed(all, reminder.id, { doneAt: done ? Date.now() : undefined }));
     showToast({ style: "done", title: done ? "Reminder done" : "Reminder brought back" });
   };
   const addWithDetails = (
@@ -119,6 +135,48 @@ function Reminders() {
     />
   );
   const shown = typed ? reminders.filter((reminder) => matches(reminder, typed)) : reminders;
+  const { open, done } = inSections(shown);
+  const drawn = ({ title, reminders }: Section) => (
+    <List.Section key={title} title={title}>
+      {reminders.map((reminder) => (
+        <List.Item
+          key={reminder.id}
+          id={isDone(reminder) ? `done-${reminder.id}` : reminder.id}
+          title={reminder.title}
+          icon={isDone(reminder) ? DONE : OPEN}
+          accessories={accessories(reminder)}
+          actions={
+            <ActionPanel>
+              <Action
+                title={isDone(reminder) ? "Bring Back" : "Mark as Done"}
+                icon={{ type: "symbol", symbol: isDone(reminder) ? "restart" : "circleCheck" }}
+                onAction={() => tick(reminder)}
+              />
+              <Action.Push
+                title="Edit Reminder"
+                icon={{ type: "symbol", symbol: "pencil" }}
+                shortcut={{ ctrl: true, shift: false, alt: false, key: "E" }}
+                target={
+                  <ReminderForm
+                    reminder={reminder}
+                    onSave={(details) => update((all) => changed(all, reminder.id, details))}
+                  />
+                }
+              />
+              {addWithDetails}
+              <Action
+                title="Delete Reminder"
+                icon={{ type: "symbol", symbol: "trash" }}
+                shortcut={{ ctrl: true, shift: true, alt: false, key: "X" }}
+                confirm={{ title: `Delete "${reminder.title}"?`, confirmTitle: "Delete" }}
+                onAction={() => update((all) => all.filter((r) => r.id !== reminder.id))}
+              />
+            </ActionPanel>
+          }
+        />
+      ))}
+    </List.Section>
+  );
 
   return (
     <List onSearchTextChange={setSearch} searchBarPlaceholder="Search or add a reminder…">
@@ -127,47 +185,7 @@ function Reminders() {
         description="Type one and press Enter to add it"
         actions={<ActionPanel>{addWithDetails}</ActionPanel>}
       />
-      {inSections(shown).map(({ title, reminders }) => (
-        <List.Section key={title} title={title}>
-          {reminders.map((reminder) => (
-            <List.Item
-              key={reminder.id}
-              id={reminder.doneAt === undefined ? reminder.id : `done-${reminder.id}`}
-              title={reminder.title}
-              icon={reminder.doneAt === undefined ? OPEN : DONE}
-              accessories={accessories(reminder)}
-              actions={
-                <ActionPanel>
-                  <Action
-                    title={reminder.doneAt === undefined ? "Mark as Done" : "Bring Back"}
-                    icon={{ type: "symbol", symbol: reminder.doneAt === undefined ? "circleCheck" : "restart" }}
-                    onAction={() => tick(reminder)}
-                  />
-                  <Action.Push
-                    title="Edit Reminder"
-                    icon={{ type: "symbol", symbol: "pencil" }}
-                    shortcut={{ ctrl: true, shift: false, alt: false, key: "E" }}
-                    target={
-                      <ReminderForm
-                        reminder={reminder}
-                        onSave={(details) => update((all) => changed(all, reminder.id, details))}
-                      />
-                    }
-                  />
-                  {addWithDetails}
-                  <Action
-                    title="Delete Reminder"
-                    icon={{ type: "symbol", symbol: "trash" }}
-                    shortcut={{ ctrl: true, shift: true, alt: false, key: "X" }}
-                    confirm={{ title: `Delete "${reminder.title}"?`, confirmTitle: "Delete" }}
-                    onAction={() => update((all) => all.filter((r) => r.id !== reminder.id))}
-                  />
-                </ActionPanel>
-              }
-            />
-          ))}
-        </List.Section>
-      ))}
+      {open.map(drawn)}
       {typed && (
         <List.Section title="New">
           <List.Item
@@ -183,6 +201,7 @@ function Reminders() {
           />
         </List.Section>
       )}
+      {drawn(done)}
     </List>
   );
 }
@@ -190,7 +209,7 @@ function Reminders() {
 function addReminder(query: string) {
   const title = query.trim();
   if (!title) return;
-  save(added(load(), { title }));
+  save(added(loadUnexpired(), { title }));
   hud(`Reminder added: ${title}`);
 }
 

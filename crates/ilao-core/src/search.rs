@@ -323,7 +323,7 @@ impl Launcher {
     }
 
     fn fallbacks(&self) -> Vec<RootResult> {
-        if self.query.is_empty() {
+        if self.query.trim().is_empty() {
             return vec![];
         }
         let one_word = !self.query.trim().contains(char::is_whitespace);
