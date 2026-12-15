@@ -1,17 +1,13 @@
-use std::{cell::RefCell, thread, time::Duration};
+use std::{cell::RefCell, thread};
 
 use ilao_core::Copied;
 use windows::{
     Win32::{
-        Foundation::{HGLOBAL, HWND, LPARAM, LRESULT, WPARAM},
+        Foundation::{HWND, LPARAM, LRESULT, WPARAM},
         Graphics::Gdi::{BI_BITFIELDS, BI_RGB, BITMAPINFOHEADER},
         System::{
-            DataExchange::{
-                AddClipboardFormatListener, CloseClipboard, GetClipboardData, IsClipboardFormatAvailable,
-                OpenClipboard, RegisterClipboardFormatW,
-            },
+            DataExchange::{AddClipboardFormatListener, GetClipboardData},
             LibraryLoader::GetModuleHandleW,
-            Memory::{GlobalLock, GlobalSize, GlobalUnlock},
         },
         UI::{
             Shell::{DragQueryFileW, HDROP},
@@ -24,7 +20,7 @@ use windows::{
     core::{PCWSTR, w},
 };
 
-use crate::clipboard::{CF_DIB, CF_HDROP, CF_UNICODETEXT};
+use crate::clipboard::{CF_DIB, CF_HDROP, excluded, text, while_open, with_bytes};
 
 type OnCopy = Box<dyn Fn(Copied)>;
 
@@ -95,48 +91,7 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
 }
 
 fn read(window: HWND) -> Option<Copied> {
-    let mut attempts_left = 5;
-    // SAFETY: plain Win32 call; closed again below.
-    while unsafe { OpenClipboard(Some(window)) }.is_err() {
-        if attempts_left == 0 {
-            return None;
-        }
-        attempts_left -= 1;
-        thread::sleep(Duration::from_millis(20));
-    }
-    let copied = if excluded() { None } else { files().or_else(text).or_else(image) };
-    // SAFETY: the clipboard is open.
-    unsafe {
-        let _ = CloseClipboard();
-    }
-    copied
-}
-
-fn excluded() -> bool {
-    // SAFETY: plain Win32 calls on the open clipboard, with static strings.
-    unsafe {
-        let marked = |name: PCWSTR| IsClipboardFormatAvailable(RegisterClipboardFormatW(name)).is_ok();
-        if marked(w!("ExcludeClipboardContentFromMonitorProcessing")) || marked(w!("Clipboard Viewer Ignore")) {
-            return true;
-        }
-        let history = RegisterClipboardFormatW(w!("CanIncludeInClipboardHistory"));
-        with_bytes(history, |bytes| bytes.get(..4) == Some(&[0, 0, 0, 0])).unwrap_or(false)
-    }
-}
-
-fn with_bytes<T>(format: u32, read: impl FnOnce(&[u8]) -> T) -> Option<T> {
-    // SAFETY: the clipboard is open, and the block is read only within its size while
-    // locked.
-    unsafe {
-        let block = HGLOBAL(GetClipboardData(format).ok()?.0);
-        let start = GlobalLock(block) as *const u8;
-        if start.is_null() {
-            return None;
-        }
-        let result = read(std::slice::from_raw_parts(start, GlobalSize(block)));
-        let _ = GlobalUnlock(block);
-        Some(result)
-    }
+    while_open(Some(window), || if excluded() { None } else { files().or_else(copied_text).or_else(image) }).flatten()
 }
 
 fn files() -> Option<Copied> {
@@ -155,12 +110,8 @@ fn files() -> Option<Copied> {
     }
 }
 
-fn text() -> Option<Copied> {
-    let text = with_bytes(CF_UNICODETEXT, |bytes| {
-        let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|&pair| u16::from_le_bytes(pair)).collect();
-        String::from_utf16_lossy(units.split(|&u| u == 0).next().unwrap_or_default())
-    })?;
-    (!text.trim().is_empty()).then_some(Copied::Text { text })
+fn copied_text() -> Option<Copied> {
+    text().filter(|text| !text.trim().is_empty()).map(|text| Copied::Text { text })
 }
 
 fn image() -> Option<Copied> {
@@ -216,7 +167,7 @@ fn png_of_dib(dib: &[u8]) -> Option<Copied> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc;
+    use std::{sync::mpsc, time::Duration};
 
     use super::*;
 

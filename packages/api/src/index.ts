@@ -73,6 +73,14 @@ export function copy(text: string): void {
   __ilao.copy(text);
 }
 
+/**
+ * Needs the `clipboard-read` Permission. The text on the clipboard now, or `undefined` if it holds none
+ * or an app asked for it to be kept out of clipboard history, as password managers do.
+ */
+export function readClipboard(): string | undefined {
+  return __ilao.readClipboard();
+}
+
 export function setQuery(text: string): void {
   __ilao.setQuery(text);
 }

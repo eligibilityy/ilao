@@ -67,7 +67,16 @@ A Result or Action may have an `icon`: an `app`, a `file`, an `image`, an `emoji
 { type: "symbol", symbol: "clipboard", color: "#8e4ec6" }
 ```
 
-Give every Action an icon; the built-in Plugins all do. `Action.Paste`, `Action.CopyToClipboard` and `Action.SubmitForm` bring their own (`clipboardPaste`, `copy` and `check`), which an `icon` prop replaces.
+Give every Action an icon; the built-in Plugins all do. `Action.Paste`, `Action.CopyToClipboard`, `Action.Open`, `Action.OpenInBrowser` and `Action.SubmitForm` bring their own (`clipboardPaste`, `copy`, `externalLink`, `globe` and `check`), which an `icon` prop replaces.
+
+`Action.Open` opens its `target`: a file, a folder, or an address with any scheme Windows handles. `Action.OpenInBrowser` takes a `url` and only opens `http` and `https` addresses, so use it for an address that came from elsewhere, such as a web answer. Both need the `open` Permission.
+
+```tsx
+<ActionPanel>
+  <Action.OpenInBrowser url={issue.url} />
+  <Action.Open title="Open Log" target={issue.logFile} />
+</ActionPanel>
+```
 
 A `brand` icon is a one-colour logo: its SVG `path` (24×24) and its `color`, drawn white on a tile of that colour. The Bangs Plugin takes its logos from [simple-icons](https://simpleicons.org), importing only the ones it uses:
 
@@ -202,6 +211,10 @@ The loading bar shows by itself while the open View has a request running, once 
 
 - An answer for a View that has closed changes nothing the user sees. If a request fails in an open View and the Plugin doesn't catch it, a toast says so and the View stays as it was.
 - An Action goes on to its end after the user presses Esc, types or closes the launcher: it can still store things, copy, open, use `system`, and show a HUD or a toast. By then it can't change what the launcher shows (`push`, `pop`, `setQuery`) or paste, since the user may be in another app. A Command run from Root Search still finishes its own work, but nothing it asks of the launcher happens, except its toasts.
+
+## Reading the clipboard
+
+With the `clipboard-read` Permission, `readClipboard()` from `@ilao/api` returns the text on the clipboard now. It returns `undefined` when the clipboard holds no text, such as an image or files, and when the app that put it there asked for it to be kept out of clipboard history, as password managers do. The history itself can't be read. `copy` takes effect once the code that called it has finished, so reading straight after it still gives the old text.
 
 ## Toasts
 

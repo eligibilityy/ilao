@@ -255,6 +255,22 @@ interface ContentActionProps {
   shortcut?: Shortcut;
 }
 
+interface OpenProps {
+  /** A file, a folder, or an address with any scheme Windows handles. */
+  target: string;
+  title?: string;
+  icon?: Icon;
+  shortcut?: Shortcut;
+}
+
+interface OpenInBrowserProps {
+  /** An `http` or `https` address; with any other the Action fails. */
+  url: string;
+  title?: string;
+  icon?: Icon;
+  shortcut?: Shortcut;
+}
+
 interface SubmitFormProps {
   title?: string;
   icon?: Icon;
@@ -273,6 +289,8 @@ interface PushProps {
 export const Action: Component<ActionProps> & {
   Paste: Component<ContentActionProps>;
   CopyToClipboard: Component<ContentActionProps>;
+  Open: Component<OpenProps>;
+  OpenInBrowser: Component<OpenInBrowserProps>;
   SubmitForm: Component<SubmitFormProps>;
   Push: Component<PushProps>;
 } = Object.assign(drawn<ActionProps>("action"), {
@@ -285,7 +303,20 @@ export const Action: Component<ActionProps> & {
   /** Needs the `clipboard-write` Permission. */
   CopyToClipboard: ({ content, title = "Copy to Clipboard", icon = symbol("copy"), ...rest }: ContentActionProps) =>
     jsx(Action as Component<never>, { title, icon, ...rest, onAction: () => __ilao.copy(content) }),
+  /** Needs the `open` Permission. */
+  Open: ({ target, title = "Open", icon = symbol("externalLink"), ...rest }: OpenProps) =>
+    jsx(Action as Component<never>, { title, icon, ...rest, onAction: () => __ilao.open(target) }),
+  /** Needs the `open` Permission. */
+  OpenInBrowser: ({ url, title = "Open in Browser", icon = symbol("globe"), ...rest }: OpenInBrowserProps) =>
+    jsx(Action as Component<never>, { title, icon, ...rest, onAction: () => openInBrowser(url) }),
 });
+
+function openInBrowser(url: string) {
+  if (!/^https?:\/\//i.test(url)) {
+    throw new Error(`Action.OpenInBrowser only opens http and https addresses, not "${url}"`);
+  }
+  __ilao.open(url);
+}
 
 function symbol(name: SymbolName): Icon {
   return { type: "symbol", symbol: name };

@@ -6,12 +6,15 @@ use windows::{
         Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND},
         Graphics::Gdi::{BI_RGB, BITMAPINFOHEADER},
         System::{
-            DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData},
-            Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock},
+            DataExchange::{
+                CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+                RegisterClipboardFormatW, SetClipboardData,
+            },
+            Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock},
         },
         UI::Shell::DROPFILES,
     },
-    core::w,
+    core::{PCWSTR, w},
 };
 
 pub(crate) const CF_UNICODETEXT: u32 = 13;
@@ -35,6 +38,62 @@ pub fn copy_content(ours: isize, content: &ClipboardContent) -> windows::core::R
         }
     };
     put(ours, formats)
+}
+
+pub fn current_text() -> Option<String> {
+    while_open(None, || if excluded() { None } else { text() }).flatten().filter(|text| !text.is_empty())
+}
+
+pub(crate) fn while_open<T>(window: Option<HWND>, read: impl FnOnce() -> T) -> Option<T> {
+    let mut attempts_left = 5;
+    // SAFETY: plain Win32 call; closed again below.
+    while unsafe { OpenClipboard(window) }.is_err() {
+        if attempts_left == 0 {
+            return None;
+        }
+        attempts_left -= 1;
+        thread::sleep(Duration::from_millis(20));
+    }
+    let result = read();
+    // SAFETY: the clipboard is open.
+    unsafe {
+        let _ = CloseClipboard();
+    }
+    Some(result)
+}
+
+pub(crate) fn excluded() -> bool {
+    // SAFETY: plain Win32 calls on the open clipboard, with static strings.
+    unsafe {
+        let marked = |name: PCWSTR| IsClipboardFormatAvailable(RegisterClipboardFormatW(name)).is_ok();
+        if marked(w!("ExcludeClipboardContentFromMonitorProcessing")) || marked(w!("Clipboard Viewer Ignore")) {
+            return true;
+        }
+        let history = RegisterClipboardFormatW(w!("CanIncludeInClipboardHistory"));
+        with_bytes(history, |bytes| bytes.get(..4) == Some(&[0, 0, 0, 0])).unwrap_or(false)
+    }
+}
+
+pub(crate) fn with_bytes<T>(format: u32, read: impl FnOnce(&[u8]) -> T) -> Option<T> {
+    // SAFETY: the clipboard is open, and the block is read only within its size while
+    // locked.
+    unsafe {
+        let block = HGLOBAL(GetClipboardData(format).ok()?.0);
+        let start = GlobalLock(block) as *const u8;
+        if start.is_null() {
+            return None;
+        }
+        let result = read(std::slice::from_raw_parts(start, GlobalSize(block)));
+        let _ = GlobalUnlock(block);
+        Some(result)
+    }
+}
+
+pub(crate) fn text() -> Option<String> {
+    with_bytes(CF_UNICODETEXT, |bytes| {
+        let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|&pair| u16::from_le_bytes(pair)).collect();
+        String::from_utf16_lossy(units.split(|&u| u == 0).next().unwrap_or_default())
+    })
 }
 
 fn put(ours: isize, formats: Vec<(u32, Vec<u8>)>) -> windows::core::Result<()> {
@@ -169,36 +228,13 @@ fn decode_png(png: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
 
 #[cfg(test)]
 mod tests {
-    use windows::Win32::System::{DataExchange::GetClipboardData, Memory::GlobalSize};
-
     use super::*;
-
-    fn clipboard_text() -> Option<String> {
-        // SAFETY: the clipboard is open while its text block is read. The read stays
-        // within the block's size from GlobalSize and stops at the first 0.
-        unsafe {
-            OpenClipboard(None).ok()?;
-            let text = GetClipboardData(CF_UNICODETEXT).ok().and_then(|handle| {
-                let block = HGLOBAL(handle.0);
-                let start = GlobalLock(block) as *const u16;
-                if start.is_null() {
-                    return None;
-                }
-                let units = std::slice::from_raw_parts(start, GlobalSize(block) / size_of::<u16>());
-                let text = String::from_utf16_lossy(units.split(|&u| u == 0).next().unwrap_or_default());
-                let _ = GlobalUnlock(block);
-                Some(text)
-            });
-            let _ = CloseClipboard();
-            text
-        }
-    }
 
     #[test]
     #[ignore = "replaces what's on your clipboard; run with --ignored"]
     fn copied_text_can_be_pasted_back() {
         copy_text(0, "approx. 22.0462262185 lbs → ✓").unwrap();
 
-        assert_eq!(clipboard_text().as_deref(), Some("approx. 22.0462262185 lbs → ✓"));
+        assert_eq!(current_text().as_deref(), Some("approx. 22.0462262185 lbs → ✓"));
     }
 }

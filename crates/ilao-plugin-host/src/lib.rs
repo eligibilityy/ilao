@@ -69,7 +69,7 @@ pub fn load_plugins(
     plugins.push(Box::new(FileSearchPlugin::new(files, deliver.clone())));
     let clipboard_folder = folders.data.as_ref().map(|data| data.join(builtins::clipboard::ID));
     plugins.push(Box::new(builtins::clipboard::ClipboardHistoryPlugin::new(clipboard_folder, deliver.clone())));
-    plugins.extend(desktop_plugins(desktop));
+    plugins.extend(desktop_plugins(desktop.clone()));
     plugins.retain(|p| !replaced(&p.manifest().id));
     let builtin = BUILTIN_TYPESCRIPT.iter().map(|(manifest, source)| {
         let manifest: Manifest = serde_json::from_str(manifest).expect("a Built-in Plugin's manifest is valid");
@@ -84,17 +84,18 @@ pub fn load_plugins(
             problems.push(problem);
             continue;
         }
-        let options = options_for(folders, &network, &manifest.id);
+        let options = options_for(folders, &network, &desktop, &manifest.id);
         plugins.push(Box::new(TypeScriptPlugin::with_options(manifest, source, deliver.clone(), options)));
     }
     let manifests = plugins.iter().map(|p| p.manifest()).collect();
-    let reloader = Reloader { folders: folders.clone(), network, deliver, last_read, manifests };
+    let reloader = Reloader { folders: folders.clone(), network, desktop, deliver, last_read, manifests };
     Loaded { plugins, problems, reloader }
 }
 
-fn options_for(folders: &Folders, network: &Arc<dyn Network>, id: &str) -> Options {
+fn options_for(folders: &Folders, network: &Arc<dyn Network>, desktop: &Arc<dyn Desktop>, id: &str) -> Options {
     Options {
         network: network.clone(),
+        desktop: Some(desktop.clone()),
         data_folder: folders.data.as_ref().map(|data| data.join(id)),
         cache_folder: folders.cache.as_ref().map(|cache| cache.join(id)),
         ..Options::default()
@@ -104,6 +105,7 @@ fn options_for(folders: &Folders, network: &Arc<dyn Network>, id: &str) -> Optio
 pub struct Reloader {
     folders: Folders,
     network: Arc<dyn Network>,
+    desktop: Arc<dyn Desktop>,
     deliver: Deliver,
     last_read: BTreeMap<PathBuf, PluginFiles>,
     manifests: Vec<Manifest>,
@@ -133,7 +135,7 @@ impl Reloader {
         if let Some(problem) = bangs_taken(&self.manifests, &manifest) {
             return Reload::Failed { plugin: id, problem };
         }
-        let options = options_for(&self.folders, &self.network, &manifest.id);
+        let options = options_for(&self.folders, &self.network, &self.desktop, &manifest.id);
         match TypeScriptPlugin::loaded(manifest.clone(), source, self.deliver.clone(), options) {
             Ok(plugin) => {
                 self.manifests.retain(|m| m.id != manifest.id);
@@ -305,4 +307,5 @@ pub trait Desktop: Send + Sync {
     fn work_areas(&self) -> Vec<Rect>;
     fn dark_mode(&self) -> bool;
     fn currency(&self) -> Option<String>;
+    fn clipboard_text(&self) -> Option<String>;
 }

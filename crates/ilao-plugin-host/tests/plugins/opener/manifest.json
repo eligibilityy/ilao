@@ -1,0 +1,7 @@
+{
+  "id": "opener",
+  "name": "Opener",
+  "apiVersion": 1,
+  "commands": [{ "id": "links", "title": "Show Links", "mode": "view", "keyword": "links" }],
+  "permissions": ["open", "clipboard-read"]
+}

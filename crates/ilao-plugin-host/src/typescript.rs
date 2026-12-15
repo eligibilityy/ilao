@@ -26,6 +26,7 @@ use rquickjs::{
 };
 
 use crate::{
+    Desktop,
     network::{HttpRequest, HttpResponse, Network, Offline},
     outbox::Outbox,
     storage::Store,
@@ -50,13 +51,20 @@ impl Default for Limits {
 pub struct Options {
     pub limits: Limits,
     pub network: Arc<dyn Network>,
+    pub desktop: Option<Arc<dyn Desktop>>,
     pub data_folder: Option<PathBuf>,
     pub cache_folder: Option<PathBuf>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { limits: Limits::default(), network: Arc::new(Offline), data_folder: None, cache_folder: None }
+        Self {
+            limits: Limits::default(),
+            network: Arc::new(Offline),
+            desktop: None,
+            data_folder: None,
+            cache_folder: None,
+        }
     }
 }
 
@@ -215,6 +223,7 @@ struct Worker {
     manifest: Manifest,
     source: String,
     deliver: Deliver,
+    desktop: Option<Arc<dyn Desktop>>,
     limits: Limits,
     outbox: Outbox,
     next_id: Rc<Cell<u32>>,
@@ -375,6 +384,7 @@ impl Worker {
             source,
             deliver,
             limits: options.limits,
+            desktop: options.desktop,
             outbox: Outbox::new(options.network, Arc::new(answered)),
             next_id: Rc::default(),
             deadline,
@@ -420,7 +430,7 @@ impl Worker {
         });
         self.start_clock(self.limits.run);
         let definition = context.with(|ctx| {
-            install_api(&ctx, &self.manifest.permissions, &asked, &self.stores)
+            install_api(&ctx, &self.manifest.permissions, &asked, &self.stores, self.desktop.clone())
                 .and_then(|()| load(&ctx, &self.source))
                 .catch(&ctx)
                 .map(|definition| Persistent::save(&ctx, definition))
@@ -1063,7 +1073,13 @@ fn load<'js>(ctx: &Ctx<'js>, source: &str) -> rquickjs::Result<Object<'js>> {
     module.get("default")
 }
 
-fn install_api(ctx: &Ctx<'_>, permissions: &[Permission], asked: &Rc<Asked>, stores: &Stores) -> rquickjs::Result<()> {
+fn install_api(
+    ctx: &Ctx<'_>,
+    permissions: &[Permission],
+    asked: &Rc<Asked>,
+    stores: &Stores,
+    desktop: Option<Arc<dyn Desktop>>,
+) -> rquickjs::Result<()> {
     let api = Object::new(ctx.clone())?;
     let ask = |permission: Option<Permission>, make: fn(String) -> Request| {
         let asked = asked.clone();
@@ -1092,6 +1108,16 @@ fn install_api(ctx: &Ctx<'_>, permissions: &[Permission], asked: &Rc<Asked>, sto
     api.set("setQuery", Function::new(ctx.clone(), ask(None, |text| Request::SetQuery { text }))?)?;
     api.set("paste", Function::new(ctx.clone(), ask(Some(Permission::Paste), |text| Request::Paste { text }))?)?;
     api.set("hud", Function::new(ctx.clone(), ask(None, |message| Request::Hud { message }))?)?;
+    let may_read_clipboard = permissions.contains(&Permission::ClipboardRead);
+    api.set(
+        "readClipboard",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>| -> rquickjs::Result<Option<String>> {
+            if !may_read_clipboard {
+                return Err(Exception::throw_message(&ctx, "missing Permission: clipboard-read"));
+            }
+            Ok(desktop.as_ref().and_then(|d| d.clipboard_text()))
+        })?,
+    )?;
     let (showing, changing) = (asked.clone(), asked.clone());
     api.set(
         "showToast",

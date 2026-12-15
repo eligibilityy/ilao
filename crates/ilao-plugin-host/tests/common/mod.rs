@@ -62,6 +62,7 @@ pub struct DesktopState {
     pub frames: Vec<(u64, Rect)>,
     pub work_areas: Vec<Rect>,
     pub dark: bool,
+    pub clipboard: Option<String>,
 }
 
 impl FakeDesktop {
@@ -112,6 +113,10 @@ impl Desktop for FakeDesktop {
 
     fn currency(&self) -> Option<String> {
         None
+    }
+
+    fn clipboard_text(&self) -> Option<String> {
+        self.state().clipboard.clone()
     }
 }
 

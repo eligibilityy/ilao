@@ -36,7 +36,7 @@ use windows::{
     core::{HSTRING, PCWSTR, PWSTR, w},
 };
 
-use crate::appearance;
+use crate::{appearance, clipboard};
 
 const PERSONALIZE: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 const FRAME_HOST: &str = "applicationframehost.exe";
@@ -91,6 +91,10 @@ impl Desktop for WindowsDesktop {
         let written = unsafe { GetLocaleInfoEx(windows::core::PCWSTR::null(), LOCALE_SINTLSYMBOL, Some(&mut code)) };
         let code = String::from_utf16_lossy(&code[..(written.max(1) - 1) as usize]);
         (code.len() == 3).then_some(code)
+    }
+
+    fn clipboard_text(&self) -> Option<String> {
+        clipboard::current_text()
     }
 }
 
