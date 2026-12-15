@@ -1,0 +1,44 @@
+<svg width="252" height="252" viewBox="0 0 252 252" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<rect width="252" height="252" rx="64" fill="url(#paint0_linear_13_153)"/>
+<rect x="1" y="1" width="250" height="250" rx="63" stroke="white" stroke-opacity="0.39" stroke-width="2"/>
+<use xlink:href="#stroke0_13_153" fill="url(#paint1_linear_13_153)"/>
+<mask id="stroke1_13_153" fill="white">
+<use xlink:href="#stroke0_13_153"/>
+</mask>
+<path d="M126 26C140.31 26 152.861 33.5158 159.931 44.8135C162.537 44.2796 165.236 44 168 44C190.091 44 208 61.9086 208 84C208 86.7639 207.719 89.4623 207.186 92.0684C218.484 99.1375 226 111.69 226 126C226 140.31 218.484 152.861 207.186 159.931C207.719 162.537 208 165.236 208 168C208 190.091 190.091 208 168 208C165.236 208 162.537 207.719 159.931 207.186C152.861 218.484 140.31 226 126 226C111.69 226 99.1375 218.484 92.0684 207.186C89.4623 207.719 86.7639 208 84 208C61.9086 208 44 190.091 44 168C44 165.236 44.2796 162.537 44.8135 159.931C33.5158 152.861 26 140.31 26 126C26 111.69 33.5156 99.1376 44.8135 92.0684C44.2797 89.4623 44 86.7638 44 84C44 61.9086 61.9086 44 84 44C86.7638 44 89.4623 44.2797 92.0684 44.8135C99.1376 33.5156 111.69 26 126 26ZM126.5 54C86.4594 54 54 86.4594 54 126.5C54 166.541 86.4594 199 126.5 199C166.541 199 199 166.541 199 126.5C199 86.4594 166.541 54 126.5 54Z" stroke-width="4" stroke="url(#paint2_linear_13_153)" stroke-opacity="0.22" mask="url(#stroke1_13_153)"/>
+<rect x="99" y="111" width="15" height="30" rx="7.5" fill="url(#paint3_linear_13_153)"/>
+<rect x="100" y="112" width="13" height="28" rx="6.5" stroke-width="2" stroke="url(#paint4_linear_13_153)" stroke-opacity="0.22"/>
+<rect x="139" y="111" width="15" height="30" rx="7.5" fill="url(#paint5_linear_13_153)"/>
+<rect x="140" y="112" width="13" height="28" rx="6.5" stroke-width="2" stroke="url(#paint6_linear_13_153)" stroke-opacity="0.22"/>
+<defs>
+<linearGradient id="paint0_linear_13_153" x1="126" y1="0" x2="126" y2="252" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFAC67"/>
+<stop offset="1" stop-color="#E07F44"/>
+</linearGradient>
+<linearGradient id="paint1_linear_13_153" x1="126" y1="26" x2="126" y2="226" gradientUnits="userSpaceOnUse">
+<stop stop-color="white"/>
+<stop offset="1" stop-color="#FFD6A6"/>
+</linearGradient>
+<linearGradient id="paint2_linear_13_153" x1="126" y1="26" x2="126" y2="226" gradientUnits="userSpaceOnUse">
+<stop stop-color="white"/>
+<stop offset="1" stop-color="#F6F6F6"/>
+</linearGradient>
+<linearGradient id="paint3_linear_13_153" x1="106.5" y1="111" x2="106.5" y2="141" gradientUnits="userSpaceOnUse">
+<stop stop-color="white"/>
+<stop offset="1" stop-color="#FFD6A6"/>
+</linearGradient>
+<linearGradient id="paint4_linear_13_153" x1="106.5" y1="111" x2="106.5" y2="141" gradientUnits="userSpaceOnUse">
+<stop stop-color="white"/>
+<stop offset="1" stop-color="#F6F6F6"/>
+</linearGradient>
+<linearGradient id="paint5_linear_13_153" x1="146.5" y1="111" x2="146.5" y2="141" gradientUnits="userSpaceOnUse">
+<stop stop-color="white"/>
+<stop offset="1" stop-color="#FFD6A6"/>
+</linearGradient>
+<linearGradient id="paint6_linear_13_153" x1="146.5" y1="111" x2="146.5" y2="141" gradientUnits="userSpaceOnUse">
+<stop stop-color="white"/>
+<stop offset="1" stop-color="#F6F6F6"/>
+</linearGradient>
+<path id="stroke0_13_153" d="M126 26C140.31 26 152.861 33.5158 159.931 44.8135C162.537 44.2796 165.236 44 168 44C190.091 44 208 61.9086 208 84C208 86.7639 207.719 89.4623 207.186 92.0684C218.484 99.1375 226 111.69 226 126C226 140.31 218.484 152.861 207.186 159.931C207.719 162.537 208 165.236 208 168C208 190.091 190.091 208 168 208C165.236 208 162.537 207.719 159.931 207.186C152.861 218.484 140.31 226 126 226C111.69 226 99.1375 218.484 92.0684 207.186C89.4623 207.719 86.7639 208 84 208C61.9086 208 44 190.091 44 168C44 165.236 44.2796 162.537 44.8135 159.931C33.5158 152.861 26 140.31 26 126C26 111.69 33.5156 99.1376 44.8135 92.0684C44.2797 89.4623 44 86.7638 44 84C44 61.9086 61.9086 44 84 44C86.7638 44 89.4623 44.2797 92.0684 44.8135C99.1376 33.5156 111.69 26 126 26ZM126.5 54C86.4594 54 54 86.4594 54 126.5C54 166.541 86.4594 199 126.5 199C166.541 199 199 166.541 199 126.5C199 86.4594 166.541 54 126.5 54Z"/>
+</defs>
+</svg>

@@ -5,7 +5,7 @@ import MiniLauncher from "./MiniLauncher.astro";
 <section class="section page features">
   <article class="feature">
     <div class="feature-text" data-reveal>
-      <span class="eyebrow">Clipboard History</span>
+      <span class="eyebrow" style="color: var(--red)">Clipboard History</span>
       <h2>Everything you copied, still there.</h2>
       <p>
         Type <kbd class="kbd">clip</kbd> to see what you copied today: text, links and images. Pick one and ilao
@@ -27,7 +27,7 @@ import MiniLauncher from "./MiniLauncher.astro";
 
   <article class="feature flip">
     <div class="feature-text" data-reveal>
-      <span class="eyebrow">Window Management</span>
+      <span class="eyebrow" style="color: var(--blue)">Window Management</span>
       <h2>Windows where you want them.</h2>
       <p>
         Left half, right half, maximize, center, or the next display. Give the ones you use most a hotkey of their own
@@ -51,7 +51,7 @@ import MiniLauncher from "./MiniLauncher.astro";
 
   <article class="feature">
     <div class="feature-text" data-reveal>
-      <span class="eyebrow">Snippets & Quicklinks</span>
+      <span class="eyebrow" style="color: var(--green)">Snippets & Quicklinks</span>
       <h2>Type less, every day.</h2>
       <p>
         Save the text you write again and again, and paste it from anywhere. Name your folders and sites, and open them
@@ -75,8 +75,8 @@ import MiniLauncher from "./MiniLauncher.astro";
 <style>
   .features {
     display: grid;
-    gap: 40px;
-    padding-top: 32px;
+    gap: 12px;
+    padding-top: 0;
   }
   .feature {
     display: grid;
@@ -91,12 +91,12 @@ import MiniLauncher from "./MiniLauncher.astro";
     order: 2;
   }
   .feature-text {
-    min-width: 0;
     display: grid;
-    gap: 16px;
+    gap: 14px;
+    min-width: 0;
   }
   .feature-text h2 {
-    font-size: clamp(28px, 3.4vw, 38px);
+    font-size: clamp(28px, 3.4vw, 40px);
   }
   .feature-text p {
     color: var(--muted);
@@ -104,6 +104,7 @@ import MiniLauncher from "./MiniLauncher.astro";
   }
   .feature-text .kbd {
     height: 22px;
+    background: var(--bg);
     font-family: var(--mono);
     font-size: 13px;
     vertical-align: 1px;
@@ -120,18 +121,14 @@ import MiniLauncher from "./MiniLauncher.astro";
     max-width: 460px;
     aspect-ratio: 16 / 10;
     overflow: hidden;
-    border: 1px solid var(--line);
     border-radius: 18px;
-    background: linear-gradient(160deg, #eaf2ff, #f6efff);
-    box-shadow: 0 16px 40px rgb(0 0 0 / 0.08);
+    background: #e3ebfa;
   }
   .window {
     position: absolute;
+    border: 1px solid #d5dcea;
     border-radius: 10px;
-    background: var(--surface);
-    box-shadow:
-      0 1px 2px rgb(0 0 0 / 0.06),
-      0 10px 24px rgb(30 40 80 / 0.14);
+    background: var(--bg);
     animation: snap 10s var(--ease) infinite;
   }
   .dots {
@@ -143,7 +140,7 @@ import MiniLauncher from "./MiniLauncher.astro";
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--line);
+    background: var(--soft-strong);
   }
   .steps {
     position: absolute;
@@ -158,14 +155,13 @@ import MiniLauncher from "./MiniLauncher.astro";
     bottom: 0;
     padding: 5px 12px;
     border-radius: 999px;
-    background: rgb(27 27 31 / 0.82);
+    background: var(--ink);
     color: #fff;
     font-size: 12px;
     white-space: nowrap;
     opacity: 0;
     translate: -50% 4px;
     animation: step 10s var(--ease) infinite;
-    backdrop-filter: blur(8px);
   }
   .steps li:nth-child(2) {
     animation-delay: 2.5s;

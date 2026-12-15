@@ -11,7 +11,7 @@ const pillars: { icon: IconName; title: string; text: string }[] = [
 ---
 
 <section id="features" class="section page">
-  <div class="section-head" data-reveal>
+  <div class="section-head center" data-reveal>
     <h2>Made for flow</h2>
     <p>Stay on the keyboard and stay in the work. ilao gets out of the way as fast as it came.</p>
   </div>
@@ -34,7 +34,7 @@ const pillars: { icon: IconName; title: string; text: string }[] = [
   .pillars {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 16px;
+    gap: 12px;
   }
   .pillar {
     display: grid;
@@ -45,18 +45,14 @@ const pillars: { icon: IconName; title: string; text: string }[] = [
     background: var(--soft);
     transition:
       transform 0.5s var(--ease),
-      background-color 0.4s var(--ease),
-      box-shadow 0.5s var(--ease);
+      background-color 0.4s var(--ease);
   }
   .pillar:hover {
-    transform: translateY(-3px);
-    background: var(--surface);
-    box-shadow: var(--shadow);
+    transform: scale(1.015);
+    background: var(--soft-strong);
   }
   .pillar .icon-tile {
-    margin-bottom: 8px;
-    background: var(--surface);
-    box-shadow: var(--shadow-sm);
+    margin-bottom: 10px;
   }
   .pillar p {
     color: var(--muted);

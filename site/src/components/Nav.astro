@@ -1,14 +1,11 @@
 ---
-import { Logo } from "../../../app/src/Logo";
+import logomark from "../assets/logomark.svg?raw";
 import DownloadButton from "./DownloadButton.astro";
 ---
 
 <header class="nav">
   <div class="page nav-inner">
-    <a class="brand" href="/" aria-label="ilao home">
-      <Logo className="brand-logo" />
-      <span>ilao</span>
-    </a>
+    <a class="brand" href="/" aria-label="ilao home" set:html={logomark} />
     <nav class="links" aria-label="Sections">
       <a href="#features">Features</a>
       <a href="#plugins">Plugins</a>
@@ -23,39 +20,33 @@ import DownloadButton from "./DownloadButton.astro";
     position: sticky;
     top: 0;
     z-index: 10;
-    border-bottom: 1px solid transparent;
-    transition:
-      background-color 0.4s var(--ease),
-      border-color 0.4s var(--ease),
-      backdrop-filter 0.4s var(--ease);
+    transition: background-color 0.4s var(--ease);
   }
   .nav:global(.scrolled) {
-    background: rgb(251 251 250 / 0.78);
-    border-color: var(--line);
-    backdrop-filter: saturate(1.6) blur(16px);
+    background: var(--bg);
   }
   .nav-inner {
     display: flex;
     align-items: center;
-    gap: 32px;
-    height: 64px;
+    gap: 28px;
+    height: 68px;
   }
   .brand {
     display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 18px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
+    color: var(--ink);
+    transition: opacity 0.2s var(--ease);
   }
-  .brand :global(.brand-logo) {
-    width: 24px;
+  .brand:hover {
+    opacity: 0.7;
+  }
+  .brand :global(svg) {
+    display: block;
+    width: auto;
     height: 24px;
-    color: var(--brand);
   }
   .links {
     display: flex;
-    gap: 4px;
+    gap: 2px;
     margin-right: auto;
   }
   .links a {

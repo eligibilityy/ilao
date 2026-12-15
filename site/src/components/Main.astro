@@ -1,0 +1,152 @@
+---
+import type { IconName } from "../icons";
+import DownloadButton from "./DownloadButton.astro";
+import Icon from "./Icon.astro";
+
+const features: { icon: IconName; title: string; text: string }[] = [
+  { icon: "search", title: "Apps and files", text: "Type a few letters to open any app or find a file on your PC." },
+  { icon: "clipboard", title: "Clipboard History", text: "Find something you copied earlier and paste it again." },
+  { icon: "calculator", title: "Calculator", text: "Do math and convert units right in the search bar." },
+  { icon: "textCursor", title: "Snippets", text: "Save the text you type often and paste it in a few keystrokes." },
+  { icon: "panels", title: "Window Management", text: "Snap windows into place without reaching for the mouse." },
+  { icon: "puzzle", title: "Plugins", text: "Add what's missing by writing your own in TypeScript." },
+];
+---
+
+<section class="hero page">
+  <img class="logo" src="/icon.svg" alt="ilao" data-reveal />
+    <div class="content">
+          <h1 data-reveal style="--d: 1">The productivity app.</h1>
+  <p class="lede" data-reveal style="--d: 2">
+    ilao is a small and focused app launcher with productivity features. It helps you find and launch apps, search the
+    web, and perform actions quickly.
+  </p>
+    </div>
+<div class="actions">
+        <div class="ctas" data-reveal style="--d: 3">
+    <DownloadButton />
+    <a class="button quiet" href="#try">Try it here <Icon name="play" /></a>
+  </div>
+  <p class="mini" data-reveal style="--d: 4">Free forever.</p>
+</div>
+</section>
+
+<section class="shot" data-reveal style="--d: 4">
+  <picture>
+    <!-- Swaps to your mobile image on screens 768px wide or smaller -->
+    <source
+      media="(max-width: 768px)"
+      srcset="/bg-phone2.png"
+      width="750"
+      height="1334"
+    />
+    <!-- Your existing desktop image -->
+    <img
+      src="/bg.png"
+      width="1440"
+      height="1080"
+      alt="ilao screenshot"
+    />
+  </picture>
+</section>
+
+<section id="features" class="details page">
+  {
+    features.map((f, i) => (
+      <article class="feature" data-reveal style={`--d: ${i % 3}`}>
+        <h2>
+          <Icon name={f.icon} />
+          {f.title}
+        </h2>
+        <p>{f.text}</p>
+      </article>
+    ))
+  }
+</section>
+
+<style>
+  .hero {
+    display: grid;
+    justify-items: start;
+    gap: 24px;
+    padding-block: 56px 56px;
+  }
+  .hero h1 {
+    font-size: 24px;
+    line-height: 1.02;
+  }
+  .lede {
+    max-width: 540px;
+    color: var(--muted);
+    font-size: 18px;
+  }
+  .mini {
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .ctas {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 6px;
+  }
+  .shot {
+    width: min(var(--page) + 96px, 100% - 24px);
+    margin-inline: auto;
+    padding-bottom: 96px;
+  }
+  .logo {
+    width: 64px;
+    height: 64px;
+  }
+  .shot img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: var(--radius);
+  }
+  .content {
+    display: grid;
+    gap: 12px;
+  }
+  .details {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 48px 40px;
+    padding-bottom: 96px;
+  }
+  .feature {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+  }
+  .feature h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  .feature h2 :global(svg) {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+  .feature p {
+    color: var(--muted);
+    font-size: 15px;
+  }
+  @media (max-width: 760px) {
+    .details {
+      grid-template-columns: repeat(2, 1fr);
+      gap: 36px 24px;
+    }
+  }
+  @media (max-width: 480px) {
+    .details {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

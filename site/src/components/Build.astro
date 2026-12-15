@@ -74,16 +74,14 @@ const points = [
     min-width: 0;
     overflow: hidden;
     border-radius: var(--radius);
-    background: var(--surface);
-    box-shadow: var(--shadow), inset 0 0 0 1px var(--line);
+    background: var(--soft);
   }
   .code-bar {
     display: flex;
     align-items: center;
     gap: 14px;
-    height: 42px;
-    padding: 0 16px;
-    border-bottom: 1px solid var(--line);
+    height: 44px;
+    padding: 0 20px;
   }
   .dots {
     display: flex;
@@ -93,7 +91,7 @@ const points = [
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: var(--line);
+    background: var(--soft-strong);
   }
   .file {
     color: var(--faint);
@@ -102,7 +100,7 @@ const points = [
   }
   .code :global(pre) {
     margin: 0;
-    padding: 20px 22px;
+    padding: 4px 24px 24px;
     overflow-x: auto;
     background: transparent !important;
     font-family: var(--mono);
@@ -122,6 +120,7 @@ const points = [
   }
   .points .icon-tile {
     flex: none;
+    background: var(--soft);
   }
   .points h3 {
     margin-bottom: 4px;

@@ -92,11 +92,12 @@
       "version": "0.0.1",
       "dependencies": {
         "@astrojs/react": "^7.1.10",
+        "@coolicons/svg": "^5.5.0",
+        "@fontsource-variable/geist-mono": "^5.3.1",
         "@types/react": "^19.3.3",
         "@types/react-dom": "^19.3.0",
         "allo-font": "^1.2.4",
         "astro": "^7.5.1",
-        "lucide-static": "1.88.0",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
       },
@@ -179,11 +180,15 @@
 
     "@clack/prompts": ["@clack/prompts@1.9.0", "", { "dependencies": { "@clack/core": "1.6.0", "fast-string-width": "^3.0.2", "fast-wrap-ansi": "^0.2.0", "sisteransi": "^2.0.0" } }, "sha512-tEj8X2No2A1c9NDnZECxiiJ8TP3vmFlN9tLlLeSaMqVW4tUmVG2R4qpv/eP4zymWxnymYLkLcIYVV0VcWj3RCQ=="],
 
+    "@coolicons/svg": ["@coolicons/svg@5.5.0", "", {}, "sha512-h0FdhDaQ0cOxadb7KtbGxUzaFeffTRPNELfuTRTZNzy3Rnsa/5bQpuuDbXTwoHnm1BI4up+dyxj+SD6HYCPo/g=="],
+
     "@emnapi/core": ["@emnapi/core@2.0.0-beta.3", "", { "dependencies": { "@emnapi/wasi-threads": "2.2.0", "tslib": "^2.4.0" } }, "sha512-KA+gOBtbifRATmUa/Gpf5C2B2EJ0r4brHUT3XSgACeHREcuiObXH56xd+B3fFsEFbUT04VBEe6MuZiCtMp0tQg=="],
 
     "@emnapi/runtime": ["@emnapi/runtime@1.11.3", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA=="],
 
     "@emnapi/wasi-threads": ["@emnapi/wasi-threads@2.2.0", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-JP7OYH38Q7+pyTAe14raZHLQIK7BDKbdwji+Xi3pcd/6QkJYQH3SX4wu6EplGrGJWRepoNzedfm0G3B9Z4e9Rw=="],
+
+    "@fontsource-variable/geist-mono": ["@fontsource-variable/geist-mono@5.3.1", "", {}, "sha512-v56FPkAweNYp/9XlfU2pTs+8nDAKDuP8VGyXty/95BDJjEuGftAY7sWQ58C7iQF2MXM4rL2zGlpzPDIEGJWebw=="],
 
     "@ilao/api": ["@ilao/api@workspace:packages/api"],
 
