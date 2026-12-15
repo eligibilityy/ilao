@@ -174,6 +174,7 @@ impl Launcher {
     pub(crate) fn go_back(&mut self) -> Vec<Effect> {
         let Some(view) = self.views.pop() else { return vec![] };
         self.abandon_run();
+        self.stop_asking_to_discard();
         if view.asking.is_none() {
             let still_open = if view.pushed.is_some() { 1 + self.pushed().len() } else { 0 };
             self.plugins[view.plugin].close_view(still_open);
@@ -209,6 +210,26 @@ impl Launcher {
             return vec![];
         }
         self.go_back()
+    }
+
+    pub(crate) fn ask_before_losing_form(&mut self) -> Option<Vec<Effect>> {
+        if !self.has_unsaved_form() {
+            return None;
+        }
+        let effects = if self.visible { vec![] } else { self.show() };
+        self.action_panel = None;
+        self.confirming = Some(Confirming::Discard);
+        Some(effects)
+    }
+
+    fn stop_asking_to_discard(&mut self) {
+        self.confirming.take_if(|c| matches!(c, Confirming::Discard));
+    }
+
+    pub(crate) fn submitting_form(&mut self, being_submitted: bool) {
+        if let Some(form) = self.open_form() {
+            form.submitting(being_submitted);
+        }
     }
 
     pub(crate) fn push_view_of(&mut self, plugin: usize, id: u32) -> Vec<Effect> {
@@ -335,6 +356,7 @@ impl Launcher {
         let Some(view) = self.views.last_mut().filter(|v| v.plugin == plugin) else { return };
         view.clear();
         self.results.clear();
+        self.stop_asking_to_discard();
         self.search_view();
     }
 

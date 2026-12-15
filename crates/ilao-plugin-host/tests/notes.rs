@@ -1,7 +1,11 @@
 mod common;
 
+use std::time::Duration;
+
 use common::{AppData, launcher_with_builtins, wait_until};
-use ilao_core::{Accessory, Effect, Key, Layout, Shortcut, ToastKind, View, protocol::FieldValue, testing::Harness};
+use ilao_core::{
+    Accessory, Effect, KEEP_PLACE_FOR, Key, Layout, Shortcut, ToastKind, View, protocol::FieldValue, testing::Harness,
+};
 
 const SEED_MANIFEST: &str = r#"{ "id": "notes", "name": "Seed", "apiVersion": 1,
     "commands": [{ "id": "seed", "title": "Seed" }] }"#;
@@ -355,4 +359,120 @@ fn a_long_note_is_kept_whole() {
     read(&mut launcher);
 
     assert_eq!(markdown(&launcher).lines().count(), 5000);
+}
+
+fn half_written(hotkey: &str) -> Harness {
+    let mut launcher = launcher_with_builtins();
+    launcher.settings_file(&format!(r#"{{ "hotkeys": {{ "{hotkey}": "Ctrl+Shift+J" }} }}"#));
+    launcher.command_hotkey_registered("Ctrl+Shift+J");
+    launcher.hotkey();
+    open(&mut launcher);
+    launcher.press(Key::Enter);
+    wait_until(&mut launcher, in_form);
+    launcher.fill("text", FieldValue::text("Half a thou"));
+    launcher
+}
+
+fn written(launcher: &Harness) -> Option<FieldValue> {
+    launcher.screen().list().form.as_ref().map(|form| form.fields[0].value.clone())
+}
+
+fn asks_to_discard(launcher: &Harness) -> bool {
+    launcher.screen().confirmation.is_some_and(|c| c.title == "Discard what you entered?")
+}
+
+#[test]
+fn opening_settings_or_another_view_asks_before_losing_a_half_written_note() {
+    let mut launcher = half_written("clipboard-history/clipboard-history");
+    launcher.press_shortcut(Shortcut::ctrl(","));
+    assert!(asks_to_discard(&launcher));
+    launcher.press(Key::Escape);
+
+    launcher.lose_focus();
+    launcher.press_command_hotkey("Ctrl+Shift+J");
+    assert!(launcher.screen().visible);
+    assert!(asks_to_discard(&launcher));
+    launcher.press(Key::Escape);
+
+    launcher.lose_focus();
+    launcher.open_settings_from_tray();
+    assert!(asks_to_discard(&launcher));
+    launcher.press(Key::Escape);
+
+    assert_eq!(written(&launcher), Some(FieldValue::text("Half a thou")));
+}
+
+#[test]
+fn a_command_run_by_its_hotkey_leaves_a_half_written_note_alone() {
+    for hotkey in ["system/lock-screen", "system/shut-down"] {
+        let mut launcher = half_written(hotkey);
+        launcher.lose_focus();
+
+        launcher.press_command_hotkey("Ctrl+Shift+J");
+        launcher.settle();
+        if launcher.screen().confirmation.is_some() {
+            launcher.press(Key::Escape);
+        }
+        assert!(!launcher.screen().visible, "{hotkey}");
+
+        launcher.hotkey();
+        assert_eq!(written(&launcher), Some(FieldValue::text("Half a thou")), "{hotkey}");
+    }
+}
+
+#[test]
+fn escape_while_a_note_is_being_saved_does_not_ask() {
+    let mut launcher = half_written("system/lock-screen");
+    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+
+    launcher.press(Key::Escape);
+
+    assert_eq!(launcher.screen().confirmation, None);
+    assert_eq!(written(&launcher), None);
+    launcher.settle();
+    open_again(&mut launcher);
+    assert_eq!(launcher.titles(), ["Half a thou"]);
+}
+
+#[test]
+fn a_note_saved_while_the_launcher_hides_is_not_kept_as_unsaved() {
+    let mut launcher = half_written("system/lock-screen");
+    launcher.press_shortcut(Shortcut::ctrl("Enter"));
+    launcher.lose_focus();
+    launcher.settle();
+
+    launcher.advance(KEEP_PLACE_FOR + Duration::from_secs(1));
+    launcher.hotkey();
+
+    assert_eq!(written(&launcher), None);
+}
+
+fn open_again(launcher: &mut Harness) {
+    launcher.press(Key::Escape);
+    open(launcher);
+}
+
+#[test]
+fn a_note_refused_for_being_empty_is_still_asked_about() {
+    let mut launcher = half_written("system/lock-screen");
+    write(&mut launcher, "  ");
+
+    launcher.press(Key::Escape);
+
+    assert!(asks_to_discard(&launcher));
+}
+
+#[test]
+fn code_within_a_line_is_neither_a_code_block_nor_a_tag() {
+    let (_data, mut launcher) = seeded(
+        "inline-code",
+        r##"[{ text: "```ls``` lists files\n`#include` [x](#top) #हिन्दी\n- one\n    ```\n    #define\n    ```", changed: 1 }]"##,
+    );
+
+    assert_eq!(launcher.titles(), ["```ls``` lists files"]);
+    let tags: Vec<_> = launcher.screen().list().results[0].accessories.clone();
+    assert_eq!(tags[0], Accessory::Tag { text: "#हिन्दी".into(), color: None });
+    assert_eq!(tags.len(), 2);
+    read(&mut launcher);
+    assert!(markdown(&launcher).starts_with("# ```ls``` lists files  \n"), "{}", markdown(&launcher));
 }

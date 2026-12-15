@@ -44,7 +44,7 @@ export function DetailView({ detail }: { detail: Detail | null }) {
   );
 }
 
-export function DetailPage({
+export function FullDetailView({
   detail,
   focusable,
   send,
@@ -63,8 +63,8 @@ export function DetailPage({
   };
   return (
     <section
-      ref={(page) => {
-        if (page) focusable.current = page;
+      ref={(section) => {
+        if (section) focusable.current = section;
       }}
       className="detail wide"
       tabIndex={-1}

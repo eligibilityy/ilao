@@ -34,6 +34,7 @@ pub(crate) struct FormState {
     edited: BTreeMap<String, FieldValue>,
     refused: BTreeMap<String, String>,
     focused: usize,
+    being_submitted: bool,
 }
 
 impl FormState {
@@ -57,6 +58,7 @@ impl FormState {
             (_, value) => value,
         };
         self.refused.remove(id);
+        self.being_submitted = false;
         self.edited.insert(id.into(), value);
     }
 
@@ -72,7 +74,11 @@ impl FormState {
     }
 
     pub(crate) fn has_unsaved(&self) -> bool {
-        self.fields.iter().any(|f| self.value(f) != initial(f))
+        !self.being_submitted && self.fields.iter().any(|f| self.value(f) != initial(f))
+    }
+
+    pub(crate) fn submitting(&mut self, being_submitted: bool) {
+        self.being_submitted = being_submitted;
     }
 
     pub(crate) fn forget_passwords(&mut self) {

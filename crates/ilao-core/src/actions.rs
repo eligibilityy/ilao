@@ -292,6 +292,9 @@ impl Launcher {
             Answer::Now(requests) => self.carry_out(result, requests),
             Answer::Later => {
                 self.abandon_run();
+                if index == PRIMARY && matches!(result.source, Source::ViewResult { .. }) {
+                    self.submitting_form(true);
+                }
                 self.running = Some(Running { id, plugin, result });
                 vec![Effect::StartTimer { timer: Timer::Busy(id), after: BUSY_AFTER }]
             }
@@ -303,6 +306,7 @@ impl Launcher {
         let in_foreground = self.running.take_if(|r| r.id == run && Some(r.plugin) == plugin);
         if in_foreground.is_some() {
             self.busy = false;
+            self.submitting_form(false);
         }
         if !self.settings.enabled(plugin_id) {
             self.take_from_background(plugin, run);
@@ -349,6 +353,7 @@ impl Launcher {
         let plugin = self.plugin_index(plugin_id);
         if self.running.take_if(|r| r.id == run && Some(r.plugin) == plugin).is_some() {
             self.busy = false;
+            self.submitting_form(false);
             self.toast = plugin.map(|p| Toast::failure(&self.plugins[p].manifest().name, failure));
         } else if self.take_from_background(plugin, run).is_none() {
             return;
@@ -402,13 +407,14 @@ impl Launcher {
         let hides = requests.iter().any(hides_launcher);
         let changes_view = requests.iter().any(|r| matches!(r, Request::PushView { .. } | Request::PopView));
         let requests_refresh = requests.contains(&Request::Refresh);
-        if hides {
+        let keeps_form = !in_view && self.has_unsaved_form();
+        if hides && !keeps_form {
             self.leave_command_views();
         }
         let copies =
             requests.iter().any(|r| matches!(r, Request::CopyToClipboard { .. } | Request::CopyContent { .. }));
         let mut hud = copies.then(|| COPIED.to_string());
-        let mut effects = if in_view && !hides { vec![] } else { self.set_query(String::new()) };
+        let mut effects = if (in_view && !hides) || keeps_form { vec![] } else { self.set_query(String::new()) };
         for request in requests {
             if let Some(target) = opened_by(&request) {
                 self.remember_opened(target, &result.row.title);

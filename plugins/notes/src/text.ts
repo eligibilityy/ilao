@@ -1,6 +1,7 @@
-const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
+const FENCE = /^\s*(`{3,}(?=[^`]*$)|~{3,})/;
+const INLINE_CODE = /(`+)[^`]+\1/g;
 const MARKER = /^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)/;
-const TAG = /(?<![\p{L}\p{N}_/&#])#([\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*)/gu;
+const TAG = /(?<![\p{L}\p{M}\p{N}_/&#]|\]\()#([\p{L}\p{M}\p{N}_-]*\p{L}[\p{L}\p{M}\p{N}_-]*)/gu;
 
 interface Line {
   text: string;
@@ -47,7 +48,7 @@ export function previewOf(text: string, words: string[]): string {
 export function tagsOf(text: string): string[] {
   if (!text.includes("#")) return [];
   const prose = linesOf(text).filter((line) => !line.code && line.text.includes("#"));
-  const tags = prose.flatMap((line) => [...line.text.matchAll(TAG)].map((match) => match[1].toLowerCase()));
+  const tags = prose.flatMap((line) => [...line.text.replace(INLINE_CODE, " ").matchAll(TAG)].map((match) => match[1].toLowerCase()));
   return [...new Set(tags)];
 }
 

@@ -239,22 +239,18 @@ function Notes() {
   );
 }
 
+function keep(text: string) {
+  save(added(load(), text));
+  hud("Note saved");
+}
+
 function NewNote() {
-  return (
-    <NoteForm
-      onSave={(text) => {
-        save(added(load(), text));
-        hud("Note saved");
-      }}
-    />
-  );
+  return <NoteForm onSave={keep} />;
 }
 
 function saveAsNote(query: string) {
   const text = query.trim();
-  if (!text) return;
-  save(added(load(), text));
-  hud("Note saved");
+  if (text) keep(text);
 }
 
 export default definePlugin({ commands: { notes: Notes, "new-note": NewNote, "save-as-note": saveAsNote } });

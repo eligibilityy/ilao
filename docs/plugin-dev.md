@@ -204,7 +204,7 @@ ilao keeps Ctrl+P for itself in every View, as it does Ctrl+K: an Action whose `
 
 A `Form` whose only field is a `Form.TextArea` fills the launcher with it, for writing something long. Its title isn't drawn, so let the Form's `title` and the field's `placeholder` say what to write.
 
-Esc in a Form asks before it throws away what the user entered, and the Form is still there however long the launcher was hidden. The Plugin doesn't have to do anything. `pop()` never asks, so call it once what was entered is saved or has nowhere to go.
+Esc in a Form asks before it throws away what the user entered, and so does opening Settings or another Command's View. A Form with something entered is still there however long the launcher was hidden; an untouched one closes after 90 seconds. The Plugin doesn't have to do anything. `pop()` never asks, so call it only when the Form is being saved or given up. The Form ilao shows for `required` settings closes without asking.
 
 A `Detail` View fills the launcher with Markdown. The arrow keys, Page Up, Page Down, Home, End and Space scroll it, and it has no search box. In Markdown a single line break doesn't start a new line; end a line with two spaces where it should, such as for text the user typed. Links are drawn but can't be opened, and images show only from local files.
 

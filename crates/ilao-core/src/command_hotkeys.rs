@@ -186,8 +186,10 @@ impl Launcher {
         let result = self.command_result(plugin, &manifest, command);
         let mut effects = self.run_by_hotkey(result, PRIMARY);
         if self.confirming.is_some() && !self.visible {
-            self.leave_command_views();
-            effects.extend(self.set_query(String::new()));
+            if !self.has_unsaved_form() {
+                self.leave_command_views();
+                effects.extend(self.set_query(String::new()));
+            }
             self.visible = true;
             effects.insert(0, Effect::Show);
         }
@@ -198,6 +200,9 @@ impl Launcher {
         let showing = self.views.first().is_some_and(|v| v.plugin() == plugin && v.command_id() == command.id);
         if self.visible && showing {
             return self.hide(true);
+        }
+        if let Some(effects) = self.ask_before_losing_form() {
+            return effects;
         }
         self.action_panel = None;
         self.confirming = None;

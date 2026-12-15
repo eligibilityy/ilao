@@ -509,6 +509,9 @@ impl Launcher {
     }
 
     pub(crate) fn open_settings(&mut self) -> Vec<Effect> {
+        if let Some(effects) = self.ask_before_losing_form() {
+            return effects;
+        }
         let mut effects = if self.visible { vec![] } else { self.show() };
         self.action_panel = None;
         self.confirming = None;

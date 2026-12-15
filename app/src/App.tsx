@@ -5,7 +5,7 @@ import type { ScreenModel } from "./bindings/ScreenModel";
 import type { ToastKind } from "./bindings/ToastKind";
 import { ActionPanel, Keys } from "./ActionPanel";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { DetailPage, DetailView } from "./DetailView";
+import { FullDetailView, DetailView } from "./DetailView";
 import { DropdownButton, DropdownPanel } from "./FilterDropdown";
 import { FormView } from "./FormView";
 import { GridView } from "./GridView";
@@ -43,7 +43,7 @@ function useLeaving<T>(value: T | null) {
 export default function App() {
   const [screen, setScreen] = useState<ScreenModel | null>(null);
   const [text, setText] = useState("");
-  const search = useRef<HTMLElement | null>(null);
+  const keyboard = useRef<HTMLElement | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const [timesShown, setTimesShown] = useState(0);
 
@@ -56,8 +56,8 @@ export default function App() {
         requestAnimationFrame(() => requestAnimationFrame(() => invoke("ready_to_suspend"))),
       ),
       listen("focus-search", () => {
-        search.current?.focus();
-        if (search.current instanceof HTMLInputElement) search.current.select();
+        keyboard.current?.focus();
+        if (keyboard.current instanceof HTMLInputElement) keyboard.current.select();
         setTimesShown((n) => n + 1);
       }),
     ];
@@ -106,7 +106,7 @@ export default function App() {
   const editing = screen?.view.settings?.editing ?? false;
   const dropdownOpen = screen?.view.dropdown?.list != null;
   useEffect(() => {
-    if (!panelOpen && !dropdownOpen && !editing) search.current?.focus();
+    if (!panelOpen && !dropdownOpen && !editing) keyboard.current?.focus();
   }, [panelOpen, dropdownOpen, editing]);
 
   const openPanel = useMemo(
@@ -189,11 +189,13 @@ export default function App() {
           <Logo className="search-logo" />
         )}
         {form || reading ? (
-          <span className="view-title">{title}</span>
+          <span className="view-title" onMouseDown={(e) => e.preventDefault()}>
+            {title}
+          </span>
         ) : (
           <input
             ref={(input) => {
-              if (input) search.current = input;
+              if (input) keyboard.current = input;
             }}
             className="search"
             placeholder={settings ? "Search settings…" : (root.placeholder ?? title ?? "What do you need?")}
@@ -226,7 +228,7 @@ export default function App() {
           send={send}
         />
       ) : reading ? (
-        <DetailPage key={root.queryRevision} detail={root.detail} focusable={search} send={send} />
+        <FullDetailView key={root.queryRevision} detail={root.detail} focusable={keyboard} send={send} />
       ) : root.layout.type === "grid" ? (
         <GridView ref={list} list={root} columns={root.layout.columns} send={send} />
       ) : root.layout.type === "list" && root.layout.detailPane && !root.empty ? (
