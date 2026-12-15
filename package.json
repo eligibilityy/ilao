@@ -1,6 +1,7 @@
 {
   "name": "ilao",
   "private": true,
+  "license": "GPL-3.0-only",
   "workspaces": [
     "app",
     "site",

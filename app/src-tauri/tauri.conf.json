@@ -60,8 +60,13 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "publisher": "yiliya",
+    "copyright": "© 2026 yiliya",
+    "license": "GPL-3.0-only",
+    "homepage": "https://github.com/eligibilityy/ilao",
     "resources": {
-      "licences/": "licences/"
+      "licences/": "licences/",
+      "../../LICENSE": "licences/ilao.txt"
     },
     "shortDescription": "A keyboard launcher for Windows",
     "category": "Productivity",
