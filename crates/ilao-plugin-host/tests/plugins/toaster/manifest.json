@@ -4,7 +4,9 @@
   "apiVersion": 1,
   "commands": [
     { "id": "issues", "title": "Show Issues", "mode": "view", "keyword": "issues" },
-    { "id": "tell", "title": "Tell Me" }
+    { "id": "tell", "title": "Tell Me" },
+    { "id": "fail", "title": "Fail Later" },
+    { "id": "ask", "title": "Ask First", "confirm": { "title": "Sure?", "confirmTitle": "Yes" } }
   ],
   "permissions": ["network", "clipboard-write"]
 }

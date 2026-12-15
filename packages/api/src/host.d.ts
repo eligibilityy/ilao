@@ -6,7 +6,7 @@ declare const __ilao: {
   paste(text: string): void;
   hud(message: string): void;
   showToast(toast: string): number;
-  changeToast(id: number, toast: string, wasWorking: boolean): void;
+  changeToast(id: number, toast: string, news: boolean): void;
   system(action: string): void;
   pushView(id: number): void;
   popView(): void;

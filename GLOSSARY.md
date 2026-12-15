@@ -93,11 +93,11 @@ A saved piece of text the user finds in the launcher and pastes into the app the
 _Avoid_: Template, text expansion, macro
 
 **HUD**:
-A small message that floats near the bottom of the screen for a moment after the launcher hides, or when an **Action** finishes in the background, confirming what was done, such as "Copied to Clipboard".
+A small message that floats near the bottom of the screen for a moment after the launcher hides, or when an **Action** finishes in the background, saying what was done or went wrong, such as "Copied to Clipboard". A **Toast** that turns into its outcome after the launcher has closed becomes one.
 _Avoid_: Toast (that is shown inside the launcher), notification, popup
 
 **Toast**:
-A small message inside the launcher saying that something is under way, is done or went wrong, such as "Creating issue…". One that says something is under way stays until it changes; the others go with the next key or click.
+A small message inside the launcher saying that something is under way, is done or went wrong, such as "Creating issue…". One that says something is under way stays until it changes or nothing is left that could change it; the others go with the next key or click.
 _Avoid_: HUD (that shows after the launcher hides), notification, alert
 
 **Countdown Timer**:

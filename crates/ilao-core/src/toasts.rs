@@ -18,10 +18,11 @@ impl Launcher {
         if self.plugin_index(&plugin).is_none() || !self.settings.enabled(&plugin) {
             return vec![];
         }
-        let showing = self.outcome_shown.as_ref().is_some_and(|t| t.id == id && self.toast.as_ref() == Some(&t.toast));
+        let showing =
+            self.outcome_shown.as_ref().is_some_and(|(shown, t)| *shown == id && self.toast.as_ref() == Some(t));
         let working = self.working_toasts.iter().position(|t| t.id == id);
         if toast.kind == ToastKind::Working {
-            if showing {
+            if showing || working.is_none() {
                 self.toast = None;
             }
             match working {
@@ -36,7 +37,7 @@ impl Launcher {
         if !news && !showing {
             return vec![];
         }
-        self.outcome_shown = Some(PluginToast { plugin, id, toast: toast.clone() });
+        self.outcome_shown = Some((id, toast.clone()));
         self.show_outcome(toast)
     }
 
@@ -57,10 +58,11 @@ impl Launcher {
     }
 
     fn show_outcome(&mut self, toast: Toast) -> Vec<Effect> {
-        if self.visible {
+        if self.visible && !self.asking_alone() {
             self.toast = Some(toast);
             return vec![];
         }
+        self.toast.take_if(|shown| *shown == toast);
         let message = match toast.message.as_str() {
             "" => toast.title,
             message => format!("{}: {message}", toast.title),

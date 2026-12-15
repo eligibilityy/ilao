@@ -29,6 +29,16 @@ function Syncing() {
   return <List />;
 }
 
+function Breaking() {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    showToast({ style: "working", title: "Breaking" });
+    read("sync").then(setText);
+  }, []);
+  if (text) throw new Error("can't draw this");
+  return <List />;
+}
+
 function Issues() {
   const [syncs, setSyncs] = useState(0);
   const [shared, setShared] = useState<ReturnType<typeof showToast>>();
@@ -51,6 +61,31 @@ function Issues() {
             <Action title="Forget" onAction={() => void showToast({ style: "working", title: "Forgotten" })} />
             <Action title="Show Problem" onAction={() => void showToast({ style: "problem", title: "Oh no" })} />
             <Action title="Open Syncing" onAction={() => push(<Syncing />)} />
+            <Action title="Open Breaking" onAction={() => push(<Breaking />)} />
+            <Action
+              title="Read Both"
+              onAction={async () => {
+                showToast({ style: "working", title: "Reading both" });
+                await Promise.all([read("create"), read("sync")]);
+              }}
+            />
+            <Action
+              title="Save then Sync"
+              onAction={async () => {
+                showToast({ style: "done", title: "Saved" });
+                await carelessly("sync");
+              }}
+            />
+            <Action
+              title="Turn then Spin"
+              onAction={async () => {
+                const toast = showToast({ style: "working", title: "Turning" });
+                await read("create");
+                toast.style = "done";
+                toast.title = "Turned";
+                for (;;) {}
+              }}
+            />
             <Action
               title="Share"
               onAction={() => {
@@ -91,6 +126,8 @@ function Issues() {
 export default definePlugin({
   commands: {
     issues: Issues,
+    fail: () => carelessly("create"),
+    ask: () => {},
     tell: () => void showToast({ style: "done", title: "Told", message: "you" }),
   },
 });

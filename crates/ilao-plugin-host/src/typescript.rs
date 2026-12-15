@@ -243,7 +243,7 @@ struct OpenView {
 struct PluginRuntime {
     tasks: RefCell<Vec<Task>>,
     in_flight: BTreeMap<u32, InFlight>,
-    working_toasts: BTreeMap<u32, Owner>,
+    working_toasts: BTreeMap<u32, WorkingToast>,
     context: Context,
     definition: Result<Persistent<Object<'static>>, PluginFailure>,
     asked: Rc<Asked>,
@@ -277,6 +277,11 @@ enum TaskKind {
 }
 
 static NEXT_TOAST: AtomicU32 = AtomicU32::new(0);
+
+struct WorkingToast {
+    owner: Owner,
+    failure: Option<PluginFailure>,
+}
 
 struct AskedToast {
     owner: Owner,
@@ -458,6 +463,8 @@ impl Worker {
             match job {
                 Job::Stop => {
                     self.view = None;
+                    let toasts = self.take_working_toasts();
+                    self.end_toasts(toasts, None);
                     self.give_up(&PluginFailure::Threw("It was reloaded before it finished.".into()));
                     return;
                 }
@@ -715,7 +722,9 @@ impl Worker {
             self.give_up(&failure);
             return None;
         }
-        self.settle(owner, started.elapsed(), turn.rejected.as_ref());
+        let failure = [&turn.rejected, &turn.drawn.as_ref().err().cloned(), &turn.value.as_ref().err().cloned()];
+        let failure = failure.into_iter().flatten().next().cloned();
+        self.settle(owner, started.elapsed(), failure);
         Some(turn)
     }
 
@@ -797,7 +806,7 @@ impl Worker {
         None
     }
 
-    fn settle(&mut self, owner: Owner, took: Duration, rejected: Option<&PluginFailure>) {
+    fn settle(&mut self, owner: Owner, took: Duration, failure: Option<PluginFailure>) {
         let runtime = self.runtime.as_mut().expect("a runtime");
         let mut tasks = runtime.tasks.take();
         let requests = runtime.asked.requests.take();
@@ -827,6 +836,7 @@ impl Worker {
         });
         runtime.tasks.replace(going);
         let mut failed: Vec<(Owner, PluginFailure)> = vec![];
+        let owner_now = runtime.asked.owner.get();
         for task in done {
             let never = || Err(PluginFailure::Threw("It waits for something that never happens.".into()));
             let outcome = task.outcome.unwrap_or_else(never);
@@ -836,32 +846,48 @@ impl Worker {
                 TaskKind::RootSearch { query, .. } => self.answer_root_search(query, outcome),
             }
         }
-        if let (Some(failure), Some(owner)) = (rejected, self.runtime.as_ref().and_then(|r| r.asked.owner.get())) {
-            failed.push((owner, failure.clone()));
-        }
-        self.settle_toasts(&failed);
+        self.show_toasts();
+        self.settle_toasts(&failed, owner_now.zip(failure));
     }
 
-    fn settle_toasts(&mut self, failed: &[(Owner, PluginFailure)]) {
-        let runtime = self.runtime.as_mut().expect("a runtime");
+    fn show_toasts(&mut self) {
+        let Some(runtime) = self.runtime.as_mut() else { return };
         for (id, AskedToast { owner, toast, news }) in runtime.asked.toasts.take() {
             match toast.kind {
-                ToastKind::Working => runtime.working_toasts.insert(id, owner),
+                ToastKind::Working => runtime.working_toasts.insert(id, WorkingToast { owner, failure: None }),
                 ToastKind::Done | ToastKind::Problem => runtime.working_toasts.remove(&id),
             };
             (self.deliver)(Input::Toast { plugin: self.manifest.id.clone(), id: ToastId(id), toast, news });
         }
+    }
+
+    fn take_working_toasts(&mut self) -> BTreeMap<u32, WorkingToast> {
+        self.show_toasts();
+        self.runtime.as_mut().map(|r| std::mem::take(&mut r.working_toasts)).unwrap_or_default()
+    }
+
+    fn end_toasts(&self, toasts: BTreeMap<u32, WorkingToast>, failure: Option<&PluginFailure>) {
+        for id in toasts.into_keys() {
+            (self.deliver)(Input::ToastEnded { id: ToastId(id), failure: failure.cloned() });
+        }
+    }
+
+    fn settle_toasts(&mut self, failed_runs: &[(Owner, PluginFailure)], failed: Option<(Owner, PluginFailure)>) {
+        let runtime = self.runtime.as_mut().expect("a runtime");
         let tasks = runtime.tasks.borrow();
         let in_flight = &runtime.in_flight;
         let idle = tasks.is_empty() && in_flight.is_empty();
         let goes_on = |owner: Owner| {
             tasks.iter().any(|t| Owner::Task(t.id) == owner) || in_flight.values().any(|r| r.owner == owner)
         };
-        runtime.working_toasts.retain(|&id, &mut owner| {
-            let own = failed.iter().find(|(failing, _)| *failing == owner && !goes_on(owner));
-            let failure = own.or(failed.first().filter(|_| idle)).map(|(_, failure)| failure.clone());
-            let ended = idle || failure.is_some();
+        runtime.working_toasts.retain(|&id, toast| {
+            let run = failed_runs.iter().find(|(owner, _)| *owner == toast.owner);
+            if let Some((_, failure)) = failed.as_ref().filter(|(owner, _)| *owner == toast.owner || idle) {
+                toast.failure.get_or_insert_with(|| failure.clone());
+            }
+            let ended = idle || run.is_some() || (toast.failure.is_some() && !goes_on(toast.owner));
             if ended {
+                let failure = run.map(|(_, failure)| failure.clone()).or(toast.failure.take());
                 (self.deliver)(Input::ToastEnded { id: ToastId(id), failure });
             }
             !ended
@@ -869,7 +895,7 @@ impl Worker {
     }
 
     fn give_up(&mut self, failure: &PluginFailure) {
-        let toasts = self.runtime.as_mut().map(|r| std::mem::take(&mut r.working_toasts)).unwrap_or_default();
+        let toasts = self.take_working_toasts();
         let tasks = self.runtime.as_ref().map(|r| r.tasks.take()).unwrap_or_default();
         let kinds: Vec<TaskKind> = tasks.into_iter().map(|task| task.kind).collect();
         self.runtime = None;
@@ -881,9 +907,7 @@ impl Worker {
                 TaskKind::RootSearch { query, .. } => self.answer_root_search(query, Err(failure.clone())),
             }
         }
-        for id in toasts.into_keys() {
-            (self.deliver)(Input::ToastEnded { id: ToastId(id), failure: Some(failure.clone()) });
-        }
+        self.end_toasts(toasts, Some(failure));
     }
 
     fn start_clock(&self, limit: Duration) {

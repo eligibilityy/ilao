@@ -302,3 +302,109 @@ fn a_plugin_with_no_permissions_can_show_a_toast() {
     run(&mut launcher, "Show Problem");
     assert_eq!(toast(&launcher), Some(Toast::problem("Oh no", "")));
 }
+
+const NO_NETWORK: &str = "Toaster failed: Error: there is no network";
+
+#[test]
+fn an_action_that_fails_with_another_request_running_turns_its_toast_into_the_failure() {
+    for closed in [false, true] {
+        let network = network();
+        network.fail(CREATE, "there is no network");
+        let mut launcher = started(&network, "Read Both");
+        if closed {
+            launcher.lose_focus();
+        }
+
+        release(&mut launcher, &network, CREATE);
+
+        if closed {
+            assert_eq!(huds(&launcher), [(NO_NETWORK.into(), ToastKind::Problem)]);
+        } else {
+            assert_eq!(title(&launcher).as_deref(), Some("Toaster failed"));
+            launcher.press(Key::Down);
+        }
+        release(&mut launcher, &network, SYNC);
+        assert_eq!(toast(&launcher), None);
+        assert_eq!(huds(&launcher).len(), usize::from(closed));
+    }
+}
+
+#[test]
+fn a_view_that_fails_to_draw_turns_its_toast_into_the_failure() {
+    let network = network();
+    let mut launcher = started(&network, "Open Breaking");
+    assert_eq!(title(&launcher).as_deref(), Some("Breaking"));
+
+    launcher.lose_focus();
+    release(&mut launcher, &network, SYNC);
+
+    assert_eq!(huds(&launcher), [("Toaster failed: Error: can't draw this".into(), ToastKind::Problem)]);
+}
+
+#[test]
+fn an_outcome_is_a_hud_while_only_a_question_shows() {
+    let network = network();
+    let mut launcher = started(&network, "Create");
+    launcher.lose_focus();
+    launcher.settings_file(r#"{ "hotkeys": { "toaster/ask": "Ctrl+Alt+A" } }"#);
+    launcher.command_hotkey_registered("Ctrl+Alt+A");
+    launcher.press_command_hotkey("Ctrl+Alt+A");
+    assert!(launcher.screen().only_confirmation);
+
+    release(&mut launcher, &network, CREATE);
+
+    assert_eq!(huds(&launcher), [("Issue created: #7".into(), ToastKind::Done)]);
+}
+
+#[test]
+fn a_failure_that_showed_as_a_hud_isnt_shown_again_when_the_launcher_opens() {
+    let network = network();
+    network.fail(CREATE, "there is no network");
+    let (mut launcher, _) = opened(&network);
+    launcher.lose_focus();
+    launcher.settings_file(r#"{ "hotkeys": { "toaster/fail": "Ctrl+Alt+F" } }"#);
+    launcher.command_hotkey_registered("Ctrl+Alt+F");
+    launcher.press_command_hotkey("Ctrl+Alt+F");
+    launcher.settle();
+    release(&mut launcher, &network, CREATE);
+    assert_eq!(huds(&launcher), [(NO_NETWORK.into(), ToastKind::Problem)]);
+
+    launcher.hotkey();
+
+    assert_eq!(toast(&launcher), None);
+}
+
+#[test]
+fn a_new_working_toast_replaces_an_older_outcome() {
+    let launcher = started(&network(), "Save then Sync");
+
+    assert_eq!(title(&launcher).as_deref(), Some("Reading sync…"));
+}
+
+#[test]
+fn a_toast_that_arrives_after_its_plugin_was_reloaded_isnt_a_failure() {
+    let network = network();
+    let (mut launcher, deliver) = opened(&network);
+    launcher.press(Key::Enter);
+    network.wait_for_request_to(CREATE);
+    std::thread::sleep(Duration::from_millis(50));
+    launcher.press(Key::Escape);
+
+    launcher.reload(Reload::Loaded(Box::new(toaster(&network, deliver))));
+    launcher.settle();
+
+    assert_eq!(toast(&launcher), None);
+}
+
+#[test]
+fn an_outcome_said_just_before_the_plugin_is_stopped_still_shows() {
+    let network = network();
+    let mut launcher = started(&network, "Turn then Spin");
+    launcher.lose_focus();
+
+    network.release(CREATE);
+    wait_until(&mut launcher, |l| !huds(l).is_empty());
+    launcher.settle();
+
+    assert_eq!(huds(&launcher), [("Turned".into(), ToastKind::Done)]);
+}

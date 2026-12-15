@@ -10,6 +10,10 @@ export interface Toast {
   message?: string;
 }
 
+function described({ style, title, message }: Toast): string {
+  return JSON.stringify({ kind: style, title, message });
+}
+
 /**
  * Shows a small message in the launcher. A `working` one stays until it's changed: set the returned
  * toast's `style`, `title` or `message` to turn it into its outcome, which is a HUD if the launcher
@@ -18,12 +22,12 @@ export interface Toast {
  */
 export function showToast({ style, title, message }: Toast): Toast {
   const shown: Toast = { style, title, message };
-  const id = __ilao.showToast(JSON.stringify(shown));
+  const id = __ilao.showToast(described(shown));
   return new Proxy(shown, {
     set(toast, property, value) {
       const wasWorking = toast.style === "working";
       const set = Reflect.set(toast, property, value);
-      __ilao.changeToast(id, JSON.stringify(toast), wasWorking);
+      __ilao.changeToast(id, described(toast), wasWorking);
       return set;
     },
   });

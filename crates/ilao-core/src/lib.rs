@@ -419,7 +419,6 @@ pub struct Toast {
     pub title: String,
     #[serde(default)]
     pub message: String,
-    #[serde(alias = "style")]
     pub kind: ToastKind,
 }
 
@@ -823,7 +822,7 @@ pub struct Launcher {
     theme_problem: Option<String>,
     window_look: Option<(Backdrop, Appearance)>,
     toast: Option<Toast>,
-    outcome_shown: Option<toasts::PluginToast>,
+    outcome_shown: Option<(ToastId, Toast)>,
     working_toasts: Vec<toasts::PluginToast>,
     choosing_files: bool,
     views: Vec<views::OpenView>,
