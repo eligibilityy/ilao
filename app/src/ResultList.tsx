@@ -5,6 +5,7 @@ import type { Input } from "./bindings/Input";
 import type { ListView } from "./bindings/ListView";
 import { AnswerCard } from "./AnswerCard";
 import { Countdown } from "./Countdown";
+import { EmptyList, SectionHeading } from "./EmptyList";
 import { IconView } from "./IconView";
 import { mouseTarget } from "./mouse";
 
@@ -25,10 +26,9 @@ export function ResultList({
   return (
     <div ref={ref} className="results">
       {list.results.map((r, i) => {
-        const section = list.sections.find((s) => s.start === i);
         return (
           <Fragment key={r.id}>
-            {section && <h2 className="section">{section.title}</h2>}
+            <SectionHeading list={list} at={i} />
             <Row
               row={r}
               selected={i === list.selected}
@@ -38,15 +38,7 @@ export function ResultList({
           </Fragment>
         );
       })}
-      {empty && (
-        <p className="empty">
-          {list.noResults
-            ? `No results for "${list.query}"`
-            : inView || list.query
-              ? ""
-              : "Type to search apps and commands"}
-        </p>
-      )}
+      {empty && <EmptyList list={list} otherwise={inView || list.query ? "" : "Type to search apps and commands"} />}
     </div>
   );
 }

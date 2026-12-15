@@ -101,6 +101,32 @@ A Result may show small pieces of information at the right of its row, before it
 
 Grid cells don't show them. A tag colour that isn't hex makes the View fail with a toast, like an icon's.
 
+## Sections, empty Views and the search box
+
+Group the Items of a `List` or `Grid` with `List.Section` or `Grid.Section`. When the launcher filters, sections keep their order, and one with nothing left is hidden. `searchBarPlaceholder` is what the search box says until something is typed; without it, that's the Command's title.
+
+`List.EmptyView` or `Grid.EmptyView` shows when there are no Items, whether none were given or none match what was typed, but not while the View is loading. Its first Action runs with Enter, like a Result's. Without one, ilao says "No results" once something is typed.
+
+```tsx
+<List searchBarPlaceholder="Search issues…">
+  <List.EmptyView
+    title="No issues"
+    description="Nothing is waiting for you"
+    icon={{ type: "symbol", symbol: "check" }}
+    actions={
+      <ActionPanel>
+        <Action title="Create Issue" icon={{ type: "symbol", symbol: "plus" }} onAction={create} />
+      </ActionPanel>
+    }
+  />
+  <List.Section title="Open">
+    {open.map((issue) => (
+      <List.Item key={issue.id} title={issue.title} />
+    ))}
+  </List.Section>
+</List>
+```
+
 ## Recording a key combination
 
 `Form.HotkeyField` records a key combination instead of taking typed text: focused, it shows the chord pressed as key caps, and its value is the chord written like `Ctrl+Shift+K`. Backspace clears it; Tab, Esc and Ctrl+Enter keep their usual meaning in the Form. It only records: registering the combination with Windows is up to ilao's own Settings.

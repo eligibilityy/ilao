@@ -5,7 +5,8 @@ use crate::{
     actions::BUSY_AFTER,
     form::FormState,
     protocol::{
-        CommandMode, CommandSpec, FieldKind, FieldValue, PluginFailure, QueryId, ViewAnswer, ViewQuery, ViewSpec,
+        CommandMode, CommandSpec, FieldKind, FieldValue, PluginFailure, QueryId, ResultSpec, ViewAnswer, ViewQuery,
+        ViewSpec,
     },
     ranking,
     settings_pages::SettingsState,
@@ -21,6 +22,8 @@ pub(crate) struct OpenView {
     filtering: bool,
     loading: bool,
     may_find_more: bool,
+    empty: Option<RootResult>,
+    placeholder: Option<String>,
     layout: Layout,
     form: Option<FormState>,
     pub(crate) settings: Option<SettingsState>,
@@ -40,6 +43,7 @@ impl OpenView {
 
     fn clear(&mut self) {
         self.list.clear();
+        self.empty = None;
         (self.filtering, self.loading, self.may_find_more, self.answered) = (false, false, true, None);
     }
 }
@@ -113,6 +117,8 @@ impl Launcher {
             filtering: false,
             loading: false,
             may_find_more: true,
+            empty: None,
+            placeholder: None,
             layout: Layout::default(),
             form: None,
             settings: None,
@@ -237,12 +243,8 @@ impl Launcher {
 
     fn view_list_arrived(&mut self, query: QueryId, list: ViewSpec) {
         let plugin = self.views.last().expect("an open View").plugin;
-        let mut results = self.plugin_results(plugin, list.results);
-        for result in &mut results {
-            if let Source::PluginResult { plugin, result_id } = &result.source {
-                result.source = Source::ViewResult { plugin: *plugin, result_id: result_id.clone() };
-            }
-        }
+        let results = self.view_results(plugin, list.results);
+        let empty = list.empty.and_then(|empty| self.view_results(plugin, vec![empty]).pop());
         let view = self.views.last_mut().expect("an open View");
         let again = view.answered == Some(query) || std::mem::take(&mut view.returned_to);
         let (selected_index, selected_id) = (self.selected, self.results.get(self.selected).map(|r| r.row.id.clone()));
@@ -251,6 +253,8 @@ impl Launcher {
         view.filtering = list.filtering;
         view.loading = list.loading.unwrap_or(false);
         view.may_find_more = view.loading || self.query.is_empty();
+        view.empty = empty;
+        view.placeholder = list.placeholder;
         view.layout = list.layout;
         view.list = results;
         if let Some(title) = list.title {
@@ -270,6 +274,29 @@ impl Launcher {
             let last = self.results.len().saturating_sub(1);
             self.selected = self.results.iter().position(|r| r.row.id == id).unwrap_or(selected_index.min(last));
         }
+    }
+
+    fn view_results(&self, plugin: usize, results: Vec<ResultSpec>) -> Vec<RootResult> {
+        let mut results = self.plugin_results(plugin, results);
+        for result in &mut results {
+            if let Source::PluginResult { plugin, result_id } = &result.source {
+                result.source = Source::ViewResult { plugin: *plugin, result_id: result_id.clone() };
+            }
+        }
+        results
+    }
+
+    pub(crate) fn empty_result(&self) -> Option<&RootResult> {
+        let view = self.views.last().filter(|v| self.results.is_empty() && !v.loading)?;
+        view.empty.as_ref()
+    }
+
+    pub(crate) fn selected_result(&self) -> Option<&RootResult> {
+        self.results.get(self.selected).or_else(|| self.empty_result())
+    }
+
+    pub(crate) fn placeholder(&self) -> Option<String> {
+        self.views.last().and_then(|v| v.placeholder.clone())
     }
 
     pub(crate) fn follow_loading(&mut self) -> Option<Effect> {
@@ -309,7 +336,10 @@ impl Launcher {
         }
         self.results = if view.filtering {
             let items = view.list.iter().map(|r| (r.row.title.as_str(), r.search_terms.as_slice()));
-            ranking::matching(&self.query, items).into_iter().map(|i| view.list[i].clone()).collect()
+            let mut found = ranking::matching(&self.query, items);
+            let sections = section_of_each(&view.list);
+            found.sort_by_key(|&i| sections[i]);
+            found.into_iter().map(|i| view.list[i].clone()).collect()
         } else {
             view.list.clone()
         };
@@ -375,16 +405,34 @@ impl Launcher {
     }
 
     pub(crate) fn move_selection(&mut self, key: Key) {
-        let step = match (self.layout(), key) {
-            (Layout::Grid { columns }, Key::Up | Key::Down) => usize::from(columns.max(1)),
-            (Layout::Grid { .. }, _) | (_, Key::Up | Key::Down) => 1,
+        let last = self.results.len().saturating_sub(1);
+        self.selected = match (self.layout(), key) {
+            (Layout::Grid { columns }, Key::Up | Key::Down) => self.in_next_grid_row(usize::from(columns.max(1)), key),
+            (_, Key::Up) | (Layout::Grid { .. }, Key::Left) => self.selected.saturating_sub(1),
+            (_, Key::Down) | (Layout::Grid { .. }, Key::Right) => (self.selected + 1).min(last),
             _ => return,
         };
-        let last = self.results.len().saturating_sub(1);
-        self.selected = match key {
-            Key::Up | Key::Left => self.selected.checked_sub(step).unwrap_or(self.selected),
-            _ => (self.selected + step).min(last),
+    }
+
+    fn in_next_grid_row(&self, columns: usize, key: Key) -> usize {
+        let sections = section_of_each(&self.results);
+        let row_of = |at: usize| {
+            let start = sections.partition_point(|&s| s < sections[at]);
+            let end = sections.partition_point(|&s| s <= sections[at]);
+            let first = at - (at - start) % columns;
+            first..(first + columns).min(end)
         };
+        if self.results.is_empty() {
+            return 0;
+        }
+        let row = row_of(self.selected);
+        let next = match key {
+            Key::Up if row.start == 0 => return self.selected,
+            Key::Up => row_of(row.start - 1),
+            _ if row.end == self.results.len() => return row.end - 1,
+            _ => row_of(row.end),
+        };
+        (next.start + self.selected - row.start).min(next.end - 1)
     }
 
     pub(crate) fn sections(&self, results: usize) -> Vec<Section> {
@@ -402,6 +450,7 @@ impl Launcher {
                 }
                 sections
             }
+            Some(view) if matches!(view.layout, Layout::Grid { .. }) => vec![],
             Some(view) => vec![Section::new(&view.title, 0)],
             None if self.query.is_empty() => self.empty_sections.clone(),
             None => vec![Section::new("Results", 0)],
@@ -415,4 +464,14 @@ impl Launcher {
             None => View::RootSearch(list),
         }
     }
+}
+
+fn section_of_each(results: &[RootResult]) -> Vec<usize> {
+    let mut section = 0;
+    let starts_one = |at: usize| at > 0 && results[at].section != results[at - 1].section;
+    let each = (0..results.len()).map(|at| {
+        section += usize::from(starts_one(at));
+        section
+    });
+    each.collect()
 }

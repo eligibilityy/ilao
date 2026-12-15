@@ -86,6 +86,14 @@ pub struct ViewSpec {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub loading: Option<bool>,
+    /// Shown in place of the Results while there are none: its title, its subtitle beneath, its icon and its Actions.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub empty: Option<ResultSpec>,
+    /// Shown in the search box until something is typed. Left out, it is the View's title.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub placeholder: Option<String>,
     /// Replaces the Command's title above the View, such as "Create Snippet" for a Form.
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]

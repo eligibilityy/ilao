@@ -14,6 +14,14 @@ filtering: boolean,
  */
 loading?: boolean, 
 /**
+ * Shown in place of the Results while there are none: its title, its subtitle beneath, its icon and its Actions.
+ */
+empty?: ResultSpec, 
+/**
+ * Shown in the search box until something is typed. Left out, it is the View's title.
+ */
+placeholder?: string, 
+/**
  * Replaces the Command's title above the View, such as "Create Snippet" for a Form.
  */
 title?: string, 

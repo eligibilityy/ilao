@@ -1,6 +1,7 @@
-import type { Ref } from "react";
+import { Fragment, type Ref } from "react";
 import type { Input } from "./bindings/Input";
 import type { ListView } from "./bindings/ListView";
+import { EmptyList, SectionHeading } from "./EmptyList";
 import { IconView } from "./IconView";
 import { mouseTarget } from "./mouse";
 
@@ -18,20 +19,22 @@ export function GridView({
   return (
     <div ref={ref} className="grid" style={{ gridTemplateColumns: `repeat(${Math.max(1, columns)}, minmax(0, 1fr))` }}>
       {list.results.map((r, i) => (
-        <div
-          key={r.id}
-          className={i === list.selected ? "cell selected" : "cell"}
-          aria-label={r.title}
-          {...mouseTarget({ type: "result", index: i }, send)}
-        >
-          <div className="cell-content">
-            <IconView icon={r.icon} />
+        <Fragment key={r.id}>
+          <SectionHeading list={list} at={i} />
+          <div
+            className={i === list.selected ? "cell selected" : "cell"}
+            aria-label={r.title}
+            {...mouseTarget({ type: "result", index: i }, send)}
+          >
+            <div className="cell-content">
+              <IconView icon={r.icon} />
+            </div>
+            {r.icon?.type !== "emoji" && <span className="cell-title">{r.title}</span>}
+            {r.subtitle && <span className="cell-subtitle">{r.subtitle}</span>}
           </div>
-          {r.icon?.type !== "emoji" && <span className="cell-title">{r.title}</span>}
-          {r.subtitle && <span className="cell-subtitle">{r.subtitle}</span>}
-        </div>
+        </Fragment>
       ))}
-      {list.results.length === 0 && <p className="empty">{list.noResults ? `No results for "${list.query}"` : ""}</p>}
+      {list.results.length === 0 && <EmptyList list={list} />}
     </div>
   );
 }

@@ -64,7 +64,7 @@ impl Launcher {
         match &self.action_panel {
             Some(panel) => Some(panel.result.clone()),
             None if self.settings_screen().is_some_and(|s| !s.in_page) => None,
-            None => self.results.get(self.selected).cloned().map(|r| self.with_launchers_actions(r)),
+            None => self.selected_result().cloned().map(|r| self.with_launchers_actions(r)),
         }
     }
 

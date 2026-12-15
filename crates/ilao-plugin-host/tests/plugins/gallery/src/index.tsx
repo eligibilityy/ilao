@@ -1,4 +1,4 @@
-import { Action, ActionPanel, Detail, Grid, List, copy, definePlugin } from "@ilao/api";
+import { Action, ActionPanel, Detail, Grid, List, copy, definePlugin, push, useState } from "@ilao/api";
 
 function Letters() {
   return (
@@ -43,4 +43,68 @@ function Tiles() {
   );
 }
 
-export default definePlugin({ commands: { letters: Letters, readme: ReadMe, tiles: Tiles } });
+function NoIssues() {
+  return (
+    <List.EmptyView
+      title="No issues"
+      description="Nothing is waiting for you"
+      icon={{ type: "emoji", emoji: "🎉" }}
+      actions={
+        <ActionPanel>
+          <Action title="Create Issue" onAction={() => copy("created")} />
+          <Action title="Open Letters" onAction={() => push(<Letters />)} />
+        </ActionPanel>
+      }
+    />
+  );
+}
+
+function Issues() {
+  return (
+    <List searchBarPlaceholder="Search issues…">
+      <NoIssues />
+      <List.Item title="All Issues" />
+      <List.Section title="Open">
+        <List.Item title="Crash on start" actions={<OpenLetters />} />
+        <List.Item title="Slow start" />
+      </List.Section>
+      <List.Section title="Closed">
+        <List.Item title="Start" />
+        <List.Item title="Typo" />
+      </List.Section>
+    </List>
+  );
+}
+
+function OpenLetters() {
+  return (
+    <ActionPanel>
+      <Action title="Open Letters" onAction={() => push(<Letters />)} />
+    </ActionPanel>
+  );
+}
+
+function Shapes() {
+  const shape = (title: string) => <Grid.Item key={title} title={title} content={{ type: "emoji", emoji: "🔷" }} />;
+  return (
+    <Grid columns={3} searchBarPlaceholder="Search shapes…">
+      <Grid.EmptyView title="No shapes" />
+      <Grid.Section title="Round">{["R1", "R2", "R3", "R4", "R5"].map(shape)}</Grid.Section>
+      <Grid.Section title="Square">{["S1"].map(shape)}</Grid.Section>
+      <Grid.Section title="Pointed">{["P1", "P2", "P3", "P4"].map(shape)}</Grid.Section>
+    </Grid>
+  );
+}
+
+function Found() {
+  const [text, setText] = useState("");
+  return (
+    <List onSearchTextChange={setText} isLoading={text === "slow"}>
+      <List.EmptyView title={text ? `Nothing called ${text}` : "Type to find things"} />
+    </List>
+  );
+}
+
+export default definePlugin({
+  commands: { letters: Letters, readme: ReadMe, tiles: Tiles, issues: Issues, shapes: Shapes, found: Found },
+});

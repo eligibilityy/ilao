@@ -319,6 +319,33 @@ input::placeholder {
   text-align: center;
   color: var(--sl-text-secondary);
 }
+.empty-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0 40px;
+  overflow-wrap: anywhere;
+}
+.empty-view p {
+  margin: 0;
+}
+.empty-view .icon {
+  width: 40px;
+  height: 40px;
+  margin-bottom: 8px;
+}
+.empty-view .icon.emoji {
+  font-size: 32px;
+  line-height: 40px;
+}
+.empty-view .icon.letter {
+  font-size: 20px;
+}
+.empty-title {
+  font-weight: 600;
+  color: var(--sl-text);
+}
 
 .answer {
   display: grid;
@@ -847,6 +874,13 @@ kbd {
   overflow-y: auto;
   scrollbar-gutter: stable;
   padding: 8px 0 56px 8px;
+}
+.grid > .section,
+.grid > .empty {
+  grid-column: 1 / -1;
+}
+.grid > .section {
+  margin-bottom: 0;
 }
 .cell {
   content-visibility: auto;

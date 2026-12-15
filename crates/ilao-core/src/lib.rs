@@ -461,6 +461,9 @@ pub struct ListView {
     pub results: Vec<ResultRow>,
     /// Nothing was found for `query`. False while more may still be found.
     pub no_results: bool,
+    /// Drawn in place of the Results when there are none.
+    pub empty: Option<EmptyView>,
+    pub placeholder: Option<String>,
     pub sections: Vec<Section>,
     pub selected: Option<usize>,
     pub primary_action: Option<String>,
@@ -470,6 +473,15 @@ pub struct ListView {
     pub detail: Option<Detail>,
     pub form: Option<Form>,
     pub settings: Option<SettingsScreen>,
+}
+
+/// What a View shows when it has no Results.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct EmptyView {
+    pub title: String,
+    pub description: String,
+    pub icon: Option<Icon>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -1101,16 +1113,23 @@ impl Launcher {
         let settings = self.settings_screen();
         let in_sidebar = settings.as_ref().is_some_and(|s| !s.in_page);
         let selected = (!results.is_empty() && !in_sidebar).then_some(self.selected);
-        let primary_action = self.settings_primary_action().unwrap_or_else(|| {
-            self.results.get(self.selected).and_then(|r| r.actions.get(PRIMARY)).map(|a| a.title.clone())
-        });
+        let primary_action = self
+            .settings_primary_action()
+            .unwrap_or_else(|| self.selected_result().and_then(|r| r.actions.get(PRIMARY)).map(|a| a.title.clone()));
         let layout = self.layout();
         let shows_detail = matches!(layout, Layout::List { detail_pane: true } | Layout::Detail);
         let detail = self.results.get(self.selected).and_then(|r| r.detail.clone()).filter(|_| shows_detail);
+        let empty = self.empty_result().map(|r| EmptyView {
+            title: r.row.title.clone(),
+            description: r.row.subtitle.clone(),
+            icon: r.row.icon.clone(),
+        });
         ListView {
             query: self.query.clone(),
             query_revision: self.query_revision,
-            no_results: results.is_empty() && !self.query.is_empty() && !self.may_find_more(),
+            no_results: results.is_empty() && !self.query.is_empty() && !self.may_find_more() && empty.is_none(),
+            empty,
+            placeholder: self.placeholder(),
             sections: self.sections(results.len()),
             results,
             selected,

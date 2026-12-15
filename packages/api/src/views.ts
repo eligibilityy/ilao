@@ -18,10 +18,13 @@ const DRAWN = Symbol("drawn");
 type Drawn =
   | "list"
   | "list-item"
+  | "list-section"
   | "item-detail"
   | "detail"
   | "grid"
   | "grid-item"
+  | "grid-section"
+  | "empty-view"
   | "form"
   | "field"
   | "dropdown-item"
@@ -38,7 +41,26 @@ interface LoadingProps {
   isLoading?: boolean;
 }
 
-export interface ListProps extends LoadingProps {
+interface SearchProps {
+  /** Shown in the search box until something is typed, such as "Search issues…". Without it, the Command's title is. */
+  searchBarPlaceholder?: string;
+}
+
+export interface SectionProps {
+  /** The heading. A section with no Items, or none matching what was typed, isn't shown. */
+  title?: string;
+  children?: Node;
+}
+
+export interface EmptyViewProps {
+  title: string;
+  description?: string;
+  /** Without one, the Plugin's icon. */
+  icon?: Icon;
+  actions?: Node;
+}
+
+export interface ListProps extends LoadingProps, SearchProps {
   children?: Node;
   /** Called with the search text as it changes. Without it, the launcher filters Items by title. */
   onSearchTextChange?: (text: string) => void;
@@ -66,14 +88,19 @@ export interface DetailProps {
 
 export const List: Component<ListProps> & {
   Item: Component<ListItemProps> & { Detail: Component<DetailProps> };
+  Section: Component<SectionProps>;
+  /** Shown when the List has no Items and isn't loading. Put it inside the List, beside its Items. */
+  EmptyView: Component<EmptyViewProps>;
 } = Object.assign(drawn<ListProps>("list"), {
   Item: Object.assign(drawn<ListItemProps>("list-item"), { Detail: drawn<DetailProps>("item-detail") }),
+  Section: drawn<SectionProps>("list-section"),
+  EmptyView: drawn<EmptyViewProps>("empty-view"),
 });
 
 /** A whole View of markdown, with Actions for the Action Panel. */
 export const Detail: Component<DetailProps & LoadingProps & { title?: string; actions?: Node }> = drawn("detail");
 
-export interface GridProps extends LoadingProps {
+export interface GridProps extends LoadingProps, SearchProps {
   children?: Node;
   columns?: number;
   onSearchTextChange?: (text: string) => void;
@@ -88,8 +115,15 @@ export interface GridItemProps {
   actions?: Node;
 }
 
-export const Grid: Component<GridProps> & { Item: Component<GridItemProps> } = Object.assign(drawn<GridProps>("grid"), {
+export const Grid: Component<GridProps> & {
+  Item: Component<GridItemProps>;
+  Section: Component<SectionProps>;
+  /** Shown when the Grid has no Items and isn't loading. Put it inside the Grid, beside its Items. */
+  EmptyView: Component<EmptyViewProps>;
+} = Object.assign(drawn<GridProps>("grid"), {
   Item: drawn<GridItemProps>("grid-item"),
+  Section: drawn<SectionProps>("grid-section"),
+  EmptyView: drawn<EmptyViewProps>("empty-view"),
 });
 
 export interface FormProps extends LoadingProps {
@@ -427,9 +461,14 @@ function read(tree: Rendered[]): ViewSpec {
     return { results: [result], filtering: false, layout: { type: "detail" }, loading };
   }
   const grid = view.drawn === "grid";
-  const items = view.children.filter((node) => node.drawn === (grid ? "grid-item" : "list-item"));
+  const items = view.children.flatMap((node) => {
+    const inSection = node.drawn === (grid ? "grid-section" : "list-section");
+    const section = inSection ? (node.props as SectionProps).title : undefined;
+    const nodes = inSection ? node.children : [node];
+    return nodes.filter((n) => n.drawn === (grid ? "grid-item" : "list-item")).map((item) => ({ item, section }));
+  });
   const seen = new Set<string>();
-  const results = items.map((item, i): ResultSpec => {
+  const results = items.map(({ item, section }, i): ResultSpec => {
     const props = item.props as unknown as ListItemProps & Partial<GridItemProps>;
     const id = props.id ?? item.key ?? String(i);
     if (seen.has(id))
@@ -439,12 +478,22 @@ function read(tree: Rendered[]): ViewSpec {
     const detailProps = item.detail.find((node) => node.drawn === "item-detail")?.props as DetailProps | undefined;
     const detail = detailProps && detailOf(detailProps);
     const { title, subtitle, accessories } = props;
-    return { id, title, subtitle, icon, accessories, actions: actionsOf(id, item), detail };
+    return { id, title, subtitle, icon, accessories, actions: actionsOf(id, item), detail, section };
   });
+  const emptyView = view.children.find((node) => node.drawn === "empty-view");
+  const empty = emptyView && emptyOf(emptyView);
+  const placeholder = (view.props as SearchProps).searchBarPlaceholder;
   const layout: ViewSpec["layout"] = grid
     ? { type: "grid", columns: Math.min(12, Math.max(1, Math.round((view.props as GridProps).columns ?? 5))) }
     : { type: "list", detailPane: Boolean((view.props as ListProps).isShowingDetail) };
-  return { results, filtering: !searchHandler, layout, loading };
+  return { results, filtering: !searchHandler, layout, loading, empty, placeholder };
+}
+
+const EMPTY_VIEW = "\nempty";
+
+function emptyOf(node: Rendered): ResultSpec {
+  const { title, description, icon } = node.props as unknown as EmptyViewProps;
+  return { id: EMPTY_VIEW, title, subtitle: description, icon, actions: actionsOf(EMPTY_VIEW, node) };
 }
 
 function formOf(view: Rendered): ViewSpec {

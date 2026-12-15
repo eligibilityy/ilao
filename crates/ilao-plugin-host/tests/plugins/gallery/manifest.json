@@ -5,7 +5,10 @@
   "commands": [
     { "id": "letters", "title": "Show Letters", "mode": "view", "keyword": "letters" },
     { "id": "readme", "title": "Show Read Me", "mode": "view", "keyword": "readme" },
-    { "id": "tiles", "title": "Show Tiles", "mode": "view", "keyword": "tiles" }
+    { "id": "tiles", "title": "Show Tiles", "mode": "view", "keyword": "tiles" },
+    { "id": "issues", "title": "Show Issues", "mode": "view", "keyword": "issues" },
+    { "id": "shapes", "title": "Show Shapes", "mode": "view", "keyword": "shapes" },
+    { "id": "found", "title": "Find Things", "mode": "view", "keyword": "found" }
   ],
   "permissions": ["clipboard-write"]
 }

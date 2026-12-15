@@ -79,9 +79,11 @@ export default function App() {
 
   const selected = screen?.view.selected;
   useLayoutEffect(() => {
-    const row = list.current?.querySelector(".selected");
+    const row = list.current?.querySelector<HTMLElement>(".selected");
     row?.scrollIntoView({ block: "nearest" });
-    const heading = row?.previousElementSibling;
+    let heading = row?.previousElementSibling;
+    while (heading instanceof HTMLElement && heading.offsetTop === row?.offsetTop)
+      heading = heading.previousElementSibling;
     if (heading?.classList.contains("section")) heading.scrollIntoView({ block: "nearest" });
     if (row && row.parentElement?.firstElementChild === row) {
       row.closest(".settings-section")?.scrollIntoView({ block: "nearest" });
@@ -121,7 +123,7 @@ export default function App() {
   const settings = root.settings;
   const form = settings ? null : root.form;
 
-  const hintsInRow = !settings && !form && root.layout.type === "list" && !root.layout.detailPane;
+  const hintsInRow = !settings && !form && root.layout.type === "list" && !root.layout.detailPane && !root.empty;
   const toast = screen.toast && (
     <span className={`toast ${screen.toast.kind}`} role={screen.toast.kind === "problem" ? "alert" : "status"}>
       <span className="toast-icon" aria-hidden="true">
@@ -185,7 +187,7 @@ export default function App() {
           <input
             ref={search}
             className="search"
-            placeholder={settings ? "Search settings…" : (title ?? "What do you need?")}
+            placeholder={settings ? "Search settings…" : (root.placeholder ?? title ?? "What do you need?")}
             spellCheck={false}
             autoFocus
             value={text}
@@ -212,7 +214,7 @@ export default function App() {
         <DetailView detail={root.detail} wide />
       ) : root.layout.type === "grid" ? (
         <GridView ref={list} list={root} columns={root.layout.columns} send={send} />
-      ) : root.layout.type === "list" && root.layout.detailPane ? (
+      ) : root.layout.type === "list" && root.layout.detailPane && !root.empty ? (
         <div className="split">
           <ResultList ref={list} list={root} inView={title !== null} send={send} />
           <DetailView detail={root.detail} />
@@ -222,7 +224,7 @@ export default function App() {
       )}
       {!settings && !hintsInRow && hints && (
         <div className="floating-hints row-hints">
-          {root.layout.type === "grid" && <span className="floating-title">{currentTitle(screen)}</span>}
+          {root.layout.type === "grid" && !root.empty && <span className="floating-title">{currentTitle(screen)}</span>}
           {hints}
         </div>
       )}
