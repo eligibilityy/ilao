@@ -71,7 +71,7 @@ ilao has no accounts and no tracking. What you type, copy and save stays on your
 - GitHub sends your token and your requests to GitHub. The token is encrypted on your PC.
 - Bangs opens your search in your browser, on the website you chose.
 
-A Plugin you add yourself can use the internet only if their Manifest asks for the `network` Permission.
+A Plugin you add yourself can use the internet only if its Manifest asks for the `network` Permission.
 
 ## Write a Plugin
 
