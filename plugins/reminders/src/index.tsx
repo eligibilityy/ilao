@@ -134,6 +134,23 @@ function Reminders() {
       target={<ReminderForm title={typed} onSave={add} />}
     />
   );
+  const finished = reminders.filter(isDone).length;
+  const clearDone = finished > 0 && (
+    <Action
+      title="Clear Done Reminders"
+      icon={{ type: "symbol", symbol: "trash" }}
+      shortcut={{ ctrl: true, shift: true, alt: false, key: "D" }}
+      confirm={{
+        title: finished === 1 ? "Clear 1 done reminder?" : `Clear ${finished} done reminders?`,
+        message: finished === 1 ? "It can't be brought back." : "They can't be brought back.",
+        confirmTitle: "Clear",
+      }}
+      onAction={() => {
+        update((all) => all.filter((reminder) => !isDone(reminder)));
+        showToast({ style: "done", title: "Done reminders cleared" });
+      }}
+    />
+  );
   const shown = typed ? reminders.filter((reminder) => matches(reminder, typed)) : reminders;
   const { open, done } = inSections(shown);
   const drawn = ({ title, reminders }: Section) => (
@@ -172,6 +189,7 @@ function Reminders() {
                 confirm={{ title: `Delete "${reminder.title}"?`, confirmTitle: "Delete" }}
                 onAction={() => update((all) => all.filter((r) => r.id !== reminder.id))}
               />
+              {clearDone}
             </ActionPanel>
           }
         />
@@ -197,6 +215,7 @@ function Reminders() {
               <ActionPanel>
                 <Action title="Add Reminder" icon={PLUS} onAction={() => add({ title: typed })} />
                 {addWithDetails}
+                {clearDone}
               </ActionPanel>
             }
           />

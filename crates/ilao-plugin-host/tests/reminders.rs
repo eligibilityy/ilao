@@ -343,6 +343,33 @@ fn deleting_a_reminder_asks_first() {
 }
 
 #[test]
+fn clearing_done_reminders_asks_first_and_keeps_the_open_ones() {
+    let (_data, mut launcher) = seeded(
+        "clear",
+        r#"[{ title: "open" }, { title: "one", doneAt: daysAgo(1) }, { title: "two", doneAt: daysAgo(2) }]"#,
+    );
+    launcher.type_over("one");
+    launcher.settle();
+
+    launcher.press_shortcut(Shortcut::ctrl_shift("D"));
+    assert_eq!(launcher.screen().confirmation.unwrap().title, "Clear 2 done reminders?");
+    launcher.press(Key::Escape);
+    assert_eq!(launcher.titles(), ["Add Reminder \"one\"", "one"]);
+
+    launcher.press_shortcut(Shortcut::ctrl_shift("D"));
+    launcher.press(Key::Enter);
+    launcher.settle();
+    assert_eq!(toast(&launcher), Some((ToastKind::Done, "Done reminders cleared".into())));
+
+    launcher.type_over("");
+    launcher.settle();
+    assert_eq!(sections(&launcher), [section("No Date", &["open"])]);
+
+    launcher.press_shortcut(Shortcut::ctrl_shift("D"));
+    assert_eq!(launcher.screen().confirmation, None);
+}
+
+#[test]
 fn reminders_stay_out_of_root_search() {
     let (_data, mut launcher) = seeded("root", r#"[{ title: "Buy milk" }]"#);
     launcher.press(Key::Escape);
