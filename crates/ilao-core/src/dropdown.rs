@@ -86,18 +86,17 @@ impl ViewDropdown {
 
 impl Launcher {
     fn dropdown(&mut self) -> Option<&mut ViewDropdown> {
-        let view = self.views.last_mut()?;
-        match &mut view.form {
-            Some(form) => form.dropdown_mut(),
-            None => view.dropdown.as_mut(),
+        if self.shown_form().is_some() {
+            return self.shown_form_mut()?.dropdown_mut();
         }
+        self.views.last_mut()?.dropdown.as_mut()
     }
 
     pub(crate) fn dropdown_open(&self) -> bool {
-        let dropdown = self.views.last().and_then(|view| match &view.form {
+        let dropdown = match self.shown_form() {
             Some(form) => form.dropdown(),
-            None => view.dropdown.as_ref(),
-        });
+            None => self.views.last().and_then(|view| view.dropdown.as_ref()),
+        };
         dropdown.is_some_and(|d| d.open.is_some())
     }
 
@@ -106,6 +105,9 @@ impl Launcher {
     }
 
     pub(crate) fn close_dropdown(&mut self) {
+        if self.stop_choosing_setting() {
+            return;
+        }
         if let Some(form) = self.open_form() {
             return form.close_options();
         }
@@ -141,7 +143,7 @@ impl Launcher {
             Key::Tab | Key::Left | Key::Right | Key::Space => {}
             Key::Enter => {
                 let selected = open.selected;
-                self.choose_option(selected);
+                return self.choose_option(selected);
             }
         }
         vec![]
@@ -153,14 +155,19 @@ impl Launcher {
         }
     }
 
-    pub(crate) fn choose_option(&mut self, place: usize) {
-        let Some(dropdown) = self.dropdown() else { return };
-        let Some(value) = dropdown.shown().get(place).map(|item| item.value.clone()) else { return };
+    pub(crate) fn choose_option(&mut self, place: usize) -> Vec<Effect> {
+        let Some(dropdown) = self.dropdown() else { return vec![] };
+        let Some(value) = dropdown.shown().get(place).map(|item| item.value.clone()) else { return vec![] };
         dropdown.open = None;
+        if self.in_settings() {
+            return self.choose_setting(value);
+        }
         if let Some(form) = self.open_form() {
-            return form.choose(value);
+            form.choose(value);
+            return vec![];
         }
         let plugin = self.views.last().expect("an open View").plugin;
         self.plugins[plugin].dropdown_changed(&value);
+        vec![]
     }
 }

@@ -38,11 +38,11 @@ impl Launcher {
             };
         }
         if self.dropdown_open() {
-            match target {
-                Target::DropdownOption(place) => self.choose_option(place),
-                _ => self.close_dropdown(),
-            }
             self.click_spent = true;
+            if let Target::DropdownOption(place) = target {
+                return self.choose_option(place);
+            }
+            self.close_dropdown();
             return vec![];
         }
         if let Some(effects) = self.settings_clicked(target) {

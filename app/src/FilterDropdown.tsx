@@ -28,6 +28,7 @@ export function DropdownButton({ dropdown, send }: { dropdown: Dropdown; send: (
 
 const ROOM = 290;
 const GAP = 4;
+const NARROWEST = 220;
 
 function placeBy(field: string, panel: HTMLElement): CSSProperties {
   const input = document.getElementById(`field-${field}`)?.getBoundingClientRect();
@@ -38,11 +39,13 @@ function placeBy(field: string, panel: HTMLElement): CSSProperties {
   const top = (input.top - around.top) / scale;
   const bottom = (around.bottom - input.bottom) / scale;
   const opensUp = bottom < ROOM && top > bottom;
+  const width = Math.max(input.width / scale, NARROWEST);
+  const right = (input.right - around.left) / scale;
   return {
     boxSizing: "border-box",
-    left: (input.left - around.left) / scale - launcher.clientLeft,
+    left: right - width - launcher.clientLeft,
     right: "auto",
-    width: input.width / scale,
+    width,
     maxHeight: (opensUp ? top : bottom) - 2 * GAP,
     transformOrigin: opensUp ? "bottom" : "top",
     top: opensUp ? "auto" : launcher.offsetHeight - bottom - launcher.clientTop + GAP,

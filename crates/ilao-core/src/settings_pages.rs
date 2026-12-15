@@ -162,6 +162,10 @@ impl SettingsState {
     pub(crate) fn editing(&self) -> Option<&FormState> {
         self.editing.as_ref()
     }
+
+    pub(crate) fn editing_mut(&mut self) -> Option<&mut FormState> {
+        self.editing.as_mut()
+    }
 }
 
 fn label(kind: &ControlKind) -> String {
@@ -311,7 +315,7 @@ impl Launcher {
 
     pub(crate) fn settings_primary_action(&self) -> Option<Option<String>> {
         let state = self.settings_state().filter(|_| self.query.is_empty())?;
-        if let Some(form) = &state.editing {
+        if let Some(form) = state.editing.as_ref().filter(|form| form.dropdown().is_none()) {
             return Some(form.recording().is_none().then(|| "Save".into()));
         }
         Some(self.focused_control().map(|c| label(&c.kind)))
@@ -477,6 +481,7 @@ impl Launcher {
             _ => {
                 let mut form = FormState::default();
                 form.drawn(editor(&control).into_iter().collect());
+                form.open_options();
                 self.settings_state_mut().expect("Settings").editing = Some(form);
                 return vec![];
             }
@@ -487,12 +492,26 @@ impl Launcher {
     pub(crate) fn settings_field_changed(&mut self, field: &str, value: FieldValue) -> Option<Vec<Effect>> {
         let form = self.settings_state_mut()?.editing.as_mut()?;
         form.change(field, value);
-        let saves_at_once =
-            form.field(0).is_some_and(|f| matches!(f.kind, FieldKind::Hotkey | FieldKind::Dropdown { .. }));
-        if saves_at_once && !form.refuses() {
+        if form.recording().is_some() && !form.refuses() {
             return Some(self.commit_edit());
         }
         Some(vec![])
+    }
+
+    pub(crate) fn stop_choosing_setting(&mut self) -> bool {
+        let Some(state) = self.settings_state_mut() else { return false };
+        state.editing.take_if(|form| form.dropdown().is_some()).is_some()
+    }
+
+    pub(crate) fn choose_setting(&mut self, value: String) -> Vec<Effect> {
+        let Some(state) = self.settings_state_mut() else { return vec![] };
+        if let Some(form) = &mut state.editing {
+            form.choose(value);
+        }
+        if state.editing.take_if(|form| !form.has_unsaved()).is_some() {
+            return vec![];
+        }
+        self.commit_edit()
     }
 
     fn commit_edit(&mut self) -> Vec<Effect> {

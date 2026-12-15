@@ -1261,3 +1261,79 @@ fn a_half_typed_password_is_forgotten_when_the_launcher_hides() {
     launcher.press(Key::Enter);
     assert_eq!(saved_passwords(&launcher), []);
 }
+
+fn choosing_a_tone() -> Harness {
+    let mut manifest: Manifest = serde_json::from_str(GREETER_MANIFEST).unwrap();
+    let tone = r#"{ "id": "tone", "title": "Tone", "default": "warm", "kind": { "type": "dropdown", "options": [
+        { "value": "warm", "title": "Warm" }, { "value": "formal", "title": "Formal" }] } }"#;
+    manifest.settings.push(serde_json::from_str(tone).unwrap());
+    let (deliver, received) = plugin_inbox();
+    let mut plugins = rust_plugins(Box::new(FakeCatalog::with(START_MENU)));
+    plugins.push(Box::new(TypeScriptPlugin::new(manifest, GREETER.into(), deliver)));
+    let mut launcher = Harness::new(plugins).receiving_from(received);
+    launcher.no_settings_file();
+    launcher.hotkey();
+    open_settings(&mut launcher);
+    go_to(&mut launcher, "Greeter");
+    focus(&mut launcher, "Tone", 0);
+    launcher.press(Key::Enter);
+    launcher
+}
+
+fn tones(launcher: &Harness) -> Option<Vec<String>> {
+    let choosing = launcher.screen().list().form.clone()?.choosing?;
+    Some(choosing.options.into_iter().map(|o| o.title).collect())
+}
+
+fn tone(launcher: &Harness) -> String {
+    match kinds(launcher, "Tone").remove(0) {
+        ControlKind::Dropdown { value, .. } => value,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_dropdown_setting_opens_a_list_to_search_and_enter_saves() {
+    let mut launcher = choosing_a_tone();
+    assert_eq!(tones(&launcher).unwrap(), ["Warm", "Formal"]);
+
+    launcher.type_text("for");
+    assert_eq!(tones(&launcher).unwrap(), ["Formal"]);
+    launcher.press(Key::Enter);
+
+    assert_eq!((tones(&launcher), tone(&launcher)), (None, "formal".into()));
+    assert!(!settings(&launcher).editing);
+    assert_eq!(selected_title(&launcher), "Tone");
+}
+
+#[test]
+fn a_click_chooses_in_a_dropdown_setting() {
+    let mut launcher = choosing_a_tone();
+
+    launcher.click(Target::DropdownOption(1));
+
+    assert_eq!((tones(&launcher), tone(&launcher)), (None, "formal".into()));
+}
+
+#[test]
+fn a_dropdown_setting_closes_without_saving() {
+    let closings: [fn(&mut Harness); 4] = [
+        |l| l.press(Key::Escape),
+        |l| l.click(Target::Elsewhere),
+        |l| l.press_shortcut(Shortcut::ctrl("P")),
+        |l| {
+            l.hotkey();
+            l.hotkey();
+        },
+    ];
+    for close in closings {
+        let mut launcher = choosing_a_tone();
+        launcher.press(Key::Down);
+
+        close(&mut launcher);
+
+        assert_eq!((tones(&launcher), tone(&launcher)), (None, "warm".into()));
+        assert!(!settings(&launcher).editing);
+        assert!(settings(&launcher).in_page);
+    }
+}

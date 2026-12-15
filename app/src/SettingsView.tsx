@@ -237,8 +237,9 @@ function ControlView({
   send: Send;
 } & ReturnType<typeof mouseTarget>) {
   const kind = control.kind;
-  const ring = focused && !editor ? "focused" : false;
-  if (editor) return <Editor field={editor} send={send} />;
+  const choosing = editor?.kind.type === "dropdown";
+  const ring = focused && (!editor || choosing) ? "focused" : false;
+  if (editor && !choosing) return <Editor field={editor} send={send} />;
   switch (kind.type) {
     case "switch":
       return (
@@ -269,7 +270,12 @@ function ControlView({
       );
     case "dropdown":
       return (
-        <span className={classes("chip", ring)} title={kind.title} {...mouse}>
+        <span
+          id={choosing ? `field-${control.id}` : undefined}
+          className={classes("chip", ring)}
+          title={kind.title}
+          {...mouse}
+        >
           {kind.options.find((o) => o.value === kind.value)?.title ?? kind.value}
         </span>
       );
@@ -320,23 +326,6 @@ function Editor({ field, send }: { field: Field; send: Send }) {
           onOtherKey={stop}
           {...keep}
         />
-      );
-    case "dropdown":
-      return (
-        <select
-          className="chip-input"
-          autoFocus
-          value={String(field.value)}
-          onChange={(e) => change(e.target.value)}
-          onKeyDown={stop}
-          {...keep}
-        >
-          {field.kind.options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.title}
-            </option>
-          ))}
-        </select>
       );
     default:
       return (

@@ -497,6 +497,13 @@ impl Launcher {
         editing.or(view.form.as_ref())
     }
 
+    pub(crate) fn shown_form_mut(&mut self) -> Option<&mut FormState> {
+        let in_page = self.query.is_empty();
+        let view = self.views.last_mut()?;
+        let editing = view.settings.as_mut().and_then(|s| s.editing_mut()).filter(|_| in_page);
+        editing.or(view.form.as_mut())
+    }
+
     pub(crate) fn form_values(&self) -> Option<BTreeMap<String, FieldValue>> {
         self.views.last().and_then(|v| v.form.as_ref()).map(FormState::values)
     }
