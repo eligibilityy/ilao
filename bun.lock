@@ -9,7 +9,6 @@
       "name": "@ilao/app",
       "version": "0.1.0",
       "dependencies": {
-        "@fontsource/commit-mono": "^5.3.1",
         "@tauri-apps/api": "^2",
         "allo-font": "^1.2.4",
         "marked": "^18.4.0",
@@ -214,8 +213,6 @@
     "@emnapi/wasi-threads": ["@emnapi/wasi-threads@2.2.0", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-JP7OYH38Q7+pyTAe14raZHLQIK7BDKbdwji+Xi3pcd/6QkJYQH3SX4wu6EplGrGJWRepoNzedfm0G3B9Z4e9Rw=="],
 
     "@fontsource-variable/geist-mono": ["@fontsource-variable/geist-mono@5.3.1", "", {}, "sha512-v56FPkAweNYp/9XlfU2pTs+8nDAKDuP8VGyXty/95BDJjEuGftAY7sWQ58C7iQF2MXM4rL2zGlpzPDIEGJWebw=="],
-
-    "@fontsource/commit-mono": ["@fontsource/commit-mono@5.3.1", "", {}, "sha512-NKZnGWGsKk3mm53dTQLOCbIPMc2jzSWSvViMzW1YzzAFTBRWUNcS0WaFKU3oq6vq0WnSO86U4SSxNof2ZW7zCQ=="],
 
     "@ilao/api": ["@ilao/api@workspace:packages/api"],
 

@@ -6,20 +6,30 @@
 }
 @font-face {
   font-family: "Commit Mono";
-  src: url("@fontsource/commit-mono/files/commit-mono-latin-400-normal.woff2") format("woff2");
+  src: url("./commit-mono/CommitMonoYiliya-400-Regular.woff2") format("woff2");
   font-weight: 400;
+  font-style: normal;
   font-display: block;
 }
 @font-face {
   font-family: "Commit Mono";
-  src: url("@fontsource/commit-mono/files/commit-mono-latin-500-normal.woff2") format("woff2");
-  font-weight: 500;
+  src: url("./commit-mono/CommitMonoYiliya-400-Italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
   font-display: block;
 }
 @font-face {
   font-family: "Commit Mono";
-  src: url("@fontsource/commit-mono/files/commit-mono-latin-700-normal.woff2") format("woff2");
+  src: url("./commit-mono/CommitMonoYiliya-700-Regular.woff2") format("woff2");
   font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Commit Mono";
+  src: url("./commit-mono/CommitMonoYiliya-700-Italic.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
   font-display: block;
 }
 
