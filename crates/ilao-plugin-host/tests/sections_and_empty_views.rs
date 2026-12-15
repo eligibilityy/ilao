@@ -112,6 +112,25 @@ fn arrow_keys_follow_the_rows_of_a_grid_across_its_sections() {
 }
 
 #[test]
+fn items_outside_a_section_never_get_a_heading_by_filtering() {
+    let mut launcher = opened("issues");
+
+    launcher.type_over("all issues");
+
+    assert_eq!(sections(&launcher), [section("", &["All Issues"])]);
+}
+
+#[test]
+fn an_untitled_section_beside_loose_items_shares_their_grid_rows() {
+    let mut launcher = opened("loose");
+    assert_eq!(sections(&launcher), [section("", &["L1", "L2", "L3", "L4"]), section("Square", &["S1"])]);
+
+    launcher.press(Key::Down);
+
+    assert_eq!(selected(&launcher), "L4");
+}
+
+#[test]
 fn a_grid_without_sections_has_no_heading() {
     assert_eq!(sections(&opened("tiles")), []);
 }

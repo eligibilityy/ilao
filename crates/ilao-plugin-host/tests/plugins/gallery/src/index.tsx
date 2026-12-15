@@ -96,6 +96,17 @@ function Shapes() {
   );
 }
 
+function Loose() {
+  const shape = (title: string) => <Grid.Item key={title} title={title} content={{ type: "emoji", emoji: "🔷" }} />;
+  return (
+    <Grid columns={3}>
+      {["L1", "L2"].map(shape)}
+      <Grid.Section title="">{["L3", "L4"].map(shape)}</Grid.Section>
+      <Grid.Section title="Square">{["S1"].map(shape)}</Grid.Section>
+    </Grid>
+  );
+}
+
 function Found() {
   const [text, setText] = useState("");
   return (
@@ -106,5 +117,13 @@ function Found() {
 }
 
 export default definePlugin({
-  commands: { letters: Letters, readme: ReadMe, tiles: Tiles, issues: Issues, shapes: Shapes, found: Found },
+  commands: {
+    letters: Letters,
+    readme: ReadMe,
+    tiles: Tiles,
+    issues: Issues,
+    shapes: Shapes,
+    loose: Loose,
+    found: Found,
+  },
 });

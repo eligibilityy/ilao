@@ -18,12 +18,11 @@ const DRAWN = Symbol("drawn");
 type Drawn =
   | "list"
   | "list-item"
-  | "list-section"
   | "item-detail"
   | "detail"
   | "grid"
   | "grid-item"
-  | "grid-section"
+  | "section"
   | "empty-view"
   | "form"
   | "field"
@@ -93,7 +92,7 @@ export const List: Component<ListProps> & {
   EmptyView: Component<EmptyViewProps>;
 } = Object.assign(drawn<ListProps>("list"), {
   Item: Object.assign(drawn<ListItemProps>("list-item"), { Detail: drawn<DetailProps>("item-detail") }),
-  Section: drawn<SectionProps>("list-section"),
+  Section: drawn<SectionProps>("section"),
   EmptyView: drawn<EmptyViewProps>("empty-view"),
 });
 
@@ -122,7 +121,7 @@ export const Grid: Component<GridProps> & {
   EmptyView: Component<EmptyViewProps>;
 } = Object.assign(drawn<GridProps>("grid"), {
   Item: drawn<GridItemProps>("grid-item"),
-  Section: drawn<SectionProps>("grid-section"),
+  Section: drawn<SectionProps>("section"),
   EmptyView: drawn<EmptyViewProps>("empty-view"),
 });
 
@@ -462,7 +461,7 @@ function read(tree: Rendered[]): ViewSpec {
   }
   const grid = view.drawn === "grid";
   const items = view.children.flatMap((node) => {
-    const inSection = node.drawn === (grid ? "grid-section" : "list-section");
+    const inSection = node.drawn === "section";
     const section = inSection ? (node.props as SectionProps).title : undefined;
     const nodes = inSection ? node.children : [node];
     return nodes.filter((n) => n.drawn === (grid ? "grid-item" : "list-item")).map((item) => ({ item, section }));

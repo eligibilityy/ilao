@@ -440,15 +440,10 @@ impl Launcher {
             return vec![];
         }
         match self.views.last() {
-            Some(_) if self.results.iter().any(|r| r.section.is_some()) => {
-                let mut sections: Vec<Section> = vec![];
-                for (at, result) in self.results.iter().enumerate() {
-                    let title = result.section.as_deref().unwrap_or_default();
-                    if sections.last().is_none_or(|s| s.title != title) {
-                        sections.push(Section::new(title, at));
-                    }
-                }
-                sections
+            Some(view) if self.results.iter().chain(&view.list).any(|r| r.section.is_some()) => {
+                let each = section_of_each(&self.results);
+                let starts = (0..each.len()).filter(|&at| at == 0 || each[at] != each[at - 1]);
+                starts.map(|at| Section::new(section_title(&self.results[at]), at)).collect()
             }
             Some(view) if matches!(view.layout, Layout::Grid { .. }) => vec![],
             Some(view) => vec![Section::new(&view.title, 0)],
@@ -466,9 +461,13 @@ impl Launcher {
     }
 }
 
+fn section_title(result: &RootResult) -> &str {
+    result.section.as_deref().unwrap_or_default()
+}
+
 fn section_of_each(results: &[RootResult]) -> Vec<usize> {
     let mut section = 0;
-    let starts_one = |at: usize| at > 0 && results[at].section != results[at - 1].section;
+    let starts_one = |at: usize| at > 0 && section_title(&results[at]) != section_title(&results[at - 1]);
     let each = (0..results.len()).map(|at| {
         section += usize::from(starts_one(at));
         section

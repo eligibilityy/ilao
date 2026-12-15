@@ -32,6 +32,14 @@ _Avoid_: Page, panel, window
 One row in a list **View**, such as an app, a file or a calculation.
 _Avoid_: Item, entry, hit
 
+**Section**:
+A run of neighbouring **Results** in a **View** under one heading, such as "Open" above the open issues.
+_Avoid_: Group, category
+
+**Empty View**:
+What a list or grid **View** shows in place of its **Results** when it has none: a title, perhaps a description and an icon, and **Actions** of its own.
+_Avoid_: Placeholder (that is the search box's text), blank state
+
 **Accessory**:
 A small piece of information at the right of a **Result**, such as its **Keyword**, where it comes from, whether it is on, or a **Hotkey** drawn as key caps.
 _Avoid_: Badge, decoration

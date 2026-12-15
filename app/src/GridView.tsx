@@ -1,9 +1,10 @@
 import { Fragment, type Ref } from "react";
 import type { Input } from "./bindings/Input";
 import type { ListView } from "./bindings/ListView";
-import { EmptyList, SectionHeading } from "./EmptyList";
+import { EmptyList } from "./EmptyList";
 import { IconView } from "./IconView";
 import { mouseTarget } from "./mouse";
+import { SectionHeading } from "./SectionHeading";
 
 export function GridView({
   list,

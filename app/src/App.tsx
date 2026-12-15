@@ -20,7 +20,7 @@ import "./theme.css";
 
 function currentTitle(screen: ScreenModel): string {
   const view = screen.view;
-  return view.selected != null ? (view.results[view.selected]?.title ?? "") : "";
+  return view.selected != null ? (view.results[view.selected]?.title ?? "") : (view.empty?.title ?? "");
 }
 
 function useLeaving<T>(value: T | null) {

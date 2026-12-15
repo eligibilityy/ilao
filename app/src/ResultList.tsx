@@ -5,9 +5,10 @@ import type { Input } from "./bindings/Input";
 import type { ListView } from "./bindings/ListView";
 import { AnswerCard } from "./AnswerCard";
 import { Countdown } from "./Countdown";
-import { EmptyList, SectionHeading } from "./EmptyList";
+import { EmptyList } from "./EmptyList";
 import { IconView } from "./IconView";
 import { mouseTarget } from "./mouse";
+import { SectionHeading } from "./SectionHeading";
 
 export function ResultList({
   list,
