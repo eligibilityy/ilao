@@ -729,7 +729,7 @@ fn the_about_page_says_which_build_this_is_and_credits_what_ilao_uses() {
 
     go_to(&mut launcher, "About");
 
-    assert_eq!(launcher.titles(), ["ilao", "fend", "Frankfurter", "ABC Areal Mono", "Lucide"]);
+    assert_eq!(launcher.titles(), ["ilao", "fend", "Frankfurter", "Commit Mono", "Lucide"]);
     let version = launcher.screen().list().results[0].subtitle.clone();
     assert!(version.starts_with("Version ") && version.ends_with("Development build"), "{version}");
     focus(&mut launcher, "Frankfurter", 0);

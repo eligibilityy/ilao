@@ -4,6 +4,24 @@
   font-weight: 100 900;
   font-display: block;
 }
+@font-face {
+  font-family: "Commit Mono";
+  src: url("@fontsource/commit-mono/files/commit-mono-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "Commit Mono";
+  src: url("@fontsource/commit-mono/files/commit-mono-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-display: block;
+}
+@font-face {
+  font-family: "Commit Mono";
+  src: url("@fontsource/commit-mono/files/commit-mono-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-display: block;
+}
 
 :root {
   --sl-radius: 8px;
@@ -24,7 +42,7 @@
   --sl-hover-in: 100ms; /* hover arrives quickly... */
   --sl-hover-out: 200ms; /* ...and leaves slowly, so passing over things doesn't flicker */
   --sl-font: "Allo", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --sl-font-mono: "ABC Areal Mono", "Cascadia Mono", Consolas, monospace;
+  --sl-font-mono: "Commit Mono", "Cascadia Mono", Consolas, monospace;
   --sl-icon-font: "Segoe Fluent Icons", "Segoe MDL2 Assets";
   --sl-font-size: 14px;
 }

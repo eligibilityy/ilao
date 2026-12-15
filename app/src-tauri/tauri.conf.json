@@ -60,6 +60,9 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "resources": {
+      "licences/": "licences/"
+    },
     "shortDescription": "A keyboard launcher for Windows",
     "category": "Productivity",
     "windows": {

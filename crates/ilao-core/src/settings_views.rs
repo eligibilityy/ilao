@@ -57,7 +57,7 @@ const CLEAR_PASSWORD: &str = "clear-password";
 const CREDITS: &[(&str, &str, &str)] = &[
     ("fend", "Calculator", "https://github.com/printfn/fend"),
     ("Frankfurter", "Exchange rates", "https://frankfurter.dev"),
-    ("ABC Areal Mono", "Monospaced text, by Dinamo", "https://abcdinamo.com/typefaces/areal"),
+    ("Commit Mono", "Monospaced text, by Eigil Nikolajsen", "https://commitmono.com"),
     ("Lucide", "Icons", "https://lucide.dev"),
 ];
 
