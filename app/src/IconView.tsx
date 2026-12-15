@@ -13,14 +13,17 @@ export function IconView({ icon, tile = false }: { icon: Icon | null; tile?: boo
       return <Picture key={icon.path} id={`file:${icon.path}`} fallback="file" tile={tile} />;
     case "image":
       return <Picture key={icon.path} className="icon image" id={`thumb:${icon.path}`} fallback="image" tile={tile} />;
-    case "symbol":
+    case "symbol": {
+      const tiled = tile && icon.tile !== false;
+      const bare = tile ? "icon symbol bare" : "icon symbol";
       return (
         <span
-          className={tile ? "icon symbol tile" : "icon symbol"}
-          style={icon.color ? (tile ? { background: icon.color } : { color: icon.color }) : undefined}
+          className={tiled ? "icon symbol tile" : bare}
+          style={icon.color ? (tiled ? { background: icon.color } : { color: icon.color }) : undefined}
           dangerouslySetInnerHTML={{ __html: SYMBOLS[icon.symbol] }}
         />
       );
+    }
     case "brand":
       return (
         <span

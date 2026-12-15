@@ -20,7 +20,7 @@ fn color(hex: &str) -> Color {
 }
 
 fn symbol(symbol: Symbol) -> Option<Icon> {
-    Some(Icon::Symbol { symbol, color: None })
+    Some(Icon::Symbol { symbol, color: None, tile: None })
 }
 
 fn system(icon: Option<Icon>, color: Option<Color>, command_icon: Option<Icon>) -> Manifest {
@@ -47,7 +47,7 @@ fn a_command_shows_its_own_symbol_on_its_plugins_colour() {
 
     let icon = icon_of(manifest, "Lock Screen");
 
-    assert_eq!(icon, Some(Icon::Symbol { symbol: Symbol::Lock, color: Some(color("#e5484d")) }));
+    assert_eq!(icon, Some(Icon::Symbol { symbol: Symbol::Lock, color: Some(color("#e5484d")), tile: None }));
 }
 
 #[test]
@@ -56,7 +56,7 @@ fn a_command_without_an_icon_shows_its_plugins() {
 
     let icon = icon_of(manifest, "Lock Screen");
 
-    assert_eq!(icon, Some(Icon::Symbol { symbol: Symbol::Power, color: Some(color("#e5484d")) }));
+    assert_eq!(icon, Some(Icon::Symbol { symbol: Symbol::Power, color: Some(color("#e5484d")), tile: None }));
 }
 
 #[test]
@@ -127,13 +127,16 @@ fn result_icon(own: Option<Icon>) -> Option<Icon> {
 fn a_result_symbol_without_a_colour_takes_its_plugins() {
     assert_eq!(
         result_icon(symbol(Symbol::Search)),
-        Some(Icon::Symbol { symbol: Symbol::Search, color: Some(color("#0078d4")) })
+        Some(Icon::Symbol { symbol: Symbol::Search, color: Some(color("#0078d4")), tile: None })
     );
 }
 
 #[test]
 fn a_result_without_an_icon_shows_its_plugins() {
-    assert_eq!(result_icon(None), Some(Icon::Symbol { symbol: Symbol::Settings, color: Some(color("#0078d4")) }));
+    assert_eq!(
+        result_icon(None),
+        Some(Icon::Symbol { symbol: Symbol::Settings, color: Some(color("#0078d4")), tile: None })
+    );
 }
 
 #[test]

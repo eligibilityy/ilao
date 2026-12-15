@@ -52,7 +52,7 @@ fn open_actions_bring_a_title_and_an_icon_that_props_replace() {
 
     let panel = launcher.screen().action_panel.expect("the Action Panel is open");
     let drawn: Vec<_> = panel.actions.iter().take(3).map(|a| (a.title.as_str(), a.icon.clone().unwrap())).collect();
-    let symbol = |symbol| Icon::Symbol { symbol, color: None };
+    let symbol = |symbol| Icon::Symbol { symbol, color: None, tile: None };
     assert_eq!(
         drawn,
         [

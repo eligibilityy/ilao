@@ -1,7 +1,9 @@
 mod common;
 
 use common::{AppData, launcher_with_builtins, wait_until};
-use ilao_core::{Accessory, Effect, Key, Shortcut, ToastKind, View, protocol::FieldValue, testing::Harness};
+use ilao_core::{
+    Accessory, Effect, Icon, Key, Shortcut, Symbol, ToastKind, View, protocol::FieldValue, testing::Harness,
+};
 
 const SEED_MANIFEST: &str = r#"{ "id": "reminders", "name": "Seed", "apiVersion": 1,
     "commands": [{ "id": "seed", "title": "Seed" }] }"#;
@@ -350,4 +352,23 @@ fn reminders_stay_out_of_root_search() {
     launcher.settle();
 
     assert!(!launcher.titles().contains(&"Buy milk".to_string()));
+}
+
+#[test]
+fn a_reminders_icon_is_its_state_without_a_tile() {
+    let (_data, mut launcher) =
+        seeded("icons", r#"[{ title: "open" }, { title: "opened before", doneAt: daysAgo(1) }]"#);
+    launcher.type_over("open");
+    launcher.settle();
+
+    let icon = |title: &str| {
+        let screen = launcher.screen();
+        screen.list().results.iter().find(|r| r.title == title).and_then(|r| r.icon.clone()).expect("an icon")
+    };
+    assert_eq!(icon("open"), Icon::Symbol { symbol: Symbol::Circle, color: None, tile: Some(false) });
+    assert!(matches!(
+        icon("opened before"),
+        Icon::Symbol { symbol: Symbol::CircleCheckFilled, color: Some(_), tile: Some(false) }
+    ));
+    assert!(matches!(icon("Add Reminder \"open\""), Icon::Symbol { symbol: Symbol::Plus, color: Some(_), tile: None }));
 }

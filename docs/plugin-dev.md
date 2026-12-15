@@ -87,6 +87,13 @@ A Result or Action may have an `icon`: an `app`, a `file`, an `image`, an `emoji
 { type: "symbol", symbol: "clipboard", color: "#8e4ec6" }
 ```
 
+Set `tile: false` on a symbol that shows a state rather than what something is, such as whether a reminder is done. It's then drawn by itself in its `color`, or in the Theme's secondary text colour without one. Pick a `color` that stands out on both light and dark Themes, selected rows included, since there's no tile behind it any more:
+
+```ts
+{ type: "symbol", symbol: "circle", tile: false }
+{ type: "symbol", symbol: "circleCheckFilled", color: "#238c57", tile: false }
+```
+
 Give every Action an icon; the built-in Plugins all do. `Action.Paste`, `Action.CopyToClipboard`, `Action.Open`, `Action.OpenInBrowser` and `Action.SubmitForm` bring their own (`clipboardPaste`, `copy`, `externalLink`, `globe` and `check`), which an `icon` prop replaces.
 
 `Action.Open` opens its `target`: a file, a folder, or an address with any scheme Windows handles. `Action.OpenInBrowser` takes a `url` and only opens `http` and `https` addresses, so use it for an address that came from elsewhere, such as a web answer. Both need the `open` Permission.

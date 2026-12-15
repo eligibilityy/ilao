@@ -123,7 +123,7 @@ fn launcher_showing_icon(icon: &str) -> Harness {
 fn a_row_shows_a_symbol_on_a_tile_of_the_colour_its_plugin_chose() {
     let launcher = launcher_showing_icon(r##"{ type: "symbol", symbol: "clipboard", color: "#8e4ec6" }"##);
 
-    let icon = Icon::Symbol { symbol: Symbol::Clipboard, color: Some("#8e4ec6".parse().unwrap()) };
+    let icon = Icon::Symbol { symbol: Symbol::Clipboard, color: Some("#8e4ec6".parse().unwrap()), tile: None };
     assert_eq!(launcher.screen().list().results[0].icon, Some(icon));
 }
 

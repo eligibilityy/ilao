@@ -34,8 +34,8 @@ const PRIORITIES: Record<Priority, { title: string; color: string }> = {
   low: { title: "Low", color: "#0091ff" },
 };
 
-const OPEN: Icon = { type: "symbol", symbol: "circle", color: "#8b8d98" };
-const DONE: Icon = { type: "symbol", symbol: "circleCheck", color: "#30a46c" };
+const OPEN: Icon = { type: "symbol", symbol: "circle", tile: false };
+const DONE: Icon = { type: "symbol", symbol: "circleCheckFilled", color: "#238c57", tile: false };
 const PLUS: Icon = { type: "symbol", symbol: "plus" };
 
 function matches(reminder: Reminder, search: string): boolean {

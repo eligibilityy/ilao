@@ -46,6 +46,8 @@ import linkSvg from "lucide-static/icons/link.svg?raw";
 import type { Symbol } from "./bindings/Symbol";
 import { WINDOW_SYMBOLS } from "./windowSymbols";
 
+const CIRCLE_CHECK_FILLED = `<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd"><path d="M12 1a11 11 0 1 0 0 22a11 11 0 0 0 0-22ZM8.293 12.707 11 15.414l4.707-4.707a1 1 0 0 0-1.414-1.414L11 12.586l-1.293-1.293a1 1 0 0 0-1.414 1.414Z"/></svg>`;
+
 export const SYMBOLS: Record<Symbol, string> = {
   window: windowSvg,
   shield: shieldSvg,
@@ -85,6 +87,7 @@ export const SYMBOLS: Record<Symbol, string> = {
   circleX: circleXSvg,
   circle: circleSvg,
   circleCheck: circleCheckSvg,
+  circleCheckFilled: CIRCLE_CHECK_FILLED,
   octagonX: octagonXSvg,
   arrowRight: arrowRightSvg,
   link: linkSvg,

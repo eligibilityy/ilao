@@ -2,4 +2,9 @@
 import type { Color } from "./Color";
 import type { Symbol } from "./Symbol";
 
-export type Icon = { "type": "app", id: string, } | { "type": "file", path: string, } | { "type": "image", path: string, } | { "type": "symbol", symbol: Symbol, color?: Color, } | { "type": "emoji", emoji: string, } | { "type": "brand", path: string, color: Color, } | { "type": "letter", letter: string, color: Color, };
+export type Icon = { "type": "app", id: string, } | { "type": "file", path: string, } | { "type": "image", path: string, } | { "type": "symbol", symbol: Symbol, color?: Color, 
+/**
+ * `false` draws the symbol itself in `color` instead of white on a tile of it, for one that shows a state,
+ * such as done. Without a `color` it takes the Theme's secondary text colour.
+ */
+tile?: boolean, } | { "type": "emoji", emoji: string, } | { "type": "brand", path: string, color: Color, } | { "type": "letter", letter: string, color: Color, };

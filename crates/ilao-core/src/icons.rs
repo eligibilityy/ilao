@@ -13,7 +13,9 @@ pub(crate) fn color_of(manifest: &Manifest) -> Color {
 pub(crate) fn icon_for(manifest: &Manifest, own: Option<Icon>) -> Icon {
     let color = color_of(manifest);
     match own.or_else(|| manifest.icon.clone()) {
-        Some(Icon::Symbol { symbol, color: None }) => Icon::Symbol { symbol, color: Some(color) },
+        Some(Icon::Symbol { symbol, color: None, tile }) if tile != Some(false) => {
+            Icon::Symbol { symbol, color: Some(color), tile }
+        }
         Some(icon) => icon,
         None => {
             let first = manifest.name.chars().chain(manifest.id.chars()).next();

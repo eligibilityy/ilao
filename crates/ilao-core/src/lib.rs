@@ -672,6 +672,11 @@ pub enum Icon {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(test, ts(optional))]
         color: Option<Color>,
+        /// `false` draws the symbol itself in `color` instead of white on a tile of it, for one that shows a state,
+        /// such as done. Without a `color` it takes the Theme's secondary text colour.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        tile: Option<bool>,
     },
     Emoji {
         emoji: String,
@@ -690,7 +695,7 @@ pub enum Icon {
 
 impl Icon {
     pub fn symbol(symbol: Symbol) -> Self {
-        Icon::Symbol { symbol, color: None }
+        Icon::Symbol { symbol, color: None, tile: None }
     }
 }
 
@@ -771,6 +776,7 @@ pub enum Symbol {
     CircleX,
     Circle,
     CircleCheck,
+    CircleCheckFilled,
     OctagonX,
     ArrowRight,
     Link,

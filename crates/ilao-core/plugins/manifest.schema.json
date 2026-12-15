@@ -300,6 +300,13 @@
             "symbol": {
               "$ref": "#/$defs/Symbol"
             },
+            "tile": {
+              "description": "`false` draws the symbol itself in `color` instead of white on a tile of it, for one that shows a state,\nsuch as done. Without a `color` it takes the Theme's secondary text colour.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
             "type": {
               "type": "string",
               "const": "symbol"
@@ -598,6 +605,7 @@
         "circleX",
         "circle",
         "circleCheck",
+        "circleCheckFilled",
         "octagonX",
         "arrowRight",
         "link",
