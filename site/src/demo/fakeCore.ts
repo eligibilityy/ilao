@@ -36,6 +36,7 @@ function row(id: string, title: string, icon: Icon | null, extra: Partial<Result
     title,
     subtitle: "",
     icon,
+    done: false,
     answer: false,
     conversion: null,
     keyword: null,

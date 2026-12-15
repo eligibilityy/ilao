@@ -372,3 +372,18 @@ fn a_reminders_icon_is_its_state_without_a_tile() {
     ));
     assert!(matches!(icon("Add Reminder \"open\""), Icon::Symbol { symbol: Symbol::Plus, color: Some(_), tile: None }));
 }
+
+#[test]
+fn only_a_done_reminder_is_drawn_as_done() {
+    let (_data, mut launcher) = seeded("struck", r#"[{ title: "one" }, { title: "two", doneAt: daysAgo(1) }]"#);
+    let drawn_as_done = |launcher: &Harness| {
+        let results = launcher.screen().list().results.clone();
+        results.into_iter().filter(|r| r.done).map(|r| r.title).collect::<Vec<_>>()
+    };
+    assert_eq!(drawn_as_done(&launcher), ["two"]);
+
+    launcher.press(Key::Enter);
+    launcher.settle();
+
+    assert_eq!(drawn_as_done(&launcher), ["one", "two"]);
+}

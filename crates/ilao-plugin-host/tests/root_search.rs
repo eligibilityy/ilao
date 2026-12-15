@@ -187,6 +187,7 @@ impl ilao_core::protocol::Plugin for ShyPlugin {
             search_terms: vec![],
             answer: false,
             conversion: None,
+            done: false,
             accessories: vec![],
             section: None,
         }])

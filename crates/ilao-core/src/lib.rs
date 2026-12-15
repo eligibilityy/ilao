@@ -620,6 +620,8 @@ pub struct ResultRow {
     pub title: String,
     pub subtitle: String,
     pub icon: Option<Icon>,
+    /// Its title is muted and struck through.
+    pub done: bool,
     pub answer: bool,
     pub conversion: Option<Conversion>,
     pub keyword: Option<String>,
@@ -1277,6 +1279,7 @@ impl Launcher {
                 completion: result.completion.clone(),
                 detail: None,
                 search_terms: result.search_terms.clone(),
+                done: result.row.done,
                 answer: result.row.answer,
                 conversion: result.row.conversion.clone(),
                 section: None,

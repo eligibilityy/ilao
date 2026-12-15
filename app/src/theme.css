@@ -208,6 +208,10 @@ input::placeholder {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.title.done {
+  color: var(--sl-text-secondary);
+  text-decoration: line-through;
+}
 .subtitle {
   flex: 1 1 0;
   min-width: 0;

@@ -111,6 +111,8 @@ export interface ListItemProps {
   icon?: Icon;
   /** Drawn at the right of the row: text, a tag, key caps or an on/off state. */
   accessories?: Accessory[];
+  /** Mutes the title and strikes it through. */
+  done?: boolean;
   actions?: Node;
   /** A `List.Item.Detail`, shown when the List has `isShowingDetail`. */
   detail?: Node;
@@ -553,8 +555,8 @@ function read(tree: Rendered[]): ViewSpec {
     const icon = props.content ? iconOf(props.content) : props.icon;
     const detailProps = item.detail.find((node) => node.drawn === "item-detail")?.props as DetailProps | undefined;
     const detail = detailProps && detailOf(detailProps);
-    const { title, subtitle, accessories } = props;
-    return { id, title, subtitle, icon, accessories, actions: actionsOf(id, item), detail, section };
+    const { title, subtitle, accessories, done } = props;
+    return { id, title, subtitle, icon, accessories, done, actions: actionsOf(id, item), detail, section };
   });
   const emptyView = view.children.find((node) => node.drawn === "empty-view");
   const empty = emptyView && emptyOf(emptyView);

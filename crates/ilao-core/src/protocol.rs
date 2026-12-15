@@ -318,6 +318,10 @@ pub struct ResultSpec {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
     pub search_terms: Vec<String>,
+    /// Mutes a list row's title and strikes it through, such as a reminder that's done.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub done: bool,
     /// Drawn large, as the answer to what was typed, such as a calculation: its subtitle is what it answers,
     /// such as "12 × 4", drawn on the left, and its title the answer, on the right. A `text` Accessory is
     /// drawn small beneath both, such as where the numbers came from.
@@ -351,6 +355,7 @@ impl ResultSpec {
             completion: None,
             detail: None,
             search_terms: vec![],
+            done: false,
             answer: false,
             conversion: None,
             section: None,

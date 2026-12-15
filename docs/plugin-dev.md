@@ -135,7 +135,9 @@ A Result may show small pieces of information at the right of its row, before it
 />
 ```
 
-Grid cells don't show them. A tag colour that isn't hex makes the View fail with a toast, like an icon's.
+`done` on a `List.Item` mutes its title and strikes it through, for something finished, such as a reminder.
+
+Grid cells show neither. A tag colour that isn't hex makes the View fail with a toast, like an icon's.
 
 ## Sections, empty Views and the search box
 

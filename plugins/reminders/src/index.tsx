@@ -144,6 +144,7 @@ function Reminders() {
           id={isDone(reminder) ? `done-${reminder.id}` : reminder.id}
           title={reminder.title}
           icon={isDone(reminder) ? DONE : OPEN}
+          done={isDone(reminder)}
           accessories={accessories(reminder)}
           actions={
             <ActionPanel>

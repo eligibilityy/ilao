@@ -12,6 +12,10 @@ export type ResultSpec = { id: string, title: string, subtitle?: string, icon?: 
  */
 searchTerms?: Array<string>, 
 /**
+ * Mutes a list row's title and strikes it through, such as a reminder that's done.
+ */
+done?: boolean, 
+/**
  * Drawn large, as the answer to what was typed, such as a calculation: its subtitle is what it answers,
  * such as "12 × 4", drawn on the left, and its title the answer, on the right. A `text` Accessory is
  * drawn small beneath both, such as where the numbers came from.

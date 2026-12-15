@@ -56,7 +56,7 @@ function Row({
   return (
     <div className={selected ? "result selected" : "result"} {...mouse}>
       <IconView icon={row.icon} tile />
-      <span className="title">{row.title}</span>
+      <span className={row.done ? "title done" : "title"}>{row.title}</span>
       {row.subtitle && <span className="subtitle">{row.subtitle}</span>}
       {hints ? (
         <span className="row-hints">

@@ -49,6 +49,7 @@ impl Plugin for Notes {
             search_terms: vec![],
             answer: false,
             conversion: None,
+            done: false,
             accessories: vec![],
             section: None,
         }])

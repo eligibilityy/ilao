@@ -3,7 +3,11 @@ import type { Conversion } from "../../../packages/api/src/bindings/Conversion";
 import type { Accessory } from "./Accessory";
 import type { Icon } from "./Icon";
 
-export type ResultRow = { id: string, title: string, subtitle: string, icon: Icon | null, answer: boolean, conversion: Conversion | null, keyword: string | null, accessories: Array<Accessory>, 
+export type ResultRow = { id: string, title: string, subtitle: string, icon: Icon | null, 
+/**
+ * Its title is muted and struck through.
+ */
+done: boolean, answer: boolean, conversion: Conversion | null, keyword: string | null, accessories: Array<Accessory>, 
 /**
  * Where the row comes from, shown once something is typed: "Command", or the name of the Plugin that added it.
  */
