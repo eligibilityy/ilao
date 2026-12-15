@@ -273,6 +273,7 @@ impl Launcher {
         match answer {
             Answer::Now(requests) => self.carry_out(result, requests),
             Answer::Later => {
+                self.abandon_run();
                 self.running = Some(Running { id, plugin, result });
                 vec![Effect::StartTimer { timer: Timer::Busy(id), after: BUSY_AFTER }]
             }
@@ -287,8 +288,18 @@ impl Launcher {
                 self.busy = false;
                 self.carry_out(running.result, requests)
             }
-            None => vec![],
+            None => match self.finished_in_background(plugin, run) {
+                Some(plugin) if self.settings.enabled(&self.plugins[plugin].manifest().id) => {
+                    carried_out_in_background(requests)
+                }
+                _ => vec![],
+            },
         }
+    }
+
+    fn finished_in_background(&mut self, plugin: Option<usize>, run: RunId) -> Option<usize> {
+        let at = self.finishing_in_background.iter().position(|r| r.id == run && Some(r.plugin) == plugin)?;
+        Some(self.finishing_in_background.remove(at).plugin)
     }
 
     pub(crate) fn run_failed(&mut self, plugin_id: &str, run: RunId, failure: &PluginFailure) {
@@ -296,9 +307,11 @@ impl Launcher {
         if self.running.take_if(|r| r.id == run && Some(r.plugin) == plugin).is_some() {
             self.busy = false;
             self.toast = plugin.map(|p| Toast::failure(&self.plugins[p].manifest().name, failure));
-            if let Some(plugin) = plugin.filter(|_| failure.stopped()) {
-                self.reopen_view_of(plugin);
-            }
+        } else if self.finished_in_background(plugin, run).is_none() {
+            return;
+        }
+        if let Some(plugin) = plugin.filter(|_| failure.stopped()) {
+            self.reopen_view_of(plugin);
         }
     }
 
@@ -313,7 +326,9 @@ impl Launcher {
     }
 
     pub(crate) fn abandon_run(&mut self) {
-        self.running = None;
+        let is_action =
+            |r: &Running| matches!(r.result.source, Source::PluginResult { .. } | Source::ViewResult { .. });
+        self.finishing_in_background.extend(self.running.take().filter(is_action));
         self.busy = false;
     }
 
@@ -453,6 +468,26 @@ impl Launcher {
 }
 
 const COPIED: &str = "Copied to Clipboard";
+
+fn carried_out_in_background(requests: Vec<Request>) -> Vec<Effect> {
+    let mut effects = vec![];
+    let mut hud = None;
+    for request in requests {
+        match request {
+            Request::CopyToClipboard { text } => {
+                hud.get_or_insert(COPIED.to_string());
+                effects.push(Effect::CopyToClipboard { text });
+            }
+            Request::Hud { message } => hud = Some(message),
+            Request::Open { target } => effects.push(Effect::Open { target }),
+            Request::ShowInExplorer { path } => effects.push(Effect::ShowInExplorer { path }),
+            Request::System { action } => effects.push(Effect::System { action }),
+            _ => {}
+        }
+    }
+    effects.extend(hud.map(|message| Effect::Hud { message }));
+    effects
+}
 
 fn hides_launcher(request: &Request) -> bool {
     !matches!(

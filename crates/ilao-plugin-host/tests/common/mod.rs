@@ -185,6 +185,7 @@ pub struct NetworkState {
     pub responses: Vec<(String, Result<HttpResponse, String>)>,
     pub sent: Vec<HttpRequest>,
     pub delay: std::time::Duration,
+    held: Vec<String>,
 }
 
 impl FakeNetwork {
@@ -205,6 +206,26 @@ impl FakeNetwork {
         self.state().responses.push((url.into(), Err(problem.into())));
     }
 
+    pub fn hold(&self, url: &str) {
+        self.state().held.push(url.into());
+    }
+
+    pub fn release(&self, url: &str) {
+        self.state().held.retain(|u| u != url);
+    }
+
+    pub fn wait_for_request_to(&self, url: &str) {
+        self.wait_while(|state| !state.sent.iter().any(|r| r.url == url));
+    }
+
+    fn wait_while(&self, waiting: impl Fn(&NetworkState) -> bool) {
+        let started = std::time::Instant::now();
+        while waiting(&self.state()) {
+            assert!(started.elapsed() < std::time::Duration::from_secs(5), "the fake Network waited 5 seconds");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
     pub fn state(&self) -> std::sync::MutexGuard<'_, NetworkState> {
         self.0.lock().unwrap()
     }
@@ -220,10 +241,11 @@ impl FakeNetwork {
 
 impl Network for FakeNetwork {
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
+        self.state().sent.push(request.clone());
         let delay = self.state().delay;
         std::thread::sleep(delay);
-        let mut state = self.state();
-        state.sent.push(request.clone());
+        self.wait_while(|state| state.held.contains(&request.url));
+        let state = self.state();
         let found = state.responses.iter().find(|(url, _)| *url == request.url);
         found.map(|(_, r)| r.clone()).unwrap_or_else(|| Err(format!("nothing at {}", request.url)))
     }

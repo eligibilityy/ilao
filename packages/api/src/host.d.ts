@@ -15,5 +15,6 @@ declare const __ilao: {
   cacheSet(key: string, json: string): void;
   cacheRemove(key: string): void;
   settings(): string;
-  fetch(request: string): string;
+  fetch(request: string): number;
+  drawing(level?: number): void;
 };

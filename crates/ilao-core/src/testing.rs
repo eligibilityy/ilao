@@ -8,6 +8,8 @@ use crate::{
 
 pub const START: Timestamp = Timestamp(1_767_225_600_000);
 
+const QUIET: Duration = Duration::from_millis(150);
+
 pub struct Harness {
     launcher: Launcher,
     effects: Vec<Effect>,
@@ -48,6 +50,12 @@ impl Harness {
         self.take_in_until(|_, input| {
             !matches!(input, Input::RootSearchResults { .. } | Input::RootSearchFailed { .. })
         });
+    }
+
+    pub fn settle(&mut self) {
+        while let Ok(input) = self.inbox.as_ref().expect("a Harness receiving from Plugins").recv_timeout(QUIET) {
+            self.send(input);
+        }
     }
 
     fn take_in_until(&mut self, awaited: impl Fn(&Launcher, &Input) -> bool) {

@@ -187,7 +187,7 @@ fn hiding_before_a_form_opens_leaves_the_list_as_it_was() {
     launcher.press_shortcut(Shortcut::ctrl("N"));
     launcher.lose_focus();
     launcher.hotkey();
-    for _ in 0..3 {
+    for _ in 0..2 {
         launcher.wait_for_answer();
     }
 

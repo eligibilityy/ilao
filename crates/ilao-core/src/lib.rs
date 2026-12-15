@@ -110,6 +110,13 @@ pub enum Input {
         query: QueryId,
         failure: PluginFailure,
     },
+    /// The open View failed after it was drawn. It keeps showing what it last drew.
+    #[serde(skip)]
+    RedrawFailed {
+        plugin: String,
+        query: QueryId,
+        failure: PluginFailure,
+    },
     #[serde(skip)]
     Answered {
         plugin: String,
@@ -724,6 +731,7 @@ pub struct Launcher {
     pending: Option<search::Pending>,
     next_run: u32,
     running: Option<actions::Running>,
+    finishing_in_background: Vec<actions::Running>,
     busy: bool,
     frecency: Frecency,
     now: Timestamp,
@@ -775,6 +783,7 @@ impl Launcher {
             pending: None,
             next_run: 0,
             running: None,
+            finishing_in_background: vec![],
             busy: false,
             frecency,
             now: Timestamp(0),
@@ -924,6 +933,10 @@ impl Launcher {
             }
             Input::ViewFailed { plugin, query, failure } => {
                 self.view_failed(&plugin, query, &failure);
+                vec![]
+            }
+            Input::RedrawFailed { plugin, query, failure } => {
+                self.redraw_failed(&plugin, query, &failure);
                 vec![]
             }
             Input::Answered { plugin, run, requests } => self.answered(&plugin, run, requests),

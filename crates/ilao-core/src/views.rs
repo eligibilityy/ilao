@@ -195,6 +195,13 @@ impl Launcher {
         }
     }
 
+    pub(crate) fn redraw_failed(&mut self, plugin_id: &str, query: QueryId, failure: &PluginFailure) {
+        if self.visible && self.answers_open_view(plugin_id, query) {
+            let plugin = self.views.last().expect("an open View").plugin;
+            self.toast = Some(Toast::failure(&self.plugins[plugin].manifest().name, failure));
+        }
+    }
+
     pub(crate) fn reopen_view_of(&mut self, plugin: usize) {
         while self.views.last().is_some_and(|v| v.plugin == plugin && v.pushed) {
             self.views.pop();

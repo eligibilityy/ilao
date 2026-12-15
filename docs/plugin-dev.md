@@ -117,7 +117,7 @@ A symbol that isn't on the list, or a colour that isn't hex, makes the View fail
 
 ## Fetching from the web
 
-With the `network` Permission, `fetch(url, { method, headers, body })` from `@ilao/api` sends a request and resolves to `{ status, ok, text(), json() }`. Any status is an answer; it rejects only when none came, such as after 10 seconds. Waiting doesn't count against the Plugin's time limit. There's no streaming and none of the browser's other `fetch` options.
+With the `network` Permission, `fetch(url, { method, headers, body })` from `@ilao/api` sends a request and resolves to `{ status, ok, text(), json() }`. Any status is an answer; it rejects only when none came, such as after 10 seconds. Waiting doesn't count against the Plugin's time limit. A request can't be sent while the Plugin is still loading, only from a Command, a View, an Action or `rootSearch`. There's no streaming and none of the browser's other `fetch` options.
 
 ```ts
 const response = await fetch(
@@ -125,6 +125,20 @@ const response = await fetch(
 );
 if (response.ok) show(await response.json<Entry[]>());
 ```
+
+A request doesn't hold up the Plugin. A View that fetches in `useEffect` shows at once and is drawn again as answers change its state, requests started together run side by side (up to 8 at a time), and typing and Actions still work meanwhile:
+
+```tsx
+const [entries, setEntries] = useState<Entry[]>(cache.get("entries") ?? []);
+useEffect(() => {
+  load().then(setEntries);
+}, []);
+```
+
+So other code of the Plugin can run between the line that waits and the next one. Set state from the previous value (`setCount((c) => c + 1)`) rather than from one read before the wait.
+
+- An answer for a View that has closed changes nothing the user sees. If a request fails in an open View and the Plugin doesn't catch it, a toast says so and the View stays as it was.
+- An Action goes on to its end after the user presses Esc, types or closes the launcher: it can still store things, copy, open, use `system` and show a HUD. By then it can't change what the launcher shows (`push`, `pop`, `setQuery`) or paste, since the user may be in another app. A Command run from Root Search still finishes its own work, but nothing it asks of the launcher happens.
 
 ## Fallback Commands
 

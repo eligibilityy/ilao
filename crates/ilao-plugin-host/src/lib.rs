@@ -1,5 +1,6 @@
 mod builtins;
 mod network;
+mod outbox;
 mod storage;
 
 pub use builtins::{calculator::CalculatorPlugin, files::FileSearchPlugin};

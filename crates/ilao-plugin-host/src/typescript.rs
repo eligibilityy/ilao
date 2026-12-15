@@ -1,6 +1,7 @@
 use std::{
-    cell::RefCell,
-    collections::VecDeque,
+    cell::{Cell, RefCell},
+    collections::{BTreeMap, VecDeque},
+    hash::{DefaultHasher, Hash, Hasher},
     path::PathBuf,
     rc::Rc,
     sync::{
@@ -19,10 +20,14 @@ use ilao_core::{
     },
     settings::plugin_values,
 };
-use rquickjs::{CatchResultExt, CaughtError, Context, Ctx, Function, Module, Object, Persistent, Runtime, Value};
+use rquickjs::{
+    CatchResultExt, CaughtError, Context, Ctx, Exception, Function, Module, Object, Persistent, Runtime, Value,
+    function::Opt, object::Accessor,
+};
 
 use crate::{
-    network::{HttpRequest, Network, Offline},
+    network::{HttpRequest, HttpResponse, Network, Offline},
+    outbox::Outbox,
     storage::Store,
 };
 
@@ -70,6 +75,16 @@ enum Job {
     View { query: QueryId, command_id: String, text: String, depth: usize },
     CloseView { still_open: usize },
     Settings(String),
+    Fetched { id: u32, answer: Result<HttpResponse, String> },
+    Stop,
+}
+
+impl Drop for TypeScriptPlugin {
+    fn drop(&mut self) {
+        if let Some(worker) = &self.worker {
+            let _ = worker.send(Job::Stop);
+        }
+    }
 }
 
 impl TypeScriptPlugin {
@@ -100,8 +115,9 @@ impl TypeScriptPlugin {
         let (report, outcome) = channel();
         let settings = defaults_of(&manifest);
         let worker = Some(spawn(manifest.clone(), source, deliver, options, settings.clone(), Some(report)));
+        let plugin = Self { manifest, worker, not_started: None, settings };
         let loaded = outcome.recv().unwrap_or_else(|_| Err(PluginFailure::Threw("it stopped while loading".into())));
-        loaded.map(|()| Self { manifest, worker, not_started: None, settings })
+        loaded.map(|()| plugin)
     }
 
     fn worker(&mut self) -> &Sender<Job> {
@@ -132,10 +148,11 @@ fn spawn(
     report_load: Option<Sender<Result<(), PluginFailure>>>,
 ) -> Sender<Job> {
     let (jobs, inbox) = channel();
+    let answers = jobs.clone();
     std::thread::Builder::new()
         .name(format!("plugin {}", manifest.id))
         .spawn(move || {
-            let worker = Worker::new(manifest, source, deliver, options, settings);
+            let worker = Worker::new(manifest, source, deliver, options, settings, answers);
             if let Some(report) = report_load {
                 let loaded =
                     worker.runtime.as_ref().map_or(Ok(()), |r| r.definition.as_ref().map(|_| ()).map_err(Clone::clone));
@@ -194,7 +211,8 @@ struct Worker {
     source: String,
     deliver: Deliver,
     limits: Limits,
-    network: Arc<dyn Network>,
+    outbox: Outbox,
+    next_id: Rc<Cell<u32>>,
     deadline: Arc<Mutex<Option<Instant>>>,
     interrupted: Arc<AtomicBool>,
     runtime: Option<PluginRuntime>,
@@ -216,14 +234,80 @@ struct OpenView {
 }
 
 struct PluginRuntime {
+    tasks: RefCell<Vec<Task>>,
+    in_flight: BTreeMap<u32, Owner>,
     context: Context,
     definition: Result<Persistent<Object<'static>>, PluginFailure>,
-    requests: Rc<RefCell<Vec<Request>>>,
+    asked: Rc<Asked>,
     quickjs: Runtime,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Owner {
+    Task(u32),
+    View { level: Option<u32> },
+}
+
+struct Task {
+    id: u32,
+    kind: TaskKind,
+    value: Option<Persistent<Value<'static>>>,
+    outcome: Option<Result<Option<String>, PluginFailure>>,
+    requests: Vec<Request>,
+    spent: Duration,
+}
+
+enum TaskKind {
+    Run { run: RunId, in_view: bool },
+    RootSearch { query: QueryId, aborted: Rc<Cell<bool>> },
+}
+
+struct Asked {
+    owner: Cell<Option<Owner>>,
+    drawing: Cell<Option<u32>>,
+    next_id: Rc<Cell<u32>>,
+    requests: RefCell<Vec<Request>>,
+    fetches: RefCell<Vec<(u32, Owner, HttpRequest)>>,
+    unhandled: RefCell<Vec<(u64, PluginFailure)>>,
+}
+
+impl Asked {
+    fn fetch(&self, json: &str) -> Result<u32, String> {
+        let drawing = self.drawing.get().map(|level| Owner::View { level: Some(level) });
+        let owner = drawing.or(self.owner.get()).ok_or("fetch can't be used while the Plugin is loading")?;
+        let request = http_request(json)?;
+        let id = next(&self.next_id);
+        self.fetches.borrow_mut().push((id, owner, request));
+        Ok(id)
+    }
+
+    fn draws(&self, level: Option<u32>) {
+        self.drawing.set(level);
+        if let (Some(_), Some(Owner::View { .. })) = (level, self.owner.get()) {
+            self.owner.set(Some(Owner::View { level }));
+        }
+    }
+}
+
+fn next(id: &Cell<u32>) -> u32 {
+    id.replace(id.get().wrapping_add(1))
+}
+
+struct Turn {
+    value: Result<Option<String>, PluginFailure>,
+    drawn: Result<Option<String>, PluginFailure>,
+    unhandled: Option<PluginFailure>,
+}
+
 impl Worker {
-    fn new(manifest: Manifest, source: String, deliver: Deliver, options: Options, settings: String) -> Self {
+    fn new(
+        manifest: Manifest,
+        source: String,
+        deliver: Deliver,
+        options: Options,
+        settings: String,
+        jobs: Sender<Job>,
+    ) -> Self {
         let deadline = Arc::new(Mutex::new(None));
         let interrupted = Arc::new(AtomicBool::new(false));
         let open =
@@ -233,12 +317,16 @@ impl Worker {
             cache: open(options.cache_folder, "cache.json"),
             settings: Rc::new(RefCell::new(settings)),
         };
+        let answered = move |id, answer| {
+            let _ = jobs.send(Job::Fetched { id, answer });
+        };
         let mut worker = Self {
             manifest,
             source,
             deliver,
             limits: options.limits,
-            network: options.network,
+            outbox: Outbox::new(options.network, Arc::new(answered)),
+            next_id: Rc::default(),
             deadline,
             interrupted,
             runtime: None,
@@ -270,11 +358,17 @@ impl Worker {
             over
         })));
         let context = Context::full(&runtime).expect("a QuickJS context");
-        let requests = Rc::new(RefCell::new(vec![]));
+        let asked = Rc::new(Asked {
+            owner: Cell::new(None),
+            drawing: Cell::new(None),
+            next_id: self.next_id.clone(),
+            requests: RefCell::default(),
+            fetches: RefCell::default(),
+            unhandled: RefCell::default(),
+        });
         self.start_clock(self.limits.run);
         let definition = context.with(|ctx| {
-            let network = Fetching { network: self.network.clone(), deadline: self.deadline.clone() };
-            install_api(&ctx, &self.manifest.permissions, &requests, &self.stores, network)
+            install_api(&ctx, &self.manifest.permissions, &asked, &self.stores)
                 .and_then(|()| load(&ctx, &self.source))
                 .catch(&ctx)
                 .map(|definition| Persistent::save(&ctx, definition))
@@ -282,7 +376,24 @@ impl Worker {
         });
         *self.deadline.lock().unwrap() = None;
         let definition = definition.map_err(|failure| self.classify(failure, self.limits.run, &runtime));
-        PluginRuntime { context, definition, requests, quickjs: runtime }
+        let tracked = asked.clone();
+        runtime.set_host_promise_rejection_tracker(Some(Box::new(move |_, promise, reason, handled| {
+            let promise = identity(&promise);
+            let mut unhandled = tracked.unhandled.borrow_mut();
+            if handled {
+                unhandled.retain(|(rejected, _)| *rejected != promise);
+            } else {
+                unhandled.push((promise, failure_of(rejection(reason))));
+            }
+        })));
+        PluginRuntime {
+            tasks: RefCell::default(),
+            in_flight: BTreeMap::new(),
+            context,
+            definition,
+            asked,
+            quickjs: runtime,
+        }
     }
 
     fn serve(mut self, inbox: Receiver<Job>) {
@@ -296,35 +407,31 @@ impl Worker {
                 },
             };
             self.backlog.extend(inbox.try_iter());
-            let plugin = self.manifest.id.clone();
             match job {
-                Job::Cancel(_) => {}
+                Job::Stop => {
+                    self.view = None;
+                    self.give_up(&PluginFailure::Threw("It was reloaded before it finished.".into()));
+                    return;
+                }
+                Job::Cancel(query) => self.cancel_root_search(query),
                 Job::Settings(json) => *self.stores.settings.borrow_mut() = json,
+                Job::Fetched { id, answer } => self.fetched(id, answer),
                 Job::RootSearch { query, text } => {
                     let replaced_or_cancelled = self.backlog.iter().any(|j| match j {
                         Job::RootSearch { .. } => true,
                         Job::Cancel(cancelled) => *cancelled == query,
                         _ => false,
                     });
-                    if replaced_or_cancelled {
-                        continue;
+                    if !replaced_or_cancelled {
+                        self.root_search(query, text);
                     }
-                    let answer = self.root_search(&text);
-                    (self.deliver)(match answer {
-                        Ok(results) => Input::RootSearchResults { plugin, query, results },
-                        Err(failure) => {
-                            log::warn!("Plugin {plugin} failed in rootSearch: {failure:?}");
-                            Input::RootSearchFailed { plugin, query, failure }
-                        }
-                    });
                 }
                 Job::Command(run) => {
-                    let outcome = self.call(|definition| {
+                    self.begin(TaskKind::Run { run: run.id, in_view: false }, |_, definition| {
                         let commands: Object = definition.get("commands")?;
                         let command: Function = commands.get(run.command_id.as_str())?;
                         command.call((run.query,))
                     });
-                    self.answer(run.id, outcome);
                 }
                 Job::Action(run) if run.in_view && self.view.is_none() => {
                     self.answer(run.id, Err(PluginFailure::Threw("its View had closed".into())));
@@ -332,91 +439,130 @@ impl Worker {
                 Job::Action(run) if run.in_view => {
                     let values =
                         run.form.as_ref().map(|form| serde_json::to_string(form).expect("form values as JSON"));
-                    let outcome = self.call_for_text(
-                        |definition| {
-                            let host: Object = definition.get("__view")?;
-                            host.get::<_, Function>("act")?.call((run.result_id, run.action_id, values))
-                        },
-                        true,
-                    );
-                    let (outcome, view) = match outcome {
-                        Ok((requests, view)) => (Ok(requests), view),
-                        Err(failure) => (Err(failure), None),
-                    };
-                    self.answer(run.id, outcome);
-                    if let (Some(json), Some(open)) = (view, &self.view) {
-                        let query = open.query;
-                        self.deliver_view(query, Ok(json));
-                    }
+                    self.begin(TaskKind::Run { run: run.id, in_view: true }, |_, definition| {
+                        view_host(&definition, "act")?.call((run.result_id, run.action_id, values))
+                    });
                 }
                 Job::Action(run) => {
-                    let outcome = self.call(|definition| {
+                    self.begin(TaskKind::Run { run: run.id, in_view: false }, |_, definition| {
                         let run_action: Function = definition.get("runAction")?;
                         run_action.call((run.result_id, run.action_id))
                     });
-                    self.answer(run.id, outcome);
                 }
                 Job::View { query, command_id, text, depth } => {
                     let replaced = self.backlog.iter().any(|j| matches!(j, Job::View { .. } | Job::CloseView { .. }));
-                    if replaced {
-                        continue;
-                    }
-                    let opening = self.view.as_ref().is_none_or(|v| v.command_id != command_id);
-                    let id = command_id.clone();
-                    let outcome = self.call_for_text(
-                        |definition| {
-                            let host: Object = definition.get("__view")?;
-                            if opening {
-                                let commands: Object = definition.get("commands")?;
-                                let component: Value = commands.get(id.as_str())?;
-                                host.get::<_, Function>("open")?.call((component, text))
-                            } else {
-                                host.get::<_, Function>("search")?.call((text, depth))
-                            }
-                        },
-                        true,
-                    );
-                    self.view = outcome.is_ok().then_some(OpenView { command_id, query });
-                    let json =
-                        outcome.and_then(|(_, json)| json.ok_or(PluginFailure::Threw("the View is missing".into())));
-                    self.deliver_view(query, json);
-                }
-                Job::CloseView { still_open } => {
-                    if self.view.is_some() {
-                        let still_open = self.within(self.limits.run, |runtime, definition| {
-                            runtime.context.with(|ctx| {
-                                let closed = definition.restore(&ctx).and_then(|definition| {
-                                    let host: Object = definition.get("__view")?;
-                                    host.get::<_, Function>("close")?.call::<_, bool>((still_open,))
-                                });
-                                closed.catch(&ctx).map_err(failure_of)
-                            })
-                        });
-                        if !still_open.unwrap_or(false) {
-                            self.view = None;
-                        }
+                    if !replaced {
+                        self.draw_view(query, command_id, text, depth);
                     }
                 }
-            }
-            if self.runtime.is_none() {
-                self.view = None;
+                Job::CloseView { still_open } => self.close_view(still_open),
             }
         }
     }
 
-    fn deliver_view(&self, query: QueryId, json: Result<String, PluginFailure>) {
-        let plugin = self.manifest.id.clone();
-        let list = json.and_then(|json| {
-            serde_json::from_str::<ViewSpec>(&json)
-                .map_err(|e| PluginFailure::Threw(format!("its View doesn't fit: {e}")))
+    fn root_search(&mut self, query: QueryId, text: String) {
+        let aborted = Rc::new(Cell::new(false));
+        self.begin(TaskKind::RootSearch { query, aborted: aborted.clone() }, |ctx, definition| {
+            let root_search: Function = definition.get("rootSearch")?;
+            let signal = Object::new(ctx.clone())?;
+            signal.prop("aborted", Accessor::from(move || aborted.get()).enumerable())?;
+            let options = Object::new(ctx.clone())?;
+            options.set("signal", signal)?;
+            root_search.call((text, options))
         });
-        (self.deliver)(match list {
-            Ok(list) => Input::ViewResults { plugin, query, list },
-            Err(failure) => {
-                log::warn!("Plugin {plugin} failed to show its View: {failure:?}");
-                Input::ViewFailed { plugin, query, failure }
+    }
+
+    fn cancel_root_search(&mut self, cancelled: QueryId) {
+        let Some(runtime) = &self.runtime else { return };
+        runtime.tasks.borrow_mut().retain(|task| match &task.kind {
+            TaskKind::RootSearch { query, aborted } if *query == cancelled => {
+                aborted.set(true);
+                false
+            }
+            _ => true,
+        });
+    }
+
+    fn fetched(&mut self, id: u32, answer: Result<HttpResponse, String>) {
+        self.outbox.one_answered();
+        let Some(owner) = self.runtime.as_mut().and_then(|r| r.in_flight.remove(&id)) else { return };
+        let (answer, problem) = match answer {
+            Ok(HttpResponse { status, body }) => {
+                (Some(serde_json::json!({ "status": status, "body": body }).to_string()), None)
+            }
+            Err(problem) => (None, Some(problem)),
+        };
+        let turn = self.turn(owner, self.view.is_some(), |_, definition| {
+            view_host(&definition, "fetched")?.call((id, answer, problem))
+        });
+        if let Some(turn) = turn {
+            self.redraw(turn);
+        }
+    }
+
+    fn draw_view(&mut self, query: QueryId, command_id: String, text: String, depth: usize) {
+        let opening = self.view.as_ref().is_none_or(|v| v.command_id != command_id);
+        self.view = Some(OpenView { command_id: command_id.clone(), query });
+        let turn = self.turn(Owner::View { level: None }, true, |_, definition| {
+            if opening {
+                let commands: Object = definition.get("commands")?;
+                let component: Value = commands.get(command_id.as_str())?;
+                view_host(&definition, "open")?.call((component, text))
+            } else {
+                view_host(&definition, "search")?.call((text, depth))
             }
         });
+        let Some(Turn { value, drawn, unhandled }) = turn else { return };
+        let missing = || PluginFailure::Threw("the View is missing".into());
+        match value.and_then(|value| drawn?.or(value).ok_or_else(missing)).and_then(|json| view_spec(&json)) {
+            Ok(list) => {
+                (self.deliver)(Input::ViewResults { plugin: self.manifest.id.clone(), query, list });
+                if let Some(failure) = unhandled {
+                    self.redraw_failed(failure);
+                }
+            }
+            Err(failure) => self.view_failed(failure),
+        }
+    }
+
+    fn redraw(&self, turn: Turn) {
+        let Some(view) = &self.view else { return };
+        match turn.drawn.and_then(|json| json.map(|json| view_spec(&json)).transpose()) {
+            Ok(Some(list)) => {
+                (self.deliver)(Input::ViewResults { plugin: self.manifest.id.clone(), query: view.query, list });
+            }
+            Ok(None) => {}
+            Err(failure) => self.redraw_failed(failure),
+        }
+        if let Some(failure) = turn.unhandled {
+            self.redraw_failed(failure);
+        }
+    }
+
+    fn redraw_failed(&self, failure: PluginFailure) {
+        let Some(view) = &self.view else { return };
+        let plugin = self.manifest.id.clone();
+        log::warn!("Plugin {plugin} failed in its open View: {failure:?}");
+        (self.deliver)(Input::RedrawFailed { plugin, query: view.query, failure });
+    }
+
+    fn view_failed(&mut self, failure: PluginFailure) {
+        let Some(view) = self.view.take() else { return };
+        let plugin = self.manifest.id.clone();
+        log::warn!("Plugin {plugin} failed to show its View: {failure:?}");
+        (self.deliver)(Input::ViewFailed { plugin, query: view.query, failure });
+    }
+
+    fn close_view(&mut self, still_open: usize) {
+        if self.view.is_none() {
+            return;
+        }
+        let closed = self.turn(Owner::View { level: None }, false, |_, definition| {
+            view_host(&definition, "close")?.call((still_open,))
+        });
+        if still_open == 0 || closed.is_none_or(|turn| turn.value.is_err()) {
+            self.view = None;
+        }
     }
 
     fn answer(&self, run: RunId, outcome: Result<Vec<Request>, PluginFailure>) {
@@ -430,94 +576,186 @@ impl Worker {
         });
     }
 
-    fn root_search(&mut self, text: &str) -> Result<Vec<ResultSpec>, PluginFailure> {
-        let id = self.manifest.id.clone();
-        let answer = self.within(self.limits.root_search, |runtime, definition| {
-            runtime.context.with(|ctx| {
-                (|| {
-                    let definition = definition.restore(&ctx)?;
-                    let root_search: Function = definition.get("rootSearch")?;
-                    let signal = Object::new(ctx.clone())?;
-                    signal.set("aborted", false)?;
-                    let options = Object::new(ctx.clone())?;
-                    options.set("signal", signal)?;
-                    let value: Value = root_search.call((text, options))?;
-                    let value = settle(value)?;
-                    ctx.json_stringify(value)?.map(|s| s.to_string()).transpose()
-                })()
-                .catch(&ctx)
-                .map_err(failure_of)
-            })
-        })?;
-        Ok(match answer {
-            Some(json) => serde_json::from_str(&json)
-                .inspect_err(|e| log::warn!("Plugin {id} gave Results that don't fit: {e}"))
-                .unwrap_or_default(),
-            None => vec![],
-        })
-    }
-
-    fn call<F>(&mut self, f: F) -> Result<Vec<Request>, PluginFailure>
-    where
-        F: for<'js> FnOnce(Object<'js>) -> rquickjs::Result<Value<'js>>,
-    {
-        self.call_for_text(f, false).map(|(requests, _)| requests)
-    }
-
-    fn call_for_text<F>(&mut self, f: F, view: bool) -> Result<(Vec<Request>, Option<String>), PluginFailure>
-    where
-        F: for<'js> FnOnce(Object<'js>) -> rquickjs::Result<Value<'js>>,
-    {
-        self.within(self.limits.run, |runtime, definition| {
-            runtime.requests.borrow_mut().clear();
-            let text = runtime.context.with(|ctx| {
-                let called = definition.clone().restore(&ctx).and_then(f);
-                called.and_then(settle).and_then(text_of).catch(&ctx).map_err(failure_of)
-            })?;
-            if !view {
-                return Ok((std::mem::take(&mut *runtime.requests.borrow_mut()), text));
-            }
-            let rendered = runtime.context.with(|ctx| {
-                if let Ok((never, _, _)) = ctx.promise() {
-                    let _ = never.finish::<Value>();
-                    let _ = ctx.catch();
-                }
-                let rendered = definition.restore(&ctx).and_then(|definition| {
-                    let host: Object = definition.get("__view")?;
-                    match host.get::<_, Option<Function>>("rendered")? {
-                        Some(rendered) => rendered.call(()),
-                        None => Ok(Value::new_null(ctx.clone())),
-                    }
+    fn answer_root_search(&self, query: QueryId, outcome: Result<Option<String>, PluginFailure>) {
+        let plugin = self.manifest.id.clone();
+        (self.deliver)(match outcome {
+            Ok(json) => {
+                let results = json.and_then(|json| {
+                    serde_json::from_str::<Vec<ResultSpec>>(&json)
+                        .inspect_err(|e| log::warn!("Plugin {plugin} gave Results that don't fit: {e}"))
+                        .ok()
                 });
-                rendered.and_then(text_of).catch(&ctx).map_err(failure_of)
-            })?;
-            Ok((std::mem::take(&mut *runtime.requests.borrow_mut()), rendered.or(text)))
-        })
-    }
-
-    fn within<T>(
-        &mut self,
-        limit: Duration,
-        job: impl FnOnce(&PluginRuntime, Persistent<Object<'static>>) -> Result<T, PluginFailure>,
-    ) -> Result<T, PluginFailure> {
-        let definition = self.runtime().definition.clone();
-        let outcome = match definition {
-            Ok(definition) => {
-                self.start_clock(limit);
-                let runtime = self.runtime.as_ref().expect("a runtime was just started");
-                let outcome = job(runtime, definition);
-                *self.deadline.lock().unwrap() = None;
-                outcome.map_err(|failure| self.classify(failure, limit, &runtime.quickjs))
+                Input::RootSearchResults { plugin, query, results: results.unwrap_or_default() }
             }
             Err(failure) => {
-                self.runtime = None;
-                Err(failure)
+                log::warn!("Plugin {plugin} failed in rootSearch: {failure:?}");
+                Input::RootSearchFailed { plugin, query, failure }
+            }
+        });
+    }
+
+    fn begin<F>(&mut self, kind: TaskKind, f: F)
+    where
+        F: for<'js> FnOnce(&Ctx<'js>, Object<'js>) -> rquickjs::Result<Value<'js>>,
+    {
+        let id = next(&self.next_id);
+        let task = Task { id, kind, value: None, outcome: None, requests: vec![], spent: Duration::ZERO };
+        self.runtime().tasks.borrow_mut().push(task);
+        if let Some(turn) = self.turn(Owner::Task(id), self.view.is_some(), f) {
+            self.redraw(turn);
+        }
+    }
+
+    fn turn<F>(&mut self, owner: Owner, draws: bool, f: F) -> Option<Turn>
+    where
+        F: for<'js> FnOnce(&Ctx<'js>, Object<'js>) -> rquickjs::Result<Value<'js>>,
+    {
+        let definition = match self.runtime().definition.clone() {
+            Ok(definition) => definition,
+            Err(failure) => {
+                self.give_up(&failure);
+                return None;
             }
         };
-        if outcome.as_ref().is_err_and(PluginFailure::stopped) {
-            self.runtime = None;
+        let (limit, spent) = self.time_for(owner);
+        let runtime = self.runtime.as_ref().expect("a runtime was just started");
+        runtime.asked.owner.set(Some(owner));
+        let started = Instant::now();
+        self.start_clock(limit.saturating_sub(spent));
+        let mut turn = runtime.context.with(|ctx| self.take_turn(&ctx, runtime, definition, owner, draws, f));
+        *self.deadline.lock().unwrap() = None;
+        if let Some(failure) = self.why_stopped(&mut turn, limit) {
+            self.give_up(&failure);
+            return None;
         }
-        outcome
+        self.settle(owner, started.elapsed());
+        Some(turn)
+    }
+
+    fn time_for(&self, owner: Owner) -> (Duration, Duration) {
+        let tasks = self.runtime.as_ref().expect("a runtime").tasks.borrow();
+        match tasks.iter().find(|t| Owner::Task(t.id) == owner) {
+            Some(Task { kind: TaskKind::RootSearch { .. }, spent, .. }) => (self.limits.root_search, *spent),
+            Some(task) => (self.limits.run, task.spent),
+            None => (self.limits.run, Duration::ZERO),
+        }
+    }
+
+    fn take_turn<'js, F>(
+        &self,
+        ctx: &Ctx<'js>,
+        runtime: &PluginRuntime,
+        definition: Persistent<Object<'static>>,
+        owner: Owner,
+        draws: bool,
+        f: F,
+    ) -> Turn
+    where
+        F: FnOnce(&Ctx<'js>, Object<'js>) -> rquickjs::Result<Value<'js>>,
+    {
+        let definition = match definition.restore(ctx).catch(ctx).map_err(failure_of) {
+            Ok(definition) => definition,
+            Err(failure) => return Turn { value: Err(failure), drawn: Ok(None), unhandled: None },
+        };
+        let value = f(ctx, definition.clone()).catch(ctx).map_err(failure_of);
+        let value = runtime.keep(ctx, owner, value);
+        self.run_waiting_code(ctx);
+        let mut drawn = Ok(runtime.take_outcomes(ctx));
+        if draws {
+            loop {
+                match rendered(ctx, &definition) {
+                    Ok(Some(json)) => drawn = Ok(Some(json)),
+                    Ok(None) => break,
+                    Err(failure) => {
+                        drawn = Err(failure);
+                        break;
+                    }
+                }
+                self.run_waiting_code(ctx);
+                if let Some(json) = runtime.take_outcomes(ctx) {
+                    drawn = Ok(Some(json));
+                }
+            }
+        }
+        let unhandled = runtime.asked.unhandled.take().into_iter().next().map(|(_, failure)| failure);
+        let unhandled = unhandled.filter(|failure| match runtime.asked.owner.get() {
+            Some(Owner::View { level }) => level.is_none_or(|level| is_open(ctx, &definition, level)),
+            _ => {
+                log::warn!("Plugin {} left an error unhandled: {failure:?}", self.manifest.id);
+                false
+            }
+        });
+        Turn { value, drawn, unhandled }
+    }
+
+    fn run_waiting_code(&self, ctx: &Ctx<'_>) {
+        while ctx.drain_jobs().is_err() && !self.interrupted.load(Ordering::Relaxed) {}
+    }
+
+    fn why_stopped(&self, turn: &mut Turn, limit: Duration) -> Option<PluginFailure> {
+        if self.interrupted.load(Ordering::Relaxed) {
+            return Some(PluginFailure::TookTooLong(limit));
+        }
+        let runtime = self.runtime.as_ref().expect("a runtime");
+        let mut tasks = runtime.tasks.borrow_mut();
+        let failures = tasks.iter_mut().filter_map(|t| t.outcome.as_mut()?.as_mut().err());
+        let failures = failures.chain(turn.value.as_mut().err()).chain(turn.drawn.as_mut().err());
+        for failure in failures.chain(turn.unhandled.as_mut()) {
+            *failure = self.classify(failure.clone(), limit, &runtime.quickjs);
+            if failure.stopped() {
+                return Some(failure.clone());
+            }
+        }
+        None
+    }
+
+    fn settle(&mut self, owner: Owner, took: Duration) {
+        let runtime = self.runtime.as_mut().expect("a runtime");
+        let mut tasks = runtime.tasks.take();
+        let requests = runtime.asked.requests.take();
+        if let Some(task) = tasks.iter_mut().find(|t| Owner::Task(t.id) == owner) {
+            task.requests.extend(requests);
+            task.spent += took;
+        }
+        for (id, owner, request) in runtime.asked.fetches.take() {
+            runtime.in_flight.insert(id, owner);
+            self.outbox.send(id, request);
+        }
+        let in_flight = &runtime.in_flight;
+        let waits = |task: &Task| in_flight.values().any(|owner| *owner == Owner::Task(task.id));
+        let (done, going): (Vec<Task>, Vec<Task>) = tasks.into_iter().partition(|task| match &task.outcome {
+            Some(Ok(_)) => !waits(task),
+            Some(Err(_)) => true,
+            None => in_flight.is_empty(),
+        });
+        runtime.tasks.replace(going);
+        for task in done {
+            let never = || Err(PluginFailure::Threw("It waits for something that never happens.".into()));
+            let outcome = task.outcome.unwrap_or_else(never);
+            match task.kind {
+                TaskKind::Run { run, .. } => self.answer(run, outcome.map(|_| task.requests)),
+                TaskKind::RootSearch { query, .. } => self.answer_root_search(query, outcome),
+            }
+        }
+    }
+
+    fn give_up(&mut self, failure: &PluginFailure) {
+        let tasks = self.runtime.as_ref().map(|r| r.tasks.take()).unwrap_or_default();
+        let kinds: Vec<TaskKind> = tasks.into_iter().map(|task| task.kind).collect();
+        self.runtime = None;
+        self.outbox.forget_waiting();
+        let launcher_reopens_it = failure.stopped() && kinds.iter().any(|k| matches!(k, TaskKind::Run { .. }));
+        for kind in kinds {
+            match kind {
+                TaskKind::Run { run, .. } => self.answer(run, Err(failure.clone())),
+                TaskKind::RootSearch { query, .. } => self.answer_root_search(query, Err(failure.clone())),
+            }
+        }
+        if launcher_reopens_it {
+            self.view = None;
+        } else {
+            self.view_failed(failure.clone());
+        }
     }
 
     fn start_clock(&self, limit: Duration) {
@@ -538,6 +776,76 @@ impl Worker {
             failure => failure,
         }
     }
+}
+
+impl PluginRuntime {
+    fn keep<'js>(
+        &self,
+        ctx: &Ctx<'js>,
+        owner: Owner,
+        value: Result<Value<'js>, PluginFailure>,
+    ) -> Result<Option<String>, PluginFailure> {
+        let mut tasks = self.tasks.borrow_mut();
+        let just_begun = |t: &&mut Task| Owner::Task(t.id) == owner && t.value.is_none() && t.outcome.is_none();
+        let Some(task) = tasks.iter_mut().find(just_begun) else {
+            return value.and_then(|value| text_of(value).catch(ctx).map_err(failure_of));
+        };
+        match value {
+            Ok(value) => task.value = Some(Persistent::save(ctx, value)),
+            Err(failure) => task.outcome = Some(Err(failure)),
+        }
+        Ok(None)
+    }
+
+    fn take_outcomes(&self, ctx: &Ctx<'_>) -> Option<String> {
+        let mut drawn = None;
+        for task in self.tasks.borrow_mut().iter_mut() {
+            let Some(Ok(value)) = task.value.clone().map(|saved| saved.restore(ctx)) else { continue };
+            let settled = match value.as_promise() {
+                Some(promise) => promise.result::<Value>(),
+                None => Some(Ok(value.clone())),
+            };
+            let Some(settled) = settled else { continue };
+            let text = settled.and_then(|value| match task.kind {
+                TaskKind::RootSearch { .. } => ctx.json_stringify(value)?.map(|s| s.to_string()).transpose(),
+                TaskKind::Run { .. } => text_of(value),
+            });
+            let outcome = text.catch(ctx).map_err(failure_of);
+            if let (TaskKind::Run { in_view: true, .. }, Ok(Some(json))) = (&task.kind, &outcome) {
+                drawn = Some(json.clone());
+            }
+            let answered = identity(&value);
+            self.asked.unhandled.borrow_mut().retain(|(promise, _)| *promise != answered);
+            task.value = None;
+            task.outcome = Some(outcome);
+        }
+        drawn
+    }
+}
+
+fn view_spec(json: &str) -> Result<ViewSpec, PluginFailure> {
+    serde_json::from_str(json).map_err(|e| PluginFailure::Threw(format!("its View doesn't fit: {e}")))
+}
+
+fn view_host<'js>(definition: &Object<'js>, function: &str) -> rquickjs::Result<Function<'js>> {
+    definition.get::<_, Object>("__view")?.get(function)
+}
+
+fn rendered<'js>(ctx: &Ctx<'js>, definition: &Object<'js>) -> Result<Option<String>, PluginFailure> {
+    let rendered = definition.get::<_, Object>("__view").and_then(|host| host.get::<_, Option<Function>>("rendered"));
+    let drawn = rendered.and_then(|rendered| rendered.map_or(Ok(None), |rendered| text_of(rendered.call(())?)));
+    drawn.catch(ctx).map_err(failure_of)
+}
+
+fn is_open<'js>(ctx: &Ctx<'js>, definition: &Object<'js>, level: u32) -> bool {
+    let open = view_host(definition, "isOpen").and_then(|is_open| is_open.call::<_, bool>((level,)));
+    open.catch(ctx).unwrap_or(false)
+}
+
+fn identity(value: &Value<'_>) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    value.hash(&mut hasher);
+    hasher.finish()
 }
 
 const QUICKJS_OUT_OF_MEMORY: &str = "InternalError: out of memory";
@@ -564,15 +872,15 @@ fn failure_of(error: CaughtError<'_>) -> PluginFailure {
     })
 }
 
-fn text_of(value: Value<'_>) -> rquickjs::Result<Option<String>> {
-    value.as_string().map(|s| s.to_string()).transpose()
+fn rejection(reason: Value<'_>) -> CaughtError<'_> {
+    match reason.clone().into_object().and_then(Exception::from_object) {
+        Some(exception) => CaughtError::Exception(exception),
+        None => CaughtError::Value(reason),
+    }
 }
 
-fn settle(value: Value<'_>) -> rquickjs::Result<Value<'_>> {
-    match value.as_promise() {
-        Some(promise) => promise.finish(),
-        None => Ok(value),
-    }
+fn text_of(value: Value<'_>) -> rquickjs::Result<Option<String>> {
+    value.as_string().map(|s| s.to_string()).transpose()
 }
 
 fn load<'js>(ctx: &Ctx<'js>, source: &str) -> rquickjs::Result<Object<'js>> {
@@ -581,24 +889,18 @@ fn load<'js>(ctx: &Ctx<'js>, source: &str) -> rquickjs::Result<Object<'js>> {
     module.get("default")
 }
 
-fn install_api(
-    ctx: &Ctx<'_>,
-    permissions: &[Permission],
-    requests: &Rc<RefCell<Vec<Request>>>,
-    stores: &Stores,
-    network: Fetching,
-) -> rquickjs::Result<()> {
+fn install_api(ctx: &Ctx<'_>, permissions: &[Permission], asked: &Rc<Asked>, stores: &Stores) -> rquickjs::Result<()> {
     let api = Object::new(ctx.clone())?;
     let ask = |permission: Option<Permission>, make: fn(String) -> Request| {
-        let requests = requests.clone();
+        let asked = asked.clone();
         let allowed = permission.is_none_or(|p| permissions.contains(&p));
         move |ctx: Ctx<'_>, text: String| -> rquickjs::Result<()> {
             match permission {
                 Some(p) if !allowed => {
-                    Err(rquickjs::Exception::throw_message(&ctx, &format!("missing Permission: {}", p.name())))
+                    Err(Exception::throw_message(&ctx, &format!("missing Permission: {}", p.name())))
                 }
                 _ => {
-                    requests.borrow_mut().push(make(text));
+                    asked.requests.borrow_mut().push(make(text));
                     Ok(())
                 }
             }
@@ -616,22 +918,22 @@ fn install_api(
     api.set("setQuery", Function::new(ctx.clone(), ask(None, |text| Request::SetQuery { text }))?)?;
     api.set("paste", Function::new(ctx.clone(), ask(Some(Permission::Paste), |text| Request::Paste { text }))?)?;
     api.set("hud", Function::new(ctx.clone(), ask(None, |message| Request::Hud { message }))?)?;
-    let (system_requests, may_use_system) = (requests.clone(), permissions.contains(&Permission::System));
+    let (system_asked, may_use_system) = (asked.clone(), permissions.contains(&Permission::System));
     api.set(
         "system",
         Function::new(ctx.clone(), move |ctx: Ctx<'_>, name: String| -> rquickjs::Result<()> {
             if !may_use_system {
-                return Err(rquickjs::Exception::throw_message(&ctx, "missing Permission: system"));
+                return Err(Exception::throw_message(&ctx, "missing Permission: system"));
             }
             let action = serde_json::from_value(serde_json::Value::String(name.clone()))
-                .map_err(|_| rquickjs::Exception::throw_message(&ctx, &format!("no such system action: {name}")))?;
-            system_requests.borrow_mut().push(Request::System { action });
+                .map_err(|_| Exception::throw_message(&ctx, &format!("no such system action: {name}")))?;
+            system_asked.requests.borrow_mut().push(Request::System { action });
             Ok(())
         })?,
     )?;
     for (name, request) in [("pushView", Request::PushView), ("popView", Request::PopView)] {
-        let requests = requests.clone();
-        api.set(name, Function::new(ctx.clone(), move || requests.borrow_mut().push(request.clone()))?)?;
+        let asked = asked.clone();
+        api.set(name, Function::new(ctx.clone(), move || asked.requests.borrow_mut().push(request.clone()))?)?;
     }
     for (prefix, store) in [("storage", &stores.storage), ("cache", &stores.cache)] {
         let (get, set, remove) = (store.clone(), store.clone(), store.clone());
@@ -641,7 +943,7 @@ fn install_api(
             Function::new(ctx.clone(), move |ctx: Ctx<'_>, key: String, json: String| {
                 set.borrow_mut()
                     .set(key, &json)
-                    .map_err(|e| rquickjs::Exception::throw_message(&ctx, &format!("could not store {json}: {e}")))
+                    .map_err(|e| Exception::throw_message(&ctx, &format!("could not store {json}: {e}")))
             })?,
         )?;
         api.set(
@@ -649,48 +951,33 @@ fn install_api(
             Function::new(ctx.clone(), move |key: String| remove.borrow_mut().remove(&key))?,
         )?;
     }
-    let may_fetch = permissions.contains(&Permission::Network);
+    let (fetching, may_fetch) = (asked.clone(), permissions.contains(&Permission::Network));
     api.set(
         "fetch",
-        Function::new(ctx.clone(), move |ctx: Ctx<'_>, request: String| -> rquickjs::Result<String> {
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>, request: String| -> rquickjs::Result<u32> {
             if !may_fetch {
-                return Err(rquickjs::Exception::throw_message(&ctx, "missing Permission: network"));
+                return Err(Exception::throw_message(&ctx, "missing Permission: network"));
             }
-            let request = network.request(&request).map_err(|e| rquickjs::Exception::throw_message(&ctx, &e))?;
-            let response = network.send(&request).map_err(|e| rquickjs::Exception::throw_message(&ctx, &e))?;
-            Ok(serde_json::json!({ "status": response.status, "body": response.body }).to_string())
+            fetching.fetch(&request).map_err(|e| Exception::throw_message(&ctx, &e))
         })?,
     )?;
+    let drawing = asked.clone();
+    api.set("drawing", Function::new(ctx.clone(), move |level: Opt<Option<u32>>| drawing.draws(level.0.flatten()))?)?;
     let settings = stores.settings.clone();
     api.set("settings", Function::new(ctx.clone(), move || settings.borrow().clone())?)?;
     ctx.globals().set("__ilao", api)
 }
 
-struct Fetching {
-    network: Arc<dyn Network>,
-    deadline: Arc<Mutex<Option<Instant>>>,
-}
-
-impl Fetching {
-    fn request(&self, json: &str) -> Result<HttpRequest, String> {
-        #[derive(serde::Deserialize)]
-        struct Asked {
-            url: String,
-            method: Option<String>,
-            #[serde(default)]
-            headers: Vec<(String, String)>,
-            body: Option<String>,
-        }
-        let asked: Asked = serde_json::from_str(json).map_err(|e| format!("fetch was asked for oddly: {e}"))?;
-        let method = asked.method.map_or("GET".into(), |m| m.to_uppercase());
-        Ok(HttpRequest { method, url: asked.url, headers: asked.headers, body: asked.body })
+fn http_request(json: &str) -> Result<HttpRequest, String> {
+    #[derive(serde::Deserialize)]
+    struct Asked {
+        url: String,
+        method: Option<String>,
+        #[serde(default)]
+        headers: Vec<(String, String)>,
+        body: Option<String>,
     }
-
-    fn send(&self, request: &HttpRequest) -> Result<crate::HttpResponse, String> {
-        let started = Instant::now();
-        let paused = self.deadline.lock().unwrap().take();
-        let response = self.network.send(request);
-        *self.deadline.lock().unwrap() = paused.map(|deadline| deadline + started.elapsed());
-        response
-    }
+    let asked: Asked = serde_json::from_str(json).map_err(|e| format!("fetch was asked for oddly: {e}"))?;
+    let method = asked.method.map_or("GET".into(), |m| m.to_uppercase());
+    Ok(HttpRequest { method, url: asked.url, headers: asked.headers, body: asked.body })
 }

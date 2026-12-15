@@ -197,8 +197,7 @@ export const Action: Component<ActionProps> & {
 } = Object.assign(drawn<ActionProps>("action"), {
   SubmitForm: ({ title = "Submit", icon = symbol("check"), onSubmit, ...rest }: SubmitFormProps) =>
     jsx(Action as Component<never>, { title, icon, ...rest, onAction: onSubmit }),
-  Push: ({ target, ...rest }: PushProps) =>
-    jsx(Action as Component<never>, { ...rest, onAction: () => push(target) }),
+  Push: ({ target, ...rest }: PushProps) => jsx(Action as Component<never>, { ...rest, onAction: () => push(target) }),
   /** Needs the `paste` Permission. Pastes into the app the user was in before opening the launcher. */
   Paste: ({ content, title = "Paste", icon = symbol("clipboardPaste"), ...rest }: ContentActionProps) =>
     jsx(Action as Component<never>, { title, icon, ...rest, onAction: () => __ilao.paste(content) }),
@@ -234,11 +233,14 @@ interface EffectSlot {
 }
 
 interface Level {
+  id: number;
   root: Node;
   instances: Map<string, Instance>;
 }
 
 let levels: Level[] = [];
+let pushed: Node[] = [];
+let nextLevel = 0;
 let instances = new Map<string, Instance>();
 let visited = new Set<string>();
 let current: Instance | undefined;
@@ -335,9 +337,8 @@ let shown = "";
 
 /** Shows a View above the open one, such as a Form. Esc, or `pop()`, goes back to it. */
 export function push(view: Node): void {
-  if (levels.length === 0) throw new Error("push() can only be called while a View is open");
-  levels.push({ root: view, instances: new Map() });
-  dirty = true;
+  if (nextLevel === 0) throw new Error("push() can only be called while a View is open");
+  pushed.push(view);
   __ilao.pushView();
 }
 
@@ -346,7 +347,35 @@ export function pop(): void {
   __ilao.popView();
 }
 
+function addLevel(root: Node) {
+  levels.push({ id: nextLevel++, root, instances: new Map() });
+}
+
+function drawing<T>(work: () => T): T {
+  __ilao.drawing(levels[levels.length - 1]?.id);
+  try {
+    return work();
+  } finally {
+    __ilao.drawing();
+  }
+}
+
+function search(text: string) {
+  drawing(() => searchHandler?.(text));
+}
+
 function flush(): string {
+  return drawing(draw);
+}
+
+function redrawn(): string | null {
+  if (levels.length === 0) return null;
+  const before = shown;
+  const after = flush();
+  return after === before ? null : after;
+}
+
+function draw(): string {
   let list = EMPTY;
   for (let round = 0; ; round++) {
     if (round === 50) throw new Error("The View kept changing its state while rendering");
@@ -448,44 +477,51 @@ function iconOf(content: { source: string } | Icon): Icon {
   return "source" in content ? { type: "image", path: content.source } : content;
 }
 
-function close(stillOpen = 0): boolean {
+function close(stillOpen = 0): void {
+  pushed = [];
   while (levels.length > stillOpen) {
     const top = levels.pop();
     for (const instance of top?.instances.values() ?? []) cleanUp(instance);
   }
   if (levels.length > 0) {
     flush();
-    return true;
+    return;
   }
   instances = new Map();
   searchHandler = undefined;
   handlers = new Map();
   shown = "";
-  return false;
 }
 
 export const viewHost = {
   open(component: Component<never>, text: string): string {
     close();
-    levels = [{ root: jsx(component, null), instances: new Map() }];
+    addLevel(jsx(component, null));
     flush();
-    if (text && searchHandler) searchHandler(text);
+    if (text) search(text);
     return flush();
   },
   search(text: string, depth: number): string {
+    const opening = depth > levels.length ? pushed.slice(levels.length - depth) : [];
     if (levels.length > depth) close(depth);
-    if (searchHandler) searchHandler(text);
+    pushed = [];
+    if (opening.length > 0) {
+      opening.forEach(addLevel);
+      flush();
+    }
+    search(text);
     return flush();
   },
   async act(resultId: string, actionId: string, values?: string): Promise<string | null> {
-    const before = shown;
     const handler = handlers.get(`${resultId}\n${actionId}`);
     if (handler) await handler(values === undefined ? undefined : (JSON.parse(values) as FormValues));
-    const after = flush();
-    return after === before ? null : after;
+    return redrawn();
   },
   rendered(): string | null {
-    return dirty && levels.length > 0 ? flush() : null;
+    return dirty ? redrawn() : null;
+  },
+  isOpen(level: number): boolean {
+    return levels.some((open) => open.id === level);
   },
   close,
 };

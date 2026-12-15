@@ -3,6 +3,7 @@ import type { SystemAction } from "./bindings/SystemAction";
 import type { ResultSpec } from "./bindings/ResultSpec";
 import type { SettingValue } from "./bindings/SettingValue";
 import type { Node } from "./jsx-runtime";
+import { fetched, send } from "./requests";
 import { viewHost } from "./views";
 
 export type { ActionSpec } from "./bindings/ActionSpec";
@@ -49,7 +50,7 @@ export interface PluginDefinition {
 }
 
 export function definePlugin(plugin: PluginDefinition): PluginDefinition {
-  return { ...plugin, __view: viewHost } as PluginDefinition;
+  return { ...plugin, __view: { ...viewHost, fetched } } as PluginDefinition;
 }
 
 /** Needs the `open` Permission. Opens a URL with any scheme Windows handles, or a file. */
@@ -153,11 +154,13 @@ export interface FetchResponse {
 
 /**
  * Needs the `network` Permission. Rejects when no answer came, such as after 10 s; any status
- * is an answer. The time spent waiting doesn't count against the Plugin's time limit.
+ * is an answer. The Plugin goes on working while it waits, and its open View is drawn again when the
+ * answer changes its state. Waiting doesn't count against the Plugin's time limit. It can't be used
+ * while the Plugin is loading, only once something of it runs.
  */
 export async function fetch(url: string, options: FetchOptions = {}): Promise<FetchResponse> {
   const headers = Object.entries(options.headers ?? {});
-  const answer = JSON.parse(__ilao.fetch(JSON.stringify({ url, ...options, headers }))) as {
+  const answer = JSON.parse(await send(JSON.stringify({ url, ...options, headers }))) as {
     status: number;
     body: string;
   };

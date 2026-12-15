@@ -1,0 +1,10 @@
+{
+  "id": "feed",
+  "name": "Feed",
+  "apiVersion": 1,
+  "commands": [
+    { "id": "feed", "title": "Show Feed", "mode": "view", "keyword": "feed" },
+    { "id": "find", "title": "Find News", "mode": "view", "keyword": "find" }
+  ],
+  "permissions": ["network", "clipboard-write", "paste"]
+}
