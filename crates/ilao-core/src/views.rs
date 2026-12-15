@@ -32,6 +32,7 @@ pub(crate) struct OpenView {
     pushed: Option<u32>,
     answered: Option<QueryId>,
     returned_to: bool,
+    stays_on_top: bool,
 }
 
 impl OpenView {
@@ -130,6 +131,7 @@ impl Launcher {
             pushed,
             answered: None,
             returned_to: false,
+            stays_on_top: false,
         });
         self.results.clear();
         self.set_query(query)
@@ -252,7 +254,8 @@ impl Launcher {
         let empty = list.empty.and_then(|empty| self.view_results(plugin, vec![empty]).pop());
         let view = self.views.last_mut().expect("an open View");
         let chose = view.dropdown.as_ref().zip(list.dropdown.as_ref()).is_some_and(|(b, now)| b.value() != now.value);
-        let again = (view.answered == Some(query) || std::mem::take(&mut view.returned_to)) && !chose;
+        view.stays_on_top |= chose;
+        let again = (view.answered == Some(query) || std::mem::take(&mut view.returned_to)) && !view.stays_on_top;
         let (selected_index, selected_id) = (self.selected, self.results.get(self.selected).map(|r| r.row.id.clone()));
         let selected_id = selected_id.filter(|_| again);
         view.answered = Some(query);
@@ -280,6 +283,12 @@ impl Launcher {
         if let Some(id) = selected_id {
             let last = self.results.len().saturating_sub(1);
             self.selected = self.results.iter().position(|r| r.row.id == id).unwrap_or(selected_index.min(last));
+        }
+    }
+
+    pub(crate) fn selection_moves_freely(&mut self) {
+        if let Some(view) = self.views.last_mut() {
+            view.stays_on_top = false;
         }
     }
 

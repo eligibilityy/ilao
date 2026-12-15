@@ -120,7 +120,7 @@ impl Harness {
         }
         match screen.action_panel {
             Some(panel) => self.send(Input::ActionFilterChanged(format!("{}{text}", panel.filter))),
-            None => self.send(Input::QueryChanged(format!("{}{text}", screen.root_search().query))),
+            None => self.send(Input::QueryChanged(format!("{}{text}", screen.list().query))),
         }
     }
 

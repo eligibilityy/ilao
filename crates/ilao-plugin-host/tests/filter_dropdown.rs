@@ -2,7 +2,7 @@ mod common;
 
 use std::{fs, path::PathBuf};
 
-use common::{FakeCatalog, START_MENU, plugin_inbox};
+use common::{FakeCatalog, FakeNetwork, START_MENU, plugin_inbox};
 use ilao_core::{DropdownList, Effect, Key, Shortcut, Target, View, protocol::Manifest, testing::Harness};
 use ilao_plugin_host::{
     rust_plugins,
@@ -156,6 +156,7 @@ fn the_mouse_opens_the_dropdown_and_chooses_with_one_click() {
     assert_eq!(selected_option(&launcher).as_deref(), Some("Open"));
 
     launcher.click(Target::DropdownOption(2));
+    launcher.settle();
     launcher.double_click(Target::Result(0));
     launcher.settle();
     assert_eq!(open_list(&launcher), None);
@@ -368,4 +369,91 @@ fn a_view_above_has_no_dropdown_of_the_one_beneath() {
 
     assert_eq!(shown_choice(&launcher).as_deref(), Some("Closed"));
     assert_eq!(launcher.titles(), ["Fix crash", "Add sounds"]);
+}
+
+#[test]
+fn a_choice_that_failed_isnt_stored() {
+    let data = DataFolder::new("failed");
+    choose(&mut data.started("broken"), "closed");
+
+    let launcher = data.started("broken");
+
+    assert_eq!(shown_choice(&launcher).as_deref(), Some("Open"));
+    assert_eq!(launcher.titles(), ["Still here"]);
+}
+
+#[test]
+fn the_top_result_stays_selected_when_a_choice_loads_its_results() {
+    let network = FakeNetwork::default();
+    network.answer("https://example.test/closed", 200, "Fix crash,Add sounds");
+    network.answer("https://example.test/all", 200, "Add tabs,Fix crash,Add sounds");
+    let mut launcher = opened_with("fetched", Options { network: network.shared(), ..Options::default() });
+    assert_eq!(launcher.titles(), ["Fix crash", "Add sounds"]);
+
+    choose(&mut launcher, "all");
+
+    assert_eq!(launcher.titles(), ["Add tabs", "Fix crash", "Add sounds"]);
+    assert_eq!(launcher.screen().list().selected, Some(0));
+}
+
+#[test]
+fn a_chosen_option_that_goes_away_isnt_chosen_again_when_it_returns() {
+    let mut launcher = opened("repos");
+    let mut load = |launcher: &mut Harness| {
+        launcher.press(Key::Enter);
+        launcher.settle();
+    };
+    load(&mut launcher);
+    choose(&mut launcher, "ilao");
+    assert_eq!(launcher.titles(), ["Showing ilao"]);
+
+    load(&mut launcher);
+    assert_eq!(launcher.titles(), ["Showing mine"]);
+    load(&mut launcher);
+
+    assert_eq!(shown_choice(&launcher).as_deref(), Some("My Repos"));
+    assert_eq!(launcher.titles(), ["Showing mine"]);
+}
+
+#[test]
+fn a_second_choice_made_before_the_first_is_drawn_wins() {
+    let mut launcher = opened("pulls");
+    for option in ["closed", "open"] {
+        open_dropdown(&mut launcher);
+        launcher.type_text(option);
+        launcher.press(Key::Enter);
+    }
+    launcher.settle();
+
+    assert_eq!(shown_choice(&launcher).as_deref(), Some("Open"));
+    assert_eq!(launcher.titles(), ["Add tabs"]);
+}
+
+#[test]
+fn ctrl_p_leaves_the_action_panel_open_where_there_is_no_dropdown() {
+    let mut launcher = opened("plain");
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+
+    launcher.press_shortcut(Shortcut::ctrl("P"));
+
+    assert!(launcher.screen().action_panel.is_some());
+}
+
+#[test]
+fn the_dropdown_works_while_practising_in_the_setup() {
+    let (deliver, received) = plugin_inbox();
+    let manifest: Manifest = serde_json::from_str(MANIFEST).unwrap();
+    let plugin = TypeScriptPlugin::new(manifest, SOURCE.into(), deliver);
+    let mut launcher = Harness::new(vec![Box::new(plugin)]).receiving_from(received);
+    launcher.first_start();
+    for _ in 0..3 {
+        launcher.press(Key::Enter);
+    }
+    launcher.type_text("pulls ");
+    launcher.settle();
+
+    choose(&mut launcher, "closed");
+
+    assert_eq!(launcher.titles(), ["Fix crash", "Add sounds"]);
+    assert!(launcher.screen().setup.is_some());
 }

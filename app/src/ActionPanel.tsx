@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { ActionPanel as Panel } from "./bindings/ActionPanel";
 import type { Input } from "./bindings/Input";
 import type { Shortcut } from "./bindings/Shortcut";
+import { FilterInput } from "./FilterInput";
 import { IconView } from "./IconView";
-import { keyInput, shortcutKeys } from "./keys";
+import { shortcutKeys } from "./keys";
 import { mouseTarget } from "./mouse";
 
 export function ActionPanel({
@@ -19,7 +20,6 @@ export function ActionPanel({
   onClosed: () => void;
   send: (input: Input) => void;
 }) {
-  const [text, setText] = useState("");
   const list = useRef<HTMLUListElement>(null);
 
   useLayoutEffect(() => {
@@ -48,23 +48,7 @@ export function ActionPanel({
         ))}
         {panel.actions.length === 0 && <li className="action none">No matching actions</li>}
       </ul>
-      <input
-        className="action-filter"
-        placeholder="Search actions..."
-        spellCheck={false}
-        autoFocus
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          send({ type: "actionFilterChanged", value: e.target.value });
-        }}
-        onKeyDown={(e) => {
-          const input = keyInput(e.nativeEvent, "list");
-          if (!input) return;
-          send(input);
-          e.preventDefault();
-        }}
-      />
+      <FilterInput className="action-filter" placeholder="Search actions..." type="actionFilterChanged" send={send} />
     </div>
   );
 }

@@ -9,7 +9,8 @@
     { "id": "forks", "title": "Show Forks", "mode": "view", "keyword": "forks" },
     { "id": "stored", "title": "Show Stored", "mode": "view", "keyword": "stored" },
     { "id": "refusing", "title": "Show Refusing", "mode": "view", "keyword": "refusing" },
-    { "id": "broken", "title": "Show Broken", "mode": "view", "keyword": "broken" }
+    { "id": "broken", "title": "Show Broken", "mode": "view", "keyword": "broken" },
+    { "id": "fetched", "title": "Show Fetched", "mode": "view", "keyword": "fetched" }
   ],
-  "permissions": ["clipboard-write"]
+  "permissions": ["clipboard-write", "network"]
 }

@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { Dropdown } from "./bindings/Dropdown";
 import type { DropdownList } from "./bindings/DropdownList";
 import type { Input } from "./bindings/Input";
 import { Keys } from "./ActionPanel";
-import { keyInput } from "./keys";
+import { FilterInput } from "./FilterInput";
 import { mouseTarget } from "./mouse";
 import { SectionHeading } from "./SectionHeading";
 import checkSvg from "lucide-static/icons/check.svg?raw";
@@ -37,7 +37,6 @@ export function DropdownPanel({
   onClosed: () => void;
   send: (input: Input) => void;
 }) {
-  const [text, setText] = useState("");
   const options = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -51,22 +50,11 @@ export function DropdownPanel({
       onClick={(e) => e.stopPropagation()}
       onAnimationEnd={() => closing && onClosed()}
     >
-      <input
+      <FilterInput
         className="dropdown-filter"
         placeholder="Search options..."
-        spellCheck={false}
-        autoFocus
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          send({ type: "dropdownFilterChanged", value: e.target.value });
-        }}
-        onKeyDown={(e) => {
-          const input = keyInput(e.nativeEvent, "list");
-          if (!input) return;
-          send(input);
-          e.preventDefault();
-        }}
+        type="dropdownFilterChanged"
+        send={send}
       />
       <div ref={options} className="actions" role="listbox">
         {list.options.map((option, i) => (

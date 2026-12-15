@@ -1,4 +1,4 @@
-import { Action, ActionPanel, Grid, List, copy, definePlugin, push, useState } from "@ilao/api";
+import { Action, ActionPanel, Grid, List, copy, definePlugin, fetch, push, useEffect, useState } from "@ilao/api";
 import type { FilterDropdownProps } from "@ilao/api";
 
 const PULLS = [
@@ -69,7 +69,7 @@ function Repos() {
         content={{ type: "emoji", emoji: "📦" }}
         actions={
           <ActionPanel>
-            <Action title="Load" onAction={() => setLoaded(true)} />
+            <Action title="Load" onAction={() => setLoaded((was) => !was)} />
           </ActionPanel>
         }
       />
@@ -101,7 +101,31 @@ function Broken() {
   const fail = () => {
     throw new Error("no such state");
   };
-  return <States title="Still here" value="open" onChange={fail} />;
+  return <States title="Still here" storeValue value="open" onChange={fail} />;
+}
+
+function Fetched() {
+  const [state, setState] = useState("closed");
+  const [titles, setTitles] = useState<string[]>([]);
+  useEffect(() => {
+    fetch(`https://example.test/${state}`)
+      .then((answer) => answer.text())
+      .then((text) => setTitles(text.split(",")));
+  }, [state]);
+  return (
+    <List
+      searchBarAccessory={
+        <List.Dropdown value={state} onChange={setState}>
+          <List.Dropdown.Item value="all" title="All" />
+          <List.Dropdown.Item value="closed" title="Closed" />
+        </List.Dropdown>
+      }
+    >
+      {titles.map((title) => (
+        <List.Item key={title} title={title} />
+      ))}
+    </List>
+  );
 }
 
 export default definePlugin({
@@ -113,5 +137,6 @@ export default definePlugin({
     stored: Stored,
     refusing: () => <States title="Refusing" value="open" />,
     broken: Broken,
+    fetched: Fetched,
   },
 });

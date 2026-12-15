@@ -42,7 +42,7 @@ _Avoid_: Placeholder (that is the search box's text), blank state
 
 **Filter Dropdown**:
 A short list of choices beside the search box of a list or grid **View**, such as "Open" or "Closed", that narrows its **Results**. The **Plugin** says what there is to choose and draws the **View** again after each choice.
-_Avoid_: Accessory (that is on a **Result**), picker, menu
+_Avoid_: Accessory (that is on a **Result**; only the API's `searchBarAccessory` prop says it, after Raycast), picker, menu
 
 **Accessory**:
 A small piece of information at the right of a **Result**, such as its **Keyword**, where it comes from, whether it is on, or a **Hotkey** drawn as key caps.

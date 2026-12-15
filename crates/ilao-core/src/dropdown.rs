@@ -58,7 +58,6 @@ impl ViewDropdown {
         let list = self.open.as_ref().map(|open| {
             let shown = self.shown();
             let row = |item: &&DropdownItemSpec| DropdownRow {
-                value: item.value.clone(),
                 title: item.title.clone(),
                 chosen: item.value == self.spec.value,
             };
@@ -100,9 +99,9 @@ impl Launcher {
         if self.dropdown_open() {
             return self.close_dropdown();
         }
-        self.action_panel = None;
         if let Some(dropdown) = self.dropdown() {
             dropdown.open();
+            self.action_panel = None;
         }
     }
 
@@ -133,9 +132,7 @@ impl Launcher {
         let Some(dropdown) = self.dropdown() else { return };
         let Some(value) = dropdown.shown().get(place).map(|item| item.value.clone()) else { return };
         dropdown.open = None;
-        if value != dropdown.spec.value {
-            let plugin = self.views.last().expect("an open View").plugin;
-            self.plugins[plugin].dropdown_changed(&value);
-        }
+        let plugin = self.views.last().expect("an open View").plugin;
+        self.plugins[plugin].dropdown_changed(&value);
     }
 }

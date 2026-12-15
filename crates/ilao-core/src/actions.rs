@@ -224,6 +224,7 @@ impl Launcher {
     fn run_action(&mut self, result: RootResult, index: usize) -> Vec<Effect> {
         let Some(action) = result.actions.get(index) else { return vec![] };
         self.action_panel = None;
+        self.close_dropdown();
         if action.confirm.is_some() {
             self.confirming = Some(Confirming { result, index, by_hotkey: false, alone: false });
             return vec![];

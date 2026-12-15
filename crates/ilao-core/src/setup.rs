@@ -2,7 +2,8 @@ use serde::Serialize;
 
 use crate::{
     Appearance, Effect, Input, Key, Launcher, RootResult, Source, StartAtLogin, Target, actions::action_panel_shortcut,
-    protocol::FieldValue, settings::SettingChange, settings_views::checked_hotkey, theme::Colors,
+    dropdown::dropdown_shortcut, protocol::FieldValue, settings::SettingChange, settings_views::checked_hotkey,
+    theme::Colors,
 };
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -234,11 +235,14 @@ impl Launcher {
 
     fn practice_input(&mut self, input: &Input) -> Option<Vec<Effect>> {
         let panel_open = self.action_panel.is_some();
+        let dropdown_open = self.dropdown_open();
         let in_view = self.in_command_view();
         let setup = self.setup.as_mut()?;
         let step = setup.step();
         let may_open_panel = matches!(step, SetupStep::Actions | SetupStep::Done);
         Some(match input {
+            Input::Key(_) if dropdown_open => return None,
+            Input::Shortcut(shortcut) if *shortcut == dropdown_shortcut() => return None,
             Input::Key(Key::Enter) | Input::DoubleClicked(_) | Input::Clicked(Target::PrimaryAction) => match step {
                 SetupStep::Open => {
                     setup.at += 1;

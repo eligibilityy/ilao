@@ -42,7 +42,7 @@ impl Launcher {
                 Target::DropdownOption(place) => self.choose_option(place),
                 _ => self.close_dropdown(),
             }
-            self.panel_closed_by_click = true;
+            self.click_spent = true;
             return vec![];
         }
         if let Some(effects) = self.settings_clicked(target) {
@@ -83,7 +83,7 @@ impl Launcher {
 
     fn close_panel_from_behind(&mut self) -> Vec<Effect> {
         self.action_panel = None;
-        self.panel_closed_by_click = true;
+        self.click_spent = true;
         vec![]
     }
 }

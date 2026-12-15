@@ -154,7 +154,7 @@ return (
 );
 ```
 
-- `onChange` runs with each value the user chooses. It also runs once as the View opens, with the value the dropdown starts with, unless `value` is that already.
+- `onChange` runs with each value the user chooses. It also runs once as the View opens, with the value the dropdown starts with, unless `value` is that already. If the chosen Item goes away, the dropdown falls back to one that's offered and `onChange` hears of that too.
 - The dropdown starts with the stored choice, then `value`, then `defaultValue`, then its first Item, whichever is offered first. If the stored choice's Item is only added later, such as once a request is answered, the dropdown changes to it then.
 - With `value`, what shows as chosen is always `value`, so set it from `onChange`. Without it, the dropdown keeps the choice itself.
 - `storeValue` keeps the choice across restarts, one for each Command, in the Plugin's `storage`.

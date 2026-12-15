@@ -511,7 +511,6 @@ pub struct DropdownList {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct DropdownRow {
-    pub value: String,
     pub title: String,
     pub chosen: bool,
 }
@@ -785,7 +784,7 @@ pub struct Launcher {
     frecency: Frecency,
     now: Timestamp,
     action_panel: Option<actions::OpenActionPanel>,
-    panel_closed_by_click: bool,
+    click_spent: bool,
     confirming: Option<actions::Confirming>,
     opened: Vec<actions::Opened>,
     reselect: Option<String>,
@@ -839,7 +838,7 @@ impl Launcher {
             frecency,
             now: Timestamp(0),
             action_panel: None,
-            panel_closed_by_click: false,
+            click_spent: false,
             confirming: None,
             opened: vec![],
             reselect: None,
@@ -885,12 +884,14 @@ impl Launcher {
         if let Input::Key(_) | Input::Shortcut(_) = input {
             self.stop_waiting();
         }
-        let panel_closed_by_click = std::mem::take(&mut self.panel_closed_by_click);
+        let mut click_spent = false;
         if input.is_key() || input.is_click() {
             self.reselect = None;
+            self.selection_moves_freely();
         }
         if input.is_key() || input.is_click() || input.is_typing() {
             self.toast = None;
+            click_spent = std::mem::take(&mut self.click_spent);
         }
         if let Some(effects) = self.setup_input(&input) {
             return effects;
@@ -920,7 +921,7 @@ impl Launcher {
             Input::Key(key) if self.action_panel.is_some() => self.action_panel_key(key),
             Input::Key(key) if self.dropdown_open() => self.dropdown_key(key),
             Input::Key(key) if self.in_settings() => self.settings_key(key),
-            Input::DoubleClicked(_) if panel_closed_by_click => vec![],
+            Input::DoubleClicked(_) if click_spent => vec![],
             Input::DoubleClicked(target) => self.double_clicked(target),
             Input::Clicked(target) => self.clicked(target),
             Input::RightClicked(target) => self.right_clicked(target),

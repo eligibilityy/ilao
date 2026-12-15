@@ -56,7 +56,10 @@ export interface FilterDropdownProps {
   defaultValue?: string;
   /** The value that shows as chosen, for a Plugin that keeps it in its own state. Set it from `onChange`. */
   value?: string;
-  /** Called with each value the user chooses, and once as the View opens with the one it starts with, unless `value` is it already. */
+  /**
+   * Called with each value the user chooses, once as the View opens with the one it starts with, and with the one the
+   * dropdown falls back to when the chosen Item goes away. The last two only when `value` isn't it already.
+   */
   onChange?: (value: string) => void;
   /** Keeps the choice across restarts, one for each Command. It wins over `value` and `defaultValue` as the View opens. */
   storeValue?: boolean;
@@ -295,7 +298,7 @@ interface Rendered {
   children: Rendered[];
   actions: Rendered[];
   detail: Rendered[];
-  accessory: Rendered[];
+  dropdown: Rendered[];
 }
 
 interface Instance {
@@ -390,7 +393,7 @@ function render(node: Node, path: string): Rendered[] {
         children: render(element.props.children as Node, `${path}/${name}`),
         actions: render(element.props.actions as Node, `${path}/${name}.actions`),
         detail: render(element.props.detail as Node, `${path}/${name}.detail`),
-        accessory: render(element.props.searchBarAccessory as Node, `${path}/${name}.accessory`),
+        dropdown: render(element.props.searchBarAccessory as Node, `${path}/${name}.dropdown`),
       },
     ];
   }
@@ -530,7 +533,7 @@ function read(tree: Rendered[]): ViewSpec {
   const layout: ViewSpec["layout"] = grid
     ? { type: "grid", columns: Math.min(12, Math.max(1, Math.round((view.props as GridProps).columns ?? 5))) }
     : { type: "list", detailPane: Boolean((view.props as ListProps).isShowingDetail) };
-  const dropdown = dropdownOf(view.accessory.find((node) => node.drawn === "dropdown"));
+  const dropdown = dropdownOf(view.dropdown.find((node) => node.drawn === "dropdown"));
   return { results, filtering: !searchHandler, layout, loading, empty, placeholder, dropdown };
 }
 
@@ -554,21 +557,24 @@ function dropdownOf(node: Rendered | undefined): DropdownSpec | undefined {
     ({ props, section }): DropdownItemSpec => ({ value: props.value, title: props.title, section }),
   );
   if (items.length === 0) return undefined;
-  const offered = (value: string | undefined) => items.some((item) => item.value === value);
+  const isOffered = (value: string | undefined) => items.some((item) => item.value === value);
   const key = `ilao:dropdown:${openCommand}`;
   const dropdown = (level.dropdown ??= { picked: storeValue ? stored(key) : undefined, told: undefined });
-  const chosen = [dropdown.picked, value, defaultValue].find(offered) ?? items[0].value;
+  if (dropdown.told === dropdown.picked && !isOffered(dropdown.picked)) dropdown.picked = undefined;
+  const chosen = [dropdown.picked, value, defaultValue].find(isOffered) ?? items[0].value;
   if (chosen !== dropdown.told) {
     dropdown.told = chosen;
     if (chosen !== value) effects.push(() => onChange?.(chosen));
   }
+  const shown = value !== undefined && isOffered(value) ? value : chosen;
   dropdownHandler = (picked) => {
+    if (picked === shown) return;
     level.dropdown = { picked, told: picked };
     dirty = true;
-    if (storeValue) __ilao.storageSet(key, JSON.stringify(picked));
     onChange?.(picked);
+    if (storeValue) __ilao.storageSet(key, JSON.stringify(picked));
   };
-  return { items, value: value !== undefined && offered(value) ? value : chosen };
+  return { items, value: shown };
 }
 
 function stored(key: string): string | undefined {
