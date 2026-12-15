@@ -37,6 +37,11 @@ impl OpenView {
     pub(crate) fn command_id(&self) -> &str {
         &self.command_id
     }
+
+    fn clear(&mut self) {
+        self.list.clear();
+        (self.filtering, self.loading, self.may_find_more, self.answered) = (false, false, true, None);
+    }
 }
 
 pub(crate) struct LoadingBar {
@@ -201,7 +206,7 @@ impl Launcher {
     pub(crate) fn view_failed(&mut self, plugin_id: &str, query: QueryId, failure: &PluginFailure) {
         if self.answers_open_view(plugin_id, query) {
             let view = self.views.last_mut().expect("an open View");
-            (view.list, view.filtering, view.loading, view.answered) = (vec![], false, false, None);
+            view.clear();
             self.results.clear();
             let name = self.plugins[view.plugin].manifest().name;
             self.toast = Some(Toast::failure(&name, failure));
@@ -220,7 +225,7 @@ impl Launcher {
             self.views.pop();
         }
         let Some(view) = self.views.last_mut().filter(|v| v.plugin == plugin) else { return };
-        (view.list, view.filtering, view.loading, view.answered) = (vec![], false, false, None);
+        view.clear();
         self.results.clear();
         self.search_view();
     }

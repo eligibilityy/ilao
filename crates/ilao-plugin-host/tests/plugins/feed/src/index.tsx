@@ -114,6 +114,10 @@ function Feed() {
                 for (;;) {}
               }}
             />
+            <Action
+              title="Read Both"
+              onAction={async () => void (await Promise.all([read("save"), read("details")]))}
+            />
             <Action title="Wait Forever" onAction={() => new Promise<void>(() => {})} />
             <Action title="Copy Without Waiting" onAction={() => void read("details").then(copy)} />
           </ActionPanel>

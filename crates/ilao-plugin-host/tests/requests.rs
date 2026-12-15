@@ -757,3 +757,37 @@ fn a_list_the_launcher_filters_says_there_are_no_results_unless_it_is_loading() 
     launcher.type_over("zz");
     assert!(launcher.screen().list().no_results);
 }
+
+#[test]
+fn the_loading_bar_stays_until_every_request_of_a_failed_action_is_answered() {
+    let network = network();
+    network.fail(&site("save"), "there is no network");
+    network.hold(&site("details"));
+    let mut launcher = launcher(&network);
+    open_feed(&mut launcher);
+    launcher.settle();
+    run_action(&mut launcher, "Read Both");
+    wait_until(&mut launcher, |l| l.screen().toast.is_some());
+    launcher.settle();
+    launcher.advance(LONG_ENOUGH);
+    assert!(launcher.screen().busy);
+
+    network.release(&site("details"));
+    launcher.settle();
+    assert!(!launcher.screen().busy);
+}
+
+#[test]
+fn a_view_starting_afresh_after_a_reload_does_not_say_there_are_no_results() {
+    let network = network();
+    network.answer(&site("find/ab"), 200, "Above");
+    let (mut launcher, deliver) = launcher_and_inbox(&network, Limits::default());
+    launcher.type_text("archive ab");
+    wait_for_title(&mut launcher, "Above");
+
+    launcher.reload(Reload::Loaded(Box::new(feed(&network, deliver, Limits::default()))));
+
+    assert!(launcher.titles().is_empty());
+    assert!(!launcher.screen().list().no_results);
+    wait_for_title(&mut launcher, "Above");
+}

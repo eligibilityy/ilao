@@ -237,7 +237,7 @@ struct OpenView {
 
 struct PluginRuntime {
     tasks: RefCell<Vec<Task>>,
-    in_flight: BTreeMap<u32, Owner>,
+    in_flight: BTreeMap<u32, InFlight>,
     context: Context,
     definition: Result<Persistent<Object<'static>>, PluginFailure>,
     asked: Rc<Asked>,
@@ -248,6 +248,11 @@ struct PluginRuntime {
 enum Owner {
     Task(u32),
     View { level: Option<u32> },
+}
+
+struct InFlight {
+    owner: Owner,
+    level: Option<u32>,
 }
 
 struct Task {
@@ -497,7 +502,7 @@ impl Worker {
 
     fn fetched(&mut self, id: u32, answer: Result<HttpResponse, String>) {
         self.outbox.one_answered();
-        let Some(owner) = self.runtime.as_mut().and_then(|r| r.in_flight.remove(&id)) else { return };
+        let Some(InFlight { owner, .. }) = self.runtime.as_mut().and_then(|r| r.in_flight.remove(&id)) else { return };
         let (answer, problem) = match answer {
             Ok(HttpResponse { status, body }) => {
                 (Some(serde_json::json!({ "status": status, "body": body }).to_string()), None)
@@ -537,8 +542,12 @@ impl Worker {
         }
     }
 
+    fn open_view_has_requests(&self) -> bool {
+        self.runtime.as_ref().is_some_and(PluginRuntime::open_view_has_requests)
+    }
+
     fn show(&mut self, drawn: ViewSpec) {
-        let requests_running = self.runtime.as_ref().is_some_and(PluginRuntime::open_view_has_requests);
+        let requests_running = self.open_view_has_requests();
         let Some(view) = &mut self.view else { return };
         let list = ViewSpec { loading: drawn.loading.or(Some(requests_running)), ..drawn.clone() };
         view.requests_running = requests_running;
@@ -547,7 +556,7 @@ impl Worker {
     }
 
     fn show_whether_loading(&mut self) {
-        let requests_running = self.runtime.as_ref().is_some_and(PluginRuntime::open_view_has_requests);
+        let requests_running = self.open_view_has_requests();
         let Some(view) = self.view.as_mut().filter(|v| v.requests_running != requests_running) else { return };
         if let Some(drawn) = view.drawn.take() {
             self.show(drawn);
@@ -755,11 +764,15 @@ impl Worker {
             }
         }
         for (id, owner, request) in runtime.asked.fetches.take() {
-            runtime.in_flight.insert(id, owner);
+            let level = match owner {
+                Owner::View { level } => level,
+                Owner::Task(task) => tasks.iter().find(|t| t.id == task).and_then(|t| t.level),
+            };
+            runtime.in_flight.insert(id, InFlight { owner, level });
             self.outbox.send(id, request);
         }
         let in_flight = &runtime.in_flight;
-        let waits = |task: &Task| in_flight.values().any(|owner| *owner == Owner::Task(task.id));
+        let waits = |task: &Task| in_flight.values().any(|request| request.owner == Owner::Task(task.id));
         let (done, going): (Vec<Task>, Vec<Task>) = tasks.into_iter().partition(|task| match &task.outcome {
             Some(Ok(_)) => matches!(task.kind, TaskKind::RootSearch { .. }) || !waits(task),
             Some(Err(_)) => true,
@@ -813,12 +826,7 @@ impl Worker {
 impl PluginRuntime {
     fn open_view_has_requests(&self) -> bool {
         let open = self.asked.open_level.get();
-        let tasks = self.tasks.borrow();
-        open.is_some()
-            && self.in_flight.values().any(|owner| match owner {
-                Owner::View { level } => *level == open,
-                Owner::Task(id) => tasks.iter().any(|t| t.id == *id && t.level == open),
-            })
+        open.is_some() && self.in_flight.values().any(|request| request.level == open)
     }
 
     fn keep<'js>(
