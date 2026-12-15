@@ -13,7 +13,7 @@ const shortened = [
 ];
 const flags = shortened.map(([from, to]) => `--remap-path-prefix=${from}=${to}`);
 
-writeNotices(join(root, "app/src-tauri/licences/Libraries.txt"));
+writeNotices(join(root, "app/src-tauri/licenses/Libraries.txt"));
 
 const build = Bun.spawnSync(["bun", "run", "tauri", "build"], {
   cwd: join(root, "app"),

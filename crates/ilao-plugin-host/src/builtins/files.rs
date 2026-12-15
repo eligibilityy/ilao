@@ -78,7 +78,7 @@ impl Plugin for FileSearchPlugin {
             commands: vec![
                 CommandSpec::new(SEARCH_FILES, "Search Files")
                     .view("f")
-                    .described("Finds files by name with Windows Search."),
+                    .described("Finds files by name with Everything."),
             ],
             root_search: true,
             settings: vec![SettingSpec {

@@ -2,12 +2,12 @@ import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } fr
 import { dirname, join, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "../..");
-const saved = (name: string) => readFileSync(join(import.meta.dir, "licences", name), "utf8");
+const saved = (name: string) => readFileSync(join(import.meta.dir, "licenses", name), "utf8");
 
 interface Library {
   name: string;
   version: string;
-  licence: string;
+  license: string;
   source: string;
   texts: string[];
 }
@@ -28,14 +28,14 @@ interface Metadata {
   resolve: { nodes: { id: string; deps: { pkg: string; dep_kinds: { kind: string | null }[] }[] }[] };
 }
 
-const LICENCE_FILE = /^(licen[sc]e|copying|notice|copyright|unlicense)/i;
+const LICENSE_FILE = /^(licen[sc]e|copying|notice|copyright|unlicense)/i;
 
-function textsIn(folder: string, licence: string): string[] {
+function textsIn(folder: string, license: string): string[] {
   const files = readdirSync(folder, { withFileTypes: true })
-    .filter((f) => f.isFile() && LICENCE_FILE.test(f.name))
+    .filter((f) => f.isFile() && LICENSE_FILE.test(f.name))
     .map((f) => f.name);
   const mit = files.filter((f) => /mit/i.test(f));
-  const eitherWillDo = /\bMIT\b/.test(licence) && !/\bAND\b/.test(licence) && mit.length > 0;
+  const eitherWillDo = /\bMIT\b/.test(license) && !/\bAND\b/.test(license) && mit.length > 0;
   return (eitherWillDo ? mit : files).map((f) => readFileSync(join(folder, f), "utf8"));
 }
 
@@ -45,7 +45,7 @@ const INSIDE_CRATES: Record<string, string[]> = {
   "tracing-core": ["src/spin/LICENSE"],
 };
 
-const SAME_LICENCE_AS: Record<string, string> = {
+const SAME_LICENSE_AS: Record<string, string> = {
   "alloc-stdlib": "alloc-no-stdlib",
   "rquickjs-core": "rquickjs",
   "rquickjs-sys": "rquickjs",
@@ -82,16 +82,16 @@ function crates(): Library[] {
   const used = [...found].map((id) => byId.get(id)!).filter((p) => p.source !== null);
   return used.map((crate) => {
     const folder = dirname(crate.manifest_path);
-    const licence = crate.license ?? "See its licence below";
-    const twin = used.find((p) => p.name === SAME_LICENCE_AS[crate.name]);
+    const license = crate.license ?? "See its license below";
+    const twin = used.find((p) => p.name === SAME_LICENSE_AS[crate.name]);
     const texts = [
-      ...textsIn(folder, licence),
+      ...textsIn(folder, license),
       ...(INSIDE_CRATES[crate.name] ?? []).map((f) => readFileSync(join(folder, f), "utf8")),
-      ...(twin ? textsIn(dirname(twin.manifest_path), licence) : []),
+      ...(twin ? textsIn(dirname(twin.manifest_path), license) : []),
       ...(SAVED[crate.name] ?? []).map(saved),
     ];
     const source = crate.repository ?? `https://crates.io/crates/${crate.name}`;
-    return { name: crate.name, version: crate.version, licence, source, texts };
+    return { name: crate.name, version: crate.version, license, source, texts };
   });
 }
 
@@ -123,7 +123,7 @@ function packages(): Library[] {
     found.set(name, {
       name,
       version,
-      licence: license,
+      license,
       source: typeof repository === "string" && repository.startsWith("https") ? repository : source,
       texts: textsIn(folder, license),
     });
@@ -136,14 +136,14 @@ function folderOf(name: string, from: string): string {
   for (let at = from; ; at = dirname(at)) {
     const folder = join(at, "node_modules", name);
     if (existsSync(join(folder, "package.json"))) return realpathSync(folder);
-    if (dirname(at) === at) throw new Error(`${name} isn't installed, so its licence can't be read.`);
+    if (dirname(at) === at) throw new Error(`${name} isn't installed, so its license can't be read.`);
   }
 }
 
 function rust(): Library {
   const version = Bun.spawnSync(["rustc", "--version"]).stdout.toString().split(" ")[1];
   const source = "https://github.com/rust-lang/rust";
-  return { name: "Rust standard library", version, licence: "MIT OR Apache-2.0", source, texts: [saved("rust.txt")] };
+  return { name: "Rust standard library", version, license: "MIT OR Apache-2.0", source, texts: [saved("rust.txt")] };
 }
 
 const tidy = (text: string) =>
@@ -155,8 +155,8 @@ const tidy = (text: string) =>
 
 export function writeNotices(file: string) {
   const libraries = [rust(), ...crates(), ...packages()].sort((a, b) => a.name.localeCompare(b.name, "en"));
-  const without = libraries.filter((l) => l.texts.length === 0).map((l) => `${l.name} ${l.version} (${l.licence})`);
-  if (without.length > 0) throw new Error(`No licence text was found for ${without.join(", ")}.`);
+  const without = libraries.filter((l) => l.texts.length === 0).map((l) => `${l.name} ${l.version} (${l.license})`);
+  if (without.length > 0) throw new Error(`No license text was found for ${without.join(", ")}.`);
 
   const users = new Map<string, string[]>();
   for (const { name, version, texts } of libraries) {
@@ -164,11 +164,11 @@ export function writeNotices(file: string) {
   }
   const line = "=".repeat(80);
   const sections = [...users].map(([text, names]) => `${line}\n${names.join(", ")}\n${line}\n\n${text}\n`);
-  const list = libraries.map((l) => `${l.name} ${l.version}, ${l.licence}\n  ${l.source}`);
+  const list = libraries.map((l) => `${l.name} ${l.version}, ${l.license}\n  ${l.source}`);
   const intro =
-    "ilao is built with these libraries. Their licences are below, and their source code is at these addresses.";
+    "ilao is built with these libraries. Their licenses are below, and their source code is at these addresses.";
   writeFileSync(file, `${intro}\n\n${list.join("\n")}\n\n${sections.join("\n")}`);
-  console.log(`Wrote the licences of ${libraries.length} libraries`);
+  console.log(`Wrote the licenses of ${libraries.length} libraries`);
 }
 
-if (import.meta.main) writeNotices(join(root, "app/src-tauri/licences/Libraries.txt"));
+if (import.meta.main) writeNotices(join(root, "app/src-tauri/licenses/Libraries.txt"));

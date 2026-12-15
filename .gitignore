@@ -6,4 +6,4 @@ dist/
 /.claude/skills/
 /skills-lock.json
 /.scratch/
-/app/src-tauri/licences/Libraries.txt
+/app/src-tauri/licenses/Libraries.txt

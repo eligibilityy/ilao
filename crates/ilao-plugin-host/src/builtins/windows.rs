@@ -125,7 +125,7 @@ impl Plugin for WindowManagementPlugin {
                 .collect(),
             ..Manifest::default()
         }
-        .described("Moves and resizes the window you were in before opening Ilao.")
+        .described("Moves and resizes the window you were in before opening ilao.")
         .with_icon_and_color(Symbol::Window, "#30a46c")
     }
 
