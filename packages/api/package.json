@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "scripts": {
+    "check-guide": "bun check-guide.ts"
+  },
   "bin": {
     "ilao-dev": "./dev.ts"
   },
@@ -10,5 +13,8 @@
     ".": "./src/index.ts",
     "./jsx-runtime": "./src/jsx-runtime.ts",
     "./jsx-dev-runtime": "./src/jsx-runtime.ts"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3"
   }
 }

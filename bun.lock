@@ -34,6 +34,9 @@
       "bin": {
         "ilao-dev": "./dev.ts",
       },
+      "devDependencies": {
+        "typescript": "~6.0.3",
+      },
     },
     "plugins/bangs": {
       "name": "@ilao/plugin-bangs",
