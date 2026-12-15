@@ -1,48 +1,24 @@
 # Writing a Plugin
 
-ilao is a keyboard launcher for Windows. Everything it can do comes from Plugins, and this guide is about writing one: first a small Plugin from start to finish, then each part of the API.
+Everything you can do in ilao comes from a Plugin, including the parts that ship with it. This guide walks you through making a small one, then goes over the rest of the API.
 
-> **The API may still change.** Until ilao's Store opens, a new version of ilao may change anything here and break your Plugin without notice. After that, a breaking change will mean a new `apiVersion`.
-
-- [How a Plugin works](#how-a-plugin-works)
-- [Your first Plugin](#your-first-plugin)
-- [The dev command](#the-dev-command)
-- [The Manifest](#the-manifest)
-- [Permissions](#permissions)
-- [Commands](#commands)
-- [Lists](#lists)
-- [Grids](#grids)
-- [Details](#details)
-- [Forms](#forms)
-- [Actions](#actions)
-- [Moving between Views](#moving-between-views)
-- [Icons](#icons)
-- [Saving things](#saving-things)
-- [Settings](#settings)
-- [Fetching from the web](#fetching-from-the-web)
-- [Telling the user](#telling-the-user)
-- [The clipboard, files and Windows](#the-clipboard-files-and-windows)
-- [Adding to Root Search](#adding-to-root-search)
-- [What a Plugin can't do](#what-a-plugin-cant-do)
-- [When something goes wrong](#when-something-goes-wrong)
+> The API isn't settled yet. Until ilao's Store opens, an update can break your Plugin without warning. After that, breaking changes will come with a new `apiVersion`.
 
 ## How a Plugin works
 
-Opening ilao shows **Root Search**, one search box that finds everything. A Plugin offers **Commands** there, such as "Notes" or "Create Issue". A Command either does something at once or opens a **View**: a list, a grid, a page of text or a form.
+When you open ilao, you land in **Root Search**, the search box that finds everything. You can add commands via Plugins. Some Commands do their job right away, like locking the screen. Others open a `View`, which can be a list, a grid, a page of text or a form.
 
-A Plugin is written in TypeScript. It describes its Views with JSX, much as in React, and ilao draws them, so every Plugin fits the user's Theme and works from the keyboard without you doing anything. It isn't React, though: there are only two hooks, `useState` and `useEffect`, and no HTML.
+You write Plugins in TypeScript and describe Views with JSX. If you've used React, it will look familiar, but it isn't React. You get `useState` and `useEffect`, and there's no HTML. ilao draws everything itself, so your Plugin matches the user's Theme and works with the keyboard without any extra code.
 
-A row in a list is a **Result**, and what the user can do to it are its **Actions**. Enter runs the first, Ctrl+Enter the second, and Ctrl+K shows them all in the **Action Panel**.
-
-Each Plugin runs by itself inside ilao, apart from the others and from the launcher, so a slow or broken one can't freeze it. It reaches the outside only through `@ilao/api`, and says beforehand which parts of that it needs.
+Two more words come up a lot. A row in a list is called a `Result`, and the things you can do with it are its `Actions`. Enter runs the first `Action` and Ctrl+Enter runs the second. Ctrl+K opens the Action Panel, where the user can see all of them.
 
 ## Your first Plugin
 
-This one keeps a reading list: links to save, open and cross off. You need [Bun](https://bun.sh), ilao running, and a copy of ilao's repository, because `@ilao/api` isn't on npm yet. In the repository, run `bun install` once.
+Let's make a Plugin that keeps a list of links to read later. You'll need [Bun](https://bun.sh), a running copy of ilao, and ilao's repository on your PC, since `@ilao/api` isn't on npm yet.
 
-### 1. The folder
+In the repository, make a folder called `plugins/reading-list`. It needs four files.
 
-Make the folder `plugins/reading-list` for these four files. `manifest.json` tells ilao about the Plugin before any of its code runs:
+The first is `manifest.json`, which tells ilao what your Plugin is called and what it offers:
 
 ```json first-plugin/manifest.json
 {
@@ -66,7 +42,7 @@ Make the folder `plugins/reading-list` for these four files. `manifest.json` tel
 }
 ```
 
-The `$schema` line makes your editor complete and check the file. `package.json` brings in the API and the dev command:
+Next is `package.json`, which brings in the API and the dev command:
 
 ```json package.json
 {
@@ -79,7 +55,7 @@ The `$schema` line makes your editor complete and check the file. `package.json`
 }
 ```
 
-`tsconfig.json` sets up TypeScript and points JSX at ilao instead of React:
+Then `tsconfig.json`, so that your editor understands the JSX:
 
 ```json tsconfig.json
 {
@@ -99,48 +75,20 @@ The `$schema` line makes your editor complete and check the file. `package.json`
 }
 ```
 
-And `src/index.tsx` is the Plugin itself. Start with a list of one link:
-
-```tsx
-import { Action, ActionPanel, List, definePlugin } from "@ilao/api";
-
-function ReadingList() {
-  return (
-    <List>
-      <List.Item
-        title="Lucide"
-        subtitle="https://lucide.dev"
-        actions={
-          <ActionPanel>
-            <Action.OpenInBrowser url="https://lucide.dev" />
-          </ActionPanel>
-        }
-      />
-    </List>
-  );
-}
-
-export default definePlugin({ commands: { "reading-list": ReadingList } });
-```
-
-The file's default export is what `definePlugin` returns. Its `commands` are named by the `id`s in the Manifest.
-
-### 2. Run it
-
-Run `bun install` in the repository again, so it finds the new folder. Then start the dev command in `plugins/reading-list`:
-
-```sh
-bun run dev
-```
-
-Open ilao and type "reading". The Command is there; Enter opens the list, and Enter on the link opens it in the browser. Typing `read` and a space opens the list straight away, because that's its Keyword. Leave the dev command running: each time you save, ilao loads the Plugin again.
-
-### 3. Save links
-
-Now for the real thing. The links are kept in `storage`, a Form adds one, and each can be crossed off or removed. Replace `src/index.tsx` with:
+The last one is the Plugin itself, in `src/index.tsx`. Notice that the key in `commands` at the bottom is the same as the Command's `id` in the Manifest. That's how ilao knows what to run.
 
 ```tsx first-plugin/src/index.tsx
-import { Action, ActionPanel, Form, List, definePlugin, pop, showToast, storage, useState } from "@ilao/api";
+import {
+  Action,
+  ActionPanel,
+  Form,
+  List,
+  definePlugin,
+  pop,
+  showToast,
+  storage,
+  useState,
+} from "@ilao/api";
 
 interface Link {
   url: string;
@@ -163,16 +111,30 @@ function AddLink({ onAdd }: { onAdd: (link: Link) => void }) {
             title="Add Link"
             onSubmit={(values) => {
               const url = String(values.url).trim();
-              if (!/^https?:\/\//.test(url)) return setError("Enter an address starting with https://");
-              onAdd({ url, title: String(values.title).trim() || url, read: false });
+              if (!/^https?:\/\//.test(url))
+                return setError("Enter an address starting with https://");
+              onAdd({
+                url,
+                title: String(values.title).trim() || url,
+                read: false,
+              });
               pop();
             }}
           />
         </ActionPanel>
       }
     >
-      <Form.TextField id="url" title="Address" placeholder="https://…" error={error} />
-      <Form.TextField id="title" title="Title" placeholder="The address, if left empty" />
+      <Form.TextField
+        id="url"
+        title="Address"
+        placeholder="https://…"
+        error={error}
+      />
+      <Form.TextField
+        id="title"
+        title="Title"
+        placeholder="The address, if left empty"
+      />
     </Form>
   );
 }
@@ -219,15 +181,26 @@ function ReadingList() {
               <Action
                 title={read ? "Mark as Unread" : "Mark as Read"}
                 icon={{ type: "symbol", symbol: "check" }}
-                onAction={() => update((all) => all.map((link) => (link.url === url ? { ...link, read: !read } : link)))}
+                onAction={() =>
+                  update((all) =>
+                    all.map((link) =>
+                      link.url === url ? { ...link, read: !read } : link,
+                    ),
+                  )
+                }
               />
               {addLink}
               <Action
                 title="Remove Link"
                 icon={{ type: "symbol", symbol: "trash" }}
                 shortcut={{ ctrl: true, shift: true, alt: false, key: "X" }}
-                confirm={{ title: `Remove "${title}"?`, confirmTitle: "Remove" }}
-                onAction={() => update((all) => all.filter((link) => link.url !== url))}
+                confirm={{
+                  title: `Remove "${title}"?`,
+                  confirmTitle: "Remove",
+                }}
+                onAction={() =>
+                  update((all) => all.filter((link) => link.url !== url))
+                }
               />
             </ActionPanel>
           }
@@ -240,80 +213,65 @@ function ReadingList() {
 export default definePlugin({ commands: { "reading-list": ReadingList } });
 ```
 
-Save it and open the list. It's empty and says so; press Enter to add a link, fill in the Form and press Ctrl+Enter. Then type to search, press Ctrl+Enter on a link to cross it off, and Ctrl+K to see every Action.
+Run `bun install` in the repository so it picks up the new folder. Then go to `plugins/reading-list` and start the dev command:
 
-That's a whole Plugin. Larger ones to read next are in `plugins/`: `reminders` (Forms, dates and Sections), `notes` (a filter dropdown, tags and Details) and `github` (requests, a token and a cache). Most examples below are taken from them, made shorter.
+```sh
+bun run dev
+```
 
-To check the types, run `bunx tsc --noEmit` in the Plugin's folder.
+Now open ilao and type `read` followed by a space. Your list is empty, so press Enter to add a link, fill in the Form and press Ctrl+Enter to save it. Leave the dev command running while you work, and ilao will reload the Plugin every time you save a file.
 
-> Everything in `plugins/` becomes part of ilao if you build ilao itself from that copy.
+If you want to check your types, run `bunx tsc --noEmit` in the Plugin's folder. When you're ready for something bigger, have a look at `plugins/reminders`, `plugins/notes` and `plugins/github`.
 
-**The examples from here on** leave out `import { … } from "@ilao/api"` to stay short.
+Keep in mind that if you build ilao from this copy of the repository, everything in `plugins/` gets built into it.
+
+To keep the rest of the examples short, they leave out `import { … } from "@ilao/api"`.
 
 ## The dev command
 
-`bun run dev` bundles the Plugin into ilao's plugins folder, `%APPDATA%\dev.ilao.launcher\plugins\<id>`, then again on every save of `src/` or `manifest.json`. ilao notices and loads only that Plugin again, without restarting. If one of its Views is open, it's drawn from the start, with its state gone; what's in `storage` stays.
+`bun run dev` puts a bundled copy of your Plugin in `%APPDATA%\dev.ilao.launcher\plugins\<id>`, and updates it whenever you change `src/` or `manifest.json`. ilao sees the change and reloads the Plugin. If one of its Views is open, it starts over and loses its state, but anything in `storage` is safe.
 
-For a folder whose `package.json` has no `dev` script, run `bun packages/api/dev.ts <plugin folder>` from the repository. Set `ILAO_PLUGINS_FOLDER` to bundle somewhere else.
+If your code doesn't build, you'll see why in the terminal. If it builds but ilao can't load it, you'll get a Windows notification instead. In both cases the last working version keeps running.
 
-When something is wrong, the previous version keeps running:
+You can also use this to change a Plugin that comes with ilao, because a Plugin in that folder replaces the built-in one with the same `id`. To remove a Plugin, delete its folder and restart ilao.
 
-- If it doesn't build, the dev command says why in its terminal, and nothing is written.
-- If it builds but can't be loaded, such as when it throws while starting or its Manifest has a mistake, a Windows notification says why.
-
-A Plugin in the plugins folder replaces the one with the same `id` that ships with ilao. So running the dev command in `plugins/snippets` tries out changes to Snippets.
-
-**To remove a Plugin,** delete its folder from the plugins folder and restart ilao. If one with the same `id` ships with ilao, that one comes back.
+If a folder has no `dev` script, run `bun packages/api/dev.ts <plugin folder>` from the repository. You can set `ILAO_PLUGINS_FOLDER` if you want the bundle to go somewhere else.
 
 ## The Manifest
 
-| Field | |
-| --- | --- |
-| `id` | Names the Plugin everywhere, such as in its folders. Letters, digits, `.`, `-` and `_`, not starting with `.`. |
-| `name` | Shown to the user. |
-| `apiVersion` | `1`. ilao doesn't load a Plugin made for another version. |
-| `description` | One short sentence saying what it does, shown in Settings. |
-| `icon`, `color` | What its Commands and Results show when they have no icon of their own. See [Icons](#icons). |
-| `commands` | What the user can run. See [Commands](#commands). |
-| `fallbacks` | Commands that act on whatever was typed. See [Fallback Commands](#fallback-commands). |
-| `permissions` | Which parts of the API it uses. See [Permissions](#permissions). |
-| `settings` | What the user can change about it. See [Settings](#settings). |
-| `rootSearch` | `true` if it adds Results to Root Search. See [Adding to Root Search](#adding-to-root-search). |
-| `bangs` | `true` if it handles what's typed after a `!`. Only one Plugin can, and ilao's own Bangs already does. |
+You only have to fill in `id`, `name` and `apiVersion`. Watch out for typos, because ilao won't load a Manifest that has a field it doesn't recognize.
 
-Only `id`, `name` and `apiVersion` are needed. A field ilao doesn't know stops the Plugin from loading, so a typo doesn't go unnoticed.
+| Field           |                                                                                                                             |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `id`            | Can have letters, digits, `.`, `-` and `_`, but can't start with `.`.                                                       |
+| `name`          | The name people see.                                                                                                        |
+| `apiVersion`    | Always `1` for now.                                                                                                         |
+| `description`   | A short sentence about the Plugin, shown in Settings.                                                                       |
+| `icon`, `color` | Used for any Command or Result without an icon of its own. See [Icons](#icons).                                             |
+| `commands`      | See [Commands](#commands).                                                                                                  |
+| `fallbacks`     | See [Fallback Commands](#fallback-commands).                                                                                |
+| `permissions`   | See [Permissions](#permissions).                                                                                            |
+| `settings`      | See [Settings](#settings).                                                                                                  |
+| `rootSearch`    | Set it to `true` to add your own Results to [Root Search](#adding-to-root-search).                                          |
+| `bangs`         | Set it to `true` to handle text typed after a `!`. Only one Plugin can do this, and the built-in Bangs Plugin already does. |
 
 ## Permissions
 
-A Plugin lists what it uses in its Manifest. Calling something without its Permission throws `missing Permission: …`.
+Some parts of the API only work if you list a Permission for them in the Manifest. If you forget one, the call throws an error that names the missing Permission. ilao doesn't ask the user to approve them yet.
 
-| Permission | What it allows |
-| --- | --- |
-| `network` | `fetch` |
-| `open` | `open`, `showInExplorer`, `Action.Open`, `Action.OpenInBrowser` |
-| `clipboard-write` | `copy`, `Action.CopyToClipboard` |
-| `clipboard-read` | `readClipboard` |
-| `paste` | `paste`, `Action.Paste` |
-| `system` | `system` |
-| `run-process` | Nothing yet. |
-
-```json
-"permissions": ["network", "open", "clipboard-write"]
-```
-
-Everything else needs none. ilao doesn't ask the user to approve Permissions yet.
+| Permission        | What you can use with it                                        |
+| ----------------- | --------------------------------------------------------------- |
+| `network`         | `fetch`                                                         |
+| `open`            | `open`, `showInExplorer`, `Action.Open`, `Action.OpenInBrowser` |
+| `clipboard-write` | `copy`, `Action.CopyToClipboard`                                |
+| `clipboard-read`  | `readClipboard`                                                 |
+| `paste`           | `paste`, `Action.Paste`                                         |
+| `system`          | `system`                                                        |
+| `run-process`     | Nothing yet.                                                    |
 
 ## Commands
 
-| Field | |
-| --- | --- |
-| `id` | Names the function or component in `definePlugin`'s `commands`. |
-| `title` | What the user sees and searches for. |
-| `description` | One short sentence saying what it does, shown in Settings. |
-| `mode` | `"view"` opens a View. `"no-view"`, the default, runs a function. |
-| `keyword` | A short word that opens a `view` Command when it's typed with a space after it. What follows is the View's search text. |
-| `icon` | Without one, the Plugin's. |
-| `confirm` | For a `no-view` Command that can't be undone: a `title` to ask, perhaps a `message`, and a `confirmTitle` for the button. |
+You list your Commands in the Manifest:
 
 ```json
 "commands": [
@@ -326,7 +284,16 @@ Everything else needs none. ilao doesn't ask the user to approve Permissions yet
 ]
 ```
 
-A `view` Command is a component that returns a `List`, `Grid`, `Detail` or `Form`. Any other is a function, which may be `async`:
+| Field         |                                                                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`, `title` | Every Command needs both.                                                                                                            |
+| `description` | A short sentence about the Command, shown in Settings.                                                                               |
+| `mode`        | Use `"view"` if the Command opens a View. The default is `"no-view"`, which runs a function.                                         |
+| `keyword`     | A shortcut for opening a `view` Command. The user types it and a space, and whatever they type next goes into the View's search box. |
+| `icon`        | If you leave it out, the Command gets the Plugin's icon.                                                                             |
+| `confirm`     | Asks the user before a `no-view` Command runs. Give it a `title`, a `confirmTitle` for the button and, if you like, a `message`.     |
+
+Then you write the code for each one. A `view` Command is a component that returns a `List`, `Grid`, `Detail` or `Form`. A `no-view` Command is a plain function, and it can be `async`.
 
 ```tsx
 function Notes() {
@@ -338,61 +305,28 @@ function clearNotes() {
   hud("Notes deleted");
 }
 
-export default definePlugin({ commands: { notes: Notes, "clear-notes": clearNotes } });
+export default definePlugin({
+  commands: { notes: Notes, "clear-notes": clearNotes },
+});
 ```
 
-Typing the Plugin's `name` in Root Search lists its Commands, so their titles needn't repeat it: "My Issues", not "GitHub Issues". Three letters of one of its words are enough, and part of a title narrows them, such as "github iss".
-
-The user can turn off a Command, change its Keyword or give it a Hotkey in Settings.
+People can find your Commands by typing the Plugin's `name`, so you don't have to repeat it in every title. "My Issues" is enough. It doesn't have to be "GitHub Issues".
 
 ### Fallback Commands
 
-A Fallback Command is offered below every Root Search, with `{query}` in its `title` replaced by what was typed. It may have an `icon`, and `"singleWord": true` offers it only when a single word was typed.
+Fallback Commands show up at the bottom of Root Search, whatever the user types. They're good for things like "Save as Note", where the typed text is what you want to work with. ilao puts that text where you write `{query}` in the `title`.
 
 ```json
 "fallbacks": [{ "id": "save-as-note", "title": "Save as Note \"{query}\"" }]
 ```
 
-If its `id` is that of a `view` Command, it opens that View with what was typed as its search text. Otherwise it runs the function with that `id`, given what was typed. That one needn't be among the Manifest's `commands`, which keeps it out of Root Search:
+You can give a Fallback Command an `icon`. If it only makes sense for one word, like looking up a definition, add `"singleWord": true`.
 
-```tsx
-function saveAsNote(query: string) {
-  const notes = storage.get<string[]>("notes") ?? [];
-  storage.set("notes", [...notes, query.trim()]);
-  hud("Note saved");
-}
-
-export default definePlugin({ commands: { "save-as-note": saveAsNote } });
-```
-
-### State and effects
-
-`useState` and `useEffect` work as in React. `useState` takes a first value or a function that makes it, and gives the value and a way to set it, to a new value or to one made from the previous. `useEffect` runs after drawing, again whenever one of its dependencies changes, and may return a function that cleans up.
-
-```tsx
-function Counter() {
-  const [count, setCount] = useState(() => storage.get<number>("count") ?? 0);
-  useEffect(() => {
-    storage.set("count", count);
-  }, [count]);
-  return (
-    <List>
-      <List.Item
-        title={`Counted ${count} times`}
-        actions={
-          <ActionPanel>
-            <Action title="Count" onAction={() => setCount((before) => before + 1)} />
-          </ActionPanel>
-        }
-      />
-    </List>
-  );
-}
-```
-
-There's no other hook, but you can write your own from these two; `useSaved` in `plugins/github/src/saved.ts` is one. Call hooks only while a View is drawn, and in the same order each time.
+When the `id` matches one of your `view` Commands, ilao opens that View with the text already in the search box. Otherwise it calls the function with that `id` in `definePlugin` and passes it the text. You don't have to list that function under `commands` in the Manifest. If you don't, it only shows up as a fallback.
 
 ## Lists
+
+Most Views are lists, and a simple one looks like this:
 
 ```tsx
 function Issues() {
@@ -420,36 +354,35 @@ function Issues() {
 }
 ```
 
-**`List`**
+These are the props for `List`, and you can leave out any of them:
 
-| Prop | |
-| --- | --- |
-| `searchBarPlaceholder` | What the search box says until something is typed. Without it, the Command's title. |
-| `searchBarAccessory` | A [filter dropdown](#the-filter-dropdown) beside the search box. |
-| `onSearchTextChange` | Called with the search text as it changes. See [Searching](#searching). |
-| `isShowingDetail` | Shows the selected Item's `detail` beside the list. |
-| `isLoading` | Shows or hides the loading bar. See [Loading](#loading). |
+| Prop                   |                                                                                    |
+| ---------------------- | ---------------------------------------------------------------------------------- |
+| `searchBarPlaceholder` | The text in the empty search box. If you leave it out, that's the Command's title. |
+| `searchBarAccessory`   | A [filter dropdown](#filter-dropdown) next to the search box.                      |
+| `onSearchTextChange`   | Called when the user types. See [Searching](#searching).                           |
+| `isShowingDetail`      | Shows the selected Item's `detail` next to the list.                               |
+| `isLoading`            | Turns the loading bar on or off. See [Loading](#loading).                          |
 
-**`List.Item`**
+A `List.Item` only needs a `title`:
 
-| Prop | |
-| --- | --- |
-| `title` | The only one needed. |
-| `subtitle` | Muted text after the title. |
-| `icon` | Without one, the Plugin's. |
-| `accessories` | Small pieces of information at the right. See [Accessories](#accessories). |
-| `done` | Mutes the title and strikes it through, for something finished. |
-| `actions` | An `ActionPanel`. See [Actions](#actions). |
-| `detail` | A `List.Item.Detail`, shown when the List has `isShowingDetail`. |
-| `id` | What ilao knows the Item by. Without one, its `key`, or else its place in the list. Two Items can't have the same. |
+| Prop                |                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `title`, `subtitle` | The subtitle comes after the title in a muted colour.                                                                     |
+| `icon`              | If you leave it out, the Item gets the Plugin's icon.                                                                     |
+| `accessories`       | Extra information on the right side of the row. See [Accessories](#accessories).                                          |
+| `done`              | Crosses out the title.                                                                                                    |
+| `actions`           | An `ActionPanel`. See [Actions](#actions).                                                                                |
+| `detail`            | A `List.Item.Detail`.                                                                                                     |
+| `id`                | Has to be different for every Item. If you leave it out, ilao uses the `key`, or the Item's position if there's no `key`. |
 
-**`List.Section`** groups Items under a `title`. One with no Items, or none that match what was typed, isn't shown.
+Use `List.Section` to group Items under a `title`. You don't need to check for empty Sections, because ilao hides them.
 
-**`List.EmptyView`** shows when there are no Items, whether none were given or none match, but not while the View is loading. It takes a `title` and perhaps a `description`, an `icon` and `actions`, whose first runs with Enter. Without one, ilao says "No results" once something is typed.
+`List.EmptyView` is what people see when there's nothing to show. Give it a `title`, and add a `description`, `icon` and `actions` if they help. It waits until the View has finished loading.
 
 ### Searching
 
-ilao filters the Items by title as the user types, and Sections keep their order. To search by something else, give the List `onSearchTextChange`; ilao then shows exactly the Items you draw:
+ilao searches the titles for you. If you want to search something else, such as the text of a note, pass `onSearchTextChange` and filter the Items yourself. ilao then shows every Item you return.
 
 ```tsx
 const NOTES = ["Buy milk #home", "Plan the trip #travel"];
@@ -457,7 +390,9 @@ const NOTES = ["Buy milk #home", "Plan the trip #travel"];
 function Notes() {
   const [search, setSearch] = useState("");
   const words = search.toLowerCase().split(/\s+/);
-  const shown = NOTES.filter((note) => words.every((word) => note.toLowerCase().includes(word)));
+  const shown = NOTES.filter((note) =>
+    words.every((word) => note.toLowerCase().includes(word)),
+  );
   return (
     <List onSearchTextChange={setSearch}>
       {shown.map((note) => (
@@ -468,17 +403,11 @@ function Notes() {
 }
 ```
 
-`setQuery(text)` changes what's in the search box, such as `setQuery("")` after adding what was typed.
+You can change what's in the search box with `setQuery(text)`. For example, you could clear it after the user adds something.
 
 ### Accessories
 
-| `type` | Draws |
-| --- | --- |
-| `text` | Muted `text`. |
-| `tag` | `text` on a small rounded label, tinted with `color` if given. |
-| `keys` | `keys` as key caps. |
-| `state` | A small switch, `on` or off. |
-| `countdown` | The time left `until` a moment, in milliseconds since 1970, ticking as it's shown. |
+There are five kinds of Accessory. `text` is muted text, `tag` is a small label, and `keys` shows key caps. `state` is a switch that's on or off. `countdown` counts down to a time, which you give in milliseconds since 1970.
 
 ```tsx
 const item = (
@@ -495,9 +424,9 @@ const item = (
 );
 ```
 
-### A list with details
+### Detail pane
 
-With `isShowingDetail`, the list narrows and the selected Item's `List.Item.Detail` shows beside it. It takes the same `markdown` and `metadata` as a [`Detail`](#details). Subtitles and Accessories aren't drawn then, since there's no room.
+Sometimes a title isn't enough to tell Items apart. Turn on `isShowingDetail` and give each Item a `List.Item.Detail`, and ilao shows it next to the list. It takes the same `markdown` and `metadata` as a [`Detail`](#details). There's less room for the list this way, so subtitles and Accessories are hidden.
 
 ```tsx
 function Snippets() {
@@ -517,9 +446,9 @@ function Snippets() {
 }
 ```
 
-### The filter dropdown
+### Filter dropdown
 
-A `List` or `Grid` can have a dropdown beside its search box that narrows what it shows. Ctrl+P opens it. ilao only shows the choice; the Plugin filters the Items itself.
+You can put a dropdown next to the search box of a `List` or `Grid`, for example to switch between open and closed issues. The user can open it with Ctrl+P. ilao only tells you what they picked, so you still have to filter the Items.
 
 ```tsx
 const ISSUES = [
@@ -541,32 +470,32 @@ function Issues() {
         </List.Dropdown>
       }
     >
-      {ISSUES.filter((issue) => state === "all" || issue.state === state).map((issue) => (
-        <List.Item key={issue.title} title={issue.title} />
-      ))}
+      {ISSUES.filter((issue) => state === "all" || issue.state === state).map(
+        (issue) => (
+          <List.Item key={issue.title} title={issue.title} />
+        ),
+      )}
     </List>
   );
 }
 ```
 
-| Prop | |
-| --- | --- |
-| `onChange` | Called with each value the user chooses. Also once as the View opens, with the value it starts with, and when the chosen Item goes away, with the one it falls back to, unless `value` is that already. |
-| `value` | What shows as chosen, if you keep it in state. Set it from `onChange`. Without it, the dropdown keeps the choice itself. |
-| `defaultValue` | What's chosen at first. Without it, the first Item. |
-| `storeValue` | Keeps the choice across restarts, one for each Command. |
-
-The dropdown starts with the stored choice, then `value`, then `defaultValue`, then its first Item, whichever is offered first. If the stored choice's Item is only added later, such as once a request is answered, the dropdown changes to it then. It isn't drawn while it has no Items.
+| Prop           |                                                                                                                                                 |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `onChange`     | Called when the user picks something. It's also called when the View opens and when the chosen Item goes away, unless `value` is already right. |
+| `value`        | The chosen value, if you keep it in state.                                                                                                      |
+| `defaultValue` | What's chosen at the start. If you leave it out, that's the first Item.                                                                         |
+| `storeValue`   | Remembers the choice after a restart. A remembered choice wins over `value` and `defaultValue` when the View opens.                             |
 
 ### Loading
 
-The loading bar shows by itself while the open View has a request running, once that has taken 150 ms, and an empty list doesn't say "No results" until its requests are answered. To decide yourself, such as to hide the bar while refreshing what was saved last time, give the `List`, `Grid`, `Detail` or `Form` an `isLoading`; `true` and `false` both win over what ilao sees. An Action the user is waiting for shows the bar either way.
+You usually don't have to think about the loading bar. ilao shows it when a request from the open View takes longer than 150 ms. If you'd rather decide yourself, set `isLoading` on the `List`, `Grid`, `Detail` or `Form`.
 
 ## Grids
 
-A `Grid` shows pictures. It takes the same props as a `List` except `isShowingDetail`, plus `columns`, from 1 to 12 and 5 unless given. `Grid.Section`, `Grid.EmptyView`, `Grid.Dropdown`, `Grid.Dropdown.Item` and `Grid.Dropdown.Section` work like the List's.
+Use a `Grid` when pictures matter more than text. It works like a `List`, with the same props except `isShowingDetail`. You can also set `columns` to anything from 1 to 12, and you get 5 if you don't. `Grid.Section`, `Grid.EmptyView` and `Grid.Dropdown` work the same way as they do in a `List`.
 
-A `Grid.Item` has a `title`, perhaps a `subtitle`, `id` and `actions`, and its `content`: an [icon](#icons), or `{ source }` with the path of an image file. It has no Accessories.
+Each `Grid.Item` needs a `title` and some `content`, which is either an [icon](#icons) or the path of an image. It can also have a `subtitle`, an `id` and `actions`.
 
 ```tsx
 function Emoji() {
@@ -582,7 +511,10 @@ function Emoji() {
             </ActionPanel>
           }
         />
-        <Grid.Item title="A picture" content={{ source: "C:\\Pictures\\cat.png" }} />
+        <Grid.Item
+          title="A picture"
+          content={{ source: "C:\\Pictures\\cat.png" }}
+        />
       </Grid.Section>
     </Grid>
   );
@@ -591,7 +523,7 @@ function Emoji() {
 
 ## Details
 
-A `Detail` fills the launcher with text. It has no search box; the arrow keys, Page Up, Page Down, Home, End and Space scroll it.
+A `Detail` is a full page of Markdown:
 
 ```tsx
 function Reading() {
@@ -613,16 +545,13 @@ function Reading() {
 }
 ```
 
-| Prop | |
-| --- | --- |
-| `markdown` | The text. |
-| `metadata` | Pairs of a `label` and its `text`, shown apart from it. |
-| `title` | Names what's shown, for the Action Panel. |
-| `actions`, `isLoading` | As for a List. |
+You only need the `markdown`. If you add a `title`, it shows up in the Action Panel.
 
-In Markdown a single line break doesn't start a new line; end a line with two spaces where it should, such as for text the user typed. Links are drawn but can't be opened, HTML isn't drawn, and images show only from local files.
+Not all of Markdown works here. HTML isn't drawn, links can't be opened, and images have to be files on the user's PC. To start a new line without starting a new paragraph, end the line with two spaces.
 
 ## Forms
+
+Here's a Form with a few fields and a check on the title:
 
 ```tsx
 function NewReminder() {
@@ -637,14 +566,23 @@ function NewReminder() {
             onSubmit={(values) => {
               const title = String(values.title).trim();
               if (!title) return setError("Enter what to remember");
-              storage.set("reminder", { title, due: values.due, priority: values.priority });
+              storage.set("reminder", {
+                title,
+                due: values.due,
+                priority: values.priority,
+              });
               hud("Reminder added");
             }}
           />
         </ActionPanel>
       }
     >
-      <Form.TextField id="title" title="Title" placeholder="Buy milk" error={error} />
+      <Form.TextField
+        id="title"
+        title="Title"
+        placeholder="Buy milk"
+        error={error}
+      />
       <Form.DatePicker id="due" title="Due" />
       <Form.Dropdown id="priority" title="Priority" defaultValue="">
         <Form.Dropdown.Item value="" title="None" />
@@ -655,25 +593,30 @@ function NewReminder() {
 }
 ```
 
-A `Form` takes a `title`, shown instead of the Command's, `actions` and `isLoading`. Its first Action should be an `Action.SubmitForm`, run with Ctrl+Enter, whose `onSubmit` gets each field's value by its `id`. To ask for a fix, set an `error` on a field instead of saving.
+Make `Action.SubmitForm` the first Action. It runs when the user presses Ctrl+Enter, and your `onSubmit` gets the value of each field by its `id`. If something's wrong, set an `error` on the field and don't save. The Form's own `title` is shown in place of the Command's.
 
-Every field has an `id`, a `title`, and perhaps a `defaultValue` and an `error` shown beneath it. ilao keeps what the user enters, so `defaultValue` only matters until they change the field.
+Every field needs an `id` and a `title`, and can have a `defaultValue` and an `error`. ilao keeps track of what the user types, so you don't need state for that.
 
-| Field | Value | Other props |
-| --- | --- | --- |
-| `Form.TextField` | Text | `placeholder` |
-| `Form.TextArea` | Text of several lines | `placeholder` |
-| `Form.Dropdown` | The chosen Item's `value` | `Form.Dropdown.Item`s inside, each with a `value` and a `title` |
-| `Form.Checkbox` | `true` or `false` | `label`, text beside the box |
-| `Form.DatePicker` | A day as `YYYY-MM-DD`, or `""` | |
-| `Form.FilePicker` | A list of paths | `multiple`, and `folders` to choose folders instead |
-| `Form.HotkeyField` | Keys like `Ctrl+Shift+K`, or `""` | |
+| Field              | What you get                      | Other props                         |
+| ------------------ | --------------------------------- | ----------------------------------- |
+| `Form.TextField`   | Text                              | `placeholder`                       |
+| `Form.TextArea`    | Text with line breaks             | `placeholder`                       |
+| `Form.Dropdown`    | The `value` of the chosen Item    | Put `Form.Dropdown.Item`s inside it |
+| `Form.Checkbox`    | `true` or `false`                 | `label`                             |
+| `Form.DatePicker`  | A date like `2026-12-31`, or `""` |                                     |
+| `Form.FilePicker`  | A list of paths                   | `multiple`, `folders`               |
+| `Form.HotkeyField` | Keys like `Ctrl+Shift+K`, or `""` |                                     |
 
 ```tsx
 const form = (
   <Form>
     <Form.TextArea id="notes" title="Notes" placeholder="Anything else" />
-    <Form.Checkbox id="pinned" title="Pin" label="Keep at the top" defaultValue={true} />
+    <Form.Checkbox
+      id="pinned"
+      title="Pin"
+      label="Keep at the top"
+      defaultValue={true}
+    />
     <Form.FilePicker id="files" title="Files" multiple />
     <Form.FilePicker id="folder" title="Folder" folders />
     <Form.HotkeyField id="hotkey" title="Hotkey" />
@@ -681,15 +624,15 @@ const form = (
 );
 ```
 
-- **`Form.Dropdown`** opens a list under the field, with a box that narrows it as the user types, so it suits many Items too. A click, Enter, Space, the up and down arrows or Ctrl+P open it.
-- **`Form.HotkeyField`** records the keys pressed while it's focused. Backspace clears it; Tab, Esc and Ctrl+Enter keep their usual meaning. It only records them: a Plugin can't make them work in Windows.
-- **A `Form` whose only field is a `Form.TextArea`** fills the launcher with it, for writing something long. The field's title isn't drawn then, so let the Form's `title` and the `placeholder` say what to write.
+If the only field is a `Form.TextArea`, it fills the whole launcher and its title is hidden. That's handy for writing something long.
 
-Esc asks before it throws away what the user entered, and so does opening Settings or another Command's View. A Form with something entered is still there however long the launcher was hidden. You don't have to do anything for that, but `pop()` never asks, so call it only once the Form is saved or given up.
+`Form.HotkeyField` tells you which keys the user pressed, but a Plugin can't make those keys do anything in Windows.
+
+You don't have to worry about people losing their work. If they press Esc after typing something, ilao asks before closing the Form. `pop()` doesn't ask, so only call it once you've saved.
 
 ## Actions
 
-An `ActionPanel` holds the Actions of an Item, an Empty View, a Detail or a Form.
+Actions go inside an `ActionPanel`:
 
 ```tsx
 const actions = (
@@ -699,40 +642,49 @@ const actions = (
       title="Delete Log"
       icon={{ type: "symbol", symbol: "trash" }}
       shortcut={{ ctrl: true, shift: true, alt: false, key: "X" }}
-      confirm={{ title: "Delete the log?", message: "It can't be brought back.", confirmTitle: "Delete" }}
+      confirm={{
+        title: "Delete the log?",
+        message: "It can't be brought back.",
+        confirmTitle: "Delete",
+      }}
       onAction={() => storage.remove("log")}
     />
   </ActionPanel>
 );
 ```
 
-**`Action`** runs its `onAction`, which may be `async`. It has a `title` and perhaps an `icon`, a `shortcut`, and a `confirm` asked first, for something that can't be undone.
+An `Action` needs a `title` and an `onAction`, which can be `async`. You can also give it a `shortcut`, and a `confirm` if it does something that can't be undone. Please give it an `icon` too, since every Action in ilao has one.
 
-The rest are ready-made. All but `Action.Push` have a `title` and an `icon` already, which yours replace:
+For common jobs you can use one of these. They all come with a title and an icon, except `Action.Push`, which needs a title from you.
 
-| Action | Does | Needs |
-| --- | --- | --- |
-| `Action.OpenInBrowser` | Opens `url`, only if it's `http` or `https`. Use it for an address that came from elsewhere, such as a web answer. | `open` |
-| `Action.Open` | Opens `target`: a file, a folder, or an address with any scheme Windows handles. | `open` |
-| `Action.CopyToClipboard` | Copies `content`. | `clipboard-write` |
-| `Action.Paste` | Pastes `content` into the app the user was in. | `paste` |
-| `Action.Push` | Shows `target`, another View, above this one. | |
-| `Action.SubmitForm` | Runs `onSubmit` with a Form's values. | |
+| Action                   |                                                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `Action.OpenInBrowser`   | Opens `url`. It only accepts `http` and `https`, so it's the safe choice for addresses you got from the web. |
+| `Action.Open`            | Opens `target`, which can be a file, a folder or any address Windows knows how to open.                      |
+| `Action.CopyToClipboard` | Copies `content`.                                                                                            |
+| `Action.Paste`           | Pastes `content` into the app the user came from.                                                            |
+| `Action.Push`            | Opens another View, which you pass as `target`.                                                              |
+| `Action.SubmitForm`      | Gives you a Form's values in `onSubmit`.                                                                     |
 
-Give every Action an icon; ilao's own all have one.
+There's no point in giving the first Action a shortcut, since Enter already runs it and ilao ignores any other. ilao also keeps Ctrl+K, Ctrl+P, Ctrl+, and the usual text editing shortcuts for itself.
 
-A `shortcut` says which of `ctrl`, `shift` and `alt` are held, and the `key`, such as `"N"` or `"Delete"`. The first Action runs with Enter, or Ctrl+Enter in a Form, and its shortcut is ignored. The second of a Result runs with Ctrl+Enter as well as its own. ilao keeps Ctrl+K, Ctrl+P, Ctrl+, and the keys for editing text, such as Ctrl+C and Ctrl+Backspace, for itself.
-
-An Action goes on to its end after the user presses Esc, types or closes the launcher. From then on it can still store, copy, open, use `system`, and show a HUD or a Toast, but it can't change what the launcher shows (`push`, `pop`, `setQuery`, `openSettings`) or paste, since the user may be in another app. A Command run from Root Search still finishes its own work, but nothing it asks of the launcher happens, except its Toasts.
+An Action keeps going even if the user leaves the View or closes the launcher. By then they may be doing something else, so it can no longer paste or call `push`, `pop`, `setQuery` or `openSettings`.
 
 ## Moving between Views
 
-`Action.Push` is the usual way to show another View, and Esc goes back. `push(view)` does the same from code, such as after a request is answered, and `pop()` goes back, such as after a Form is saved.
+Most of the time, `Action.Push` is all you need to open another View, and Esc takes the user back. When you have to wait for something first, call `push(view)` yourself. `pop()` goes back.
 
 ```tsx
 async function lookUp(word: string) {
-  const response = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`);
-  push(<Detail title={word} markdown={response.ok ? await response.text() : "No definition."} />);
+  const response = await fetch(
+    `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`,
+  );
+  push(
+    <Detail
+      title={word}
+      markdown={response.ok ? await response.text() : "No definition."}
+    />,
+  );
 }
 
 function Define() {
@@ -752,53 +704,44 @@ function Define() {
 }
 ```
 
-A View keeps the props it was pushed with, whatever the one beneath does. So keep what changes in its own state:
-
-```tsx
-function Note({ opened }: { opened: string }) {
-  const [text, setText] = useState(opened);
-  return (
-    <Detail
-      markdown={text}
-      actions={
-        <ActionPanel>
-          <Action title="Add a Line" onAction={() => setText((before) => `${before}\n\nAnother line`)} />
-        </ActionPanel>
-      }
-    />
-  );
-}
-```
+A View that you push keeps the props it started with, even if the View under it changes. If something in it needs to change, keep that in its own state.
 
 ## Icons
 
-| `type` | Draws | In a Manifest |
-| --- | --- | --- |
-| `symbol` | One of ilao's own, by its `symbol` name. | Yes |
-| `emoji` | An `emoji`. | Yes |
-| `brand` | A one-colour logo: its SVG `path` (24×24) and its `color`. | Yes |
-| `image` | The image file at `path`. | Yes, a file in the Plugin's own folder |
-| `file` | What Windows shows for the file at `path`. | No |
-| `app` | An app's, by its `id` in the Start menu. | No |
-| `letter` | A `letter` on a tile of a `color`. | No |
-
-A Plugin without an `icon` shows the first letter of its name. The dev command copies only the Manifest and the code, so put an image the Manifest names into `%APPDATA%\dev.ilao.launcher\plugins\<id>` yourself.
-
-**Symbols.** The `Symbol` type in `@ilao/api` lists them, and your editor completes them. Most are drawn from [Lucide](https://lucide.dev). In a list a symbol is white on a rounded tile of its `color`. Without one the tile takes the Plugin's `color`, and a Plugin without that gets one picked from its `id`. In the Action Panel the colour tints the symbol. Set `tile: false` for one that shows a state, such as whether a Reminder is done: it's then drawn by itself in its `color`, or in the Theme's muted text colour. Pick a `color` that stands out on light and dark Themes, since there's no tile behind it any more.
+An icon is an object with a `type`:
 
 ```tsx
 const open: Icon = { type: "symbol", symbol: "circle", tile: false };
-const done: Icon = { type: "symbol", symbol: "circleCheckFilled", color: "#238c57", tile: false };
+const done: Icon = {
+  type: "symbol",
+  symbol: "circleCheckFilled",
+  color: "#238c57",
+  tile: false,
+};
 const note: Icon = { type: "symbol", symbol: "note", color: "#b7791f" };
 ```
 
-**Logos** are trademarks, so use one only for the service it names. [simple-icons](https://simpleicons.org) has many; import only the ones you use. One on a light colour is drawn dark instead of white.
+| `type`   | What it looks like                                 | Works in a Manifest                 |
+| -------- | -------------------------------------------------- | ----------------------------------- |
+| `symbol` | One of ilao's own symbols.                         | Yes                                 |
+| `emoji`  | An `emoji`.                                        | Yes                                 |
+| `brand`  | A logo, from a 24×24 SVG `path` and a `color`.     | Yes                                 |
+| `image`  | The image at `path`.                               | Yes, if it's in the Plugin's folder |
+| `file`   | The icon Windows shows for the file at `path`.     | No                                  |
+| `app`    | The icon of an app, by its `id` in the Start menu. | No                                  |
+| `letter` | A `letter` on a tile with a `color`.               | No                                  |
 
-A colour is written `#rgb` or `#rrggbb`. A symbol ilao doesn't know, or a colour that isn't hex, stops the Plugin from loading if it's in the Manifest, and anywhere else makes the View fail with a Toast naming it.
+Your editor will suggest the symbols as you type, or you can look at the `Symbol` type. Symbols are drawn in white on a coloured tile. The tile uses the symbol's `color`, or the Plugin's if it has none. Add `tile: false` if you want just the symbol in that colour, which works well for things like done and not done.
+
+Write colours as `#rgb` or `#rrggbb`.
+
+If you need a logo, [simple-icons](https://simpleicons.org) has plenty. They're trademarks, so only use one for the service it belongs to.
+
+The dev command doesn't copy images. If your Manifest uses one, put it in `%APPDATA%\dev.ilao.launcher\plugins\<id>` yourself.
 
 ## Saving things
 
-`storage` keeps the Plugin's own data across restarts, and no other Plugin can read it. `cache` is the same, for data the Plugin can get again: it's in a folder that may be cleared. Both have `get`, `set` and `remove`, and hold anything JSON can.
+Use `storage` for anything the user would be upset to lose. Use `cache` for things you can download again, because that folder may be cleared. They work the same way, with `get`, `set` and `remove`, and can hold anything you can write as JSON.
 
 ```tsx
 interface Reminder {
@@ -814,20 +757,20 @@ function load(): Reminder[] {
 function tick(id: string) {
   storage.set(
     "reminders",
-    load().map((reminder) => (reminder.id === id ? { ...reminder, doneAt: Date.now() } : reminder)),
+    load().map((reminder) =>
+      reminder.id === id ? { ...reminder, doneAt: Date.now() } : reminder,
+    ),
   );
 }
 ```
 
-`get` gives `undefined` for what was never set, and always a copy, so changing it changes nothing until you `set` it. Each `set` writes everything the Plugin has stored, so it isn't for large data.
+If nothing has been saved, `get` returns `undefined`. What it does return is a copy, so remember to call `set` after changing it. Every `set` writes the whole file again, so this isn't the place for a lot of data.
 
-Variables outside your components last only until ilao closes, the Plugin is loaded again or it's [stopped](#when-something-goes-wrong).
-
-The files are `%APPDATA%\dev.ilao.launcher\plugin-data\<id>\storage.json` and `%LOCALAPPDATA%\dev.ilao.launcher\plugin-cache\<id>\cache.json`.
+If you want to look at the files, they're at `%APPDATA%\dev.ilao.launcher\plugin-data\<id>\storage.json` and `%LOCALAPPDATA%\dev.ilao.launcher\plugin-cache\<id>\cache.json`.
 
 ## Settings
 
-A Plugin declares its settings in its Manifest, and ilao shows them on the Plugin's page in Settings. Each has an `id`, a `title`, a `kind`, and perhaps a `description` and a `default`.
+If you list settings in your Manifest, ilao makes a page for them in Settings. Here's one of each kind:
 
 ```json
 "settings": [
@@ -856,54 +799,25 @@ A Plugin declares its settings in its Manifest, and ilao shows them on the Plugi
 ]
 ```
 
-| Kind | Value | Its own fields |
-| --- | --- | --- |
-| `text` | Text | `placeholder` |
-| `password` | Text, hidden as it's typed | `placeholder` |
-| `number` | A number | `min` and `max`, themselves allowed |
-| `checkbox` | `true` or `false` | `label`, shown instead of the `description` |
-| `dropdown` | The chosen option's `value` | `options`, each with a `value` and a `title` |
+| Kind       | What you get                     | Extra fields  |
+| ---------- | -------------------------------- | ------------- |
+| `text`     | Text                             | `placeholder` |
+| `password` | Text                             | `placeholder` |
+| `number`   | A number                         | `min`, `max`  |
+| `checkbox` | `true` or `false`                | `label`       |
+| `dropdown` | The `value` of the chosen option | `options`     |
 
-`settings()` gives an object with one value for each: what the user set, or else the `default`, or else empty, `false` or the first option. Read it when it's needed, not once at the start, since the user can change it at any time.
+Call `settings()` to get all the values as one object. If the user hasn't changed a setting, you get its `default`. If it has no `default`, you get `""`, `false` or the first option. The user can change settings while your Plugin is running, so call `settings()` when you need a value and don't hold on to it.
 
-```tsx
-interface Settings {
-  greeting: string;
-  days: number;
-  archived: boolean;
-  sort: "changed" | "title";
-  token: string;
-}
+Use `password` for tokens and other secrets. Windows encrypts them for the user's account. If one can't be decrypted, for example on a new PC, you get `""`. Passwords can't have a `default`.
 
-function greet() {
-  hud(settings<Settings>().greeting);
-}
-```
+Add `"required": true` to a setting your Plugin can't work without. If it's missing, ilao asks for it before opening any of your Commands. It never asks for checkboxes or for settings with a `default`. It also doesn't ask in Root Search, so if you use `rootSearch`, be ready for an empty value.
 
-**Passwords** are for secrets such as a token. Windows encrypts them for the user's account, and they're kept apart from the settings file. `settings()` gives `""` until the user sets one, or when it can't be decrypted, such as after moving to another PC. A password can't have a `default`.
-
-**Required settings.** Mark a setting `required` when the Plugin can't work without it. If it's missing when the user opens one of the Plugin's Commands, ilao asks for it first, with its `description`, then goes on to the Command. A setting with a `default` is never asked for, and neither is a checkbox. Root Search doesn't ask, so a Plugin with `rootSearch` must still cope with it being empty there.
-
-**`openSettings()`** opens the Plugin's page in Settings, such as from an Action shown when a service refuses the user's token. It leaves the View, and asks first if a Form has something entered. The user can also get there from any of the Plugin's Views with Ctrl+,.
-
-```tsx
-const refused = (
-  <List.EmptyView
-    title="GitHub doesn't accept your token"
-    description="Press Enter to change it in Settings"
-    icon={{ type: "symbol", symbol: "lock" }}
-    actions={
-      <ActionPanel>
-        <Action title="Open Settings" icon={{ type: "symbol", symbol: "settings" }} onAction={openSettings} />
-      </ActionPanel>
-    }
-  />
-);
-```
+`openSettings()` takes the user to your Plugin's page in Settings. It's a good thing to offer when a service turns down their token.
 
 ## Fetching from the web
 
-With the `network` Permission, `fetch` sends a request. It's ilao's own and does less than a browser's: it takes a `method`, `headers` and a `body` of text, and answers with a `status`, `ok` for 200 to 299, `text()` and `json()`.
+With the `network` Permission, you can call `fetch`. It's a smaller version of the one in browsers. You can set the `method`, `headers` and a text `body`, and the response has `status`, `ok`, `text()` and `json()`.
 
 ```tsx
 interface Issue {
@@ -913,28 +827,39 @@ interface Issue {
 
 async function createIssue(repository: string, title: string): Promise<Issue> {
   const { token } = settings<{ token: string }>();
-  const response = await fetch(`https://api.github.com/repos/${repository}/issues`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ title }),
-  });
+  const response = await fetch(
+    `https://api.github.com/repos/${repository}/issues`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ title }),
+    },
+  );
   if (!response.ok) throw new Error(`GitHub answered with ${response.status}`);
   return response.json<Issue>();
 }
 ```
 
-Any status is an answer. `fetch` rejects only when none came, such as without a connection or after 10 seconds. It can't be used while the Plugin is loading, only from a Command, a View, an Action or `rootSearch`.
+As in a browser, a status like 404 doesn't throw, so check `ok`. You only get an error when there's no answer at all, for example after 10 seconds of waiting. You can't call `fetch` while the Plugin is still loading.
 
-A View that fetches in `useEffect` shows at once and is drawn again as answers change its state. Show what you saved last time meanwhile, so the user seldom waits:
+Nobody likes to stare at an empty list. Show what you saved last time, and fetch the new version in `useEffect`:
 
 ```tsx
 function Repositories() {
   const [names, setNames] = useState(() => cache.get<string[]>("names") ?? []);
   useEffect(() => {
     const refresh = async () => {
-      const response = await fetch("https://api.github.com/users/octocat/repos");
-      if (!response.ok) throw new Error(`GitHub answered with ${response.status}`);
-      const fresh = (await response.json<{ name: string }[]>()).map(({ name }) => name);
+      const response = await fetch(
+        "https://api.github.com/users/octocat/repos",
+      );
+      if (!response.ok)
+        throw new Error(`GitHub answered with ${response.status}`);
+      const fresh = (await response.json<{ name: string }[]>()).map(
+        ({ name }) => name,
+      );
       cache.set("names", fresh);
       setNames(fresh);
     };
@@ -950,21 +875,21 @@ function Repositories() {
 }
 ```
 
-- Requests started together run side by side, up to 8 at a time. Typing and Actions still work meanwhile.
-- Other code of the Plugin can run between a line that waits and the next. Set state from the previous value, such as `setCount((c) => c + 1)`, not from one read before the wait.
-- Answers may come in another order than you asked, so make sure an older one doesn't replace a newer.
-- An answer for a View that has closed changes nothing the user sees.
-- If a request fails in an open View and you don't catch it, a Toast says so and the View stays as it was.
+You can have up to 8 requests going at once, but they won't always come back in the order you sent them. State can also change while you wait, so update it from the previous value, as in `setCount((c) => c + 1)`.
+
+If a request fails and you don't catch the error, ilao shows it in a Toast and leaves the View as it was.
 
 ## Telling the user
 
-**A Toast** is a small message inside the launcher. `showToast` takes a `style` (`working`, `done` or `problem`), a `title` and perhaps a `message`. Change those on the Toast it returns to turn it into its outcome:
+A Toast is a small message inside the launcher. Its `style` is `working`, `done` or `problem`. `showToast` gives the Toast back to you, so you can start with `working` and change it when you know how things went:
 
 ```tsx
 async function create() {
   const toast = showToast({ style: "working", title: "Creating issue…" });
   try {
-    const response = await fetch("https://example.com/issues", { method: "POST" });
+    const response = await fetch("https://example.com/issues", {
+      method: "POST",
+    });
     toast.style = "done";
     toast.title = "Issue created";
     toast.message = await response.text();
@@ -976,25 +901,24 @@ async function create() {
 }
 ```
 
-- A `working` Toast stays while the user types, presses Esc or goes elsewhere, until it's changed. The others go away with the next key or click, and changing their text after that doesn't bring them back.
-- If the launcher has closed by the time a Toast says `done` or `problem`, that shows as a HUD instead.
-- A `working` Toast never stays forever. If what showed it fails, it turns into that failure, and if nothing is left running that could change it, it goes away.
-- It can't be used while the Plugin is loading.
+A `working` Toast stays until you change it. If your code fails, or finishes without changing it, ilao takes care of it for you. The other two go away when the user presses a key or clicks.
 
-**A HUD** is a small message near the bottom of the screen, for when the launcher has done its job. `hud(message)` closes the launcher and shows it.
+If the launcher is already closed when a Toast changes to `done` or `problem`, the user sees a HUD instead, which is a message near the bottom of the screen. You can show one yourself with `hud(message)`, which also closes the launcher.
+
+Like `fetch`, `showToast` doesn't work while the Plugin is loading.
 
 ## The clipboard, files and Windows
 
-| Function | Does | Needs |
-| --- | --- | --- |
-| `copy(text)` | Copies, with a HUD saying "Copied to Clipboard". Call `hud` as well to say something else. | `clipboard-write` |
-| `paste(text)` | Pastes into the app the user was in. | `paste` |
-| `readClipboard()` | Gives the text on the clipboard. | `clipboard-read` |
-| `open(target)` | Opens a file, a folder, or an address with any scheme Windows handles. | `open` |
-| `showInExplorer(path)` | Opens the folder holding a file or folder, with it selected. | `open` |
-| `system(action)` | Does one of `lock`, `sleep`, `restart`, `shut-down`, `sign-out` and `empty-recycle-bin`, without asking. | `system` |
+| Function               |                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------ |
+| `copy(text)`           | Copies text and shows "Copied to Clipboard". If you want a different message, call `hud` as well.      |
+| `paste(text)`          | Pastes into the app the user came from.                                                                |
+| `readClipboard()`      | Returns the text on the clipboard.                                                                     |
+| `open(target)`         | Opens a file, a folder or any address Windows knows how to open.                                       |
+| `showInExplorer(path)` | Opens the folder a file is in, with the file selected.                                                 |
+| `system(action)`       | Does `lock`, `sleep`, `restart`, `shut-down`, `sign-out` or `empty-recycle-bin`. It doesn't ask first. |
 
-All but `readClipboard` close the launcher. They take effect once the code that called them has finished, so reading the clipboard straight after `copy` still gives the old text.
+All of these close the launcher except `readClipboard`. They also wait until your code has finished, so if you call `copy` and then `readClipboard`, you'll still get the old text.
 
 ```tsx
 function copyInCapitals() {
@@ -1006,14 +930,16 @@ function copyInCapitals() {
   }
 }
 
-export default definePlugin({ commands: { "copy-in-capitals": copyInCapitals } });
+export default definePlugin({
+  commands: { "copy-in-capitals": copyInCapitals },
+});
 ```
 
-`readClipboard` returns `undefined` when the clipboard holds something else, such as an image or files, and when the app that filled it asked to be kept out of clipboard history, as password managers do. It throws when another app keeps the clipboard busy for half a second. The history can't be read.
+You get `undefined` from `readClipboard` if there's no text on the clipboard, or if it came from a password manager that asked for it to stay private. If another app is holding on to the clipboard, you get an error.
 
 ## Adding to Root Search
 
-A Plugin with `"rootSearch": true` in its Manifest can add Results of its own to Root Search, beside its Commands. `rootSearch` gets what was typed and returns them, and `runAction` runs their Actions. These are plain objects, not components:
+Your Plugin can put its own Results in Root Search, next to its Commands. Set `"rootSearch": true` in the Manifest, then return the Results from `rootSearch`. They're plain objects here, not JSX, and their Actions run through `runAction`.
 
 ```tsx
 const PAGES = [
@@ -1029,7 +955,13 @@ export default definePlugin({
         id: page.uri,
         title: page.title,
         searchTerms: page.searchTerms,
-        actions: [{ id: "open", title: "Open", icon: { type: "symbol", symbol: "externalLink" } }],
+        actions: [
+          {
+            id: "open",
+            title: "Open",
+            icon: { type: "symbol", symbol: "externalLink" },
+          },
+        ],
       }),
     );
   },
@@ -1039,33 +971,23 @@ export default definePlugin({
 });
 ```
 
-| Field | |
-| --- | --- |
-| `id` | Keep it the same between searches, since ilao remembers what the user picks by it. |
-| `title`, `subtitle`, `icon`, `accessories`, `done` | As for a `List.Item`. |
-| `actions` | Each with an `id` and a `title`, and perhaps an `icon`, a `shortcut` and a `confirm`. |
-| `searchTerms` | Other words it's found by, such as "wifi" for "Wi-Fi". |
-| `ranking` | `"byTitle"`, the default: ilao matches it to what was typed and ranks it by how often the user picks it. `"fromQuery"`: you matched it, and it's shown first; with nothing typed, in a Section above Favorites. `"last"`: shown after everything but Fallback Commands. |
-| `completion` | What Tab puts in the search box. |
-| `answer`, `conversion` | Draw it as a large card. See below. |
+| Field                                              |                                                                                                                                                                                           |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                               | Keep it the same every time, because ilao uses it to remember what the user picks.                                                                                                        |
+| `title`, `subtitle`, `icon`, `accessories`, `done` | The same as for a `List.Item`.                                                                                                                                                            |
+| `actions`                                          | Each one needs an `id` and a `title`, and can have an `icon`, a `shortcut` and a `confirm`.                                                                                               |
+| `searchTerms`                                      | Other words people might type to find it.                                                                                                                                                 |
+| `ranking`                                          | With `"byTitle"`, the default, ilao does the matching and ranking. Use `"fromQuery"` if you've matched it yourself and want it at the top, or `"last"` to put it below the other Results. |
+| `completion`                                       | What Tab fills in.                                                                                                                                                                        |
+| `answer`, `conversion`                             | Show the Result as a large card.                                                                                                                                                          |
 
-With `byTitle`, return everything you have and let ilao match it, as above. `rootSearch` also runs with nothing typed.
+`rootSearch` runs on every key the user presses, and once when the search box is empty, so keep it fast. Anything that takes longer than 8 ms is added below the selected row, so that the list doesn't jump around.
 
-It runs on every key, so be quick. What isn't there within 8 ms is added below the selected row, so nothing moves under the user's hands. It may be `async`; its second argument has a `signal` whose `aborted` turns `true` once the user has typed on:
+It can be `async`. If you're fetching something, use the `signal` in the second argument. Once the user types something else, `signal.aborted` is `true` and you can stop.
 
-```tsx
-export default definePlugin({
-  async rootSearch(query, { signal }) {
-    if (query.length < 3) return [];
-    const response = await fetch(`https://example.com/search?q=${encodeURIComponent(query)}`);
-    if (signal.aborted || !response.ok) return [];
-    const titles = await response.json<string[]>();
-    return titles.map((title): ResultSpec => ({ id: title, title, ranking: "fromQuery" }));
-  },
-});
-```
+### Answers
 
-**Answers.** A Result with `answer: true` is drawn as a large card, the way the calculator answers `2+2`: its `subtitle` (what was asked) on the left and its `title` (the answer) on the right. A `text` Accessory goes small beneath, such as where the numbers came from. For a conversion, `conversion` draws each side with its name beneath: `asked`, which may be left out, and `answer`. Each is a `measure`, or `money` with an ISO code as its `currency`, which is written the user's own way. Give an answer `ranking: "fromQuery"`.
+When you type `2+2`, ilao shows the answer on a large card. You can do the same by setting `answer: true`. The `subtitle` goes on the left and the `title` on the right. For conversions, use `conversion` to show an amount on each side with its unit underneath. ilao writes `money` the way it's written in the user's region.
 
 ```tsx
 const length: ResultSpec = {
@@ -1091,23 +1013,18 @@ const price: ResultSpec = {
 
 ## What a Plugin can't do
 
-- **Draw its own interface.** No HTML or CSS, and no colours beyond those of icons and tags. Views are the four kinds above.
-- **Use Node, Bun or a browser.** There's no `fs`, `process`, `window` or `document`, nor `setTimeout`, `setInterval`, `console`, `URL`, `Intl`, `crypto` or `structuredClone`. The language itself is there, with `Date`, `Math`, `JSON`, `RegExp` and promises. An npm package works if it's plain JavaScript that needs none of those.
-- **Read or write files.** A `Form.FilePicker` gives paths, and they can be opened or shown as an image or icon, but not read.
-- **Run programs,** beyond opening a file the way Windows would.
-- **Work in the background.** It runs when the user does something or an answer comes, not on a schedule.
-- **See what the user has selected** in another app, the clipboard's history, or other Plugins' data.
-- **Sign in through the browser (OAuth).** Ask for a token in a `password` setting instead.
-- **Stream an answer, or read its headers.** An answer comes as a whole, as text.
-- **Run Raycast extensions.** The components are named alike where they fit, but the rest differs.
+- It can't draw its own interface.
+- It can't use Node, Bun or browser APIs. That includes `setTimeout`, `console`, `URL`, `Intl`, `crypto` and `structuredClone`. npm packages are fine if they're plain JavaScript and don't need any of those.
+- It can't read or write files, only open them or show them as images.
+- It can't run programs, except by opening a file.
+- It can't run in the background or on a schedule.
+- It can't see the text selected in another app, the clipboard history or another Plugin's data.
+- It can't sign in with OAuth. Ask for a token in a `password` setting.
+- It can't stream a response or read its headers.
+- It can't run Raycast extensions, even though many of the components have the same names.
 
 ## When something goes wrong
 
-If a Command, an Action or a View throws, a Toast shows the message, so write errors the user can understand. It also goes to `%APPDATA%\dev.ilao.launcher\logs\ilao.log`. There's no `console`; to look at a value while you work, show it in a Toast.
+If your code throws an error, the user sees the message in a Toast, so write it for them. The error is also saved in `%APPDATA%\dev.ilao.launcher\logs\ilao.log`. Since there's no `console`, a Toast is also the easiest way to look at a value while you're working.
 
-ilao stops a Plugin that:
-
-- works for more than 5 seconds on one thing, or 1 second in `rootSearch`. Waiting for an answer doesn't count.
-- uses more than 64 MB of memory.
-
-It starts afresh the next time it's needed, with its variables gone and its `storage` intact.
+ilao stops a Plugin that runs for more than 5 seconds, or 1 second in `rootSearch`. Waiting for a response doesn't count. It also stops a Plugin that uses more than 64 MB of memory. The Plugin starts again the next time someone uses it. Its variables will be gone, but its `storage` won't.
