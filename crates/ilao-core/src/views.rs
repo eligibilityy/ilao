@@ -10,7 +10,7 @@ use crate::{
         ViewSpec,
     },
     ranking,
-    required_settings::{Asking, Opening},
+    required_settings::Asking,
     settings_pages::SettingsState,
 };
 
@@ -110,8 +110,7 @@ impl Launcher {
             })?;
             Some((plugin, command))
         })?;
-        let opening = Opening::Keyword(text.into());
-        if let Some(effects) = self.ask_for_missing(plugin, command.clone(), opening, String::new(), false) {
+        if let Some(effects) = self.ask_before_keyword(plugin, &command, text) {
             return Some(effects);
         }
         let keyword = Some(word.to_string());
@@ -155,7 +154,8 @@ impl Launcher {
     }
 
     fn beneath(&self, query: String) -> Beneath {
-        Beneath { query, selected_id: self.results.get(self.selected).map(|r| r.row.id.clone()) }
+        let selected = || self.results.get(self.selected).map(|r| r.row.id.clone());
+        Beneath { query, selected_id: self.reselect.clone().or_else(selected) }
     }
 
     fn put_on_top(&mut self, view: OpenView, query: String) -> Vec<Effect> {
@@ -186,7 +186,7 @@ impl Launcher {
             self.reselect = view.beneath.selected_id;
         }
         let mut effects = self.search();
-        if view.asking.is_some_and(|a| a.hides_after) {
+        if view.asking.is_some_and(|a| a.hides_after) && self.visible {
             effects.extend(self.hide(true));
         }
         effects
@@ -228,7 +228,7 @@ impl Launcher {
     }
 
     pub(crate) fn search_view(&mut self) -> Vec<Effect> {
-        if let Some(list) = self.asking_view() {
+        if let Some(list) = self.asking_form() {
             self.view_query = None;
             let id = QueryId(self.next_query);
             self.next_query = self.next_query.wrapping_add(1);

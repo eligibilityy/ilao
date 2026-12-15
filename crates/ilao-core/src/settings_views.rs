@@ -260,9 +260,11 @@ fn plugin_values(snapshot: &SettingsSnapshot, plugin: &str) -> SettingValues {
 }
 
 fn given_values(snapshot: &SettingsSnapshot, plugin: &str) -> SettingValues {
-    let given = snapshot.settings.plugins.get(plugin);
-    let mut values = plugin_values(snapshot, plugin);
-    values.retain(|id, _| given.is_some_and(|g| g.contains_key(id)));
+    let mut values = snapshot.settings.plugins.get(plugin).cloned().unwrap_or_default();
+    values.retain(|id, value| {
+        let spec = snapshot.setting(plugin, id).filter(|s| !s.kind.is_password());
+        spec.is_some_and(|s| settings::fits(&s.kind, value).is_ok())
+    });
     values
 }
 

@@ -14,6 +14,7 @@ function Issues() {
 }
 
 export default definePlugin({
+  rootSearch: async () => [],
   commands: {
     issues: Issues,
     sync: (query) => hud(`${account()}${query ? ` for ${query}` : ""}`),

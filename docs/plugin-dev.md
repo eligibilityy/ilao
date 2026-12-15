@@ -32,7 +32,7 @@ Set `ILAO_PLUGINS_FOLDER` to bundle somewhere else.
 
 ## Settings
 
-A Plugin declares its own settings in its Manifest, and ilao draws a form for them under Settings → the Plugin → "<Plugin> Settings". Each setting has an `id`, a `title`, a `kind` (`text`, `password`, `number` with optional inclusive `min` and `max`, `checkbox` or `dropdown` with `options`) an optional `description`, shown with it in Settings, and an optional `default`:
+A Plugin declares its own settings in its Manifest, and ilao draws a form for them under Settings → the Plugin → "<Plugin> Settings". Each setting has an `id`, a `title`, a `kind` (`text`, `password`, `number` with optional inclusive `min` and `max`, `checkbox` or `dropdown` with `options`), an optional `description`, shown with it in Settings (a checkbox with a `label` shows that instead), and an optional `default`:
 
 ```json
 "settings": [

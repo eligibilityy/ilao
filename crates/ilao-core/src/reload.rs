@@ -29,6 +29,7 @@ impl Launcher {
                 }
                 effects.extend(self.follow_command_hotkeys());
                 self.settings_changed();
+                effects.extend(self.follow_asking());
                 effects
             }
             Reload::Failed { plugin, problem } => {

@@ -216,7 +216,12 @@ export default function App() {
       {settings ? (
         <SettingsView ref={list} list={root} settings={settings} hints={hints} send={send} />
       ) : form ? (
-        <FormView key={timesShown} form={form} active={!screen.actionPanel && !screen.confirmation} send={send} />
+        <FormView
+          key={`${timesShown}/${root.queryRevision}`}
+          form={form}
+          active={!screen.actionPanel && !screen.confirmation}
+          send={send}
+        />
       ) : root.layout.type === "detail" ? (
         <DetailView detail={root.detail} wide />
       ) : root.layout.type === "grid" ? (

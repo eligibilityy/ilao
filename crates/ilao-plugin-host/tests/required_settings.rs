@@ -339,14 +339,7 @@ fn a_plugin_reloaded_while_it_asks_still_goes_on() {
     shows_found(&mut launcher);
 }
 
-#[test]
-fn changing_another_setting_doesnt_choose_a_required_number() {
-    let mut manifest = manifest();
-    manifest.settings = vec![
-        required("port", SettingKind::Number { min: Some(1.0), max: None }),
-        SettingSpec { required: false, ..required("loud", SettingKind::Checkbox { label: None }) },
-    ];
-    let (mut launcher, _) = tracker_with(manifest);
+fn turn_on_loud(launcher: &mut Harness) {
     launcher.open_settings_from_tray();
     while launcher.titles().last().map(String::as_str) != Some("loud") {
         launcher.press(Key::Down);
@@ -356,6 +349,17 @@ fn changing_another_setting_doesnt_choose_a_required_number() {
         launcher.press(Key::Down);
     }
     launcher.press(Key::Space);
+}
+
+#[test]
+fn changing_another_setting_doesnt_choose_a_required_number() {
+    let mut manifest = manifest();
+    manifest.settings = vec![
+        required("port", SettingKind::Number { min: Some(1.0), max: None }),
+        SettingSpec { required: false, ..required("loud", SettingKind::Checkbox { label: None }) },
+    ];
+    let (mut launcher, _) = tracker_with(manifest);
+    turn_on_loud(&mut launcher);
     assert_eq!(
         launcher.saved_settings().unwrap().plugins["tracker"],
         [("loud".into(), SettingValue::Checked(true))].into()
@@ -364,4 +368,100 @@ fn changing_another_setting_doesnt_choose_a_required_number() {
     launcher.press_command_hotkey(ISSUES_HOTKEY);
 
     assert_eq!(asked(&launcher), ["port"]);
+}
+
+#[test]
+fn another_commands_hotkey_replaces_the_form() {
+    let mut launcher = tracker();
+    launcher.press_command_hotkey(ISSUES_HOTKEY);
+    launcher.press_command_hotkey(WIPE_HOTKEY);
+
+    fill_in(&mut launcher);
+
+    assert!(launcher.screen().confirmation.is_some());
+    launcher.press(Key::Escape);
+    launcher.hotkey();
+    assert_eq!(title(&launcher), "Root Search");
+}
+
+#[test]
+fn a_replaced_form_still_hides_the_launcher_it_was_shown_by() {
+    let mut launcher = tracker();
+    launcher.press_command_hotkey(SYNC_HOTKEY);
+    launcher.press_command_hotkey(WIPE_HOTKEY);
+    assert_eq!(asked(&launcher), ["Token", "Owner"]);
+
+    launcher.press(Key::Escape);
+
+    assert!(!launcher.screen().visible);
+}
+
+#[test]
+fn a_setting_set_in_the_settings_file_while_asking_isnt_asked_for_any_more() {
+    let mut launcher = open_tracker();
+    run_titled(&mut launcher, "my issues", "My Issues");
+
+    launcher.settings_file(r#"{ "plugins": { "tracker": { "owner": "me" } } }"#);
+    assert_eq!(asked(&launcher), ["Token"]);
+
+    launcher.fill("token", FieldValue::text("hunter2"));
+    save(&mut launcher);
+    shows_found(&mut launcher);
+}
+
+#[test]
+fn the_form_closes_when_nothing_is_missing_any_more() {
+    let mut launcher = tracker();
+    launcher.passwords(&[("tracker", "token", "hunter2")]);
+    launcher.hotkey();
+    run_titled(&mut launcher, "my issues", "My Issues");
+    assert_eq!(asked(&launcher), ["Owner"]);
+
+    launcher.settings_file(r#"{ "plugins": { "tracker": { "owner": "me" } } }"#);
+
+    assert_eq!((title(&launcher).as_str(), launcher.screen().list().query.as_str()), ("Root Search", "my issues"));
+}
+
+#[test]
+fn the_form_closes_when_its_command_is_turned_off() {
+    for off in ["tracker/sync", "tracker"] {
+        let mut launcher = open_tracker();
+        run_titled(&mut launcher, "sync", "Sync Issues");
+
+        launcher.settings_file(&format!(r#"{{ "disabled": ["{off}"] }}"#));
+
+        assert_eq!(title(&launcher), "Root Search");
+    }
+}
+
+#[test]
+fn changing_another_setting_doesnt_choose_a_number_that_doesnt_fit() {
+    let mut manifest = manifest();
+    manifest.settings = vec![
+        required("port", SettingKind::Number { min: Some(1.0), max: None }),
+        SettingSpec { required: false, ..required("loud", SettingKind::Checkbox { label: None }) },
+    ];
+    let (mut launcher, _) = tracker_with(manifest);
+    launcher.settings_file(&format!(r#"{{ {HOTKEYS}, "plugins": {{ "tracker": {{ "port": 0 }} }} }}"#));
+    turn_on_loud(&mut launcher);
+
+    launcher.press_command_hotkey(ISSUES_HOTKEY);
+
+    assert_eq!(asked(&launcher), ["port"]);
+}
+
+#[test]
+fn esc_from_the_command_selects_the_row_it_was_opened_from() {
+    let (mut launcher, _) = tracker_with(Manifest { root_search: true, ..manifest() });
+    launcher.hotkey();
+    run_titled(&mut launcher, "issues", "Find Issue");
+    fill_in(&mut launcher);
+    wait_until(&mut launcher, |l| l.titles() == [FOUND]);
+
+    launcher.press(Key::Escape);
+    launcher.settle();
+
+    let at = launcher.titles().iter().position(|t| t == "Find Issue");
+    assert!(at > Some(0));
+    assert_eq!(launcher.screen().list().selected, at);
 }

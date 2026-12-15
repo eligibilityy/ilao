@@ -954,7 +954,7 @@ impl Launcher {
                 if let Some(effects) = self.open_by_keyword(&text) {
                     return effects;
                 }
-                if let Some(effects) = self.typed_while_asked(&text) {
+                if let Some(effects) = self.query_changed_while_asking(&text) {
                     return effects;
                 }
                 let (text, keyword_dropped) = self.without_keyword(text);
