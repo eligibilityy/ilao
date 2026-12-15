@@ -113,31 +113,24 @@ input::placeholder {
   padding: 8px 0 8px 8px;
   scrollbar-gutter: stable;
 }
-.results::-webkit-scrollbar,
-.grid::-webkit-scrollbar,
-.detail::-webkit-scrollbar,
-.form::-webkit-scrollbar {
+.launcher ::-webkit-scrollbar {
   width: 8px;
+  height: 8px;
+  background: transparent;
 }
-.results::-webkit-scrollbar-button,
-.grid::-webkit-scrollbar-button,
-.detail::-webkit-scrollbar-button,
-.form::-webkit-scrollbar-button {
+.launcher ::-webkit-scrollbar-button {
   display: none;
 }
-.results::-webkit-scrollbar-thumb,
-.grid::-webkit-scrollbar-thumb,
-.detail::-webkit-scrollbar-thumb,
-.form::-webkit-scrollbar-thumb {
+.launcher ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.launcher ::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 999px;
-  background: var(--sl-border) padding-box;
+  background: color-mix(in srgb, var(--sl-text) 22%, transparent) padding-box;
 }
-.results::-webkit-scrollbar-thumb:hover,
-.grid::-webkit-scrollbar-thumb:hover,
-.detail::-webkit-scrollbar-thumb:hover,
-.form::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in srgb, var(--sl-border), var(--sl-text) 20%);
+.launcher ::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--sl-text) 40%, transparent);
 }
 .section {
   scroll-margin-top: 12px;
@@ -1273,20 +1266,6 @@ kbd {
 .settings-page {
   overflow-y: auto;
   scrollbar-gutter: stable;
-}
-.settings-plugins::-webkit-scrollbar,
-.settings-page::-webkit-scrollbar {
-  width: 8px;
-}
-.settings-plugins::-webkit-scrollbar-thumb,
-.settings-page::-webkit-scrollbar-thumb {
-  border: 2px solid transparent;
-  border-radius: 999px;
-  background: var(--sl-border) padding-box;
-}
-.settings-plugins::-webkit-scrollbar-button,
-.settings-page::-webkit-scrollbar-button {
-  display: none;
 }
 .settings-sidebar {
   display: flex;
