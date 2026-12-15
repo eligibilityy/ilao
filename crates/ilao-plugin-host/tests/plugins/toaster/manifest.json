@@ -1,0 +1,10 @@
+{
+  "id": "toaster",
+  "name": "Toaster",
+  "apiVersion": 1,
+  "commands": [
+    { "id": "issues", "title": "Show Issues", "mode": "view", "keyword": "issues" },
+    { "id": "tell", "title": "Tell Me" }
+  ],
+  "permissions": ["network", "clipboard-write"]
+}

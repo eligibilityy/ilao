@@ -6,6 +6,9 @@ import type { Node } from "./jsx-runtime";
 import { fetched, send } from "./requests";
 import { viewHost } from "./views";
 
+export { showToast } from "./toasts";
+export type { Toast, ToastStyle } from "./toasts";
+
 export type { ActionSpec } from "./bindings/ActionSpec";
 export type { Ranking } from "./bindings/Ranking";
 export type { Manifest } from "./bindings/Manifest";

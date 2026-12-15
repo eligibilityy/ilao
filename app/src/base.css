@@ -20,6 +20,7 @@
   --sl-duration-slower: 300ms;
   --sl-duration-loading-in: 700ms; /* so a search that ends just after it shows is only a glimmer */
   --sl-duration-sweep: 1.5s;
+  --sl-duration-spin: 800ms;
   --sl-hover-in: 100ms; /* hover arrives quickly... */
   --sl-hover-out: 200ms; /* ...and leaves slowly, so passing over things doesn't flicker */
   --sl-font: "Allo", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;

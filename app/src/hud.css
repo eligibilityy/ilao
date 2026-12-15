@@ -49,6 +49,9 @@ body {
 .hud-icon::before {
   content: "\E73E";
 }
+.hud.problem .hud-icon::before {
+  content: "\E7BA";
+}
 .hud-message {
   white-space: nowrap;
   overflow: hidden;

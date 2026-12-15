@@ -13,6 +13,7 @@ let hiding: number | undefined;
 function show(hud: Hud) {
   applyTheme(hud.theme);
   message.textContent = hud.message;
+  pill.classList.toggle("problem", hud.kind === "problem");
   window.clearTimeout(hiding);
   pill.classList.remove("shown");
   void pill.offsetWidth;

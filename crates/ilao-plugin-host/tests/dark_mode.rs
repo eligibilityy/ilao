@@ -18,7 +18,7 @@ fn light_mode_becomes_dark_and_a_hud_says_so() {
 
     let effects = launcher.effects();
     let set = effects.iter().position(|e| *e == Effect::SetDarkMode { dark: true }).expect("set dark");
-    let hud = effects.iter().position(|e| *e == Effect::Hud { message: "Dark mode on".into() }).expect("said so");
+    let hud = effects.iter().position(|e| *e == Effect::hud("Dark mode on")).expect("said so");
     assert!(set < hud);
     assert!(!launcher.screen().visible);
 }
@@ -28,5 +28,5 @@ fn dark_mode_becomes_light_and_a_hud_says_so() {
     let launcher = toggled(true);
 
     assert!(launcher.effects().contains(&Effect::SetDarkMode { dark: false }));
-    assert!(launcher.effects().contains(&Effect::Hud { message: "Light mode on".into() }));
+    assert!(launcher.effects().contains(&Effect::hud("Light mode on")));
 }

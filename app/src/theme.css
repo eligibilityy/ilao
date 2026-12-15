@@ -498,6 +498,21 @@ input::placeholder {
 .toast.done .toast-icon {
   color: var(--sl-text-secondary);
 }
+.toast.working .toast-icon {
+  flex: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--sl-border);
+  border-top-color: var(--sl-accent);
+  border-radius: 50%;
+  animation: spin var(--sl-duration-spin) linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
 .toast-title {
   font-weight: 600;
 }

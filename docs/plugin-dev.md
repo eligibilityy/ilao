@@ -201,7 +201,30 @@ So other code of the Plugin can run between the line that waits and the next one
 The loading bar shows by itself while the open View has a request running, once it has taken 150 ms, and an empty list doesn't say "No results" until its requests are answered. To decide yourself, such as to hide it while refreshing what was saved last time, give the `List`, `Grid`, `Detail` or `Form` an `isLoading`: `true` or `false` each win over what ilao sees. An Action the user is waiting for shows the bar either way.
 
 - An answer for a View that has closed changes nothing the user sees. If a request fails in an open View and the Plugin doesn't catch it, a toast says so and the View stays as it was.
-- An Action goes on to its end after the user presses Esc, types or closes the launcher: it can still store things, copy, open, use `system` and show a HUD. By then it can't change what the launcher shows (`push`, `pop`, `setQuery`) or paste, since the user may be in another app. A Command run from Root Search still finishes its own work, but nothing it asks of the launcher happens.
+- An Action goes on to its end after the user presses Esc, types or closes the launcher: it can still store things, copy, open, use `system`, and show a HUD or a toast. By then it can't change what the launcher shows (`push`, `pop`, `setQuery`) or paste, since the user may be in another app. A Command run from Root Search still finishes its own work, but nothing it asks of the launcher happens, except its toasts.
+
+## Toasts
+
+`showToast({ style, title, message })` from `@ilao/api` shows a small message in the launcher. It needs no Permission. The styles are `working`, `done` and `problem`, and `message` is optional. It returns the toast: set its `style`, `title` or `message` to change it.
+
+```ts
+const toast = showToast({ style: "working", title: "Creating issue…" });
+try {
+  const issue = await create();
+  toast.style = "done";
+  toast.title = "Issue created";
+  toast.message = issue.title;
+} catch (error) {
+  toast.style = "problem";
+  toast.title = "Couldn't create the issue";
+  toast.message = String(error);
+}
+```
+
+- A `working` toast stays while the user types, presses Esc or goes elsewhere, until it's changed. The other two go away with the next key or click, and changing their text after that doesn't bring them back.
+- If the launcher has closed by the time a toast says `done` or `problem`, that shows as a HUD instead, with its title and message.
+- A `working` toast never stays forever. If the Action or View that showed it fails, it turns into that failure, and if the Plugin has nothing left running that could change it, it goes away.
+- It can't be used while the Plugin is loading, like `fetch`.
 
 ## Fallback Commands
 

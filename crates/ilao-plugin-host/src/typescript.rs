@@ -6,14 +6,14 @@ use std::{
     rc::Rc,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
         mpsc::{Receiver, Sender, channel},
     },
     time::{Duration, Instant},
 };
 
 use ilao_core::{
-    Input,
+    Input, Toast, ToastId, ToastKind,
     protocol::{
         ActionRun, Answer, CommandRun, Manifest, Permission, Plugin, PluginFailure, QueryId, Request, ResultSpec,
         RootSearchAnswer, RootSearchQuery, RunId, SettingValues, ViewAnswer, ViewQuery, ViewSpec,
@@ -243,6 +243,7 @@ struct OpenView {
 struct PluginRuntime {
     tasks: RefCell<Vec<Task>>,
     in_flight: BTreeMap<u32, InFlight>,
+    working_toasts: BTreeMap<u32, Owner>,
     context: Context,
     definition: Result<Persistent<Object<'static>>, PluginFailure>,
     asked: Rc<Asked>,
@@ -275,6 +276,14 @@ enum TaskKind {
     RootSearch { query: QueryId, aborted: Rc<Cell<bool>> },
 }
 
+static NEXT_TOAST: AtomicU32 = AtomicU32::new(0);
+
+struct AskedToast {
+    owner: Owner,
+    toast: Toast,
+    news: bool,
+}
+
 struct Asked {
     owner: Cell<Option<Owner>>,
     drawing: Cell<Option<u32>>,
@@ -282,13 +291,27 @@ struct Asked {
     next_id: Rc<Cell<u32>>,
     requests: RefCell<Vec<Request>>,
     fetches: RefCell<Vec<(u32, Owner, HttpRequest)>>,
+    toasts: RefCell<BTreeMap<u32, AskedToast>>,
     unhandled: RefCell<Vec<(u64, PluginFailure)>>,
 }
 
 impl Asked {
-    fn fetch(&self, json: &str) -> Result<u32, String> {
+    fn owner_now(&self) -> Option<Owner> {
         let drawing = self.drawing.get().map(|level| Owner::View { level: Some(level) });
-        let owner = drawing.or(self.owner.get()).ok_or("fetch can't be used while the Plugin is loading")?;
+        drawing.or(self.owner.get())
+    }
+
+    fn toast(&self, id: u32, json: &str, news: bool) -> Result<(), String> {
+        let owner = self.owner_now().ok_or("showToast can't be used while the Plugin is loading")?;
+        let toast = serde_json::from_str(json).map_err(|e| format!("the toast doesn't fit: {e}"))?;
+        let mut toasts = self.toasts.borrow_mut();
+        let news = news || toasts.get(&id).is_some_and(|asked| asked.news);
+        toasts.insert(id, AskedToast { owner, toast, news });
+        Ok(())
+    }
+
+    fn fetch(&self, json: &str) -> Result<u32, String> {
+        let owner = self.owner_now().ok_or("fetch can't be used while the Plugin is loading")?;
         let request = http_request(json)?;
         let id = next(&self.next_id);
         self.fetches.borrow_mut().push((id, owner, request));
@@ -318,6 +341,7 @@ struct Turn {
     value: Result<Option<String>, PluginFailure>,
     drawn: Result<Option<String>, PluginFailure>,
     unhandled: Option<PluginFailure>,
+    rejected: Option<PluginFailure>,
 }
 
 impl Worker {
@@ -386,6 +410,7 @@ impl Worker {
             next_id: self.next_id.clone(),
             requests: RefCell::default(),
             fetches: RefCell::default(),
+            toasts: RefCell::default(),
             unhandled: RefCell::default(),
         });
         self.start_clock(self.limits.run);
@@ -411,6 +436,7 @@ impl Worker {
         PluginRuntime {
             tasks: RefCell::default(),
             in_flight: BTreeMap::new(),
+            working_toasts: BTreeMap::new(),
             context,
             definition,
             asked,
@@ -535,7 +561,7 @@ impl Worker {
                 view_host(&definition, "search")?.call((text, pushed))
             }
         });
-        let Some(Turn { value, drawn, unhandled }) = turn else { return };
+        let Some(Turn { value, drawn, unhandled, .. }) = turn else { return };
         let missing = || PluginFailure::Threw("the View is missing".into());
         match value.and_then(|value| drawn?.or(value).ok_or_else(missing)).and_then(|json| view_spec(&json)) {
             Ok(list) => {
@@ -689,7 +715,7 @@ impl Worker {
             self.give_up(&failure);
             return None;
         }
-        self.settle(owner, started.elapsed());
+        self.settle(owner, started.elapsed(), turn.rejected.as_ref());
         Some(turn)
     }
 
@@ -716,7 +742,7 @@ impl Worker {
     {
         let definition = match definition.restore(ctx).catch(ctx).map_err(failure_of) {
             Ok(definition) => definition,
-            Err(failure) => return Turn { value: Err(failure), drawn: Ok(None), unhandled: None },
+            Err(failure) => return Turn { value: Err(failure), drawn: Ok(None), unhandled: None, rejected: None },
         };
         let value = f(ctx, definition.clone()).catch(ctx).map_err(failure_of);
         let value = runtime.keep(ctx, owner, value);
@@ -739,15 +765,15 @@ impl Worker {
                 }
             }
         }
-        let unhandled = runtime.asked.unhandled.take().into_iter().next().map(|(_, failure)| failure);
-        let unhandled = unhandled.filter(|failure| match runtime.asked.owner.get() {
+        let rejected = runtime.asked.unhandled.take().into_iter().next().map(|(_, failure)| failure);
+        let unhandled = rejected.clone().filter(|failure| match runtime.asked.owner.get() {
             Some(Owner::View { level }) => level.is_none_or(|level| is_open(ctx, &definition, level)),
             _ => {
                 log::warn!("Plugin {} left an error unhandled: {failure:?}", self.manifest.id);
                 false
             }
         });
-        Turn { value, drawn, unhandled }
+        Turn { value, drawn, unhandled, rejected }
     }
 
     fn run_waiting_code(&self, ctx: &Ctx<'_>) {
@@ -762,7 +788,7 @@ impl Worker {
         let mut tasks = runtime.tasks.borrow_mut();
         let failures = tasks.iter_mut().filter_map(|t| t.outcome.as_mut()?.as_mut().err());
         let failures = failures.chain(turn.value.as_mut().err()).chain(turn.drawn.as_mut().err());
-        for failure in failures.chain(turn.unhandled.as_mut()) {
+        for failure in failures.chain(turn.unhandled.as_mut()).chain(turn.rejected.as_mut()) {
             *failure = self.classify(failure.clone(), limit, &runtime.quickjs);
             if failure.stopped() {
                 return Some(failure.clone());
@@ -771,7 +797,7 @@ impl Worker {
         None
     }
 
-    fn settle(&mut self, owner: Owner, took: Duration) {
+    fn settle(&mut self, owner: Owner, took: Duration, rejected: Option<&PluginFailure>) {
         let runtime = self.runtime.as_mut().expect("a runtime");
         let mut tasks = runtime.tasks.take();
         let requests = runtime.asked.requests.take();
@@ -800,17 +826,50 @@ impl Worker {
             None => in_flight.is_empty(),
         });
         runtime.tasks.replace(going);
+        let mut failed: Vec<(Owner, PluginFailure)> = vec![];
         for task in done {
             let never = || Err(PluginFailure::Threw("It waits for something that never happens.".into()));
             let outcome = task.outcome.unwrap_or_else(never);
+            failed.extend(outcome.as_ref().err().map(|failure| (Owner::Task(task.id), failure.clone())));
             match task.kind {
                 TaskKind::Run { run, .. } => self.answer(run, outcome.map(|_| task.requests)),
                 TaskKind::RootSearch { query, .. } => self.answer_root_search(query, outcome),
             }
         }
+        if let (Some(failure), Some(owner)) = (rejected, self.runtime.as_ref().and_then(|r| r.asked.owner.get())) {
+            failed.push((owner, failure.clone()));
+        }
+        self.settle_toasts(&failed);
+    }
+
+    fn settle_toasts(&mut self, failed: &[(Owner, PluginFailure)]) {
+        let runtime = self.runtime.as_mut().expect("a runtime");
+        for (id, AskedToast { owner, toast, news }) in runtime.asked.toasts.take() {
+            match toast.kind {
+                ToastKind::Working => runtime.working_toasts.insert(id, owner),
+                ToastKind::Done | ToastKind::Problem => runtime.working_toasts.remove(&id),
+            };
+            (self.deliver)(Input::Toast { plugin: self.manifest.id.clone(), id: ToastId(id), toast, news });
+        }
+        let tasks = runtime.tasks.borrow();
+        let in_flight = &runtime.in_flight;
+        let idle = tasks.is_empty() && in_flight.is_empty();
+        let goes_on = |owner: Owner| {
+            tasks.iter().any(|t| Owner::Task(t.id) == owner) || in_flight.values().any(|r| r.owner == owner)
+        };
+        runtime.working_toasts.retain(|&id, &mut owner| {
+            let own = failed.iter().find(|(failing, _)| *failing == owner && !goes_on(owner));
+            let failure = own.or(failed.first().filter(|_| idle)).map(|(_, failure)| failure.clone());
+            let ended = idle || failure.is_some();
+            if ended {
+                (self.deliver)(Input::ToastEnded { id: ToastId(id), failure });
+            }
+            !ended
+        });
     }
 
     fn give_up(&mut self, failure: &PluginFailure) {
+        let toasts = self.runtime.as_mut().map(|r| std::mem::take(&mut r.working_toasts)).unwrap_or_default();
         let tasks = self.runtime.as_ref().map(|r| r.tasks.take()).unwrap_or_default();
         let kinds: Vec<TaskKind> = tasks.into_iter().map(|task| task.kind).collect();
         self.runtime = None;
@@ -821,6 +880,9 @@ impl Worker {
                 TaskKind::Run { run, .. } => self.answer(run, Err(failure.clone())),
                 TaskKind::RootSearch { query, .. } => self.answer_root_search(query, Err(failure.clone())),
             }
+        }
+        for id in toasts.into_keys() {
+            (self.deliver)(Input::ToastEnded { id: ToastId(id), failure: Some(failure.clone()) });
         }
     }
 
@@ -1006,6 +1068,21 @@ fn install_api(ctx: &Ctx<'_>, permissions: &[Permission], asked: &Rc<Asked>, sto
     api.set("setQuery", Function::new(ctx.clone(), ask(None, |text| Request::SetQuery { text }))?)?;
     api.set("paste", Function::new(ctx.clone(), ask(Some(Permission::Paste), |text| Request::Paste { text }))?)?;
     api.set("hud", Function::new(ctx.clone(), ask(None, |message| Request::Hud { message }))?)?;
+    let (showing, changing) = (asked.clone(), asked.clone());
+    api.set(
+        "showToast",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>, toast: String| -> rquickjs::Result<u32> {
+            let id = NEXT_TOAST.fetch_add(1, Ordering::Relaxed);
+            showing.toast(id, &toast, true).map_err(|e| Exception::throw_message(&ctx, &e))?;
+            Ok(id)
+        })?,
+    )?;
+    api.set(
+        "changeToast",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>, id: u32, toast: String, news: bool| -> rquickjs::Result<()> {
+            changing.toast(id, &toast, news).map_err(|e| Exception::throw_message(&ctx, &e))
+        })?,
+    )?;
     let (system_asked, may_use_system) = (asked.clone(), permissions.contains(&Permission::System));
     api.set(
         "system",

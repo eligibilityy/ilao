@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { ScreenModel } from "./bindings/ScreenModel";
+import type { ToastKind } from "./bindings/ToastKind";
 import { ActionPanel, Keys } from "./ActionPanel";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DetailView } from "./DetailView";
@@ -18,6 +19,8 @@ import { send } from "./send";
 import { applyTheme } from "./theme";
 import backSvg from "lucide-static/icons/arrow-left.svg?raw";
 import "./theme.css";
+
+const TOAST_ICONS: Record<ToastKind, string> = { working: "", done: "\uE73E", problem: "\uE7BA" };
 
 function currentTitle(screen: ScreenModel): string {
   const view = screen.view;
@@ -130,7 +133,7 @@ export default function App() {
   const toast = screen.toast && (
     <span className={`toast ${screen.toast.kind}`} role={screen.toast.kind === "problem" ? "alert" : "status"}>
       <span className="toast-icon" aria-hidden="true">
-        {screen.toast.kind === "problem" ? "\uE7BA" : "\uE73E"}
+        {TOAST_ICONS[screen.toast.kind]}
       </span>
       <span className="toast-title">{screen.toast.title}</span>
       <span className="toast-message">{screen.toast.message}</span>

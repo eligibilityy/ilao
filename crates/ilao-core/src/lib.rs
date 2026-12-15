@@ -18,6 +18,7 @@ mod setup;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod theme;
+mod toasts;
 mod views;
 
 use std::{
@@ -41,6 +42,7 @@ pub use settings::Settings;
 pub use settings_pages::{Category, Control, ControlKind, SettingsPages, SettingsRow, SettingsScreen, SidebarItem};
 pub use setup::{SetupScreen, SetupStep, SetupTheme};
 pub use theme::{Appearance, Backdrop, Colors, Theme};
+pub use toasts::ToastId;
 
 pub const ROOT_SEARCH_DEADLINE: Duration = Duration::from_millis(8);
 
@@ -130,6 +132,21 @@ pub enum Input {
         plugin: String,
         run: RunId,
         failure: PluginFailure,
+    },
+    /// A Plugin showed a toast or changed one. `news` is false for a change to one that already said its outcome,
+    /// which the user may have dismissed.
+    #[serde(skip)]
+    Toast {
+        plugin: String,
+        id: ToastId,
+        toast: Toast,
+        news: bool,
+    },
+    /// Nothing can change a working toast any more, because of `failure` if there is one.
+    #[serde(skip)]
+    ToastEnded {
+        id: ToastId,
+        failure: Option<PluginFailure>,
     },
     #[serde(skip)]
     HotkeyUnavailable(String),
@@ -332,6 +349,7 @@ pub enum Effect {
     OpenSettingsFile,
     Hud {
         message: String,
+        kind: ToastKind,
     },
     Window {
         window: u64,
@@ -345,6 +363,12 @@ pub enum Effect {
     },
     /// The setup was finished or skipped, so it isn't shown at the next start.
     SetupFinished,
+}
+
+impl Effect {
+    pub fn hud(message: &str) -> Self {
+        Effect::Hud { message: message.into(), kind: ToastKind::Done }
+    }
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -384,23 +408,27 @@ pub struct Frame {
 pub struct Hud {
     pub id: u32,
     pub message: String,
+    pub kind: ToastKind,
     pub theme: Theme,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Toast {
     pub title: String,
+    #[serde(default)]
     pub message: String,
+    #[serde(alias = "style")]
     pub kind: ToastKind,
 }
 
-/// Whether a toast tells of a problem or of something done.
+/// Whether a toast tells of something under way, of something done or of a problem.
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ToastKind {
+    Working,
     Problem,
     Done,
 }
@@ -795,6 +823,8 @@ pub struct Launcher {
     theme_problem: Option<String>,
     window_look: Option<(Backdrop, Appearance)>,
     toast: Option<Toast>,
+    outcome_shown: Option<toasts::PluginToast>,
+    working_toasts: Vec<toasts::PluginToast>,
     choosing_files: bool,
     views: Vec<views::OpenView>,
     view_query: Option<QueryId>,
@@ -849,6 +879,8 @@ impl Launcher {
             theme_problem: None,
             window_look: None,
             toast: None,
+            outcome_shown: None,
+            working_toasts: vec![],
             choosing_files: false,
             views: vec![],
             view_query: None,
@@ -1010,6 +1042,8 @@ impl Launcher {
                 self.loading_timer_fired(id);
                 vec![]
             }
+            Input::Toast { plugin, id, toast, news } => self.plugin_toast(plugin, id, toast, news),
+            Input::ToastEnded { id, failure } => self.plugin_toast_ended(id, failure.as_ref()),
             Input::HotkeyUnavailable(hotkey) => self.hotkey_unavailable(hotkey),
             Input::HotkeyRegistered(hotkey) => self.hotkey_registered(hotkey),
             Input::CommandHotkeyRegistered(hotkey) => self.command_hotkey_registered(hotkey),
@@ -1133,7 +1167,7 @@ impl Launcher {
             view: self.view_screen(),
             action_panel: self.action_panel_screen(),
             action_panel_shortcut: actions::action_panel_shortcut(),
-            toast: self.toast.clone(),
+            toast: self.shown_toast(),
             confirmation: self.confirmation_screen(),
             only_confirmation: self.asking_alone(),
             wide: self.in_settings(),

@@ -18,6 +18,7 @@ impl Launcher {
                     }
                     Some(index) => {
                         self.plugins[index] = plugin;
+                        self.drop_working_toasts(&id);
                         self.reopen_view_of(index);
                     }
                     None => self.plugins.push(plugin),

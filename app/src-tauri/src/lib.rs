@@ -259,10 +259,10 @@ fn apply(app: &AppHandle, effect: Effect) {
                 Err(e) => log::warn!("could not write {}: {e}", path.display()),
             }
         }
-        Effect::Hud { message } => {
+        Effect::Hud { message, kind } => {
             let id = shell.latest_hud.fetch_add(1, Ordering::AcqRel) + 1;
             let theme = shell.launcher.lock().unwrap().theme().clone();
-            let _ = app.emit_to("hud", "hud", Hud { id, message, theme });
+            let _ = app.emit_to("hud", "hud", Hud { id, message, kind, theme });
             if let Some(at) = hud_position(app) {
                 show_on_top_without_focus(hwnd_of(&hud_window(app)), at.x, at.y);
             }

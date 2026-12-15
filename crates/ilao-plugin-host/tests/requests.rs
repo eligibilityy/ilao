@@ -236,7 +236,7 @@ fn an_action_started_before_esc_finishes_what_it_does_after_its_request() {
     wait_until(&mut launcher, |l| copied(l).is_some());
 
     assert_eq!(copied(&launcher).as_deref(), Some("the link to 7"));
-    assert!(launcher.effects().contains(&Effect::Hud { message: "Copied to Clipboard".into() }));
+    assert!(launcher.effects().contains(&Effect::hud("Copied to Clipboard")));
     assert!(launcher.screen().visible);
     assert_eq!(launcher.screen().root_search().query, "disc");
     assert_eq!(launcher.titles(), ["Discord"]);

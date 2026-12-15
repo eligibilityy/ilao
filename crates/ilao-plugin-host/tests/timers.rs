@@ -33,7 +33,7 @@ fn reminders(launcher: &Harness) -> Vec<(String, String)> {
 
 fn last_hud(launcher: &Harness) -> Option<String> {
     launcher.effects().iter().rev().find_map(|e| match e {
-        Effect::Hud { message } => Some(message.clone()),
+        Effect::Hud { message, .. } => Some(message.clone()),
         _ => None,
     })
 }

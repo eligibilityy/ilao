@@ -399,7 +399,7 @@ fn the_top_result_stays_selected_when_a_choice_loads_its_results() {
 #[test]
 fn a_chosen_option_that_goes_away_isnt_chosen_again_when_it_returns() {
     let mut launcher = opened("repos");
-    let mut load = |launcher: &mut Harness| {
+    let load = |launcher: &mut Harness| {
         launcher.press(Key::Enter);
         launcher.settle();
     };

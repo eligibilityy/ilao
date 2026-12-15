@@ -37,7 +37,7 @@ fn hud(message: &str) -> Request {
 
 fn huds(launcher: &Harness) -> Vec<String> {
     let effects = launcher.effects().iter();
-    effects.filter_map(|e| if let Effect::Hud { message } = e { Some(message.clone()) } else { None }).collect()
+    effects.filter_map(|e| if let Effect::Hud { message, .. } = e { Some(message.clone()) } else { None }).collect()
 }
 
 #[test]

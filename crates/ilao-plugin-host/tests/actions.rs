@@ -243,7 +243,7 @@ fn copy_path_copies_where_the_app_is_installed() {
         [
             Effect::CopyToClipboard { text: r"C:\Program Files\Discord\Discord.exe".into() },
             Effect::Hide { give_focus_back: true },
-            Effect::Hud { message: "Copied to Clipboard".into() },
+            Effect::hud("Copied to Clipboard"),
         ]
     );
 }

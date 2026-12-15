@@ -333,7 +333,7 @@ impl Launcher {
                 _ => {}
             }
         }
-        effects.extend(hud.map(|message| Effect::Hud { message }));
+        effects.extend(hud.as_deref().map(Effect::hud));
         effects
     }
 
@@ -490,7 +490,7 @@ impl Launcher {
                 Request::Refresh => {}
             }
         }
-        effects.extend(hud.map(|message| Effect::Hud { message }));
+        effects.extend(hud.as_deref().map(Effect::hud));
         let refreshes = requests_refresh || result.source.plugin() == self.settings_plugin;
         if in_view && !hides && !changes_view && refreshes {
             self.show_view_again();

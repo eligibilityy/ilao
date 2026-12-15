@@ -97,7 +97,7 @@ A small message that floats near the bottom of the screen for a moment after the
 _Avoid_: Toast (that is shown inside the launcher), notification, popup
 
 **Toast**:
-A small message inside the launcher saying that something is under way, is done or went wrong, such as "Creating issue…".
+A small message inside the launcher saying that something is under way, is done or went wrong, such as "Creating issue…". One that says something is under way stays until it changes; the others go with the next key or click.
 _Avoid_: HUD (that shows after the launcher hides), notification, alert
 
 **Countdown Timer**:

@@ -121,5 +121,5 @@ fn with_no_window_to_move_nothing_moves_and_a_hud_says_so() {
     let launcher = ran(&desktop, "left half");
 
     assert!(!launcher.effects().iter().any(|e| matches!(e, Effect::Window { .. })));
-    assert!(launcher.effects().contains(&Effect::Hud { message: "No window to move".into() }));
+    assert!(launcher.effects().contains(&Effect::hud("No window to move")));
 }

@@ -274,6 +274,7 @@ impl Launcher {
     }
 
     pub(crate) fn settings_changed(&mut self) {
+        self.drop_toasts_of_plugins_turned_off();
         let plugins = (0..self.plugins.len()).filter(|&p| p != self.settings_plugin);
         let themes = self.theme_files.iter().filter_map(|(file, text)| {
             let file = file.strip_suffix(".json")?.to_string();
