@@ -9,6 +9,7 @@ use crate::{
 pub const START: Timestamp = Timestamp(1_767_225_600_000);
 
 const QUIET: Duration = Duration::from_millis(150);
+const QUIET_WHILE_AWAITING: Duration = Duration::from_secs(2);
 
 pub struct Harness {
     launcher: Launcher,
@@ -53,7 +54,10 @@ impl Harness {
     }
 
     pub fn settle(&mut self) {
-        while let Ok(input) = self.inbox.as_ref().expect("a Harness receiving from Plugins").recv_timeout(QUIET) {
+        loop {
+            let quiet = if self.launcher.awaits_a_plugin() { QUIET_WHILE_AWAITING } else { QUIET };
+            let inbox = self.inbox.as_ref().expect("a Harness receiving from Plugins");
+            let Ok(input) = inbox.recv_timeout(quiet) else { return };
             self.send(input);
         }
     }

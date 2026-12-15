@@ -360,6 +360,13 @@ impl Launcher {
         self.search_view();
     }
 
+    #[cfg(feature = "testing")]
+    pub(crate) fn awaits_a_plugin(&self) -> bool {
+        let view_unanswered =
+            self.views.last().is_some_and(|v| self.view_query.is_some() && v.answered != self.view_query);
+        view_unanswered || self.pending.is_some() || self.running.is_some() || !self.finishing_in_background.is_empty()
+    }
+
     fn answers_open_view(&self, plugin_id: &str, query: QueryId) -> bool {
         let plugin = self.plugin_index(plugin_id);
         self.views.last().is_some_and(|v| Some(v.plugin) == plugin) && self.view_query == Some(query)
