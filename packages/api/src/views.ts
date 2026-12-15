@@ -33,7 +33,12 @@ function drawn<P>(name: Drawn): Component<P> {
   return Object.assign(component, { [DRAWN]: name });
 }
 
-export interface ListProps {
+interface LoadingProps {
+  /** Shows or hides the loading bar. Without it, the bar shows while the View has a request running. */
+  isLoading?: boolean;
+}
+
+export interface ListProps extends LoadingProps {
   children?: Node;
   /** Called with the search text as it changes. Without it, the launcher filters Items by title. */
   onSearchTextChange?: (text: string) => void;
@@ -66,9 +71,9 @@ export const List: Component<ListProps> & {
 });
 
 /** A whole View of markdown, with Actions for the Action Panel. */
-export const Detail: Component<DetailProps & { title?: string; actions?: Node }> = drawn("detail");
+export const Detail: Component<DetailProps & LoadingProps & { title?: string; actions?: Node }> = drawn("detail");
 
-export interface GridProps {
+export interface GridProps extends LoadingProps {
   children?: Node;
   columns?: number;
   onSearchTextChange?: (text: string) => void;
@@ -87,7 +92,7 @@ export const Grid: Component<GridProps> & { Item: Component<GridItemProps> } = O
   Item: drawn<GridItemProps>("grid-item"),
 });
 
-export interface FormProps {
+export interface FormProps extends LoadingProps {
   children?: Node;
   /** Shown above the Form in place of the Command's title. */
   title?: string;
@@ -413,12 +418,13 @@ function read(tree: Rendered[]): ViewSpec {
   handlers = new Map();
   searchHandler = view?.props.onSearchTextChange as ((text: string) => void) | undefined;
   if (!view) return EMPTY;
-  if (view.drawn === "form") return formOf(view);
+  const { isLoading: loading } = view.props as LoadingProps;
+  if (view.drawn === "form") return { ...formOf(view), loading };
   if (view.drawn === "detail") {
     const props = view.props as unknown as DetailProps & { title?: string };
     const detail = detailOf(props);
     const result = { id: "detail", title: props.title ?? "", actions: actionsOf("detail", view), detail };
-    return { results: [result], filtering: false, layout: { type: "detail" } };
+    return { results: [result], filtering: false, layout: { type: "detail" }, loading };
   }
   const grid = view.drawn === "grid";
   const items = view.children.filter((node) => node.drawn === (grid ? "grid-item" : "list-item"));
@@ -438,7 +444,7 @@ function read(tree: Rendered[]): ViewSpec {
   const layout: ViewSpec["layout"] = grid
     ? { type: "grid", columns: Math.min(12, Math.max(1, Math.round((view.props as GridProps).columns ?? 5))) }
     : { type: "list", detailPane: Boolean((view.props as ListProps).isShowingDetail) };
-  return { results, filtering: !searchHandler, layout };
+  return { results, filtering: !searchHandler, layout, loading };
 }
 
 function formOf(view: Rendered): ViewSpec {

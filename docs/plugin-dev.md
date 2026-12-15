@@ -137,6 +137,8 @@ useEffect(() => {
 
 So other code of the Plugin can run between the line that waits and the next one. Set state from the previous value (`setCount((c) => c + 1)`) rather than from one read before the wait.
 
+The loading bar shows by itself while the open View has a request running, once it has taken 150 ms, and an empty list doesn't say "No results" until its requests are answered. To decide yourself, such as to hide it while refreshing what was saved last time, give the `List`, `Grid`, `Detail` or `Form` an `isLoading`: `true` or `false` each win over what ilao sees. An Action the user is waiting for shows the bar either way.
+
 - An answer for a View that has closed changes nothing the user sees. If a request fails in an open View and the Plugin doesn't catch it, a toast says so and the View stays as it was.
 - An Action goes on to its end after the user presses Esc, types or closes the launcher: it can still store things, copy, open, use `system` and show a HUD. By then it can't change what the launcher shows (`push`, `pop`, `setQuery`) or paste, since the user may be in another app. A Command run from Root Search still finishes its own work, but nothing it asks of the launcher happens.
 

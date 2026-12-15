@@ -82,6 +82,10 @@ pub struct ViewSpec {
     /// Plugin again.
     #[serde(default)]
     pub filtering: bool,
+    /// Whether the View is still loading. Left out, it is while a request it sent is running.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub loading: Option<bool>,
     /// Replaces the Command's title above the View, such as "Create Snippet" for a Form.
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]

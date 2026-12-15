@@ -11,7 +11,7 @@ use crate::{
     ranking,
 };
 
-const BUSY_AFTER: Duration = Duration::from_millis(150);
+pub(crate) const BUSY_AFTER: Duration = Duration::from_millis(150);
 
 pub(crate) struct Running {
     id: RunId,

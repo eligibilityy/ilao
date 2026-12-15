@@ -326,6 +326,7 @@ export function screen(): ScreenModel {
     query,
     queryRevision: revision,
     results: items.map((i) => i.row),
+    noResults: items.length === 0 && query !== "",
     sections,
     selected: items.length ? selected : null,
     primaryAction: current?.verb ?? null,

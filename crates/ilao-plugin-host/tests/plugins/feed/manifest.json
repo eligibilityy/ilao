@@ -6,6 +6,8 @@
     { "id": "feed", "title": "Show Feed", "mode": "view", "keyword": "feed" },
     { "id": "find", "title": "Find News", "mode": "view", "keyword": "find" },
     { "id": "looping", "title": "Show Looping", "mode": "view", "keyword": "looping" },
+    { "id": "loads", "title": "Show Loading", "mode": "view", "keyword": "loads" },
+    { "id": "search", "title": "Search Archive", "mode": "view", "keyword": "archive" },
     { "id": "refresh", "title": "Refresh Feed" }
   ],
   "permissions": ["network", "clipboard-write", "paste", "open"]

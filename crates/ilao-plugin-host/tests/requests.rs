@@ -589,3 +589,171 @@ fn something_that_could_not_be_opened_in_the_background_is_named_by_its_result()
     });
     assert!(title.as_deref().is_some_and(|t| t.starts_with("Couldn't open News")), "{title:?}");
 }
+
+const LONG_ENOUGH: Duration = Duration::from_millis(150);
+
+#[test]
+fn the_loading_bar_shows_while_a_request_of_the_open_view_is_running() {
+    let network = network();
+    network.hold(&site("news"));
+    let mut launcher = launcher(&network);
+    open_feed(&mut launcher);
+    wait_for_title(&mut launcher, "Weather: sunny");
+    launcher.settle();
+
+    launcher.advance(LONG_ENOUGH);
+    assert!(launcher.screen().busy);
+
+    network.release(&site("news"));
+    wait_for_title(&mut launcher, "News: calm");
+    assert!(!launcher.screen().busy);
+}
+
+#[test]
+fn a_request_answered_quickly_never_shows_the_loading_bar() {
+    let network = network();
+    network.hold(&site("news"));
+    let mut launcher = launcher(&network);
+    open_feed(&mut launcher);
+
+    launcher.advance(LONG_ENOUGH - Duration::from_millis(1));
+    assert!(!launcher.screen().busy);
+    network.release(&site("news"));
+    launcher.settle();
+    launcher.advance(LONG_ENOUGH);
+
+    assert!(!launcher.screen().busy);
+}
+
+#[test]
+fn the_loading_bar_goes_away_when_an_answer_changes_nothing_or_the_request_fails() {
+    for fails in [false, true] {
+        let network = network();
+        match fails {
+            true => network.fail(&site("news"), "there is no network"),
+            false => network.answer(&site("news"), 200, "loading"),
+        }
+        network.hold(&site("news"));
+        let mut launcher = launcher(&network);
+        open_feed(&mut launcher);
+        launcher.settle();
+        launcher.advance(LONG_ENOUGH);
+        assert!(launcher.screen().busy, "fails: {fails}");
+
+        network.release(&site("news"));
+        launcher.settle();
+
+        assert!(!launcher.screen().busy, "fails: {fails}");
+        assert_eq!(launcher.screen().toast.is_some(), fails);
+        assert_eq!(launcher.titles(), ["News: loading", "Weather: sunny", "Count: 0"]);
+    }
+}
+
+#[test]
+fn the_loading_bar_is_about_the_view_on_top() {
+    let network = network();
+    network.hold(&site("news"));
+    let mut launcher = launcher(&network);
+    open_feed(&mut launcher);
+    launcher.settle();
+    launcher.advance(LONG_ENOUGH);
+    run_action(&mut launcher, "Details");
+    wait_until(&mut launcher, |l| l.screen().list().detail.is_some());
+    launcher.settle();
+    launcher.advance(LONG_ENOUGH);
+    assert!(!launcher.screen().busy);
+
+    launcher.press(Key::Escape);
+    launcher.settle();
+    launcher.advance(LONG_ENOUGH);
+    assert!(launcher.screen().busy);
+
+    launcher.press(Key::Escape);
+    assert!(!launcher.screen().busy);
+}
+
+#[test]
+fn the_loading_bar_stays_while_an_action_of_the_view_waits_though_the_user_types_on() {
+    let network = network();
+    network.hold(&site("save"));
+    let mut launcher = launcher(&network);
+    open_feed(&mut launcher);
+    launcher.settle();
+    run_action(&mut launcher, "Save");
+    launcher.settle();
+    launcher.advance(LONG_ENOUGH);
+
+    launcher.type_over("new");
+    launcher.settle();
+    assert!(launcher.screen().busy);
+
+    network.release(&site("save"));
+    wait_until(&mut launcher, |l| copied(l).is_some());
+    launcher.settle();
+    assert!(!launcher.screen().busy);
+}
+
+#[test]
+fn is_loading_wins_over_what_the_launcher_sees() {
+    let layouts = [
+        ("list", Layout::List { detail_pane: false }),
+        ("grid", Layout::Grid { columns: 5 }),
+        ("detail", Layout::Detail),
+        ("form", Layout::Form),
+    ];
+    for (kind, layout) in layouts {
+        for loading in [true, false] {
+            let network = network();
+            network.hold(&site("news"));
+            let mut launcher = launcher(&network);
+
+            launcher.type_text(&format!("loads {kind} {loading}"));
+            launcher.settle();
+            launcher.advance(LONG_ENOUGH);
+
+            assert_eq!(launcher.screen().list().layout, layout);
+            assert_eq!(launcher.screen().busy, loading, "{kind}");
+            assert_eq!(network.sent_to().is_empty(), loading, "{kind}");
+            network.release(&site("news"));
+        }
+    }
+}
+
+#[test]
+fn an_empty_list_says_there_are_no_results_only_once_its_requests_are_answered() {
+    let network = network();
+    network.answer(&site("find/ab"), 200, "");
+    network.hold(&site("find/ab"));
+    let mut launcher = launcher(&network);
+    launcher.type_text("archive ");
+    launcher.settle();
+
+    launcher.type_over("ab");
+    assert!(!launcher.screen().list().no_results);
+    launcher.settle();
+    assert!(!launcher.screen().list().no_results);
+
+    network.release(&site("find/ab"));
+    launcher.settle();
+    assert!(launcher.screen().list().no_results);
+}
+
+#[test]
+fn a_list_the_launcher_filters_says_there_are_no_results_unless_it_is_loading() {
+    let network = network();
+    network.hold(&site("news"));
+    let mut launcher = launcher(&network);
+    open_feed(&mut launcher);
+    launcher.settle();
+
+    launcher.type_over("zzz");
+    assert!(!launcher.screen().list().no_results);
+
+    network.release(&site("news"));
+    launcher.settle();
+    assert!(launcher.screen().list().no_results);
+    launcher.type_over("news");
+    assert!(!launcher.screen().list().no_results);
+    launcher.type_over("zz");
+    assert!(launcher.screen().list().no_results);
+}

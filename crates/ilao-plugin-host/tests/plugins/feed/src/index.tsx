@@ -2,6 +2,8 @@ import {
   Action,
   ActionPanel,
   Detail,
+  Form,
+  Grid,
   List,
   copy,
   definePlugin,
@@ -139,11 +141,49 @@ function Find() {
   );
 }
 
+function Loads() {
+  const [text, setText] = useState("");
+  const [kind, loading] = text.split(" ");
+  const isLoading = loading === "true";
+  useEffect(() => {
+    if (loading === "false") read("news");
+  }, [loading]);
+  switch (kind) {
+    case "list":
+      return <List isLoading={isLoading} />;
+    case "grid":
+      return <Grid isLoading={isLoading} />;
+    case "detail":
+      return <Detail isLoading={isLoading} markdown="" />;
+    case "form":
+      return <Form isLoading={isLoading} />;
+    default:
+      return <List onSearchTextChange={setText} />;
+  }
+}
+
+function Search() {
+  const [text, setText] = useState("");
+  const [found, setFound] = useState<string[]>([]);
+  useEffect(() => {
+    if (text) read(`find/${text}`).then((answer) => setFound(answer.split(",").filter(Boolean)));
+  }, [text]);
+  return (
+    <List onSearchTextChange={setText}>
+      {found.map((title) => (
+        <List.Item key={title} title={title} />
+      ))}
+    </List>
+  );
+}
+
 export default definePlugin({
   commands: {
     feed: Feed,
     find: Find,
+    loads: Loads,
     looping: Looping,
+    search: Search,
     refresh: async () => {
       await read("save");
     },

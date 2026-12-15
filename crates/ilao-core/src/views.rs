@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    CommandView, Effect, Form, Key, Launcher, Layout, RootResult, Section, Source, Toast, View,
+    CommandView, Effect, Form, Key, Launcher, Layout, RootResult, Section, Source, Timer, Toast, View,
+    actions::BUSY_AFTER,
     form::FormState,
     protocol::{
         CommandMode, CommandSpec, FieldKind, FieldValue, PluginFailure, QueryId, ViewAnswer, ViewQuery, ViewSpec,
@@ -18,6 +19,8 @@ pub(crate) struct OpenView {
     beneath: Beneath,
     list: Vec<RootResult>,
     filtering: bool,
+    loading: bool,
+    may_find_more: bool,
     layout: Layout,
     form: Option<FormState>,
     pub(crate) settings: Option<SettingsState>,
@@ -34,6 +37,11 @@ impl OpenView {
     pub(crate) fn command_id(&self) -> &str {
         &self.command_id
     }
+}
+
+pub(crate) struct LoadingBar {
+    id: u32,
+    shown: bool,
 }
 
 struct Beneath {
@@ -98,6 +106,8 @@ impl Launcher {
             beneath,
             list: vec![],
             filtering: false,
+            loading: false,
+            may_find_more: true,
             layout: Layout::default(),
             form: None,
             settings: None,
@@ -165,8 +175,9 @@ impl Launcher {
     }
 
     pub(crate) fn search_view(&mut self) -> Vec<Effect> {
-        let Some(view) = self.views.last() else { return vec![] };
+        let Some(view) = self.views.last_mut() else { return vec![] };
         if view.filtering && !view.returned_to {
+            view.may_find_more = view.loading;
             self.show_view_list();
             return vec![];
         }
@@ -190,7 +201,7 @@ impl Launcher {
     pub(crate) fn view_failed(&mut self, plugin_id: &str, query: QueryId, failure: &PluginFailure) {
         if self.answers_open_view(plugin_id, query) {
             let view = self.views.last_mut().expect("an open View");
-            (view.list, view.filtering, view.answered) = (vec![], false, None);
+            (view.list, view.filtering, view.loading, view.answered) = (vec![], false, false, None);
             self.results.clear();
             let name = self.plugins[view.plugin].manifest().name;
             self.toast = Some(Toast::failure(&name, failure));
@@ -209,7 +220,7 @@ impl Launcher {
             self.views.pop();
         }
         let Some(view) = self.views.last_mut().filter(|v| v.plugin == plugin) else { return };
-        (view.list, view.filtering, view.answered) = (vec![], false, None);
+        (view.list, view.filtering, view.loading, view.answered) = (vec![], false, false, None);
         self.results.clear();
         self.search_view();
     }
@@ -233,6 +244,8 @@ impl Launcher {
         let selected_id = selected_id.filter(|_| again);
         view.answered = Some(query);
         view.filtering = list.filtering;
+        view.loading = list.loading.unwrap_or(false);
+        view.may_find_more = view.loading || self.query.is_empty();
         view.layout = list.layout;
         view.list = results;
         if let Some(title) = list.title {
@@ -252,6 +265,34 @@ impl Launcher {
             let last = self.results.len().saturating_sub(1);
             self.selected = self.results.iter().position(|r| r.row.id == id).unwrap_or(selected_index.min(last));
         }
+    }
+
+    pub(crate) fn follow_loading(&mut self) -> Option<Effect> {
+        if !self.views.last().is_some_and(|v| v.loading) {
+            self.loading_bar = None;
+            return None;
+        }
+        if self.loading_bar.is_some() {
+            return None;
+        }
+        let id = self.next_loading;
+        self.next_loading = id.wrapping_add(1);
+        self.loading_bar = Some(LoadingBar { id, shown: false });
+        Some(Effect::StartTimer { timer: Timer::Loading(id), after: BUSY_AFTER })
+    }
+
+    pub(crate) fn loading_timer_fired(&mut self, id: u32) {
+        if let Some(bar) = self.loading_bar.as_mut().filter(|bar| bar.id == id) {
+            bar.shown = true;
+        }
+    }
+
+    pub(crate) fn shows_loading(&self) -> bool {
+        self.loading_bar.as_ref().is_some_and(|bar| bar.shown)
+    }
+
+    pub(crate) fn may_find_more(&self) -> bool {
+        self.views.last().is_some_and(|v| v.may_find_more)
     }
 
     fn show_view_list(&mut self) {

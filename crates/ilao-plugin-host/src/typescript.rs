@@ -231,6 +231,8 @@ struct Stores {
 struct OpenView {
     command_id: String,
     query: QueryId,
+    drawn: Option<ViewSpec>,
+    requests_running: bool,
 }
 
 struct PluginRuntime {
@@ -251,6 +253,7 @@ enum Owner {
 struct Task {
     id: u32,
     kind: TaskKind,
+    level: Option<u32>,
     value: Option<Persistent<Value<'static>>>,
     outcome: Option<Result<Option<String>, PluginFailure>>,
     requests: Vec<Request>,
@@ -265,6 +268,7 @@ enum TaskKind {
 struct Asked {
     owner: Cell<Option<Owner>>,
     drawing: Cell<Option<u32>>,
+    open_level: Cell<Option<u32>>,
     next_id: Rc<Cell<u32>>,
     requests: RefCell<Vec<Request>>,
     fetches: RefCell<Vec<(u32, Owner, HttpRequest)>>,
@@ -283,6 +287,7 @@ impl Asked {
 
     fn draws(&self, level: Option<u32>) {
         self.drawing.set(level);
+        self.open_level.set(level.or(self.open_level.get()));
         if let (Some(_), Some(Owner::View { level: None })) = (level, self.owner.get()) {
             self.owner.set(Some(Owner::View { level }));
         }
@@ -367,6 +372,7 @@ impl Worker {
         let asked = Rc::new(Asked {
             owner: Cell::new(None),
             drawing: Cell::new(None),
+            open_level: Cell::new(None),
             next_id: self.next_id.clone(),
             requests: RefCell::default(),
             fetches: RefCell::default(),
@@ -508,7 +514,7 @@ impl Worker {
 
     fn draw_view(&mut self, query: QueryId, command_id: String, text: String, pushed: Vec<u32>) {
         let opening = self.view.as_ref().is_none_or(|v| v.command_id != command_id);
-        self.view = Some(OpenView { command_id: command_id.clone(), query });
+        self.view = Some(OpenView { command_id: command_id.clone(), query, drawn: None, requests_running: false });
         let turn = self.turn(Owner::View { level: None }, true, |_, definition| {
             if opening {
                 let commands: Object = definition.get("commands")?;
@@ -522,7 +528,7 @@ impl Worker {
         let missing = || PluginFailure::Threw("the View is missing".into());
         match value.and_then(|value| drawn?.or(value).ok_or_else(missing)).and_then(|json| view_spec(&json)) {
             Ok(list) => {
-                (self.deliver)(Input::ViewResults { plugin: self.manifest.id.clone(), query, list });
+                self.show(list);
                 if let Some(failure) = unhandled {
                     self.redraw_failed(failure);
                 }
@@ -531,14 +537,31 @@ impl Worker {
         }
     }
 
-    fn redraw(&self, turn: Turn) {
-        let Some(view) = &self.view else { return };
+    fn show(&mut self, drawn: ViewSpec) {
+        let requests_running = self.runtime.as_ref().is_some_and(PluginRuntime::open_view_has_requests);
+        let Some(view) = &mut self.view else { return };
+        let list = ViewSpec { loading: drawn.loading.or(Some(requests_running)), ..drawn.clone() };
+        view.requests_running = requests_running;
+        view.drawn = Some(drawn);
+        (self.deliver)(Input::ViewResults { plugin: self.manifest.id.clone(), query: view.query, list });
+    }
+
+    fn show_whether_loading(&mut self) {
+        let requests_running = self.runtime.as_ref().is_some_and(PluginRuntime::open_view_has_requests);
+        let Some(view) = self.view.as_mut().filter(|v| v.requests_running != requests_running) else { return };
+        if let Some(drawn) = view.drawn.take() {
+            self.show(drawn);
+        }
+    }
+
+    fn redraw(&mut self, turn: Turn) {
         match turn.drawn.and_then(|json| json.map(|json| view_spec(&json)).transpose()) {
-            Ok(Some(list)) => {
-                (self.deliver)(Input::ViewResults { plugin: self.manifest.id.clone(), query: view.query, list });
+            Ok(Some(list)) => self.show(list),
+            Ok(None) => self.show_whether_loading(),
+            Err(failure) => {
+                self.show_whether_loading();
+                self.redraw_failed(failure);
             }
-            Ok(None) => {}
-            Err(failure) => self.redraw_failed(failure),
         }
         if let Some(failure) = turn.unhandled {
             self.redraw_failed(failure);
@@ -605,7 +628,9 @@ impl Worker {
         F: for<'js> FnOnce(&Ctx<'js>, Object<'js>) -> rquickjs::Result<Value<'js>>,
     {
         let id = next(&self.next_id);
-        let task = Task { id, kind, value: None, outcome: None, requests: vec![], spent: Duration::ZERO };
+        let in_view = matches!(kind, TaskKind::Run { in_view: true, .. });
+        let level = self.runtime().asked.open_level.get().filter(|_| in_view);
+        let task = Task { id, kind, level, value: None, outcome: None, requests: vec![], spent: Duration::ZERO };
         self.runtime().tasks.borrow_mut().push(task);
         if let Some(turn) = self.turn(Owner::Task(id), self.view.is_some(), f) {
             self.redraw(turn);
@@ -786,6 +811,16 @@ impl Worker {
 }
 
 impl PluginRuntime {
+    fn open_view_has_requests(&self) -> bool {
+        let open = self.asked.open_level.get();
+        let tasks = self.tasks.borrow();
+        open.is_some()
+            && self.in_flight.values().any(|owner| match owner {
+                Owner::View { level } => *level == open,
+                Owner::Task(id) => tasks.iter().any(|t| t.id == *id && t.level == open),
+            })
+    }
+
     fn keep<'js>(
         &self,
         ctx: &Ctx<'js>,

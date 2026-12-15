@@ -31,7 +31,7 @@ export function GridView({
           {r.subtitle && <span className="cell-subtitle">{r.subtitle}</span>}
         </div>
       ))}
-      {list.results.length === 0 && <p className="empty">{list.query ? `No results for "${list.query}"` : ""}</p>}
+      {list.results.length === 0 && <p className="empty">{list.noResults ? `No results for "${list.query}"` : ""}</p>}
     </div>
   );
 }

@@ -7,4 +7,8 @@ import type { Section } from "./Section";
 import type { SettingsScreen } from "./SettingsScreen";
 import type { Shortcut } from "./Shortcut";
 
-export type ListView = { query: string, queryRevision: number, results: Array<ResultRow>, sections: Array<Section>, selected: number | null, primaryAction: string | null, primaryShortcut: Shortcut, hasActions: boolean, layout: Layout, detail: Detail | null, form: Form | null, settings: SettingsScreen | null, };
+export type ListView = { query: string, queryRevision: number, results: Array<ResultRow>, 
+/**
+ * Nothing was found for `query`. False while more may still be found.
+ */
+noResults: boolean, sections: Array<Section>, selected: number | null, primaryAction: string | null, primaryShortcut: Shortcut, hasActions: boolean, layout: Layout, detail: Detail | null, form: Form | null, settings: SettingsScreen | null, };

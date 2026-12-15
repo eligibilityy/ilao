@@ -197,6 +197,7 @@ pub enum Timer {
     Alarm(u32),
     RootSearchDeadline(QueryId),
     Busy(RunId),
+    Loading(u32),
     Idle(Timestamp),
 }
 
@@ -458,6 +459,8 @@ pub struct ListView {
     pub query: String,
     pub query_revision: u32,
     pub results: Vec<ResultRow>,
+    /// Nothing was found for `query`. False while more may still be found.
+    pub no_results: bool,
     pub sections: Vec<Section>,
     pub selected: Option<usize>,
     pub primary_action: Option<String>,
@@ -733,6 +736,8 @@ pub struct Launcher {
     running: Option<actions::Running>,
     finishing_in_background: Vec<actions::Running>,
     busy: bool,
+    loading_bar: Option<views::LoadingBar>,
+    next_loading: u32,
     frecency: Frecency,
     now: Timestamp,
     action_panel: Option<actions::OpenActionPanel>,
@@ -785,6 +790,8 @@ impl Launcher {
             running: None,
             finishing_in_background: vec![],
             busy: false,
+            loading_bar: None,
+            next_loading: 0,
             frecency,
             now: Timestamp(0),
             action_panel: None,
@@ -822,6 +829,7 @@ impl Launcher {
     pub fn handle(&mut self, input: Input, now: Timestamp) -> Vec<Effect> {
         let mut effects = self.take_in(input, now);
         self.follow_practice();
+        effects.extend(self.follow_loading());
         if self.window_look.is_some() {
             effects.extend(self.follow_shown_theme());
         }
@@ -948,6 +956,10 @@ impl Launcher {
                 self.busy_timer_fired(run);
                 vec![]
             }
+            Input::TimerFired(Timer::Loading(id)) => {
+                self.loading_timer_fired(id);
+                vec![]
+            }
             Input::HotkeyUnavailable(hotkey) => self.hotkey_unavailable(hotkey),
             Input::HotkeyRegistered(hotkey) => self.hotkey_registered(hotkey),
             Input::CommandHotkeyRegistered(hotkey) => self.command_hotkey_registered(hotkey),
@@ -1066,7 +1078,7 @@ impl Launcher {
     pub fn screen(&self) -> ScreenModel {
         ScreenModel {
             visible: self.visible,
-            busy: self.busy,
+            busy: self.busy || self.shows_loading(),
             view: self.view_screen(),
             action_panel: self.action_panel_screen(),
             action_panel_shortcut: actions::action_panel_shortcut(),
@@ -1098,6 +1110,7 @@ impl Launcher {
         ListView {
             query: self.query.clone(),
             query_revision: self.query_revision,
+            no_results: results.is_empty() && !self.query.is_empty() && !self.may_find_more(),
             sections: self.sections(results.len()),
             results,
             selected,

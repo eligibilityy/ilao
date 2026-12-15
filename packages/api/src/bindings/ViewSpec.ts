@@ -10,6 +10,10 @@ export type ViewSpec = { results: Array<ResultSpec>, layout?: Layout,
  */
 filtering: boolean, 
 /**
+ * Whether the View is still loading. Left out, it is while a request it sent is running.
+ */
+loading?: boolean, 
+/**
  * Replaces the Command's title above the View, such as "Create Snippet" for a Form.
  */
 title?: string, 

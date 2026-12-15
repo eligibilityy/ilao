@@ -40,7 +40,11 @@ export function ResultList({
       })}
       {empty && (
         <p className="empty">
-          {list.query ? `No results for "${list.query}"` : inView ? "" : "Type to search apps and commands"}
+          {list.noResults
+            ? `No results for "${list.query}"`
+            : inView || list.query
+              ? ""
+              : "Type to search apps and commands"}
         </p>
       )}
     </div>
