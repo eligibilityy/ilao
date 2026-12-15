@@ -1145,7 +1145,7 @@ fn install_api(
             Ok(())
         })?,
     )?;
-    let (pushing, popping) = (asked.clone(), asked.clone());
+    let (pushing, popping, opening) = (asked.clone(), asked.clone(), asked.clone());
     let push = move |id: u32| pushing.requests.borrow_mut().push(Request::PushView { id });
     api.set("pushView", Function::new(ctx.clone(), push)?)?;
     api.set("popView", Function::new(ctx.clone(), move || popping.requests.borrow_mut().push(Request::PopView))?)?;
@@ -1176,6 +1176,8 @@ fn install_api(
     let drawing = asked.clone();
     api.set("drawing", Function::new(ctx.clone(), move |level: Opt<Option<u32>>| drawing.draws(level.0.flatten()))?)?;
     let settings = stores.settings.clone();
+    let open_settings = move || opening.requests.borrow_mut().push(Request::OpenSettings);
+    api.set("openSettings", Function::new(ctx.clone(), open_settings)?)?;
     api.set("settings", Function::new(ctx.clone(), move || settings.borrow().clone())?)?;
     ctx.globals().set("__ilao", api)
 }

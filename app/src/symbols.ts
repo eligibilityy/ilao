@@ -24,6 +24,9 @@ import pinSvg from "lucide-static/icons/pin.svg?raw";
 import pinOffSvg from "lucide-static/icons/pin-off.svg?raw";
 import archiveSvg from "lucide-static/icons/archive.svg?raw";
 import archiveRestoreSvg from "lucide-static/icons/archive-restore.svg?raw";
+import gitPullRequestSvg from "lucide-static/icons/git-pull-request.svg?raw";
+import circleDotSvg from "lucide-static/icons/circle-dot.svg?raw";
+import bookMarkedSvg from "lucide-static/icons/book-marked.svg?raw";
 import pencilSvg from "lucide-static/icons/pencil.svg?raw";
 import externalLinkSvg from "lucide-static/icons/external-link.svg?raw";
 import checkSvg from "lucide-static/icons/check.svg?raw";
@@ -105,5 +108,8 @@ export const SYMBOLS: Record<Symbol, string> = {
   pinOff: pinOffSvg,
   archive: archiveSvg,
   archiveRestore: archiveRestoreSvg,
+  gitPullRequest: gitPullRequestSvg,
+  circleDot: circleDotSvg,
+  bookMarked: bookMarkedSvg,
   ...WINDOW_SYMBOLS,
 };

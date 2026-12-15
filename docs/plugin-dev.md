@@ -67,6 +67,8 @@ Mark a setting `required` when the Plugin can't work without it. If it's missing
 
 A setting with a `default` is never asked for, and neither is a checkbox. A number or dropdown without one is asked for until the user has chosen a value. Root Search Results don't ask, so a Plugin with `rootSearch` must still cope with the setting being empty there.
 
+`openSettings()` from `@ilao/api` opens the Plugin's own page in Settings, such as from an Action shown when a service refuses the user's token. It leaves the Plugin's View, and asks first if a Form has something entered. The user can also get there from any of the Plugin's Views with Ctrl+,.
+
 The other values are kept in ilao's settings file (`%APPDATA%\dev.ilao.launcher\settings.json`, schema beside it) under `plugins.<id>`. A hand-edited value that doesn't fit its setting is reported, and the default is used instead.
 
 ## Icons

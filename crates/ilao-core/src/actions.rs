@@ -481,6 +481,10 @@ impl Launcher {
                     effects.push(Effect::OpenSettingsFile);
                     effects.extend(self.hide(false));
                 }
+                Request::OpenSettings => {
+                    let category = self.settings_category_of(result.source.plugin());
+                    effects.extend(self.open_settings_at(category));
+                }
                 Request::SetUp => effects.extend(self.set_up()),
                 Request::Hud { message } => {
                     effects.extend(self.hide_once(true));
@@ -523,6 +527,7 @@ fn hides_launcher(request: &Request) -> bool {
         request,
         Request::SetQuery { .. }
             | Request::QuitLauncher
+            | Request::OpenSettings
             | Request::SetUp
             | Request::PushView { .. }
             | Request::PopView

@@ -1073,6 +1073,20 @@ fn a_password_is_never_shown_nor_kept_with_the_other_settings() {
 }
 
 #[test]
+fn a_plugin_opens_its_own_page_in_settings() {
+    let (mut launcher, _) = with_keeper();
+    launcher.hotkey();
+    launcher.type_over("peek ");
+    wait_until(&mut launcher, |l| !l.titles().is_empty());
+
+    launcher.press(Key::Enter);
+    launcher.settle();
+
+    assert_eq!((view_title(&launcher).as_str(), category(&launcher).as_str()), ("Settings", "Keeper"));
+    assert!(launcher.screen().visible);
+}
+
+#[test]
 fn only_the_plugin_a_password_belongs_to_reads_it() {
     let (mut launcher, _) = with_keeper();
     launcher.no_settings_file();

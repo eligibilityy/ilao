@@ -112,6 +112,14 @@ export function settings<T extends object = Record<string, SettingValue>>(): T {
   return JSON.parse(__ilao.settings()) as T;
 }
 
+/**
+ * Opens this Plugin's page in Settings, such as when a service refuses the user's token. It asks first
+ * if a Form has something entered, and does nothing once the launcher shows something else.
+ */
+export function openSettings(): void {
+  __ilao.openSettings();
+}
+
 export interface KeyValueStore {
   get<T>(key: string): T | undefined;
   set(key: string, value: unknown): void;

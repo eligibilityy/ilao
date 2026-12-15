@@ -1,4 +1,4 @@
-import { List, definePlugin, settings } from "@ilao/api";
+import { Action, ActionPanel, List, definePlugin, openSettings, settings } from "@ilao/api";
 
 function backwards(text: string) {
   return [...text].reverse().join("");
@@ -9,7 +9,15 @@ function Peek() {
   return (
     <List>
       {Object.entries(values).map(([id, value]) => (
-        <List.Item id={id} title={`${id}: ${backwards(value)}`} />
+        <List.Item
+          id={id}
+          title={`${id}: ${backwards(value)}`}
+          actions={
+            <ActionPanel>
+              <Action title="Open Settings" onAction={openSettings} />
+            </ActionPanel>
+          }
+        />
       ))}
     </List>
   );
