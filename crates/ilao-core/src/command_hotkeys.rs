@@ -174,6 +174,12 @@ impl Launcher {
         let Some(plugin) = self.plugin_index(plugin_id) else { return vec![] };
         let manifest = self.manifest_of(plugin);
         let Some(command) = manifest.commands.iter().find(|c| c.id == command_id).cloned() else { return vec![] };
+        if let Some(effects) = self.asking_hotkey_pressed(plugin, &command.id) {
+            return effects;
+        }
+        if let Some(effects) = self.ask_before_hotkey(plugin, &command, hotkey) {
+            return effects;
+        }
         if command.mode == CommandMode::View {
             return self.open_command_by_hotkey(plugin, command);
         }

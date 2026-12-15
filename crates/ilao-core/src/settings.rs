@@ -370,7 +370,10 @@ impl Launcher {
             }
             SettingChange::PluginSettings { plugin, mut values } => {
                 let specs = self.plugin_index(&plugin).map(|p| self.plugins[p].manifest().settings).unwrap_or_default();
-                values.retain(|id, value| specs.iter().find(|s| s.id == *id).is_none_or(|s| default_of(s) != *value));
+                values.retain(|id, value| {
+                    let spec = specs.iter().find(|s| s.id == *id);
+                    spec.is_none_or(|s| default_of(s) != *value || (s.must_be_set() && !s.is_empty(value)))
+                });
                 if values.is_empty() {
                     settings.plugins.remove(&plugin);
                 } else {

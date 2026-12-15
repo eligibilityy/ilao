@@ -6,8 +6,17 @@ export type SettingSpec = {
 /**
  * The setting's key in the Plugin's values, such as "retentionDays".
  */
-id: string, title: string, kind: SettingKind, 
+id: string, title: string, 
+/**
+ * One short sentence saying what it's for or where to find it. A checkbox with a label shows the label instead.
+ */
+description?: string, kind: SettingKind, 
 /**
  * The value until the user sets one. Left out, it is empty, unchecked, or the first option.
  */
-default?: SettingValue, };
+default?: SettingValue, 
+/**
+ * The launcher asks for it before opening any of the Plugin's Commands while the user hasn't set it.
+ * Never asked for with a default, nor for a checkbox.
+ */
+required?: boolean, };

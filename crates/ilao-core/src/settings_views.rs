@@ -133,8 +133,9 @@ impl SettingsPlugin {
             }
             (CLEAR_PASSWORD, Some(RowId::Setting(plugin, setting))) => Ok(password_change(plugin, setting, None)),
             (RESET, Some(RowId::Setting(plugin, setting))) => {
-                let Some(spec) = snapshot.setting(plugin, setting) else { return Answer::Now(vec![]) };
-                Ok(with_plugin_value(snapshot, plugin, setting, settings::default_of(spec)))
+                let mut values = given_values(snapshot, plugin);
+                values.remove(setting);
+                Ok(SettingChange::PluginSettings { plugin: plugin.into(), values })
             }
             _ => return Answer::Now(vec![]),
         };
@@ -258,12 +259,19 @@ fn plugin_values(snapshot: &SettingsSnapshot, plugin: &str) -> SettingValues {
     settings::plugin_values(&specs, snapshot.settings.plugins.get(plugin)).0
 }
 
+fn given_values(snapshot: &SettingsSnapshot, plugin: &str) -> SettingValues {
+    let given = snapshot.settings.plugins.get(plugin);
+    let mut values = plugin_values(snapshot, plugin);
+    values.retain(|id, _| given.is_some_and(|g| g.contains_key(id)));
+    values
+}
+
 fn plugin_value(snapshot: &SettingsSnapshot, plugin: &str, setting: &str) -> Option<SettingValue> {
     plugin_values(snapshot, plugin).get(setting).cloned()
 }
 
 fn with_plugin_value(snapshot: &SettingsSnapshot, plugin: &str, setting: &str, value: SettingValue) -> SettingChange {
-    let mut values = plugin_values(snapshot, plugin);
+    let mut values = given_values(snapshot, plugin);
     values.insert(setting.into(), value);
     SettingChange::PluginSettings { plugin: plugin.into(), values }
 }
@@ -410,7 +418,7 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
         };
         let label = match &spec.kind {
             SettingKind::Checkbox { label: Some(label) } => label.clone(),
-            _ => String::new(),
+            _ => spec.description.clone().unwrap_or_default(),
         };
         let mut actions = vec![];
         if value != settings::default_of(spec) {
@@ -546,7 +554,7 @@ fn permission_title(permission: Permission) -> &'static str {
     }
 }
 
-fn entered_value(spec: &SettingSpec, entered: Option<&FieldValue>) -> Result<SettingValue, String> {
+pub(crate) fn entered_value(spec: &SettingSpec, entered: Option<&FieldValue>) -> Result<SettingValue, String> {
     let value = match (&spec.kind, entered) {
         (_, None) => settings::default_of(spec),
         (SettingKind::Number { .. }, Some(FieldValue::Text(text))) => match text.trim().parse::<f64>() {

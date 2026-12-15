@@ -10,6 +10,7 @@ use crate::{
         ViewSpec,
     },
     ranking,
+    required_settings::{Asking, Opening},
     settings_pages::SettingsState,
 };
 
@@ -29,6 +30,7 @@ pub(crate) struct OpenView {
     layout: Layout,
     form: Option<FormState>,
     pub(crate) settings: Option<SettingsState>,
+    pub(crate) asking: Option<Asking>,
     pushed: Option<u32>,
     answered: Option<QueryId>,
     returned_to: bool,
@@ -36,6 +38,31 @@ pub(crate) struct OpenView {
 }
 
 impl OpenView {
+    fn new(plugin: usize, command: CommandSpec, beneath: Beneath) -> Self {
+        Self {
+            plugin,
+            command_id: command.id,
+            title: command.title,
+            keyword: None,
+            beneath,
+            list: vec![],
+            filtering: false,
+            loading: false,
+            may_find_more: true,
+            empty: None,
+            placeholder: None,
+            dropdown: None,
+            layout: Layout::default(),
+            form: None,
+            settings: None,
+            asking: None,
+            pushed: None,
+            answered: None,
+            returned_to: false,
+            stays_on_top: false,
+        }
+    }
+
     pub(crate) fn plugin(&self) -> usize {
         self.plugin
     }
@@ -83,6 +110,10 @@ impl Launcher {
             })?;
             Some((plugin, command))
         })?;
+        let opening = Opening::Keyword(text.into());
+        if let Some(effects) = self.ask_for_missing(plugin, command.clone(), opening, String::new(), false) {
+            return Some(effects);
+        }
         let keyword = Some(word.to_string());
         Some(self.open_view(plugin, command, keyword, rest.trim_start().to_string(), String::new(), None))
     }
@@ -108,31 +139,29 @@ impl Launcher {
         beneath_query: String,
         pushed: Option<u32>,
     ) -> Vec<Effect> {
+        let view = OpenView { keyword, pushed, ..OpenView::new(plugin, command, self.beneath(beneath_query)) };
+        self.put_on_top(view, query)
+    }
+
+    pub(crate) fn open_asking(
+        &mut self,
+        plugin: usize,
+        command: CommandSpec,
+        asking: Asking,
+        beneath_query: String,
+    ) -> Vec<Effect> {
+        let view = OpenView { asking: Some(asking), ..OpenView::new(plugin, command, self.beneath(beneath_query)) };
+        self.put_on_top(view, String::new())
+    }
+
+    fn beneath(&self, query: String) -> Beneath {
+        Beneath { query, selected_id: self.results.get(self.selected).map(|r| r.row.id.clone()) }
+    }
+
+    fn put_on_top(&mut self, view: OpenView, query: String) -> Vec<Effect> {
         self.cancel_pending();
         self.close_dropdown();
-        let selected_id = self.results.get(self.selected).map(|r| r.row.id.clone());
-        let beneath = Beneath { query: beneath_query, selected_id };
-        self.views.push(OpenView {
-            plugin,
-            command_id: command.id,
-            title: command.title,
-            keyword,
-            beneath,
-            list: vec![],
-            filtering: false,
-            loading: false,
-            may_find_more: true,
-            empty: None,
-            placeholder: None,
-            dropdown: None,
-            layout: Layout::default(),
-            form: None,
-            settings: None,
-            pushed,
-            answered: None,
-            returned_to: false,
-            stays_on_top: false,
-        });
+        self.views.push(view);
         self.results.clear();
         self.set_query(query)
     }
@@ -140,8 +169,10 @@ impl Launcher {
     pub(crate) fn go_back(&mut self) -> Vec<Effect> {
         let Some(view) = self.views.pop() else { return vec![] };
         self.abandon_run();
-        let still_open = if view.pushed.is_some() { 1 + self.pushed().len() } else { 0 };
-        self.plugins[view.plugin].close_view(still_open);
+        if view.asking.is_none() {
+            let still_open = if view.pushed.is_some() { 1 + self.pushed().len() } else { 0 };
+            self.plugins[view.plugin].close_view(still_open);
+        }
         self.view_query = None;
         self.query = view.beneath.query;
         self.query_revision = self.query_revision.wrapping_add(1);
@@ -154,7 +185,11 @@ impl Launcher {
         } else {
             self.reselect = view.beneath.selected_id;
         }
-        self.search()
+        let mut effects = self.search();
+        if view.asking.is_some_and(|a| a.hides_after) {
+            effects.extend(self.hide(true));
+        }
+        effects
     }
 
     pub(crate) fn push_view_of(&mut self, plugin: usize, id: u32) -> Vec<Effect> {
@@ -178,7 +213,7 @@ impl Launcher {
 
     pub(crate) fn leave_command_views(&mut self) {
         for view in std::mem::take(&mut self.views) {
-            if view.pushed.is_none() {
+            if view.pushed.is_none() && view.asking.is_none() {
                 self.plugins[view.plugin].close_view(0);
             }
         }
@@ -193,6 +228,13 @@ impl Launcher {
     }
 
     pub(crate) fn search_view(&mut self) -> Vec<Effect> {
+        if let Some(list) = self.asking_view() {
+            self.view_query = None;
+            let id = QueryId(self.next_query);
+            self.next_query = self.next_query.wrapping_add(1);
+            self.view_list_arrived(id, list);
+            return vec![];
+        }
         let Some(view) = self.views.last_mut() else { return vec![] };
         if view.filtering && !view.returned_to {
             view.may_find_more = view.loading;
@@ -397,6 +439,12 @@ impl Launcher {
 
     pub(crate) fn form_refuses(&self) -> bool {
         self.views.last().and_then(|v| v.form.as_ref()).is_some_and(FormState::refuses)
+    }
+
+    pub(crate) fn refuse_form(&mut self, problems: BTreeMap<String, String>) {
+        if let Some(form) = self.open_form() {
+            form.refuse(problems);
+        }
     }
 
     pub(crate) fn change_field(&mut self, id: &str, value: FieldValue) {

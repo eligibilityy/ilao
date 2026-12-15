@@ -256,7 +256,9 @@ impl Plugin for ClipboardHistoryPlugin {
                 id: RETENTION_DAYS.into(),
                 title: "Keep Copies For (Days)".into(),
                 kind: SettingKind::Number { min: Some(1.0), max: Some(MOST_RETENTION_DAYS) },
+                description: None,
                 default: Some(SettingValue::Number(DEFAULT_RETENTION_DAYS)),
+                required: false,
             }],
             ..Manifest::default()
         }

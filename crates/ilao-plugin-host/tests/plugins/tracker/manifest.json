@@ -1,0 +1,28 @@
+{
+  "id": "tracker",
+  "name": "Tracker",
+  "apiVersion": 1,
+  "commands": [
+    { "id": "issues", "title": "My Issues", "mode": "view", "keyword": "issues" },
+    { "id": "sync", "title": "Sync Issues", "mode": "no-view" },
+    {
+      "id": "wipe",
+      "title": "Wipe Issues",
+      "mode": "no-view",
+      "confirm": { "title": "Wipe every issue?", "confirmTitle": "Wipe" }
+    }
+  ],
+  "fallbacks": [{ "id": "issues", "title": "Find Issue" }],
+  "settings": [
+    {
+      "id": "token",
+      "title": "Token",
+      "description": "Made under Settings → Developer on the website.",
+      "kind": { "type": "password", "placeholder": "ghp_…" },
+      "required": true
+    },
+    { "id": "host", "title": "Host", "kind": { "type": "text" }, "default": "example.com", "required": true },
+    { "id": "owner", "title": "Owner", "kind": { "type": "text", "placeholder": "octocat" }, "required": true },
+    { "id": "note", "title": "Note", "kind": { "type": "text" } }
+  ]
+}

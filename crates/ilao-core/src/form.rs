@@ -21,6 +21,7 @@ pub struct Form {
 pub struct Field {
     pub id: String,
     pub title: String,
+    pub description: Option<String>,
     pub kind: FieldKind,
     pub placeholder: Option<String>,
     pub value: FieldValue,
@@ -57,6 +58,13 @@ impl FormState {
         };
         self.refused.remove(id);
         self.edited.insert(id.into(), value);
+    }
+
+    pub(crate) fn refuse(&mut self, problems: BTreeMap<String, String>) {
+        if let Some(first) = self.fields.iter().position(|f| problems.contains_key(&f.id)) {
+            self.focused = first;
+        }
+        self.refused = problems;
     }
 
     pub(crate) fn has_password(&self) -> bool {
@@ -111,6 +119,7 @@ impl FormState {
             .map(|f| Field {
                 id: f.id.clone(),
                 title: f.title.clone(),
+                description: f.description.clone(),
                 kind: f.kind.clone(),
                 placeholder: f.placeholder.clone(),
                 value: if f.kind == FieldKind::Password { empty(&f.kind) } else { self.value(f) },

@@ -85,7 +85,9 @@ impl Plugin for FileSearchPlugin {
                 id: IN_ROOT_SEARCH.into(),
                 title: "Root Search".into(),
                 kind: SettingKind::Checkbox { label: Some("Show files in Root Search".into()) },
+                description: None,
                 default: Some(SettingValue::Checked(true)),
+                required: false,
             }],
             ..Manifest::default()
         }

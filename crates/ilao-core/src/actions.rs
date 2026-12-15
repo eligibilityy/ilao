@@ -221,10 +221,16 @@ impl Launcher {
         confirming.result.actions.get(confirming.index)?.confirm.clone()
     }
 
-    fn run_action(&mut self, result: RootResult, index: usize) -> Vec<Effect> {
+    pub(crate) fn run_action(&mut self, result: RootResult, index: usize) -> Vec<Effect> {
         let Some(action) = result.actions.get(index) else { return vec![] };
         self.action_panel = None;
         self.close_dropdown();
+        if self.is_asking() && matches!(result.source, Source::ViewResult { .. }) && !is_launchers_own(action) {
+            return self.save_asked();
+        }
+        if let Some(effects) = self.ask_before_running(&result, index) {
+            return effects;
+        }
         if action.confirm.is_some() {
             self.confirming = Some(Confirming { result, index, by_hotkey: false, alone: false });
             return vec![];

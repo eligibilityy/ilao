@@ -11,6 +11,7 @@ mod passwords;
 pub mod protocol;
 mod ranking;
 mod reload;
+mod required_settings;
 mod search;
 pub mod settings;
 mod settings_pages;
@@ -951,6 +952,9 @@ impl Launcher {
                 self.close_dropdown();
                 self.abandon_run();
                 if let Some(effects) = self.open_by_keyword(&text) {
+                    return effects;
+                }
+                if let Some(effects) = self.typed_while_asked(&text) {
                     return effects;
                 }
                 let (text, keyword_dropped) = self.without_keyword(text);

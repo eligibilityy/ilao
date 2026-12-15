@@ -182,6 +182,7 @@ fn editor(control: &Control) -> Option<FieldSpec> {
     let field = |title: &str, kind, placeholder: Option<String>, value: String| FieldSpec {
         id: control.id.clone(),
         title: title.into(),
+        description: None,
         kind,
         placeholder,
         value: Some(FieldValue::Text(value)),

@@ -32,7 +32,7 @@ Set `ILAO_PLUGINS_FOLDER` to bundle somewhere else.
 
 ## Settings
 
-A Plugin declares its own settings in its Manifest, and ilao draws a form for them under Settings → the Plugin → "<Plugin> Settings". Each setting has an `id`, a `title`, a `kind` (`text`, `password`, `number` with optional inclusive `min` and `max`, `checkbox` or `dropdown` with `options`) and an optional `default`:
+A Plugin declares its own settings in its Manifest, and ilao draws a form for them under Settings → the Plugin → "<Plugin> Settings". Each setting has an `id`, a `title`, a `kind` (`text`, `password`, `number` with optional inclusive `min` and `max`, `checkbox` or `dropdown` with `options`) an optional `description`, shown with it in Settings, and an optional `default`:
 
 ```json
 "settings": [
@@ -52,6 +52,20 @@ A `password` is for a secret such as a token. It's hidden as it's typed, and Set
 ```json
 { "id": "token", "title": "Token", "kind": { "type": "password", "placeholder": "ghp_…" } }
 ```
+
+Mark a setting `required` when the Plugin can't work without it. If it's missing when the user opens one of the Plugin's Commands, ilao shows a Form with just the missing settings and their descriptions, saves them, and goes on to the Command with whatever was typed for it. The Plugin doesn't have to do anything, and Esc goes back without running the Command.
+
+```json
+{
+  "id": "token",
+  "title": "Token",
+  "description": "Made on the website under Settings → Developer.",
+  "kind": { "type": "password" },
+  "required": true
+}
+```
+
+A setting with a `default` is never asked for, and neither is a checkbox. A number or dropdown without one is asked for until the user has chosen a value. Root Search Results don't ask, so a Plugin with `rootSearch` must still cope with the setting being empty there.
 
 The other values are kept in ilao's settings file (`%APPDATA%\dev.ilao.launcher\settings.json`, schema beside it) under `plugins.<id>`. A hand-edited value that doesn't fit its setting is reported, and the default is used instead.
 

@@ -512,12 +512,25 @@
           ],
           "default": null
         },
+        "description": {
+          "description": "One short sentence saying what it's for or where to find it. A checkbox with a label shows the label instead.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
         "id": {
           "description": "The setting's key in the Plugin's values, such as \"retentionDays\".",
           "type": "string"
         },
         "kind": {
           "$ref": "#/$defs/SettingKind"
+        },
+        "required": {
+          "description": "The launcher asks for it before opening any of the Plugin's Commands while the user hasn't set it.\nNever asked for with a default, nor for a checkbox.",
+          "type": "boolean",
+          "default": false
         },
         "title": {
           "type": "string"

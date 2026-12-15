@@ -27,6 +27,7 @@ export function FormView({ form, active, send }: { form: Form; active: boolean; 
           </label>
           <div className="form-control">
             <Control field={field} index={i} send={send} focusable={(e) => (fields.current[i] = e)} />
+            {field.description && <span className="form-description">{field.description}</span>}
             {field.error && (
               <span className="form-error" role="alert">
                 {field.error}

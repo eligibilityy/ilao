@@ -2,4 +2,4 @@
 import type { FieldKind } from "../../../packages/api/src/bindings/FieldKind";
 import type { FieldValue } from "../../../packages/api/src/bindings/FieldValue";
 
-export type Field = { id: string, title: string, kind: FieldKind, placeholder: string | null, value: FieldValue, error: string | null, };
+export type Field = { id: string, title: string, description: string | null, kind: FieldKind, placeholder: string | null, value: FieldValue, error: string | null, };

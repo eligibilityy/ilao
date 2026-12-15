@@ -156,6 +156,9 @@ pub struct FieldSpec {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub error: Option<String>,
+    #[serde(skip)]
+    #[cfg_attr(test, ts(skip))]
+    pub description: Option<String>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
@@ -581,11 +584,20 @@ pub struct SettingSpec {
     /// The setting's key in the Plugin's values, such as "retentionDays".
     pub id: String,
     pub title: String,
+    /// One short sentence saying what it's for or where to find it. A checkbox with a label shows the label instead.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub description: Option<String>,
     pub kind: SettingKind,
     /// The value until the user sets one. Left out, it is empty, unchecked, or the first option.
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub default: Option<SettingValue>,
+    /// The launcher asks for it before opening any of the Plugin's Commands while the user hasn't set it.
+    /// Never asked for with a default, nor for a checkbox.
+    #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub required: bool,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]

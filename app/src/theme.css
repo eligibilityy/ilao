@@ -1176,6 +1176,10 @@ kbd {
 .form-checkbox input {
   accent-color: var(--sl-accent);
 }
+.form-description {
+  font-size: 12px;
+  color: var(--sl-text-secondary);
+}
 .form-error {
   font-size: 12px;
   color: var(--sl-danger, #d93f3f);
