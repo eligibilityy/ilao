@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { readFileSync } from "node:fs";
+import { writeNotices } from "./notices";
 
 const root = resolve(import.meta.dir, "../..");
 const home = homedir();
@@ -11,6 +12,8 @@ const shortened = [
   [cargo, "cargo"],
 ];
 const flags = shortened.map(([from, to]) => `--remap-path-prefix=${from}=${to}`);
+
+writeNotices(join(root, "app/src-tauri/licences/Libraries.txt"));
 
 const build = Bun.spawnSync(["bun", "run", "tauri", "build"], {
   cwd: join(root, "app"),
