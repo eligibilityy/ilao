@@ -547,7 +547,7 @@ function Reading() {
 
 You only need the `markdown`. If you add a `title`, it shows up in the Action Panel.
 
-Not all of Markdown works here. HTML isn't drawn, links can't be opened, and images have to be files on the user's PC. To start a new line without starting a new paragraph, end the line with two spaces.
+Not all of Markdown works here. HTML isn't drawn, and images have to be files on the user's PC. Links to web pages open in the browser when the user clicks them, or moves to one with Tab and presses Enter. Other links are drawn as plain text. To start a new line without starting a new paragraph, end the line with two spaces.
 
 ## Forms
 

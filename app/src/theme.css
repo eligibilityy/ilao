@@ -934,7 +934,16 @@ kbd {
   color: var(--sl-text-secondary);
 }
 .markdown .link {
+  border-radius: 4px;
   color: var(--sl-accent);
+  cursor: pointer;
+}
+.markdown .link:hover {
+  text-decoration: underline;
+}
+.markdown .link:focus {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
 }
 .metadata {
   margin: 14px 0 0;

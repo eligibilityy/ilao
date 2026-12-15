@@ -1,7 +1,7 @@
 mod common;
 
 use common::{FakeCatalog, START_MENU, plugin_inbox};
-use ilao_core::{Detail, Effect, Icon, Key, Layout, MetadataEntry, protocol::Manifest, testing::Harness};
+use ilao_core::{Detail, Effect, Icon, Key, Layout, MetadataEntry, Shortcut, protocol::Manifest, testing::Harness};
 use ilao_plugin_host::{rust_plugins, typescript::TypeScriptPlugin};
 
 const MANIFEST: &str = include_str!("plugins/gallery/manifest.json");
@@ -111,4 +111,45 @@ fn every_layout_can_be_sent_to_the_shell() {
     let mut launcher = Harness::new(rust_plugins(Box::new(FakeCatalog::with(START_MENU))));
     launcher.hotkey();
     serde_json::to_string(&launcher.screen()).expect("Root Search");
+}
+
+fn opened_links(launcher: &Harness) -> Vec<String> {
+    let opened = |e: &Effect| if let Effect::Open { target } = e { Some(target.clone()) } else { None };
+    launcher.effects().iter().filter_map(opened).collect()
+}
+
+#[test]
+fn a_link_in_a_detail_opens_in_the_browser_and_closes_the_launcher() {
+    for keyword in ["readme", "letters"] {
+        let mut launcher = opened(keyword);
+
+        launcher.click_link("https://lucide.dev/icons");
+
+        assert_eq!(opened_links(&launcher), ["https://lucide.dev/icons"]);
+        assert!(!launcher.screen().visible);
+    }
+}
+
+#[test]
+fn a_link_that_isnt_a_web_address_never_opens() {
+    let mut launcher = opened("readme");
+    for address in
+        ["file:///C:/Windows/notepad.exe", r"C:\Windows\notepad.exe", "ms-settings:display", "https://a b", "/wiki"]
+    {
+        launcher.click_link(address);
+        assert_eq!(opened_links(&launcher), [""; 0], "{address}");
+        assert!(launcher.screen().visible);
+    }
+}
+
+#[test]
+fn a_link_behind_the_action_panel_only_closes_the_panel() {
+    let mut launcher = opened("readme");
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+    assert!(launcher.screen().action_panel.is_some());
+
+    launcher.click_link("https://lucide.dev");
+
+    assert!(launcher.screen().action_panel.is_none());
+    assert_eq!(opened_links(&launcher), [""; 0]);
 }

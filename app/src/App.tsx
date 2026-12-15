@@ -47,6 +47,7 @@ export default function App() {
   const keyboard = useRef<HTMLElement | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const [timesShown, setTimesShown] = useState(0);
+  const [link, setLink] = useState<string | null>(null);
 
   useEffect(() => {
     const changes = listen<ScreenModel>("screen", (e) => setScreen(e.payload));
@@ -150,10 +151,23 @@ export default function App() {
   if (setup && ["welcome", "hotkey", "preferences"].includes(setup.step)) {
     return <SetupPages setup={setup} toast={toast} />;
   }
-  const primary = root.primaryAction && (
-    <span className="hint-primary" {...mouseTarget({ type: "primaryAction" }, send)}>
-      {root.primaryAction} <Keys shortcut={root.primaryShortcut} />
+  const primary = link ? (
+    <span
+      className="hint-primary"
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={(e) => {
+        e.stopPropagation();
+        send({ type: "linkClicked", value: link });
+      }}
+    >
+      Open Link <Keys shortcut={{ ctrl: false, shift: false, alt: false, key: "Enter" }} />
     </span>
+  ) : (
+    root.primaryAction && (
+      <span className="hint-primary" {...mouseTarget({ type: "primaryAction" }, send)}>
+        {root.primaryAction} <Keys shortcut={root.primaryShortcut} />
+      </span>
+    )
   );
   const actions = root.hasActions && (
     <span
@@ -234,13 +248,19 @@ export default function App() {
           send={send}
         />
       ) : reading ? (
-        <FullDetailView key={root.queryRevision} detail={root.detail} focusable={keyboard} send={send} />
+        <FullDetailView
+          key={root.queryRevision}
+          detail={root.detail}
+          focusable={keyboard}
+          onLink={setLink}
+          send={send}
+        />
       ) : root.layout.type === "grid" ? (
         <GridView ref={list} list={root} columns={root.layout.columns} send={send} />
       ) : root.layout.type === "list" && root.layout.detailPane && !root.empty ? (
         <div className="split">
           <ResultList ref={list} list={root} inView={title !== null} send={send} />
-          <DetailView detail={root.detail} />
+          <DetailView detail={root.detail} send={send} />
         </div>
       ) : (
         <ResultList ref={list} list={root} inView={title !== null} hints={hintsInRow && hints} send={send} />

@@ -164,6 +164,10 @@ impl Harness {
         self.send(Input::RightClicked(target));
     }
 
+    pub fn click_link(&mut self, address: &str) {
+        self.send(Input::LinkClicked(address.into()));
+    }
+
     pub fn open_failed(&mut self, target: &str) {
         self.send(Input::OpenFailed { target: target.into() });
     }

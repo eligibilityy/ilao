@@ -81,9 +81,27 @@ impl Launcher {
         }
     }
 
+    pub(crate) fn link_clicked(&mut self, address: String) -> Vec<Effect> {
+        if self.action_panel.is_some() || self.dropdown_open() {
+            return self.clicked(Target::Elsewhere);
+        }
+        if !self.visible || !is_web_address(&address) {
+            return vec![];
+        }
+        let mut effects = vec![Effect::Open { target: address }];
+        effects.extend(self.hide(false));
+        effects
+    }
+
     fn close_panel_from_behind(&mut self) -> Vec<Effect> {
         self.action_panel = None;
         self.click_spent = true;
         vec![]
     }
+}
+
+fn is_web_address(address: &str) -> bool {
+    let scheme = address.split_once("://").map(|(scheme, _)| scheme.to_ascii_lowercase());
+    matches!(scheme.as_deref(), Some("http" | "https"))
+        && !address.contains(|c: char| c.is_whitespace() || c.is_control())
 }

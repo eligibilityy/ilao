@@ -81,6 +81,8 @@ pub enum Input {
     Clicked(Target),
     DoubleClicked(Target),
     RightClicked(Target),
+    /// A link in a Detail, by its address.
+    LinkClicked(String),
     FocusLost,
     TrayQuit,
     #[serde(skip)]
@@ -994,6 +996,7 @@ impl Launcher {
             Input::DoubleClicked(target) => self.double_clicked(target),
             Input::Clicked(target) => self.clicked(target),
             Input::RightClicked(target) => self.right_clicked(target),
+            Input::LinkClicked(address) => self.link_clicked(address),
             Input::ActionFilterChanged(text) => {
                 self.filter_actions(text);
                 vec![]
@@ -1322,7 +1325,7 @@ impl Input {
     }
 
     fn is_click(&self) -> bool {
-        matches!(self, Input::Clicked(_) | Input::DoubleClicked(_) | Input::RightClicked(_))
+        matches!(self, Input::Clicked(_) | Input::DoubleClicked(_) | Input::RightClicked(_) | Input::LinkClicked(_))
     }
 }
 
