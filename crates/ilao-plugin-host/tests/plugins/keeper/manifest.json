@@ -1,0 +1,10 @@
+{
+  "id": "keeper",
+  "name": "Keeper",
+  "apiVersion": 1,
+  "commands": [{ "id": "peek", "title": "Peek", "mode": "view", "keyword": "peek" }],
+  "settings": [
+    { "id": "token", "title": "Token", "kind": { "type": "password", "placeholder": "ghp_…" }, "default": "ignored" },
+    { "id": "name", "title": "Name", "kind": { "type": "text" } }
+  ]
+}

@@ -22,6 +22,7 @@ serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
 percent-encoding = "2"
+base64 = "0.23"
 ilao-core.workspace = true
 ilao-plugin-host.workspace = true
 ilao-windows.workspace = true

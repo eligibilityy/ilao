@@ -4,7 +4,8 @@ use std::{
 };
 
 use crate::{
-    Icon, MetadataEntry, StartAtLogin, Symbol, icons,
+    Icon, MetadataEntry, Password, StartAtLogin, Symbol, icons,
+    passwords::setting_key,
     protocol::{
         ActionRun, ActionSpec, Answer, AppFolder, CommandMode, CommandSpec, FallbackSpec, FieldValue, Manifest,
         Permission, Plugin, Request, ResultSpec, SettingKind, SettingSpec, SettingValue, SettingValues, ViewAnswer,
@@ -29,6 +30,7 @@ pub(crate) struct SettingsSnapshot {
     pub windows_themes: Vec<Colors>,
     pub start_at_login: StartAtLogin,
     pub lost_hotkeys: BTreeMap<String, Option<String>>,
+    pub passwords_set: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -99,6 +101,12 @@ impl SettingsPlugin {
             }
             (SAVE, Some(RowId::Setting(plugin, setting))) => {
                 let Some(spec) = snapshot.setting(plugin, setting) else { return Answer::Now(vec![]) };
+                if spec.kind.is_password() {
+                    return match text(entered) {
+                        typed if typed.is_empty() => Answer::Now(vec![]),
+                        typed => Answer::Now(vec![password_change(plugin, setting, Some(Password::new(typed)))]),
+                    };
+                }
                 entered_value(spec, entered.as_ref()).map(|value| with_plugin_value(snapshot, plugin, setting, value))
             }
             (CHOOSE, _) if id == FOLLOW_WINDOWS => Ok(SettingChange::Theme(None)),
@@ -126,6 +134,9 @@ impl SettingsPlugin {
             }
             (RESET, Some(RowId::Setting(plugin, setting))) => {
                 let Some(spec) = snapshot.setting(plugin, setting) else { return Answer::Now(vec![]) };
+                if spec.kind.is_password() {
+                    return Answer::Now(vec![password_change(plugin, setting, None)]);
+                }
                 Ok(with_plugin_value(snapshot, plugin, setting, settings::default_of(spec)))
             }
             _ => return Answer::Now(vec![]),
@@ -260,6 +271,10 @@ fn with_plugin_value(snapshot: &SettingsSnapshot, plugin: &str, setting: &str, v
     SettingChange::PluginSettings { plugin: plugin.into(), values }
 }
 
+fn password_change(plugin: &str, setting: &str, password: Option<Password>) -> Request {
+    Request::ChangeSetting(SettingChange::Password { plugin: plugin.into(), setting: setting.into(), password })
+}
+
 fn written(value: &SettingValue) -> String {
     match value {
         SettingValue::Text(text) => text.clone(),
@@ -368,6 +383,7 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
     for spec in &manifest.settings {
         let row_id = format!("setting/{id}/{}", spec.id);
         let value = values.get(&spec.id).cloned().unwrap_or_else(|| settings::default_of(spec));
+        let password_set = spec.kind.is_password() && snapshot.passwords_set.contains(&setting_key(id, &spec.id));
         let control = match &spec.kind {
             SettingKind::Checkbox { .. } => switch(&row_id, value == SettingValue::Checked(true)),
             SettingKind::Dropdown { options } => Control::new(
@@ -379,6 +395,14 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
                 ControlKind::Text {
                     title: spec.title.clone(),
                     value: written(&value),
+                    placeholder: placeholder.clone(),
+                },
+            ),
+            SettingKind::Password { placeholder } => Control::new(
+                &row_id,
+                ControlKind::Password {
+                    title: spec.title.clone(),
+                    set: password_set,
                     placeholder: placeholder.clone(),
                 },
             ),
@@ -394,6 +418,9 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
         let mut actions = vec![];
         if value != settings::default_of(spec) {
             actions.push(ActionSpec::new(RESET, "Reset to Default").with_icon(Symbol::Restart));
+        }
+        if password_set {
+            actions.push(ActionSpec::new(RESET, &format!("Clear {}", spec.title)).with_icon(Symbol::CircleX));
         }
         let setting = row(&row_id, &spec.title, &label, Some(Icon::symbol(Symbol::Settings)), vec![control]);
         rows.push(under(SETTINGS, with_actions(setting, actions)));

@@ -1,8 +1,8 @@
 use std::{sync::mpsc::Receiver, time::Duration};
 
 use crate::{
-    Appearance, Copied, Effect, Frecency, Input, Key, Launcher, Reload, ScreenModel, Settings, Shortcut, Target, Timer,
-    Timestamp,
+    Appearance, Copied, Effect, Frecency, Input, Key, Launcher, Password, Passwords, Reload, ScreenModel, Settings,
+    Shortcut, Target, Timer, Timestamp,
     protocol::{FieldValue, Plugin, QueryId, Request, ResultSpec, RunId},
 };
 
@@ -193,6 +193,14 @@ impl Harness {
 
     pub fn settings_file(&mut self, text: &str) {
         self.send(Input::SettingsFile(Some(text.into())));
+    }
+
+    pub fn passwords(&mut self, saved: &[(&str, &str, &str)]) {
+        let mut passwords = Passwords::new();
+        for (plugin, setting, password) in saved {
+            passwords.entry(plugin.to_string()).or_default().insert(setting.to_string(), Password::new(*password));
+        }
+        self.send(Input::Passwords(passwords));
     }
 
     pub fn no_settings_file(&mut self) {

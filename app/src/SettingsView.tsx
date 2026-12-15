@@ -255,6 +255,12 @@ function ControlView({
           {kind.value || kind.placeholder || kind.title}
         </span>
       );
+    case "password":
+      return (
+        <span className={classes("chip", "text", !kind.set && "unset", ring)} title={kind.title} {...mouse}>
+          {kind.set ? "••••••••" : kind.placeholder || kind.title}
+        </span>
+      );
     case "hotkey":
       return (
         <span className={classes("chip", "hotkey", !kind.value && "unset", kind.dimmed && "dimmed", ring)} {...mouse}>
@@ -336,6 +342,8 @@ function Editor({ field, send }: { field: Field; send: Send }) {
       return (
         <input
           className="chip-input"
+          type={field.kind.type === "password" ? "password" : "text"}
+          autoComplete="off"
           autoFocus
           spellCheck={false}
           placeholder={field.placeholder ?? undefined}

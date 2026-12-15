@@ -7,6 +7,7 @@ mod form;
 mod frecency;
 mod icons;
 mod mouse;
+mod passwords;
 pub mod protocol;
 mod ranking;
 mod reload;
@@ -29,6 +30,7 @@ use std::{
 
 pub use form::{Field, Form};
 pub use frecency::Frecency;
+pub use passwords::{Password, Passwords};
 use protocol::{
     ActionSpec, FieldValue, Plugin, PluginFailure, QueryId, Ranking, Request, ResultSpec, RunId, SettingValues,
     ViewSpec,
@@ -174,6 +176,9 @@ pub enum Input {
     /// Whether Windows will start ilao when the user signs in, at startup and after each change.
     #[serde(skip)]
     StartAtLogin(StartAtLogin),
+    /// The passwords saved before, at startup and ahead of the settings file.
+    #[serde(skip)]
+    Passwords(Passwords),
     /// The settings file as it is now, at startup and whenever it's saved. None when there is none.
     #[serde(skip)]
     SettingsFile(Option<String>),
@@ -333,6 +338,12 @@ pub enum Effect {
     },
     SaveSettings {
         text: String,
+    },
+    /// None forgets it.
+    SavePassword {
+        plugin: String,
+        setting: String,
+        password: Option<Password>,
     },
     RegisterCommandHotkey {
         hotkey: String,
@@ -828,6 +839,7 @@ pub struct Launcher {
     views: Vec<views::OpenView>,
     view_query: Option<QueryId>,
     settings: Settings,
+    passwords: Passwords,
     settings_problem: Option<String>,
     plugin_settings_problem: Option<String>,
     unread_saves: Vec<String>,
@@ -884,6 +896,7 @@ impl Launcher {
             views: vec![],
             view_query: None,
             settings: Settings::default(),
+            passwords: Passwords::new(),
             settings_problem: None,
             plugin_settings_problem: None,
             unread_saves: vec![],
@@ -1053,6 +1066,10 @@ impl Launcher {
             Input::StartAtLogin(state) => {
                 self.start_at_login = state;
                 self.settings_changed();
+                vec![]
+            }
+            Input::Passwords(passwords) => {
+                self.passwords = passwords;
                 vec![]
             }
             Input::SettingsFile(text) => self.settings_file_read(text),

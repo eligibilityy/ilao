@@ -32,7 +32,7 @@ Set `ILAO_PLUGINS_FOLDER` to bundle somewhere else.
 
 ## Settings
 
-A Plugin declares its own settings in its Manifest, and ilao draws a form for them under Settings → the Plugin → "<Plugin> Settings". Each setting has an `id`, a `title`, a `kind` (`text`, `number` with optional inclusive `min` and `max`, `checkbox` or `dropdown` with `options`) and an optional `default`:
+A Plugin declares its own settings in its Manifest, and ilao draws a form for them under Settings → the Plugin → "<Plugin> Settings". Each setting has an `id`, a `title`, a `kind` (`text`, `password`, `number` with optional inclusive `min` and `max`, `checkbox` or `dropdown` with `options`) and an optional `default`:
 
 ```json
 "settings": [
@@ -47,7 +47,13 @@ The Plugin reads them with `settings()` from `@ilao/api`. It gets an object with
 const { greeting } = settings<{ greeting: string; days: number }>();
 ```
 
-The values are kept in ilao's settings file (`%APPDATA%\dev.ilao.launcher\settings.json`, schema beside it) under `plugins.<id>`. A hand-edited value that doesn't fit its setting is reported, and the default is used instead.
+A `password` is for a secret such as a token. It's hidden as it's typed, and Settings only shows whether one is set, with a way to replace or clear it. Windows encrypts it for the user's account, and it's kept in `passwords.json` beside the settings file, never in the settings file itself. The Plugin reads it with `settings()` like the others, and gets `""` until the user sets one or when it can't be decrypted, such as after moving to another PC. It can't have a `default`; one in the Manifest is ignored.
+
+```json
+{ "id": "token", "title": "Token", "kind": { "type": "password", "placeholder": "ghp_…" } }
+```
+
+The other values are kept in ilao's settings file (`%APPDATA%\dev.ilao.launcher\settings.json`, schema beside it) under `plugins.<id>`. A hand-edited value that doesn't fit its setting is reported, and the default is used instead.
 
 ## Icons
 

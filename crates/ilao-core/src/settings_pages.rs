@@ -62,6 +62,12 @@ pub enum ControlKind {
         value: String,
         placeholder: Option<String>,
     },
+    /// Only whether one is set, never the password itself.
+    Password {
+        title: String,
+        set: bool,
+        placeholder: Option<String>,
+    },
     Hotkey {
         value: Option<String>,
         dimmed: bool,
@@ -159,6 +165,8 @@ fn label(kind: &ControlKind) -> String {
         ControlKind::Switch { on: true, .. } => "Turn Off".into(),
         ControlKind::Switch { on: false, .. } => "Turn On".into(),
         ControlKind::Text { title, .. } => format!("Edit {title}"),
+        ControlKind::Password { title, set: true, .. } => format!("Replace {title}"),
+        ControlKind::Password { title, .. } => format!("Set {title}"),
         ControlKind::Hotkey { .. } => "Record Hotkey".into(),
         ControlKind::Dropdown { title, .. } => format!("Choose {title}"),
         ControlKind::Button { title } => title.clone(),
@@ -178,6 +186,10 @@ fn editor(control: &Control) -> Option<FieldSpec> {
     match &control.kind {
         ControlKind::Text { title, value, placeholder } => {
             Some(field(title, FieldKind::Text, placeholder.clone(), value.clone()))
+        }
+        ControlKind::Password { title, set, placeholder } => {
+            let placeholder = if *set { Some("Type a new one".into()) } else { placeholder.clone() };
+            Some(field(title, FieldKind::Password, placeholder, String::new()))
         }
         ControlKind::Hotkey { value, .. } => {
             Some(field("Hotkey", FieldKind::Hotkey, None, value.clone().unwrap_or_default()))

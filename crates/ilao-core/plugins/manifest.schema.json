@@ -405,6 +405,27 @@
           ]
         },
         {
+          "description": "Hidden as it's typed, encrypted by Windows and never in the settings file. It can't have a default:\nit is empty until the user sets it.",
+          "type": "object",
+          "properties": {
+            "placeholder": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "type": {
+              "type": "string",
+              "const": "password"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
           "description": "Inclusive bounds.",
           "type": "object",
           "properties": {

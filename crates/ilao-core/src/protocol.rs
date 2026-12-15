@@ -163,6 +163,8 @@ pub struct FieldSpec {
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum FieldKind {
     Text,
+    /// Hidden as it's typed. What's typed is never sent back to the page.
+    Password,
     TextArea,
     Dropdown {
         options: Vec<DropdownOption>,
@@ -592,6 +594,13 @@ pub struct SettingSpec {
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum SettingKind {
     Text {
+        #[serde(default)]
+        #[cfg_attr(test, ts(optional))]
+        placeholder: Option<String>,
+    },
+    /// Hidden as it's typed, encrypted by Windows and never in the settings file. It can't have a default:
+    /// it is empty until the user sets it.
+    Password {
         #[serde(default)]
         #[cfg_attr(test, ts(optional))]
         placeholder: Option<String>,

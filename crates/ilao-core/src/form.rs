@@ -103,7 +103,7 @@ impl FormState {
                 title: f.title.clone(),
                 kind: f.kind.clone(),
                 placeholder: f.placeholder.clone(),
-                value: self.value(f),
+                value: if f.kind == FieldKind::Password { empty(&f.kind) } else { self.value(f) },
                 error: self.refused.get(&f.id).or(f.error.as_ref()).cloned(),
             })
             .collect();
@@ -113,7 +113,9 @@ impl FormState {
 
 fn empty(kind: &FieldKind) -> FieldValue {
     match kind {
-        FieldKind::Text | FieldKind::TextArea | FieldKind::Date | FieldKind::Hotkey => FieldValue::Text(String::new()),
+        FieldKind::Text | FieldKind::Password | FieldKind::TextArea | FieldKind::Date | FieldKind::Hotkey => {
+            FieldValue::Text(String::new())
+        }
         FieldKind::Dropdown { options } => {
             FieldValue::Text(options.first().map(|o| o.value.clone()).unwrap_or_default())
         }

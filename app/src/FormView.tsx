@@ -80,6 +80,7 @@ function Control({
 
   switch (kind.type) {
     case "text":
+    case "password":
     case "date":
       return (
         <input

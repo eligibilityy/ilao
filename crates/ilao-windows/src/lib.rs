@@ -27,6 +27,8 @@ pub mod placement;
 #[cfg(windows)]
 pub mod power;
 #[cfg(windows)]
+pub mod secrets;
+#[cfg(windows)]
 pub mod startup;
 #[cfg(windows)]
 pub mod system;

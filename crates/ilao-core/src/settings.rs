@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Appearance, Effect, Launcher, Toast,
+    Appearance, Effect, Launcher, Password, Toast,
     protocol::{CommandSpec, Manifest, SettingKind, SettingSpec, SettingValue, SettingValues},
     settings_views::{self, SettingsSnapshot, ThemeChoice},
 };
@@ -54,6 +54,7 @@ pub enum SettingChange {
     CommandHotkey { command: String, hotkey: Option<String> },
     StartAtLogin(bool),
     PluginSettings { plugin: String, values: SettingValues },
+    Password { plugin: String, setting: String, password: Option<Password> },
 }
 
 impl Settings {
@@ -171,6 +172,14 @@ pub fn plugin_values(specs: &[SettingSpec], given: Option<&SettingValues>) -> (S
     for spec in specs {
         let default = default_of(spec);
         let value = match given.and_then(|g| g.get(&spec.id)) {
+            Some(_) if spec.kind.is_password() => {
+                problems.push(format!(
+                    "{} is a password, so it's ignored here. Set it in ilao's Settings instead, \
+                     and delete it from the settings file",
+                    spec.id
+                ));
+                default
+            }
             Some(value) => fits(&spec.kind, value).unwrap_or_else(|why| {
                 problems.push(format!("{} {why}, so {} is used", spec.id, shown(&default)));
                 default
@@ -185,6 +194,7 @@ pub fn plugin_values(specs: &[SettingSpec], given: Option<&SettingValues>) -> (S
 pub fn default_of(spec: &SettingSpec) -> SettingValue {
     let empty = match &spec.kind {
         SettingKind::Text { .. } => SettingValue::Text(String::new()),
+        SettingKind::Password { .. } => return SettingValue::Text(String::new()),
         SettingKind::Number { min, .. } => SettingValue::Number(min.unwrap_or(0.0)),
         SettingKind::Checkbox { .. } => SettingValue::Checked(false),
         SettingKind::Dropdown { options } => {
@@ -196,7 +206,7 @@ pub fn default_of(spec: &SettingSpec) -> SettingValue {
 
 pub fn fits(kind: &SettingKind, value: &SettingValue) -> Result<SettingValue, String> {
     match (kind, value) {
-        (SettingKind::Text { .. }, SettingValue::Text(_))
+        (SettingKind::Text { .. } | SettingKind::Password { .. }, SettingValue::Text(_))
         | (SettingKind::Checkbox { .. }, SettingValue::Checked(_)) => Ok(value.clone()),
         (SettingKind::Number { min, max }, SettingValue::Number(n)) => match (min, max) {
             (Some(min), _) if n < min => Err(format!("should be at least {}", shown(&SettingValue::Number(*min)))),
@@ -210,7 +220,7 @@ pub fn fits(kind: &SettingKind, value: &SettingValue) -> Result<SettingValue, St
             let choices: Vec<String> = options.iter().map(|o| format!("\"{}\"", o.value)).collect();
             Err(format!("should be one of {}", choices.join(", ")))
         }
-        (SettingKind::Text { .. }, _) => Err("should be text".into()),
+        (SettingKind::Text { .. } | SettingKind::Password { .. }, _) => Err("should be text".into()),
         (SettingKind::Number { .. }, _) => Err("should be a number".into()),
         (SettingKind::Checkbox { .. }, _) => Err("should be true or false".into()),
     }
@@ -255,6 +265,7 @@ impl Launcher {
 
     fn settings_have_a_problem(&mut self, title: &str, problem: String) -> Vec<Effect> {
         let mut effects = self.follow_hotkey_setting();
+        effects.extend(self.send_plugin_settings());
         if self.settings_problem.as_ref() != Some(&problem) {
             let message = format!("{problem}. ilao keeps its current settings until it's fixed.");
             effects.push(Effect::Notify { title: title.into(), message });
@@ -294,6 +305,7 @@ impl Launcher {
             windows_themes,
             start_at_login: self.start_at_login,
             lost_hotkeys: self.command_hotkeys.lost(),
+            passwords_set: self.passwords_set(),
         };
         if self.views.last().is_some_and(|v| v.plugin() == self.settings_plugin) {
             self.show_view_again();
@@ -338,6 +350,9 @@ impl Launcher {
             SettingChange::CommandHotkey { command, hotkey: None } => {
                 settings.hotkeys.remove(&command);
             }
+            SettingChange::Password { plugin, setting, password } => {
+                return self.set_password(plugin, setting, password);
+            }
             SettingChange::PluginSettings { plugin, mut values } => {
                 let specs = self.plugin_index(&plugin).map(|p| self.plugins[p].manifest().settings).unwrap_or_default();
                 values.retain(|id, value| specs.iter().find(|s| s.id == *id).is_none_or(|s| default_of(s) != *value));
@@ -358,12 +373,23 @@ impl Launcher {
     }
 
     fn save_settings(&mut self) -> Effect {
-        let text = self.settings.to_file();
+        let text = self.settings_without_passwords().to_file();
         self.unread_saves.push(text.clone());
         if self.unread_saves.len() > MOST_UNREAD_SAVES {
             self.unread_saves.remove(0);
         }
         Effect::SaveSettings { text }
+    }
+
+    fn settings_without_passwords(&self) -> Settings {
+        let mut settings = self.settings.clone();
+        for manifest in self.plugins.iter().map(|p| p.manifest()) {
+            if let Some(values) = settings.plugins.get_mut(&manifest.id) {
+                values.retain(|id, _| !manifest.settings.iter().any(|s| s.id == *id && s.kind.is_password()));
+            }
+        }
+        settings.plugins.retain(|_, values| !values.is_empty());
+        settings
     }
 
     pub(crate) fn command_spec(&self, key: &str) -> Option<CommandSpec> {
@@ -428,7 +454,8 @@ impl Launcher {
             if manifest.settings.is_empty() {
                 continue;
             }
-            let (values, wrong) = plugin_values(&manifest.settings, self.settings.plugins.get(&manifest.id));
+            let (mut values, wrong) = plugin_values(&manifest.settings, self.settings.plugins.get(&manifest.id));
+            self.add_passwords(&manifest, &mut values);
             problems.extend(wrong.into_iter().map(|w| format!("{}: {w}", manifest.name)));
             if self.delivered_settings.get(&manifest.id) != Some(&values) {
                 self.plugins[plugin].settings_changed(&values);

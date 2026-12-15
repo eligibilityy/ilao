@@ -2,7 +2,7 @@
 import type { DropdownOption } from "../../../packages/api/src/bindings/DropdownOption";
 import type { Colors } from "./Colors";
 
-export type ControlKind = { "type": "switch", on: boolean, disabled: boolean, } | { "type": "text", title: string, value: string, placeholder: string | null, } | { "type": "hotkey", value: string | null, dimmed: boolean, } | { "type": "dropdown", title: string, options: Array<DropdownOption>, value: string, } | { "type": "button", title: string, } | { "type": "theme", file: string | null, current: boolean, 
+export type ControlKind = { "type": "switch", on: boolean, disabled: boolean, } | { "type": "text", title: string, value: string, placeholder: string | null, } | { "type": "password", title: string, set: boolean, placeholder: string | null, } | { "type": "hotkey", value: string | null, dimmed: boolean, } | { "type": "dropdown", title: string, options: Array<DropdownOption>, value: string, } | { "type": "button", title: string, } | { "type": "theme", file: string | null, current: boolean, 
 /**
  * The colors to preview it in: the Theme's own, or Light's then Dark's for Follow Windows.
  */

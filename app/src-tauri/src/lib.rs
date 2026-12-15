@@ -3,6 +3,7 @@ mod delivery;
 mod frecency_file;
 mod image_files;
 mod log_file;
+mod passwords_file;
 mod plugins_folder;
 mod settings_file;
 mod setup_file;
@@ -239,6 +240,12 @@ fn apply(app: &AppHandle, effect: Effect) {
         Effect::SaveSettings { text } => {
             if let Err(e) = settings_file::save(&shell.settings_file, &text) {
                 log::warn!("could not save {}: {e}", shell.settings_file.display());
+            }
+        }
+        Effect::SavePassword { plugin, setting, password } => {
+            let path = shell.app_data.join(passwords_file::FILE_NAME);
+            if let Err(e) = passwords_file::save(&path, &plugin, &setting, password.as_ref()) {
+                log::warn!("could not save {}: {e}", path.display());
             }
         }
         Effect::OpenFolder { folder } => {
@@ -759,6 +766,7 @@ fn follow_settings(app: &AppHandle, folder: &std::path::Path) {
     if let Err(e) = settings_file::set_up(folder) {
         log::warn!("could not set up {}: {e}", folder.display());
     }
+    dispatch(app, Input::Passwords(passwords_file::read(&folder.join(passwords_file::FILE_NAME))));
     let path = folder.join(settings_file::FILE_NAME);
     dispatch(app, settings_file::read(&path));
     let handle = app.clone();

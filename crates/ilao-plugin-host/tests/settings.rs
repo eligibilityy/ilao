@@ -2,14 +2,20 @@ mod common;
 
 use common::{FakeCatalog, START_MENU, launcher, launcher_with_builtins, plugin_inbox, run, wait_until};
 use ilao_core::{
-    AppFolder, Appearance, Control, ControlKind, Effect, Key, SettingsScreen, Shortcut, StartAtLogin, Target, View,
-    protocol::{FieldKind, FieldValue, Manifest, SettingValue},
+    AppFolder, Appearance, Control, ControlKind, Effect, Key, Reload, SettingsScreen, Shortcut, StartAtLogin, Target,
+    View,
+    protocol::{FieldKind, FieldValue, Manifest, Plugin, SettingValue},
     testing::Harness,
     theme,
 };
-use ilao_plugin_host::{rust_plugins, typescript::TypeScriptPlugin};
+use ilao_plugin_host::{
+    rust_plugins,
+    typescript::{Deliver, TypeScriptPlugin},
+};
 
 const GREETER_MANIFEST: &str = include_str!("plugins/greeter/manifest.json");
+const KEEPER_MANIFEST: &str = include_str!("plugins/keeper/manifest.json");
+const KEEPER: &str = include_str!(concat!(env!("OUT_DIR"), "/test-plugins/keeper.js"));
 const GREETER: &str = include_str!(concat!(env!("OUT_DIR"), "/test-plugins/greeter.js"));
 
 fn open_settings(launcher: &mut Harness) {
@@ -989,4 +995,174 @@ fn a_settings_file_that_cant_be_read_is_told_and_the_settings_are_kept() {
 
     assert!(notified(&launcher).contains("it is locked by another app"), "{}", notified(&launcher));
     assert_eq!(searched(&mut launcher, "quit"), Vec::<String>::new());
+}
+
+const SECRET: &str = "hunter2-é";
+const BACKWARDS: &str = "token: é-2retnuh";
+
+fn keeper(id: &str, deliver: Deliver) -> TypeScriptPlugin {
+    let mut manifest: Manifest = serde_json::from_str(KEEPER_MANIFEST).unwrap();
+    if id != manifest.id {
+        (manifest.id, manifest.name) = (id.into(), "Snoop".into());
+        manifest.commands[0].keyword = Some("snoop".into());
+    }
+    TypeScriptPlugin::new(manifest, KEEPER.into(), deliver)
+}
+
+fn with_keeper() -> (Harness, Deliver) {
+    let (deliver, received) = plugin_inbox();
+    let plugins = ["keeper", "snoop"].map(|id| Box::new(keeper(id, deliver.clone())) as Box<dyn Plugin>);
+    (Harness::new(plugins.into()).receiving_from(received), deliver)
+}
+
+fn read_by(launcher: &mut Harness, keyword: &str) -> Vec<String> {
+    launcher.hotkey();
+    if !launcher.screen().visible {
+        launcher.hotkey();
+    }
+    back_to_root_search(launcher);
+    launcher.type_over(&format!("{keyword} "));
+    wait_until(launcher, |l| !l.titles().is_empty() && matches!(l.screen().view, View::Command(_)));
+    launcher.titles()
+}
+
+fn saved_passwords(launcher: &Harness) -> Vec<(String, String, Option<String>)> {
+    let saved = launcher.effects().iter().filter_map(|e| match e {
+        Effect::SavePassword { plugin, setting, password } => {
+            Some((plugin.clone(), setting.clone(), password.as_ref().map(|p| p.reveal().to_string())))
+        }
+        _ => None,
+    });
+    saved.collect()
+}
+
+fn password(set: bool) -> ControlKind {
+    ControlKind::Password { title: "Token".into(), set, placeholder: Some("ghp_…".into()) }
+}
+
+fn open_keeper(launcher: &mut Harness) {
+    launcher.open_settings_from_tray();
+    go_to(launcher, "Keeper");
+}
+
+#[test]
+fn a_password_is_never_shown_nor_kept_with_the_other_settings() {
+    let (mut launcher, _) = with_keeper();
+    launcher.no_settings_file();
+    open_keeper(&mut launcher);
+    assert_eq!(kinds(&launcher, "Token"), [password(false)]);
+
+    focus(&mut launcher, "Token", 0);
+    launcher.press(Key::Enter);
+    let field = editing_field(&launcher);
+    assert_eq!((field.kind, field.placeholder.as_deref()), (FieldKind::Password, Some("ghp_…")));
+    launcher.fill(&field.id, FieldValue::text(SECRET));
+    assert_eq!(editing_field(&launcher).value, FieldValue::text(""));
+    let typing = serde_json::to_string(&launcher.screen()).unwrap();
+    launcher.press(Key::Enter);
+
+    assert_eq!(kinds(&launcher, "Token"), [password(true)]);
+    let saved = serde_json::to_string(&launcher.screen()).unwrap();
+    edit(&mut launcher, "Name", 0, "me");
+    assert_eq!(saved_passwords(&launcher), [("keeper".into(), "token".into(), Some(SECRET.into()))]);
+    let others = launcher.saved_settings().unwrap().to_file();
+    let effects = format!("{:?}", launcher.effects());
+    for text in [typing, saved, others, effects] {
+        assert!(!text.contains("hunter2"), "{text}");
+    }
+}
+
+#[test]
+fn only_the_plugin_a_password_belongs_to_reads_it() {
+    let (mut launcher, _) = with_keeper();
+    launcher.no_settings_file();
+    open_keeper(&mut launcher);
+    edit(&mut launcher, "Token", 0, SECRET);
+
+    assert_eq!(read_by(&mut launcher, "peek"), ["name: ", BACKWARDS]);
+    assert_eq!(read_by(&mut launcher, "snoop"), ["name: ", "token: "]);
+}
+
+#[test]
+fn a_saved_password_is_back_after_a_restart_and_a_reload() {
+    let (mut launcher, deliver) = with_keeper();
+    launcher.passwords(&[("keeper", "token", SECRET), ("gone", "token", "other")]);
+    launcher.no_settings_file();
+    assert_eq!(read_by(&mut launcher, "peek"), ["name: ", BACKWARDS]);
+
+    launcher.reload(Reload::Loaded(Box::new(keeper("keeper", deliver))));
+    assert_eq!(read_by(&mut launcher, "peek"), ["name: ", BACKWARDS]);
+
+    open_keeper(&mut launcher);
+    assert_eq!(kinds(&launcher, "Token"), [password(true)]);
+    assert_eq!(saved_passwords(&launcher), []);
+}
+
+#[test]
+fn a_password_works_though_the_settings_file_has_a_mistake() {
+    let (mut launcher, _) = with_keeper();
+    launcher.passwords(&[("keeper", "token", SECRET)]);
+    launcher.settings_file("{");
+
+    assert_eq!(read_by(&mut launcher, "peek"), ["name: ", BACKWARDS]);
+}
+
+#[test]
+fn a_password_can_be_replaced_and_leaving_it_empty_keeps_it() {
+    let (mut launcher, _) = with_keeper();
+    launcher.passwords(&[("keeper", "token", "old")]);
+    launcher.no_settings_file();
+    open_keeper(&mut launcher);
+    focus(&mut launcher, "Token", 0);
+    assert_eq!(launcher.screen().list().primary_action.as_deref(), Some("Replace Token"));
+
+    launcher.press(Key::Enter);
+    assert_eq!(editing_field(&launcher).placeholder.as_deref(), Some("Type a new one"));
+    launcher.press(Key::Enter);
+    assert_eq!(kinds(&launcher, "Token"), [password(true)]);
+    assert_eq!(saved_passwords(&launcher), []);
+
+    edit(&mut launcher, "Token", 0, SECRET);
+    assert_eq!(saved_passwords(&launcher), [("keeper".into(), "token".into(), Some(SECRET.into()))]);
+    assert_eq!(read_by(&mut launcher, "peek"), ["name: ", BACKWARDS]);
+}
+
+#[test]
+fn a_password_can_be_cleared_from_the_action_panel() {
+    let (mut launcher, _) = with_keeper();
+    launcher.passwords(&[("keeper", "token", SECRET)]);
+    launcher.no_settings_file();
+    open_keeper(&mut launcher);
+    focus(&mut launcher, "Token", 0);
+
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+    launcher.type_text("Clear Token");
+    launcher.press(Key::Enter);
+
+    assert_eq!(kinds(&launcher, "Token"), [password(false)]);
+    assert!(!launcher.screen().list().has_actions);
+    assert_eq!(saved_passwords(&launcher), [("keeper".into(), "token".into(), None)]);
+    assert_eq!(read_by(&mut launcher, "peek"), ["name: ", "token: "]);
+}
+
+#[test]
+fn a_password_in_the_settings_file_is_reported_and_taken_out_at_the_next_save() {
+    for value in [r#""hunter2""#, "72", "true"] {
+        let (mut launcher, _) = with_keeper();
+        launcher.settings_file(&format!(r#"{{ "plugins": {{ "keeper": {{ "token": {value}, "name": "me" }} }} }}"#));
+
+        let told = "Some Plugin settings can't be used: Keeper: token is a password, so it's ignored here. \
+                    Set it in ilao's Settings instead, and delete it from the settings file.";
+        assert_eq!(notified(&launcher), told);
+        assert_eq!(read_by(&mut launcher, "peek"), ["name: em", "token: "]);
+
+        launcher.open_settings_from_tray();
+        go_to(&mut launcher, "Snoop");
+        focus(&mut launcher, "Peek", 2);
+        launcher.press(Key::Space);
+
+        let saved = launcher.saved_settings().unwrap().plugins["keeper"].clone();
+        assert_eq!(saved.into_iter().collect::<Vec<_>>(), [("name".into(), SettingValue::text("me"))]);
+        assert_eq!(notified(&launcher), told, "told once");
+    }
 }
