@@ -13,7 +13,7 @@ import light from "../../../crates/ilao-core/themes/light.json";
 import { calculate, convert } from "./calculate";
 import { emit } from "./tauri-event";
 
-type Item = { row: ResultRow; verb: string; done: Toast; opens?: () => Page; run?: () => void };
+type Item = { row: ResultRow; plugin?: string; verb: string; done: Toast; opens?: () => Page; run?: () => void };
 type Listing = { items: Item[]; sections: Section[] };
 type Page = { title: string | null; columns?: number; list: (query: string) => Listing };
 type Panel = { filter: string; selected: number };
@@ -63,7 +63,15 @@ function matches(item: Item, query: string): number {
   if (item.row.keyword === q) return 4;
   if (title.startsWith(q)) return 3;
   if (item.row.keyword?.startsWith(q) || title.split(/\s+/).some((w) => w.startsWith(q))) return 2;
+  if (item.plugin && namedAfterPlugin(q, item.plugin.toLowerCase(), title)) return 1.5;
   return title.includes(q) ? 1 : 0;
+}
+
+function namedAfterPlugin(query: string, plugin: string, title: string): boolean {
+  const words = query.split(/\s+/).filter(Boolean);
+  const startsIn = (text: string, word: string) => text.split(/\s+/).some((w) => w.startsWith(word));
+  const ofPlugin = (word: string) => word.length >= 3 && startsIn(plugin, word);
+  return words.some(ofPlugin) && words.every((word) => ofPlugin(word) || startsIn(title, word));
 }
 
 function search(items: Item[], query: string): Item[] {
@@ -142,6 +150,7 @@ function command(
 ): Item {
   return {
     row: row(id, title, icon, { source, keyword }),
+    plugin: source,
     verb: then.opens ? "Open Command" : "Run Command",
     done: then.done ?? done(title),
     ...then,

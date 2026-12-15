@@ -16,6 +16,7 @@ enum Step {
     StartOfRememberedQuery,
     Initials,
     WordStart,
+    PluginName,
     Fuzzy,
 }
 
@@ -31,8 +32,11 @@ pub(crate) fn rank(query: &str, results: Vec<RootResult>, frecency: &Frecency, n
     let mut scored: Vec<(Step, f64, RootResult)> = results
         .into_iter()
         .filter_map(|r| {
-            let score = best_score(&pattern, &mut matcher, &mut buf, &r.row.title, &r.search_terms)?;
+            let by_plugin = is_command(&r) && named_after_plugin(&typed, &r.row.subtitle, &r.row.title);
+            let score = best_score(&pattern, &mut matcher, &mut buf, &r.row.title, &r.search_terms);
+            let score = if by_plugin { score.unwrap_or_default() } else { score? };
             let step = step_of(&typed, &squashed, &r.row.title, &r.search_terms, frecency.queries(&r.row.id, now));
+            let step = if by_plugin { step.min(Step::PluginName) } else { step };
             if step == Step::Fuzzy
                 && !closely_matches(&pattern, &mut matcher, &mut buf, &typed, &r.row.title, &r.search_terms)
             {
@@ -94,6 +98,14 @@ fn step_of(typed: &str, squashed: &str, title: &str, terms: &[String], remembere
     } else {
         Step::Fuzzy
     }
+}
+
+const FEWEST_LETTERS_OF_A_PLUGIN: usize = 3;
+
+fn named_after_plugin(typed: &str, plugin: &str, title: &str) -> bool {
+    let of_plugin = |word: &str| word.chars().count() >= FEWEST_LETTERS_OF_A_PLUGIN && starts_a_word(plugin, word);
+    typed.split_whitespace().any(of_plugin)
+        && typed.split_whitespace().all(|word| of_plugin(word) || starts_a_word(title, word))
 }
 
 fn is_word_start(previous: Option<char>, c: char) -> bool {

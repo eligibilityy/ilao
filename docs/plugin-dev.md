@@ -9,6 +9,8 @@ Give the Plugin and each of its Commands a `description`: one short sentence say
 "commands": [{ "id": "search-snippets", "title": "Search Snippets", "description": "Lists your Snippets, to paste one or add your own." }]
 ```
 
+Typing the Plugin's `name` in Root Search lists its Commands, so their titles needn't repeat it: "My Issues", not "GitHub Issues". Three letters of one of its words are enough, and part of a title narrows them, such as "github iss".
+
 ## The dev command
 
 With ilao running, in the Plugin's folder:

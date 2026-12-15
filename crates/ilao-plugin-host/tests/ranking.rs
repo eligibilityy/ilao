@@ -189,3 +189,44 @@ fn a_capital_inside_a_word_starts_a_word() {
 
     assert_eq!(search(&mut launcher, "shell"), ["PowerShell", "Seashell Lamp"]);
 }
+
+fn with_github(apps: &[&str]) -> Harness {
+    let mut plugins = rust_plugins(Box::new(FakeCatalog::with(apps)));
+    plugins.push(Box::new(Commands("GitHub", &["My Issues", "Create Issue", "My Repositories"])));
+    Harness::new(plugins)
+}
+
+#[test]
+fn a_plugins_name_finds_its_commands_below_titles_that_match() {
+    let mut launcher = with_github(&["GitHub Desktop"]);
+
+    for query in ["github", "GIT", "hub"] {
+        let found = ["GitHub Desktop", "My Issues", "Create Issue", "My Repositories"];
+        assert_eq!(search(&mut launcher, query), found, "{query}");
+    }
+}
+
+#[test]
+fn a_plugins_name_and_part_of_a_title_find_that_command() {
+    let mut launcher = with_github(&[]);
+
+    assert_eq!(search(&mut launcher, "github iss"), ["My Issues", "Create Issue"]);
+    assert_eq!(search(&mut launcher, "repo github"), ["My Repositories"]);
+    assert_eq!(search(&mut launcher, "github nothing"), [] as [String; 0]);
+}
+
+#[test]
+fn fewer_than_three_letters_of_a_plugins_name_find_nothing() {
+    let mut launcher = with_github(&[]);
+
+    let found = search(&mut launcher, "gi");
+    assert!(!found.iter().any(|title| title == "My Issues"), "{found:?}");
+}
+
+#[test]
+fn a_command_picked_by_its_plugins_name_comes_first_the_next_time() {
+    let mut launcher = with_github(&["GitHub Desktop"]);
+    pick(&mut launcher, "github", "My Repositories");
+
+    assert_eq!(search(&mut launcher, "github")[0], "My Repositories");
+}
