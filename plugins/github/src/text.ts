@@ -1,6 +1,10 @@
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const FENCED = /^((`{3,}|~{3,})[^\n]*\n[\s\S]*?^\2[`~]*[ \t]*$)/m;
-const COMMENT = /<!--[\s\S]*?-->/g;
+const FENCED =
+  /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(?<fence>`{3,}|~{3,})[^`\n]*\n(?:[\s\S]*?^[ \t>]*\k<fence>[`~]*[ \t]*$|[\s\S]*)/;
+const INLINE_CODE = /(?<!`)(?<ticks>`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\k<ticks>(?!`)/;
+const COMMENT = /<!--[\s\S]*?-->/;
+const LINE_END = /(?<=\S)[ \t]*\n/;
+const PARTS = new RegExp([FENCED, INLINE_CODE, COMMENT, LINE_END].map(({ source }) => source).join("|"), "gm");
 
 function dayOf(time: number): number {
   return new Date(time).setHours(12, 0, 0, 0);
@@ -24,14 +28,14 @@ export function matches(text: string, words: string[]): boolean {
   return words.every((word) => lower.includes(word));
 }
 
-function proseAsMarkdown(text: string): string {
-  return text.replace(COMMENT, "").replace(/(\S)[ \t]*\n/g, "$1  \n");
+export function escaped(text: string): string {
+  return text.replace(/[\\`*_[\]<>~#&|]/g, "\\$&");
 }
 
 export function asMarkdown(text: string): string {
-  const parts = text.replace(/\r\n/g, "\n").split(FENCED);
-  return parts
-    .map((part, i) => (i % 3 === 0 ? proseAsMarkdown(part) : i % 3 === 1 ? part : ""))
-    .join("")
-    .trim();
+  const shown = text.replace(/\r\n/g, "\n").replace(PARTS, (part) => {
+    if (part.startsWith("<!--")) return "";
+    return part.trim() ? part : "  \n";
+  });
+  return shown.trim();
 }

@@ -559,3 +559,130 @@ fn creating_an_issue_with_a_refused_token_and_nothing_saved_leads_to_the_setting
 
     assert_eq!(empty_title(&launcher).as_deref(), Some("GitHub doesn't accept your token"));
 }
+
+fn shown_text(test: &str, title: &str, body: &str) -> String {
+    let mut answer: serde_json::Value = serde_json::from_str(&one("")).unwrap();
+    answer["items"][0]["title"] = title.into();
+    answer["items"][0]["body"] = body.into();
+    let network = FakeNetwork::answering(MY_ISSUES, 200, &answer.to_string());
+    let (_data, mut launcher) = launcher(test, &network);
+    open(&mut launcher, "issues");
+    act(&mut launcher, "Show Text");
+    launcher.screen().list().detail.clone().unwrap().markdown
+}
+
+#[test]
+fn only_real_comments_are_taken_out_of_the_text() {
+    for (body, shown) in [
+        ("- step\n  ```\n  <!-- kept -->\n  ```", "- step  \n  ```\n  <!-- kept -->\n  ```"),
+        ("use `<!--` and `-->` here", "use `<!--` and `-->` here"),
+        ("a<!--\n```\nhidden\n```\n-->b", "ab"),
+        ("```\nnever closed <!-- x -->", "```\nnever closed <!-- x -->"),
+    ] {
+        assert_eq!(shown_text("comments", "T", body), format!("# T\n\n{shown}"));
+    }
+}
+
+#[test]
+fn a_title_is_shown_as_written() {
+    assert_eq!(shown_text("title", "Fix __init__ <b>", "x"), "# Fix \\_\\_init\\_\\_ \\<b\\>\n\nx");
+}
+
+#[test]
+fn a_label_without_a_colour_still_shows() {
+    let body = one("Broken").replace(r#""labels": []"#, r#""labels": [{ "name": "odd", "color": null }]"#);
+    let network = FakeNetwork::answering(MY_ISSUES, 200, &body);
+    let (_data, mut launcher) = launcher("label", &network);
+
+    open(&mut launcher, "issues");
+
+    let first = launcher.screen().list().results[0].accessories[0].clone();
+    assert_eq!(first, Accessory::Tag { text: "odd".into(), color: None });
+}
+
+#[test]
+fn pages_still_to_come_are_asked_for_with_the_token_the_first_was() {
+    let names: Vec<String> = (0..100).map(|i| format!("ada/r{i}")).collect();
+    let first: Vec<&str> = names.iter().map(String::as_str).collect();
+    let network = FakeNetwork::answering(REPOSITORIES, 200, &repositories(&first));
+    network.answer(MORE_REPOSITORIES, 200, "[]");
+    network.hold(REPOSITORIES);
+    let (app_data, mut launcher) = launcher("switched", &network);
+    open(&mut launcher, "repos");
+    network.wait_for_request_to(REPOSITORIES);
+
+    launcher.passwords(&[("github", "token", "ghp_other")]);
+    launcher.settings_file("{}");
+    network.release(REPOSITORIES);
+    launcher.settle();
+
+    let state = network.state();
+    assert_eq!(state.sent.len(), 2);
+    assert!(state.sent.iter().all(|r| r.headers.iter().any(|(_, value)| value == "Bearer ghp_secret")));
+    drop(state);
+    assert!(!app_data.folder("plugin-cache").join("github").join("cache.json").exists());
+}
+
+#[test]
+fn a_form_being_written_stays_when_no_repository_takes_issues_any_more() {
+    let network = FakeNetwork::answering(REPOSITORIES, 200, &repositories(&["ada/engine"]));
+    let (_data, mut launcher) = launcher("gone", &network);
+    open_create_issue(&mut launcher);
+    launcher.press(Key::Escape);
+
+    network.answer(REPOSITORIES, 200, "[]");
+    network.hold(REPOSITORIES);
+    open_create_issue(&mut launcher);
+    launcher.fill("title", FieldValue::text("Broken"));
+    network.release(REPOSITORIES);
+    launcher.settle();
+
+    assert_eq!(field_values(&launcher)[1], FieldValue::text("Broken"));
+}
+
+#[test]
+fn without_an_answer_the_issue_may_have_been_created() {
+    let network = FakeNetwork::answering(REPOSITORIES, 200, &repositories(&["ada/engine"]));
+    network.fail(NEW_ISSUE, "it took longer than 10 s");
+    let (_data, mut launcher) = launcher("no-answer", &network);
+    open_create_issue(&mut launcher);
+    launcher.fill("title", FieldValue::text("Broken"));
+
+    submit(&mut launcher);
+
+    let said = "It may have been created, so look before trying again: it took longer than 10 s";
+    assert_eq!(toast(&launcher), Some((ToastKind::Problem, "GitHub didn't answer".into(), said.into())));
+}
+
+#[test]
+fn the_form_leads_to_the_tokens_setting() {
+    let network = FakeNetwork::answering(REPOSITORIES, 200, &repositories(&["ada/engine"]));
+    let (_data, mut launcher) = launcher("form-settings", &network);
+    open_create_issue(&mut launcher);
+
+    act(&mut launcher, "Open Settings");
+
+    let settings = launcher.screen().list().settings.clone().expect("Settings");
+    assert_eq!(settings.sidebar[settings.category].title, "GitHub");
+}
+
+#[test]
+fn an_older_answer_never_replaces_a_newer_one() {
+    let network = FakeNetwork::answering(MY_PULLS, 200, TWO_PULLS);
+    network.answer_in_turn(MY_PULLS, &[(400, &one("Older")), (0, &one("Newer"))]);
+    let (_data, mut launcher) = launcher("older", &network);
+    open(&mut launcher, "prs");
+    launcher.press(Key::Escape);
+    open(&mut launcher, "prs");
+    wait_until(&mut launcher, |l| l.titles() == ["Newer"]);
+
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    launcher.settle();
+    launcher.press(Key::Escape);
+    network.hold(MY_PULLS);
+    open(&mut launcher, "prs");
+
+    assert_eq!(launcher.titles(), ["Newer"]);
+    network.release(MY_PULLS);
+    launcher.settle();
+}

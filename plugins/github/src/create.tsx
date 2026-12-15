@@ -1,7 +1,7 @@
 import { Action, ActionPanel, Form, type FormValues, List, showToast, useState } from "@ilao/api";
-import { type Issue, type Repository, TokenRefused, createIssue } from "./github.ts";
-import { Reading } from "./issues.tsx";
-import { Nothing } from "./nothing.tsx";
+import { type Issue, NoAnswer, type Repository, TokenRefused, createIssue } from "./github.ts";
+import { EmptyView, OpenSettings } from "./empty.tsx";
+import { IssueDetail, nameOf } from "./issues.tsx";
 import { useRepositories } from "./repositories.tsx";
 
 function reasonOf(problem: unknown): string {
@@ -10,15 +10,16 @@ function reasonOf(problem: unknown): string {
 }
 
 function IssueForm({
+  atFirst,
   repositories,
   refused,
   onCreated,
 }: {
+  atFirst: Repository[];
   repositories: Repository[];
   refused?: TokenRefused;
   onCreated: (issue: Issue) => void;
 }) {
-  const [atFirst] = useState(repositories);
   const [error, setError] = useState<string>();
   const [creating, setCreating] = useState(false);
   const now = new Set(repositories.map(({ name }) => name));
@@ -35,12 +36,15 @@ function IssueForm({
       const issue = await createIssue(String(repository), trimmed, String(text));
       toast.style = "done";
       toast.title = "Issue created";
-      toast.message = `${issue.repository} #${issue.number}`;
+      toast.message = nameOf(issue);
       onCreated(issue);
     } catch (problem) {
       toast.style = "problem";
-      toast.title = "Couldn't create the issue";
-      toast.message = reasonOf(problem);
+      const unsure = problem instanceof NoAnswer;
+      toast.title = unsure ? "GitHub didn't answer" : "Couldn't create the issue";
+      toast.message = unsure
+        ? `It may have been created, so look before trying again: ${problem.message}`
+        : reasonOf(problem);
     }
     setCreating(false);
   };
@@ -51,6 +55,7 @@ function IssueForm({
       actions={
         <ActionPanel>
           <Action.SubmitForm title="Create Issue" onSubmit={create} />
+          <OpenSettings />
         </ActionPanel>
       }
     >
@@ -74,14 +79,16 @@ export function CreateIssue() {
   const { data = [], problem, tryAgain } = useRepositories();
   const [created, setCreated] = useState<Issue>();
   const repositories = data.filter(({ archived, hasIssues }) => hasIssues && !archived);
-  if (created) return <Reading issue={created} />;
-  if (repositories.length > 0) {
+  const [atFirst, setAtFirst] = useState<Repository[]>();
+  if (!atFirst && repositories.length > 0) setAtFirst(repositories);
+  if (created) return <IssueDetail issue={created} />;
+  if (atFirst) {
     const refused = problem instanceof TokenRefused ? problem : undefined;
-    return <IssueForm repositories={repositories} refused={refused} onCreated={setCreated} />;
+    return <IssueForm atFirst={atFirst} repositories={repositories} refused={refused} onCreated={setCreated} />;
   }
   return (
     <List searchBarPlaceholder="Loading your repositories…">
-      <Nothing problem={problem} tryAgain={tryAgain} title="None of your repositories take issues" />
+      <EmptyView problem={problem} tryAgain={tryAgain} title="None of your repositories take issues" />
     </List>
   );
 }

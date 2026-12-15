@@ -2,7 +2,7 @@ import { fetch, settings } from "@ilao/api";
 
 export interface Label {
   name: string;
-  color: string;
+  color?: string;
 }
 
 export interface Issue {
@@ -35,6 +35,7 @@ export interface Repository {
 }
 
 export type Kind = "pr" | "issue";
+export type Relation = "author" | "assignee" | "mentions" | "review-requested";
 
 interface IssueAnswer {
   number: number;
@@ -43,7 +44,7 @@ interface IssueAnswer {
   repository_url: string;
   user: { login: string } | null;
   body: string | null;
-  labels: Label[];
+  labels: { name: string; color: string | null }[];
   comments: number;
   draft?: boolean;
   updated_at: string;
@@ -64,6 +65,7 @@ const API = "https://api.github.com";
 const AT_MOST = 50;
 const PAGE = 100;
 const MOST_PAGES = 10;
+export const MOST_REPOSITORIES = PAGE * MOST_PAGES;
 
 export class TokenRefused extends Error {
   constructor() {
@@ -71,7 +73,9 @@ export class TokenRefused extends Error {
   }
 }
 
-export function token(): string {
+export class NoAnswer extends Error {}
+
+export function currentToken(): string {
   return settings<{ token: string }>().token.trim();
 }
 
@@ -84,17 +88,19 @@ async function reasonIn(response: { status: number; json<T>(): Promise<T> }): Pr
   }
 }
 
-async function ask<T>(path: string, post?: object): Promise<T> {
-  if (!/^[!-~]+$/.test(token())) throw new TokenRefused();
+async function ask<T>(token: string, path: string, post?: object): Promise<T> {
+  if (!/^[!-~]+$/.test(token)) throw new TokenRefused();
   const response = await fetch(API + path, {
     method: post ? "POST" : "GET",
     headers: {
       Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${token()}`,
+      Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
       "X-GitHub-Api-Version": "2022-11-28",
     },
     body: post && JSON.stringify(post),
+  }).catch((problem: Error) => {
+    throw new NoAnswer(problem.message);
   });
   if (response.status === 401) throw new TokenRefused();
   if (!response.ok) throw new Error(await reasonIn(response));
@@ -109,17 +115,17 @@ function issueFrom(answer: IssueAnswer): Issue {
     repository: answer.repository_url.slice(`${API}/repos/`.length),
     author: answer.user?.login ?? "ghost",
     body: answer.body ?? "",
-    labels: answer.labels.map(({ name, color }) => ({ name, color })),
+    labels: answer.labels.map(({ name, color }) => ({ name, color: color ? `#${color}` : undefined })),
     comments: answer.comments,
     draft: answer.draft ?? false,
     updated: Date.parse(answer.updated_at),
   };
 }
 
-export async function findOpen(kind: Kind, relation: string): Promise<Found> {
+export async function findOpen(token: string, kind: Kind, relation: Relation): Promise<Found> {
   const query = encodeURIComponent(`is:open is:${kind} archived:false ${relation}:@me`);
   const path = `/search/issues?q=${query}&sort=updated&order=desc&per_page=${AT_MOST}`;
-  const { total_count, items } = await ask<{ total_count: number; items: IssueAnswer[] }>(path);
+  const { total_count, items } = await ask<{ total_count: number; items: IssueAnswer[] }>(token, path);
   return { total: total_count, issues: items.map(issueFrom) };
 }
 
@@ -136,10 +142,10 @@ function repositoryFrom(answer: RepositoryAnswer): Repository {
   };
 }
 
-export async function allRepositories(): Promise<Repository[]> {
+export async function allRepositories(token: string): Promise<Repository[]> {
   const all = new Map<string, Repository>();
   for (let page = 1; page <= MOST_PAGES; page++) {
-    const answers = await ask<RepositoryAnswer[]>(`/user/repos?sort=pushed&per_page=${PAGE}&page=${page}`);
+    const answers = await ask<RepositoryAnswer[]>(token, `/user/repos?sort=pushed&per_page=${PAGE}&page=${page}`);
     for (const answer of answers) all.set(answer.full_name, repositoryFrom(answer));
     if (answers.length < PAGE) break;
   }
@@ -147,5 +153,5 @@ export async function allRepositories(): Promise<Repository[]> {
 }
 
 export async function createIssue(repository: string, title: string, body: string): Promise<Issue> {
-  return issueFrom(await ask<IssueAnswer>(`/repos/${repository}/issues`, { title, body }));
+  return issueFrom(await ask<IssueAnswer>(currentToken(), `/repos/${repository}/issues`, { title, body }));
 }

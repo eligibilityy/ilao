@@ -197,6 +197,7 @@ pub struct NetworkState {
     pub sent: Vec<HttpRequest>,
     pub delay: std::time::Duration,
     held: Vec<String>,
+    in_turn: Vec<(String, std::time::Duration, String)>,
 }
 
 impl FakeNetwork {
@@ -215,6 +216,11 @@ impl FakeNetwork {
     pub fn fail(&self, url: &str, problem: &str) {
         self.state().responses.retain(|(u, _)| u != url);
         self.state().responses.push((url.into(), Err(problem.into())));
+    }
+
+    pub fn answer_in_turn(&self, url: &str, answers: &[(u64, &str)]) {
+        let after = |ms: &u64| std::time::Duration::from_millis(*ms);
+        self.state().in_turn.extend(answers.iter().map(|(ms, body)| (url.into(), after(ms), body.to_string())));
     }
 
     pub fn hold(&self, url: &str) {
@@ -253,6 +259,15 @@ impl FakeNetwork {
 impl Network for FakeNetwork {
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
         self.state().sent.push(request.clone());
+        let in_turn = {
+            let mut state = self.state();
+            let at = state.in_turn.iter().position(|(url, ..)| *url == request.url);
+            at.map(|at| state.in_turn.remove(at))
+        };
+        if let Some((_, after, body)) = in_turn {
+            std::thread::sleep(after);
+            return Ok(HttpResponse { status: 200, body });
+        }
         let delay = self.state().delay;
         std::thread::sleep(delay);
         self.wait_while(|state| state.held.contains(&request.url));

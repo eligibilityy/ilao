@@ -1,19 +1,20 @@
 import { type Accessory, Action, ActionPanel, Detail, List, useState } from "@ilao/api";
-import { type Issue, type Kind, TokenRefused, findOpen } from "./github.ts";
-import { Nothing, symbol } from "./nothing.tsx";
-import { useSaved } from "./saved.ts";
-import { asMarkdown, matches, whenTitle, wordsOf } from "./text.ts";
+import { type Issue, type Kind, type Relation, findOpen } from "./github.ts";
+import { EmptyView } from "./empty.tsx";
+import { symbol } from "./icons.ts";
+import { toShow, useSaved } from "./saved.ts";
+import { asMarkdown, escaped, matches, whenTitle, wordsOf } from "./text.ts";
 
 const OPEN = "#1a7f37";
 const DRAFT = "#6e7781";
 
-interface Listed {
+interface ListOptions {
   kind: Kind;
   many: string;
-  relations: { value: string; title: string }[];
+  relations: { value: Relation; title: string }[];
 }
 
-const PULL_REQUESTS: Listed = {
+const PULL_REQUESTS: ListOptions = {
   kind: "pr",
   many: "pull requests",
   relations: [
@@ -23,7 +24,7 @@ const PULL_REQUESTS: Listed = {
   ],
 };
 
-const ISSUES: Listed = {
+const ISSUES: ListOptions = {
   kind: "issue",
   many: "issues",
   relations: [
@@ -33,7 +34,7 @@ const ISSUES: Listed = {
   ],
 };
 
-const nameOf = (issue: Issue) => `${issue.repository} #${issue.number}`;
+export const nameOf = (issue: Issue) => `${issue.repository} #${issue.number}`;
 
 function CopyLink({ issue }: { issue: Issue }) {
   return (
@@ -46,11 +47,11 @@ function CopyLink({ issue }: { issue: Issue }) {
   );
 }
 
-export function Reading({ issue }: { issue: Issue }) {
+export function IssueDetail({ issue }: { issue: Issue }) {
   return (
     <Detail
       title={nameOf(issue)}
-      markdown={`# ${issue.title}\n\n${asMarkdown(issue.body) || "*No text*"}`}
+      markdown={`# ${escaped(issue.title)}\n\n${asMarkdown(issue.body) || "*No text*"}`}
       metadata={[
         { label: "Where", text: nameOf(issue) },
         { label: "Opened by", text: issue.author },
@@ -71,7 +72,7 @@ export function Reading({ issue }: { issue: Issue }) {
 }
 
 function accessories(issue: Issue): Accessory[] {
-  const labels = issue.labels.map(({ name, color }): Accessory => ({ type: "tag", text: name, color: `#${color}` }));
+  const labels = issue.labels.map(({ name, color }): Accessory => ({ type: "tag", text: name, color }));
   return [
     ...(issue.draft ? [{ type: "tag", text: "Draft" } as const] : []),
     ...labels.slice(0, 2),
@@ -83,33 +84,32 @@ function searched(issue: Issue): string {
   return [issue.title, nameOf(issue), ...issue.labels.map(({ name }) => name)].join(" ");
 }
 
-function Issues({ kind, many, relations }: Listed) {
-  const [relation, setRelation] = useState<string>();
+function Issues({ kind, many, relations }: ListOptions) {
+  const [relation, setRelation] = useState<Relation>();
   const [search, setSearch] = useState("");
-  const { data, problem, tryAgain } = useSaved(relation && `${kind}:${relation}`, () => findOpen(kind, relation!));
+  const saved = useSaved(relation && `${kind}:${relation}`, (token) => findOpen(token, kind, relation!));
+  const { data, problem } = toShow(saved);
   const words = wordsOf(search);
-  const refused = problem instanceof TokenRefused;
-  const issues = refused ? [] : (data?.issues ?? []);
   const leftOut = data !== undefined && data.total > data.issues.length;
   return (
     <List
       onSearchTextChange={setSearch}
       searchBarPlaceholder={`Search ${many}…`}
       searchBarAccessory={
-        <List.Dropdown storeValue onChange={setRelation}>
+        <List.Dropdown storeValue onChange={(value) => setRelation(value as Relation)}>
           {relations.map(({ value, title }) => (
             <List.Dropdown.Item key={value} value={value} title={title} />
           ))}
         </List.Dropdown>
       }
     >
-      <Nothing
-        problem={refused || !data ? problem : undefined}
-        tryAgain={tryAgain}
+      <EmptyView
+        problem={problem}
+        tryAgain={saved.tryAgain}
         title={words.length > 0 ? `No ${many} found` : `No open ${many}`}
       />
       <List.Section title={leftOut ? `Latest ${data.issues.length} of ${data.total}` : undefined}>
-        {issues
+        {data?.issues
           .filter((issue) => matches(searched(issue), words))
           .map((issue) => (
             <List.Item
@@ -121,7 +121,7 @@ function Issues({ kind, many, relations }: Listed) {
               actions={
                 <ActionPanel>
                   <Action.OpenInBrowser url={issue.url} />
-                  <Action.Push title="Show Text" icon={symbol("text")} target={<Reading issue={issue} />} />
+                  <Action.Push title="Show Text" icon={symbol("text")} target={<IssueDetail issue={issue} />} />
                   <CopyLink issue={issue} />
                 </ActionPanel>
               }

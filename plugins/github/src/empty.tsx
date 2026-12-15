@@ -1,9 +1,12 @@
-import { Action, ActionPanel, type Icon, List, type Symbol, openSettings } from "@ilao/api";
+import { Action, ActionPanel, List, openSettings } from "@ilao/api";
 import { TokenRefused } from "./github.ts";
+import { symbol } from "./icons.ts";
 
-export const symbol = (name: Symbol, color?: string): Icon => ({ type: "symbol", symbol: name, color });
+export function OpenSettings() {
+  return <Action title="Open Settings" icon={symbol("settings")} onAction={openSettings} />;
+}
 
-export function Nothing({ problem, tryAgain, title }: { problem?: Error; tryAgain: () => void; title: string }) {
+export function EmptyView({ problem, tryAgain, title }: { problem?: Error; tryAgain: () => void; title: string }) {
   if (problem instanceof TokenRefused) {
     return (
       <List.EmptyView
@@ -12,7 +15,7 @@ export function Nothing({ problem, tryAgain, title }: { problem?: Error; tryAgai
         icon={symbol("lock")}
         actions={
           <ActionPanel>
-            <Action title="Open Settings" icon={symbol("settings")} onAction={openSettings} />
+            <OpenSettings />
           </ActionPanel>
         }
       />
