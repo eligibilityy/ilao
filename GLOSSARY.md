@@ -84,6 +84,10 @@ _Avoid_: Template, text expansion, macro
 A small message that floats near the bottom of the screen for a moment after the launcher hides, confirming what a **Command** did, such as "Copied to Clipboard".
 _Avoid_: Toast (that is shown inside the launcher), notification, popup
 
+**Toast**:
+A small message inside the launcher saying that something is under way, is done or went wrong, such as "Creating issue…".
+_Avoid_: HUD (that shows after the launcher hides), notification, alert
+
 **Countdown Timer**:
 A countdown the user starts with `timer 5m tea`, which tells them with a Windows notification when it ends. Running ones show above **Favorites** when the launcher opens.
 _Avoid_: Timer on its own in code (the **Launcher Core**'s `Timer` is the **Shell**'s clock for deadlines and alarms), alarm, stopwatch
@@ -103,6 +107,10 @@ _Avoid_: Context menu, action menu
 **Theme**:
 A set of design tokens, plus a choice among named layout variants, that restyles every **View**.
 _Avoid_: Skin, style
+
+**Store**:
+Where the user finds **Plugins** and **Themes** made by others and installs them, without leaving the launcher.
+_Avoid_: Marketplace, gallery, registry
 
 **Settings**:
 The **Views** inside the launcher where the user changes the launcher's **Hotkey**, the **Theme**, which **Plugins** and **Commands** are on, **Keywords**, **Commands**' **Hotkeys** and each **Plugin**'s own values. A sidebar of categories (General, Themes, each **Plugin**, Advanced, About) sits beside the selected category's page, whose controls save as they change (ADR-0010).
