@@ -28,6 +28,8 @@ pub trait Plugin: Send {
         ViewAnswer::Now(ViewSpec::default())
     }
 
+    fn dropdown_changed(&mut self, _value: &str) {}
+
     fn close_view(&mut self, _still_open: usize) {}
 
     fn clipboard_changed(&mut self, _copied: &Copied, _at: Timestamp) {}
@@ -94,6 +96,9 @@ pub struct ViewSpec {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub placeholder: Option<String>,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub dropdown: Option<DropdownSpec>,
     /// Replaces the Command's title above the View, such as "Create Snippet" for a Form.
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
@@ -111,6 +116,26 @@ impl ViewSpec {
     pub fn searched(results: Vec<ResultSpec>) -> Self {
         Self { results, ..Self::default() }
     }
+}
+
+/// A dropdown beside the search box. The Plugin is told of each choice, and draws its View again.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct DropdownSpec {
+    pub items: Vec<DropdownItemSpec>,
+    /// The chosen item's value.
+    pub value: String,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct DropdownItemSpec {
+    pub value: String,
+    pub title: String,
+    /// The heading drawn above the item wherever it differs from the one before.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub section: Option<String>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
@@ -339,8 +364,8 @@ pub struct ActionSpec {
     #[cfg_attr(test, ts(optional))]
     pub icon: Option<Icon>,
     /// Ignored on the first Action; the second runs with it as well as with Ctrl+Enter. The
-    /// launcher keeps Ctrl+K and the text-editing chords (Ctrl with A, C, V, X, Y, Z, Backspace,
-    /// Delete, arrows, Home, End, and Ctrl+Shift+Z) for itself.
+    /// launcher keeps Ctrl+K, Ctrl+P and the text-editing chords (Ctrl with A, C, V, X, Y, Z,
+    /// Backspace, Delete, arrows, Home, End, and Ctrl+Shift+Z) for itself.
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub shortcut: Option<Shortcut>,

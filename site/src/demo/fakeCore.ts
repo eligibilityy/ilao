@@ -329,6 +329,7 @@ export function screen(): ScreenModel {
     noResults: items.length === 0 && query !== "",
     empty: null,
     placeholder: null,
+    dropdown: null,
     sections,
     selected: items.length ? selected : null,
     primaryAction: current?.verb ?? null,

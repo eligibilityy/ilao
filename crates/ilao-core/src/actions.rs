@@ -3,6 +3,7 @@ use std::time::Duration;
 use crate::{
     ActionPanel, ActionRow, Effect, Input, Key, Launcher, PRIMARY, RootResult, SECONDARY, Shortcut, Source, Target,
     Timer, Toast,
+    dropdown::dropdown_shortcut,
     favorites::is_launchers_own,
     protocol::{
         ActionRun, Answer, ClipboardContent, CommandRun, Confirmation, PluginFailure, Ranking, Request, RunId,
@@ -71,6 +72,13 @@ impl Launcher {
     pub(crate) fn shortcut_pressed(&mut self, shortcut: &Shortcut) -> Vec<Effect> {
         if *shortcut == action_panel_shortcut() {
             return self.toggle_action_panel();
+        }
+        if *shortcut == dropdown_shortcut() {
+            self.toggle_dropdown();
+            return vec![];
+        }
+        if self.dropdown_open() && *shortcut != settings_shortcut() {
+            return vec![];
         }
         if *shortcut == settings_shortcut() && !self.in_settings() {
             let typed_for = self.results.get(self.selected).filter(|_| !self.query.is_empty());
@@ -145,6 +153,7 @@ impl Launcher {
         if self.action_panel.take().is_some() {
             return vec![];
         }
+        self.close_dropdown();
         if let Some(result) = self.acted_on().filter(|r| !r.actions.is_empty()) {
             self.action_panel = Some(OpenActionPanel { result, filter: String::new(), selected: 0 });
         }
@@ -175,7 +184,7 @@ impl Launcher {
                     PRIMARY => Some(self.primary_shortcut()),
                     SECONDARY if in_form => None,
                     SECONDARY => Some(Shortcut::ctrl("Enter")),
-                    _ => a.shortcut.clone(),
+                    _ => a.shortcut.clone().filter(|s| *s != action_panel_shortcut() && *s != dropdown_shortcut()),
                 },
             })
             .collect();

@@ -29,7 +29,7 @@ export function ResultList({
       {list.results.map((r, i) => {
         return (
           <Fragment key={r.id}>
-            <SectionHeading list={list} at={i} />
+            <SectionHeading sections={list.sections} at={i} />
             <Row
               row={r}
               selected={i === list.selected}

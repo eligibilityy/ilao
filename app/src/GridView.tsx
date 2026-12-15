@@ -21,7 +21,7 @@ export function GridView({
     <div ref={ref} className="grid" style={{ gridTemplateColumns: `repeat(${Math.max(1, columns)}, minmax(0, 1fr))` }}>
       {list.results.map((r, i) => (
         <Fragment key={r.id}>
-          <SectionHeading list={list} at={i} />
+          <SectionHeading sections={list.sections} at={i} />
           <div
             className={i === list.selected ? "cell selected" : "cell"}
             aria-label={r.title}

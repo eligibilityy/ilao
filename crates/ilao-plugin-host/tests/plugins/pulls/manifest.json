@@ -1,0 +1,15 @@
+{
+  "id": "pulls",
+  "name": "Pulls",
+  "apiVersion": 1,
+  "commands": [
+    { "id": "pulls", "title": "Show Pulls", "mode": "view", "keyword": "pulls" },
+    { "id": "plain", "title": "Show Plain", "mode": "view", "keyword": "plain" },
+    { "id": "repos", "title": "Show Repos", "mode": "view", "keyword": "repos" },
+    { "id": "forks", "title": "Show Forks", "mode": "view", "keyword": "forks" },
+    { "id": "stored", "title": "Show Stored", "mode": "view", "keyword": "stored" },
+    { "id": "refusing", "title": "Show Refusing", "mode": "view", "keyword": "refusing" },
+    { "id": "broken", "title": "Show Broken", "mode": "view", "keyword": "broken" }
+  ],
+  "permissions": ["clipboard-write"]
+}

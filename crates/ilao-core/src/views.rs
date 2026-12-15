@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use crate::{
     CommandView, Effect, Form, Key, Launcher, Layout, RootResult, Section, Source, Timer, Toast, View,
     actions::BUSY_AFTER,
+    dropdown::ViewDropdown,
     form::FormState,
     protocol::{
         CommandMode, CommandSpec, FieldKind, FieldValue, PluginFailure, QueryId, ResultSpec, ViewAnswer, ViewQuery,
@@ -24,6 +25,7 @@ pub(crate) struct OpenView {
     may_find_more: bool,
     empty: Option<RootResult>,
     placeholder: Option<String>,
+    pub(crate) dropdown: Option<ViewDropdown>,
     layout: Layout,
     form: Option<FormState>,
     pub(crate) settings: Option<SettingsState>,
@@ -44,6 +46,7 @@ impl OpenView {
     fn clear(&mut self) {
         self.list.clear();
         self.empty = None;
+        self.dropdown = None;
         (self.filtering, self.loading, self.may_find_more, self.answered) = (false, false, true, None);
     }
 }
@@ -105,6 +108,7 @@ impl Launcher {
         pushed: Option<u32>,
     ) -> Vec<Effect> {
         self.cancel_pending();
+        self.close_dropdown();
         let selected_id = self.results.get(self.selected).map(|r| r.row.id.clone());
         let beneath = Beneath { query: beneath_query, selected_id };
         self.views.push(OpenView {
@@ -119,6 +123,7 @@ impl Launcher {
             may_find_more: true,
             empty: None,
             placeholder: None,
+            dropdown: None,
             layout: Layout::default(),
             form: None,
             settings: None,
@@ -246,7 +251,8 @@ impl Launcher {
         let results = self.view_results(plugin, list.results);
         let empty = list.empty.and_then(|empty| self.view_results(plugin, vec![empty]).pop());
         let view = self.views.last_mut().expect("an open View");
-        let again = view.answered == Some(query) || std::mem::take(&mut view.returned_to);
+        let chose = view.dropdown.as_ref().zip(list.dropdown.as_ref()).is_some_and(|(b, now)| b.value() != now.value);
+        let again = (view.answered == Some(query) || std::mem::take(&mut view.returned_to)) && !chose;
         let (selected_index, selected_id) = (self.selected, self.results.get(self.selected).map(|r| r.row.id.clone()));
         let selected_id = selected_id.filter(|_| again);
         view.answered = Some(query);
@@ -255,6 +261,7 @@ impl Launcher {
         view.may_find_more = view.loading || self.query.is_empty();
         view.empty = empty;
         view.placeholder = list.placeholder;
+        view.dropdown = ViewDropdown::redrawn(view.dropdown.take(), list.dropdown);
         view.layout = list.layout;
         view.list = results;
         if let Some(title) = list.title {
@@ -441,9 +448,7 @@ impl Launcher {
         }
         match self.views.last() {
             Some(view) if self.results.iter().chain(&view.list).any(|r| r.section.is_some()) => {
-                let each = section_of_each(&self.results);
-                let starts = (0..each.len()).filter(|&at| at == 0 || each[at] != each[at - 1]);
-                starts.map(|at| Section::new(section_title(&self.results[at]), at)).collect()
+                headings(self.results.iter().map(section_title))
             }
             Some(view) if matches!(view.layout, Layout::Grid { .. }) => vec![],
             Some(view) => vec![Section::new(&view.title, 0)],
@@ -459,6 +464,12 @@ impl Launcher {
             None => View::RootSearch(list),
         }
     }
+}
+
+pub(crate) fn headings<'a>(titles: impl Iterator<Item = &'a str>) -> Vec<Section> {
+    let mut above = None;
+    let starts = titles.enumerate().filter(|&(_, title)| above.replace(title) != Some(title));
+    starts.map(|(at, title)| Section::new(title, at)).collect()
 }
 
 fn section_title(result: &RootResult) -> &str {

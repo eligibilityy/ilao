@@ -192,7 +192,7 @@ impl Launcher {
                 self.choose_setup_theme(if *key == Key::Left { at.saturating_sub(1) } else { at + 1 })
             }
             Input::Clicked(Target::Result(at)) if step == SetupStep::Preferences => self.choose_setup_theme(*at),
-            Input::QueryChanged(_) | Input::ActionFilterChanged(_) | Input::FieldChanged { .. } => vec![],
+            input if input.is_typing() || matches!(input, Input::FieldChanged { .. }) => vec![],
             input if input.is_key() || input.is_click() => vec![],
             _ => return None,
         })

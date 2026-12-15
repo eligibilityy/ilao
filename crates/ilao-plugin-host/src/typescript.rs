@@ -73,6 +73,7 @@ enum Job {
     Command(CommandRun),
     Action(ActionRun),
     View { query: QueryId, command_id: String, text: String, pushed: Vec<u32> },
+    DropdownChanged(String),
     CloseView { still_open: usize },
     Settings(String),
     Fetched { id: u32, answer: Result<HttpResponse, String> },
@@ -192,6 +193,10 @@ impl Plugin for TypeScriptPlugin {
         let (command_id, text) = (query.command_id.clone(), query.text.clone());
         self.send(Job::View { query: query.id, command_id, text, pushed: query.pushed.clone() });
         ViewAnswer::Later
+    }
+
+    fn dropdown_changed(&mut self, value: &str) {
+        self.send(Job::DropdownChanged(value.into()));
     }
 
     fn close_view(&mut self, still_open: usize) {
@@ -472,6 +477,7 @@ impl Worker {
                         self.draw_view(query, command_id, text, pushed);
                     }
                 }
+                Job::DropdownChanged(value) => self.dropdown_changed(value),
                 Job::CloseView { still_open } => self.close_view(still_open),
             }
         }
@@ -524,7 +530,7 @@ impl Worker {
             if opening {
                 let commands: Object = definition.get("commands")?;
                 let component: Value = commands.get(command_id.as_str())?;
-                view_host(&definition, "open")?.call((component, text))
+                view_host(&definition, "open")?.call((component, text, command_id))
             } else {
                 view_host(&definition, "search")?.call((text, pushed))
             }
@@ -589,6 +595,21 @@ impl Worker {
         let plugin = self.manifest.id.clone();
         log::warn!("Plugin {plugin} failed to show its View: {failure:?}");
         (self.deliver)(Input::ViewFailed { plugin, query: view.query, failure });
+    }
+
+    fn dropdown_changed(&mut self, value: String) {
+        if self.view.is_none() {
+            return;
+        }
+        let turn = self.turn(Owner::View { level: None }, true, |_, definition| {
+            view_host(&definition, "dropdownChanged")?.call((value,))
+        });
+        let Some(turn) = turn else { return };
+        let failed = turn.value.as_ref().err().cloned();
+        self.redraw(turn);
+        if let Some(failure) = failed {
+            self.redraw_failed(failure);
+        }
     }
 
     fn close_view(&mut self, still_open: usize) {

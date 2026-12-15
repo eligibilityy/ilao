@@ -1,6 +1,8 @@
 /// <reference path="./host.d.ts" />
 import type { ActionSpec } from "./bindings/ActionSpec";
 import type { Confirmation } from "./bindings/Confirmation";
+import type { DropdownItemSpec } from "./bindings/DropdownItemSpec";
+import type { DropdownSpec } from "./bindings/DropdownSpec";
 import type { FieldKind } from "./bindings/FieldKind";
 import type { FieldSpec } from "./bindings/FieldSpec";
 import type { FieldValue } from "./bindings/FieldValue";
@@ -26,6 +28,7 @@ type Drawn =
   | "empty-view"
   | "form"
   | "field"
+  | "dropdown"
   | "dropdown-item"
   | "action-panel"
   | "action";
@@ -43,6 +46,37 @@ interface LoadingProps {
 interface SearchProps {
   /** Shown in the search box until something is typed, such as "Search issues…". Without it, the Command's title is. */
   searchBarPlaceholder?: string;
+  /** A `List.Dropdown` or `Grid.Dropdown`, drawn beside the search box. */
+  searchBarAccessory?: Node;
+}
+
+export interface FilterDropdownProps {
+  children?: Node;
+  /** The value chosen at first. Without it, the first Item's. */
+  defaultValue?: string;
+  /** The value that shows as chosen, for a Plugin that keeps it in its own state. Set it from `onChange`. */
+  value?: string;
+  /** Called with each value the user chooses, and once as the View opens with the one it starts with, unless `value` is it already. */
+  onChange?: (value: string) => void;
+  /** Keeps the choice across restarts, one for each Command. It wins over `value` and `defaultValue` as the View opens. */
+  storeValue?: boolean;
+}
+
+export interface FilterDropdownItemProps {
+  value: string;
+  title: string;
+}
+
+type FilterDropdown = Component<FilterDropdownProps> & {
+  Item: Component<FilterDropdownItemProps>;
+  Section: Component<SectionProps>;
+};
+
+function filterDropdown(): FilterDropdown {
+  return Object.assign(drawn<FilterDropdownProps>("dropdown"), {
+    Item: drawn<FilterDropdownItemProps>("dropdown-item"),
+    Section: drawn<SectionProps>("section"),
+  });
 }
 
 export interface SectionProps {
@@ -88,11 +122,14 @@ export interface DetailProps {
 export const List: Component<ListProps> & {
   Item: Component<ListItemProps> & { Detail: Component<DetailProps> };
   Section: Component<SectionProps>;
+  /** Narrows the Items, as the List's `searchBarAccessory`. Ctrl+P opens it. */
+  Dropdown: FilterDropdown;
   /** Shown when the List has no Items and isn't loading. Put it inside the List, beside its Items. */
   EmptyView: Component<EmptyViewProps>;
 } = Object.assign(drawn<ListProps>("list"), {
   Item: Object.assign(drawn<ListItemProps>("list-item"), { Detail: drawn<DetailProps>("item-detail") }),
   Section: drawn<SectionProps>("section"),
+  Dropdown: filterDropdown(),
   EmptyView: drawn<EmptyViewProps>("empty-view"),
 });
 
@@ -117,11 +154,14 @@ export interface GridItemProps {
 export const Grid: Component<GridProps> & {
   Item: Component<GridItemProps>;
   Section: Component<SectionProps>;
+  /** Narrows the Items, as the Grid's `searchBarAccessory`. Ctrl+P opens it. */
+  Dropdown: FilterDropdown;
   /** Shown when the Grid has no Items and isn't loading. Put it inside the Grid, beside its Items. */
   EmptyView: Component<EmptyViewProps>;
 } = Object.assign(drawn<GridProps>("grid"), {
   Item: drawn<GridItemProps>("grid-item"),
   Section: drawn<SectionProps>("section"),
+  Dropdown: filterDropdown(),
   EmptyView: drawn<EmptyViewProps>("empty-view"),
 });
 
@@ -255,6 +295,7 @@ interface Rendered {
   children: Rendered[];
   actions: Rendered[];
   detail: Rendered[];
+  accessory: Rendered[];
 }
 
 interface Instance {
@@ -274,11 +315,18 @@ interface Level {
   id: number;
   root: Node;
   instances: Map<string, Instance>;
+  dropdown?: Dropdown;
+}
+
+interface Dropdown {
+  picked: string | undefined;
+  told: string | undefined;
 }
 
 let levels: Level[] = [];
 const offered = new Map<number, Node>();
 let nextLevel = 0;
+let openCommand = "";
 let instances = new Map<string, Instance>();
 let visited = new Set<string>();
 let current: Instance | undefined;
@@ -342,6 +390,7 @@ function render(node: Node, path: string): Rendered[] {
         children: render(element.props.children as Node, `${path}/${name}`),
         actions: render(element.props.actions as Node, `${path}/${name}.actions`),
         detail: render(element.props.detail as Node, `${path}/${name}.detail`),
+        accessory: render(element.props.searchBarAccessory as Node, `${path}/${name}.accessory`),
       },
     ];
   }
@@ -370,6 +419,7 @@ function keyOf(node: Node): string | undefined {
 const EMPTY: ViewSpec = { results: [], filtering: true };
 
 let searchHandler: ((text: string) => void) | undefined;
+let dropdownHandler: ((value: string) => void) | undefined;
 let handlers = new Map<string, (values?: FormValues) => void | Promise<void>>();
 let shown = "";
 
@@ -450,6 +500,7 @@ function read(tree: Rendered[]): ViewSpec {
   const view = tree.find((node) => views.includes(node.drawn));
   handlers = new Map();
   searchHandler = view?.props.onSearchTextChange as ((text: string) => void) | undefined;
+  dropdownHandler = undefined;
   if (!view) return EMPTY;
   const { isLoading: loading } = view.props as LoadingProps;
   if (view.drawn === "form") return { ...formOf(view), loading };
@@ -460,15 +511,9 @@ function read(tree: Rendered[]): ViewSpec {
     return { results: [result], filtering: false, layout: { type: "detail" }, loading };
   }
   const grid = view.drawn === "grid";
-  const items = view.children.flatMap((node) => {
-    const inSection = node.drawn === "section";
-    const section = inSection ? (node.props as SectionProps).title : undefined;
-    const nodes = inSection ? node.children : [node];
-    return nodes.filter((n) => n.drawn === (grid ? "grid-item" : "list-item")).map((item) => ({ item, section }));
-  });
+  const items = inSections<ListItemProps & Partial<GridItemProps>>(view.children, grid ? "grid-item" : "list-item");
   const seen = new Set<string>();
-  const results = items.map(({ item, section }, i): ResultSpec => {
-    const props = item.props as unknown as ListItemProps & Partial<GridItemProps>;
+  const results = items.map(({ node: item, props, section }, i): ResultSpec => {
     const id = props.id ?? item.key ?? String(i);
     if (seen.has(id))
       throw new Error(`Two List.Items or Grid.Items have the id "${id}". Give each one its own id or key.`);
@@ -485,7 +530,50 @@ function read(tree: Rendered[]): ViewSpec {
   const layout: ViewSpec["layout"] = grid
     ? { type: "grid", columns: Math.min(12, Math.max(1, Math.round((view.props as GridProps).columns ?? 5))) }
     : { type: "list", detailPane: Boolean((view.props as ListProps).isShowingDetail) };
-  return { results, filtering: !searchHandler, layout, loading, empty, placeholder };
+  const dropdown = dropdownOf(view.accessory.find((node) => node.drawn === "dropdown"));
+  return { results, filtering: !searchHandler, layout, loading, empty, placeholder, dropdown };
+}
+
+function inSections<P>(nodes: Rendered[], drawn: Drawn): { node: Rendered; props: P; section: string | undefined }[] {
+  return nodes.flatMap((node) => {
+    const inSection = node.drawn === "section";
+    const section = inSection ? (node.props as SectionProps).title : undefined;
+    const members = (inSection ? node.children : [node]).filter((member) => member.drawn === drawn);
+    return members.map((member) => ({ node: member, props: member.props as P, section }));
+  });
+}
+
+function dropdownOf(node: Rendered | undefined): DropdownSpec | undefined {
+  const level = levels[levels.length - 1];
+  if (!node) {
+    level.dropdown = undefined;
+    return undefined;
+  }
+  const { value, defaultValue, onChange, storeValue } = node.props as FilterDropdownProps;
+  const items = inSections<FilterDropdownItemProps>(node.children, "dropdown-item").map(
+    ({ props, section }): DropdownItemSpec => ({ value: props.value, title: props.title, section }),
+  );
+  if (items.length === 0) return undefined;
+  const offered = (value: string | undefined) => items.some((item) => item.value === value);
+  const key = `ilao:dropdown:${openCommand}`;
+  const dropdown = (level.dropdown ??= { picked: storeValue ? stored(key) : undefined, told: undefined });
+  const chosen = [dropdown.picked, value, defaultValue].find(offered) ?? items[0].value;
+  if (chosen !== dropdown.told) {
+    dropdown.told = chosen;
+    if (chosen !== value) effects.push(() => onChange?.(chosen));
+  }
+  dropdownHandler = (picked) => {
+    level.dropdown = { picked, told: picked };
+    dirty = true;
+    if (storeValue) __ilao.storageSet(key, JSON.stringify(picked));
+    onChange?.(picked);
+  };
+  return { items, value: value !== undefined && offered(value) ? value : chosen };
+}
+
+function stored(key: string): string | undefined {
+  const json = __ilao.storageGet(key);
+  return json === undefined ? undefined : (JSON.parse(json) as string);
 }
 
 const EMPTY_VIEW = "\nempty";
@@ -544,13 +632,15 @@ function close(stillOpen = 0): void {
   offered.clear();
   instances = new Map();
   searchHandler = undefined;
+  dropdownHandler = undefined;
   handlers = new Map();
   shown = "";
 }
 
 export const viewHost = {
-  open(component: Component<never>, text: string): string {
+  open(component: Component<never>, text: string, command: string): string {
     close();
+    openCommand = command;
     addLevel(nextLevel++, jsx(component, null));
     flush();
     if (text) search(text);
@@ -566,6 +656,9 @@ export const viewHost = {
     if (levels.length > 1 + same) flush();
     search(text);
     return flush();
+  },
+  dropdownChanged(value: string): void {
+    drawing(() => dropdownHandler?.(value));
   },
   async act(resultId: string, actionId: string, values?: string): Promise<string | null> {
     const handler = handlers.get(`${resultId}\n${actionId}`);

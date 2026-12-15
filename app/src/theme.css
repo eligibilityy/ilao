@@ -606,7 +606,8 @@ input::placeholder {
 .row-hints .hint-actions.open {
   background: color-mix(in srgb, var(--sl-selection), var(--sl-text) 8%);
 }
-.row-hints kbd {
+.row-hints kbd,
+.dropdown kbd {
   background: color-mix(in srgb, var(--sl-key-cap), var(--sl-text) 12%);
   color: var(--sl-text);
 }
@@ -715,7 +716,8 @@ kbd {
 .action.none {
   color: var(--sl-text-secondary);
 }
-.action-panel.closing {
+.action-panel.closing,
+.dropdown-panel.closing {
   pointer-events: none;
   animation: panel-out var(--sl-duration-fast) var(--sl-ease-out) forwards;
 }
@@ -734,10 +736,74 @@ kbd {
   }
 }
 
-.action-filter {
+.action-filter,
+.dropdown-filter {
   height: 38px;
   padding: 0 14px;
+}
+.action-filter {
   border-top: 1px solid var(--sl-border);
+}
+
+.dropdown {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+  height: 30px;
+  padding: 0 8px 0 12px;
+  border: 1px solid var(--sl-border);
+  border-radius: 999px;
+  background: var(--sl-surface);
+  color: var(--sl-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: default;
+  transition: background-color var(--sl-hover-out) var(--sl-ease-out);
+}
+.dropdown:hover,
+.dropdown.open {
+  background: var(--sl-selection);
+  transition-duration: var(--sl-hover-in);
+}
+.dropdown .title {
+  min-width: 0;
+}
+.dropdown .glyph,
+.dropdown-panel .glyph {
+  flex: none;
+  display: flex;
+  color: var(--sl-text-secondary);
+}
+.dropdown-panel .glyph {
+  margin-left: auto;
+}
+.dropdown .glyph svg,
+.dropdown-panel .glyph svg {
+  width: 14px;
+  height: 14px;
+}
+.dropdown-panel {
+  position: absolute;
+  top: 52px;
+  right: 16px;
+  z-index: 1;
+  width: 260px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--sl-border);
+  border-radius: 12px;
+  corner-shape: squircle;
+  background: var(--sl-surface);
+  transform-origin: top right;
+  animation: panel-in var(--sl-duration-base) var(--sl-ease-out);
+}
+.dropdown-filter {
+  border-bottom: 1px solid var(--sl-border);
+}
+.dropdown-panel .section {
+  margin: 8px 10px 4px;
 }
 
 .split {

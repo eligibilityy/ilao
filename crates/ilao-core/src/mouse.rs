@@ -30,10 +30,20 @@ impl Launcher {
                 | Target::Confirm
                 | Target::Cancel
                 | Target::Field(_)
+                | Target::Dropdown
+                | Target::DropdownOption(_)
                 | Target::Sidebar(_)
                 | Target::Control(_)
                 | Target::Back => self.close_panel_from_behind(),
             };
+        }
+        if self.dropdown_open() {
+            match target {
+                Target::DropdownOption(place) => self.choose_option(place),
+                _ => self.close_dropdown(),
+            }
+            self.panel_closed_by_click = true;
+            return vec![];
         }
         if let Some(effects) = self.settings_clicked(target) {
             return effects;
@@ -45,6 +55,10 @@ impl Launcher {
             }
             Target::PrimaryAction => self.run_acted_on(PRIMARY),
             Target::ActionsButton => self.toggle_action_panel(),
+            Target::Dropdown => {
+                self.toggle_dropdown();
+                vec![]
+            }
             Target::Field(index) => self.field_clicked(index),
             Target::Back => self.go_back(),
             _ => vec![],
@@ -57,6 +71,7 @@ impl Launcher {
             return vec![];
         }
         self.action_panel = None;
+        self.close_dropdown();
         match target {
             Target::Result(place) if place < self.results.len() => {
                 self.selected = place;

@@ -5,6 +5,7 @@ import type { ScreenModel } from "./bindings/ScreenModel";
 import { ActionPanel, Keys } from "./ActionPanel";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DetailView } from "./DetailView";
+import { DropdownButton, DropdownPanel } from "./FilterDropdown";
 import { FormView } from "./FormView";
 import { GridView } from "./GridView";
 import { Logo } from "./Logo";
@@ -100,15 +101,17 @@ export default function App() {
 
   const panelOpen = screen?.actionPanel != null;
   const editing = screen?.view.settings?.editing ?? false;
+  const dropdownOpen = screen?.view.dropdown?.list != null;
   useEffect(() => {
-    if (!panelOpen && !editing) search.current?.focus();
-  }, [panelOpen, editing]);
+    if (!panelOpen && !dropdownOpen && !editing) search.current?.focus();
+  }, [panelOpen, dropdownOpen, editing]);
 
   const openPanel = useMemo(
     () => (screen?.actionPanel ? { panel: screen.actionPanel, title: currentTitle(screen) } : null),
     [screen],
   );
   const panel = useLeaving(openPanel);
+  const options = useLeaving(screen?.view.dropdown?.list ?? null);
 
   if (!screen) return null;
   if (screen.onlyConfirmation && screen.confirmation) {
@@ -204,6 +207,7 @@ export default function App() {
             }}
           />
         )}
+        {root.dropdown && <DropdownButton dropdown={root.dropdown} send={send} />}
         <div className={screen.busy ? "loading-bar busy" : "loading-bar"} role="progressbar" aria-label="Working" />
       </header>
       {settings ? (
@@ -237,6 +241,15 @@ export default function App() {
           title={panel.shown.title}
           closing={panel.closing}
           onClosed={panel.closed}
+          send={send}
+        />
+      )}
+      {options.shown && (
+        <DropdownPanel
+          key={options.opened}
+          list={options.shown}
+          closing={options.closing}
+          onClosed={options.closed}
           send={send}
         />
       )}

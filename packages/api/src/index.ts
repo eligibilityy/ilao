@@ -25,6 +25,8 @@ export type {
   DetailProps,
   DropdownProps,
   FilePickerProps,
+  FilterDropdownItemProps,
+  FilterDropdownProps,
   FormProps,
   FormValues,
   GridItemProps,

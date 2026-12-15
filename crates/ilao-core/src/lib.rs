@@ -1,6 +1,7 @@
 mod actions;
 mod alarms;
 mod command_hotkeys;
+mod dropdown;
 mod favorites;
 mod form;
 mod frecency;
@@ -67,6 +68,7 @@ pub enum Input {
     Key(Key),
     Shortcut(Shortcut),
     ActionFilterChanged(String),
+    DropdownFilterChanged(String),
     FieldChanged {
         field: String,
         value: FieldValue,
@@ -183,6 +185,8 @@ pub enum Target {
     Action(usize),
     PrimaryAction,
     ActionsButton,
+    Dropdown,
+    DropdownOption(usize),
     Elsewhere,
     Confirm,
     Cancel,
@@ -464,6 +468,7 @@ pub struct ListView {
     /// Drawn in place of the Results when there are none.
     pub empty: Option<EmptyView>,
     pub placeholder: Option<String>,
+    pub dropdown: Option<Dropdown>,
     pub sections: Vec<Section>,
     pub selected: Option<usize>,
     pub primary_action: Option<String>,
@@ -482,6 +487,33 @@ pub struct EmptyView {
     pub title: String,
     pub description: String,
     pub icon: Option<Icon>,
+}
+
+/// What a View's Results are narrowed by, beside the search box. `title` is the chosen option's.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Dropdown {
+    pub title: String,
+    pub shortcut: Shortcut,
+    /// The options to choose from, while it is open.
+    pub list: Option<DropdownList>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DropdownList {
+    pub filter: String,
+    pub options: Vec<DropdownRow>,
+    pub sections: Vec<Section>,
+    pub selected: Option<usize>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DropdownRow {
+    pub value: String,
+    pub title: String,
+    pub chosen: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -857,8 +889,7 @@ impl Launcher {
         if input.is_key() || input.is_click() {
             self.reselect = None;
         }
-        if input.is_key() || input.is_click() || matches!(input, Input::QueryChanged(_) | Input::ActionFilterChanged(_))
-        {
+        if input.is_key() || input.is_click() || input.is_typing() {
             self.toast = None;
         }
         if let Some(effects) = self.setup_input(&input) {
@@ -873,6 +904,7 @@ impl Launcher {
             Input::Hotkey => self.show(),
             Input::QueryChanged(text) => {
                 self.action_panel = None;
+                self.close_dropdown();
                 self.abandon_run();
                 if let Some(effects) = self.open_by_keyword(&text) {
                     return effects;
@@ -886,6 +918,7 @@ impl Launcher {
                 self.search()
             }
             Input::Key(key) if self.action_panel.is_some() => self.action_panel_key(key),
+            Input::Key(key) if self.dropdown_open() => self.dropdown_key(key),
             Input::Key(key) if self.in_settings() => self.settings_key(key),
             Input::DoubleClicked(_) if panel_closed_by_click => vec![],
             Input::DoubleClicked(target) => self.double_clicked(target),
@@ -893,6 +926,10 @@ impl Launcher {
             Input::RightClicked(target) => self.right_clicked(target),
             Input::ActionFilterChanged(text) => {
                 self.filter_actions(text);
+                vec![]
+            }
+            Input::DropdownFilterChanged(text) => {
+                self.filter_options(text);
                 vec![]
             }
             Input::FieldChanged { field, value } => {
@@ -1031,6 +1068,7 @@ impl Launcher {
         self.hidden_at = Some(self.now);
         self.choosing_files = false;
         self.action_panel = None;
+        self.close_dropdown();
         self.confirming = None;
         self.toast = None;
         self.abandon_run();
@@ -1130,6 +1168,7 @@ impl Launcher {
             no_results: results.is_empty() && !self.query.is_empty() && !self.may_find_more() && empty.is_none(),
             empty,
             placeholder: self.placeholder(),
+            dropdown: self.dropdown_screen(),
             sections: self.sections(results.len()),
             results,
             selected,
@@ -1197,6 +1236,10 @@ impl Launcher {
 impl Input {
     fn is_key(&self) -> bool {
         matches!(self, Input::Key(_) | Input::Shortcut(_))
+    }
+
+    fn is_typing(&self) -> bool {
+        matches!(self, Input::QueryChanged(_) | Input::ActionFilterChanged(_) | Input::DropdownFilterChanged(_))
     }
 
     fn is_click(&self) -> bool {

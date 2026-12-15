@@ -127,6 +127,41 @@ Group the Items of a `List` or `Grid` with `List.Section` or `Grid.Section`. Whe
 </List>
 ```
 
+## The filter dropdown
+
+A `List` or `Grid` can have a dropdown beside its search box that narrows what it shows. Give `searchBarAccessory` a `List.Dropdown` (or `Grid.Dropdown`) of `List.Dropdown.Item`s, grouped with `List.Dropdown.Section` where that helps. Ctrl+P opens it. ilao only shows the choice: the Plugin filters the Items itself.
+
+```tsx
+const [state, setState] = useState("open");
+return (
+  <List
+    searchBarAccessory={
+      <List.Dropdown storeValue value={state} onChange={setState}>
+        <List.Dropdown.Item value="all" title="All Issues" />
+        <List.Dropdown.Section title="State">
+          <List.Dropdown.Item value="open" title="Open" />
+          <List.Dropdown.Item value="closed" title="Closed" />
+        </List.Dropdown.Section>
+      </List.Dropdown>
+    }
+  >
+    {issues
+      .filter((issue) => state === "all" || issue.state === state)
+      .map((issue) => (
+        <List.Item key={issue.id} title={issue.title} />
+      ))}
+  </List>
+);
+```
+
+- `onChange` runs with each value the user chooses. It also runs once as the View opens, with the value the dropdown starts with, unless `value` is that already.
+- The dropdown starts with the stored choice, then `value`, then `defaultValue`, then its first Item, whichever is offered first. If the stored choice's Item is only added later, such as once a request is answered, the dropdown changes to it then.
+- With `value`, what shows as chosen is always `value`, so set it from `onChange`. Without it, the dropdown keeps the choice itself.
+- `storeValue` keeps the choice across restarts, one for each Command, in the Plugin's `storage`.
+- It isn't drawn while it has no Items.
+
+ilao keeps Ctrl+P for itself in every View, as it does Ctrl+K: an Action whose `shortcut` asks for either doesn't get it.
+
 ## Recording a key combination
 
 `Form.HotkeyField` records a key combination instead of taking typed text: focused, it shows the chord pressed as key caps, and its value is the chord written like `Ctrl+Shift+K`. Backspace clears it; Tab, Esc and Ctrl+Enter keep their usual meaning in the Form. It only records: registering the combination with Windows is up to ilao's own Settings.
