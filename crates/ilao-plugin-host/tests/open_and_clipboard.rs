@@ -127,3 +127,15 @@ fn reading_the_clipboard_needs_its_own_permission() {
 
     assert_eq!(toast, Some(Toast::problem("Opener failed", "Error: missing Permission: clipboard-read")));
 }
+
+#[test]
+fn a_busy_clipboard_is_a_failure_rather_than_nothing() {
+    let desktop = FakeDesktop::default();
+    desktop.state().clipboard_busy = true;
+    let mut launcher = opened(&desktop, &[Permission::ClipboardRead]);
+
+    run(&mut launcher, 0, "Read Clipboard");
+
+    let busy = Toast::problem("Opener failed", "Error: the clipboard is busy with another app");
+    assert_eq!(launcher.screen().toast, Some(busy));
+}

@@ -5,7 +5,7 @@ use std::{
 };
 
 use ilao_core::{Rect, WindowChange};
-use ilao_plugin_host::{Desktop, OpenWindow};
+use ilao_plugin_host::{ClipboardBusy, Desktop, OpenWindow};
 use windows::{
     Win32::{
         Foundation::{CloseHandle, ERROR_SUCCESS, HWND, LPARAM, RECT, WPARAM},
@@ -93,7 +93,7 @@ impl Desktop for WindowsDesktop {
         (code.len() == 3).then_some(code)
     }
 
-    fn clipboard_text(&self) -> Option<String> {
+    fn clipboard_text(&self) -> Result<Option<String>, ClipboardBusy> {
         clipboard::current_text()
     }
 }

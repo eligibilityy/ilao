@@ -300,6 +300,9 @@ pub struct OpenWindow {
     pub process: Option<u32>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClipboardBusy;
+
 pub trait Desktop: Send + Sync {
     fn windows(&self) -> Vec<OpenWindow>;
     fn window_before_launcher(&self) -> Option<u64>;
@@ -307,5 +310,5 @@ pub trait Desktop: Send + Sync {
     fn work_areas(&self) -> Vec<Rect>;
     fn dark_mode(&self) -> bool;
     fn currency(&self) -> Option<String>;
-    fn clipboard_text(&self) -> Option<String>;
+    fn clipboard_text(&self) -> Result<Option<String>, ClipboardBusy>;
 }

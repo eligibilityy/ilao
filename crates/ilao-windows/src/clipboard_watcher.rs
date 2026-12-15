@@ -20,7 +20,7 @@ use windows::{
     core::{PCWSTR, w},
 };
 
-use crate::clipboard::{CF_DIB, CF_HDROP, excluded, text, while_open, with_bytes};
+use crate::clipboard::{CF_DIB, CF_HDROP, OpenedClipboard, READ_WITHIN};
 
 type OnCopy = Box<dyn Fn(Copied)>;
 
@@ -91,10 +91,14 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
 }
 
 fn read(window: HWND) -> Option<Copied> {
-    while_open(Some(window), || if excluded() { None } else { files().or_else(copied_text).or_else(image) }).flatten()
+    let clipboard = OpenedClipboard::open(Some(window), READ_WITHIN).ok()?;
+    if clipboard.excluded() {
+        return None;
+    }
+    files(&clipboard).or_else(|| text(&clipboard)).or_else(|| clipboard.with_bytes(CF_DIB, png_of_dib).flatten())
 }
 
-fn files() -> Option<Copied> {
+fn files(_: &OpenedClipboard) -> Option<Copied> {
     // SAFETY: the clipboard is open; the drop handle stays valid until it closes.
     unsafe {
         let drop = HDROP(GetClipboardData(CF_HDROP).ok()?.0);
@@ -110,12 +114,8 @@ fn files() -> Option<Copied> {
     }
 }
 
-fn copied_text() -> Option<Copied> {
-    text().filter(|text| !text.trim().is_empty()).map(|text| Copied::Text { text })
-}
-
-fn image() -> Option<Copied> {
-    with_bytes(CF_DIB, png_of_dib).flatten()
+fn text(clipboard: &OpenedClipboard) -> Option<Copied> {
+    clipboard.text().filter(|text| !text.trim().is_empty()).map(|text| Copied::Text { text })
 }
 
 fn png_of_dib(dib: &[u8]) -> Option<Copied> {

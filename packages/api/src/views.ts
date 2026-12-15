@@ -248,27 +248,25 @@ export interface ActionProps {
   onAction: () => void | Promise<void>;
 }
 
-interface ContentActionProps {
-  content: string;
+/** Each has a default title and icon. */
+interface PresetProps {
   title?: string;
   icon?: Icon;
   shortcut?: Shortcut;
 }
 
-interface OpenProps {
+interface ContentActionProps extends PresetProps {
+  content: string;
+}
+
+interface OpenProps extends PresetProps {
   /** A file, a folder, or an address with any scheme Windows handles. */
   target: string;
-  title?: string;
-  icon?: Icon;
-  shortcut?: Shortcut;
 }
 
-interface OpenInBrowserProps {
+interface OpenInBrowserProps extends PresetProps {
   /** An `http` or `https` address; with any other the Action fails. */
   url: string;
-  title?: string;
-  icon?: Icon;
-  shortcut?: Shortcut;
 }
 
 interface SubmitFormProps {

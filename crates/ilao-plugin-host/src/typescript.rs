@@ -26,7 +26,7 @@ use rquickjs::{
 };
 
 use crate::{
-    Desktop,
+    ClipboardBusy, Desktop,
     network::{HttpRequest, HttpResponse, Network, Offline},
     outbox::Outbox,
     storage::Store,
@@ -1073,6 +1073,14 @@ fn load<'js>(ctx: &Ctx<'js>, source: &str) -> rquickjs::Result<Object<'js>> {
     module.get("default")
 }
 
+fn needs(permission: Permission, given: &[Permission]) -> impl Fn(&Ctx<'_>) -> rquickjs::Result<()> + use<> {
+    let given = given.contains(&permission);
+    move |ctx| {
+        let missing = || Exception::throw_message(ctx, &format!("missing Permission: {}", permission.name()));
+        if given { Ok(()) } else { Err(missing()) }
+    }
+}
+
 fn install_api(
     ctx: &Ctx<'_>,
     permissions: &[Permission],
@@ -1083,17 +1091,11 @@ fn install_api(
     let api = Object::new(ctx.clone())?;
     let ask = |permission: Option<Permission>, make: fn(String) -> Request| {
         let asked = asked.clone();
-        let allowed = permission.is_none_or(|p| permissions.contains(&p));
+        let allowed = permission.map(|p| needs(p, permissions));
         move |ctx: Ctx<'_>, text: String| -> rquickjs::Result<()> {
-            match permission {
-                Some(p) if !allowed => {
-                    Err(Exception::throw_message(&ctx, &format!("missing Permission: {}", p.name())))
-                }
-                _ => {
-                    asked.requests.borrow_mut().push(make(text));
-                    Ok(())
-                }
-            }
+            allowed.as_ref().map_or(Ok(()), |allowed| allowed(&ctx))?;
+            asked.requests.borrow_mut().push(make(text));
+            Ok(())
         }
     };
     api.set("open", Function::new(ctx.clone(), ask(Some(Permission::Open), |target| Request::Open { target }))?)?;
@@ -1108,14 +1110,13 @@ fn install_api(
     api.set("setQuery", Function::new(ctx.clone(), ask(None, |text| Request::SetQuery { text }))?)?;
     api.set("paste", Function::new(ctx.clone(), ask(Some(Permission::Paste), |text| Request::Paste { text }))?)?;
     api.set("hud", Function::new(ctx.clone(), ask(None, |message| Request::Hud { message }))?)?;
-    let may_read_clipboard = permissions.contains(&Permission::ClipboardRead);
+    let may_read_clipboard = needs(Permission::ClipboardRead, permissions);
     api.set(
         "readClipboard",
         Function::new(ctx.clone(), move |ctx: Ctx<'_>| -> rquickjs::Result<Option<String>> {
-            if !may_read_clipboard {
-                return Err(Exception::throw_message(&ctx, "missing Permission: clipboard-read"));
-            }
-            Ok(desktop.as_ref().and_then(|d| d.clipboard_text()))
+            may_read_clipboard(&ctx)?;
+            let text = desktop.as_ref().map_or(Ok(None), |d| d.clipboard_text());
+            text.map_err(|ClipboardBusy| Exception::throw_message(&ctx, "the clipboard is busy with another app"))
         })?,
     )?;
     let (showing, changing) = (asked.clone(), asked.clone());
@@ -1133,13 +1134,11 @@ fn install_api(
             changing.toast(id, &toast, news).map_err(|e| Exception::throw_message(&ctx, &e))
         })?,
     )?;
-    let (system_asked, may_use_system) = (asked.clone(), permissions.contains(&Permission::System));
+    let (system_asked, may_use_system) = (asked.clone(), needs(Permission::System, permissions));
     api.set(
         "system",
         Function::new(ctx.clone(), move |ctx: Ctx<'_>, name: String| -> rquickjs::Result<()> {
-            if !may_use_system {
-                return Err(Exception::throw_message(&ctx, "missing Permission: system"));
-            }
+            may_use_system(&ctx)?;
             let action = serde_json::from_value(serde_json::Value::String(name.clone()))
                 .map_err(|_| Exception::throw_message(&ctx, &format!("no such system action: {name}")))?;
             system_asked.requests.borrow_mut().push(Request::System { action });
@@ -1166,13 +1165,11 @@ fn install_api(
             Function::new(ctx.clone(), move |key: String| remove.borrow_mut().remove(&key))?,
         )?;
     }
-    let (fetching, may_fetch) = (asked.clone(), permissions.contains(&Permission::Network));
+    let (fetching, may_fetch) = (asked.clone(), needs(Permission::Network, permissions));
     api.set(
         "fetch",
         Function::new(ctx.clone(), move |ctx: Ctx<'_>, request: String| -> rquickjs::Result<u32> {
-            if !may_fetch {
-                return Err(Exception::throw_message(&ctx, "missing Permission: network"));
-            }
+            may_fetch(&ctx)?;
             fetching.fetch(&request).map_err(|e| Exception::throw_message(&ctx, &e))
         })?,
     )?;

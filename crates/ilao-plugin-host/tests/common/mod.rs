@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex, mpsc};
 
 use ilao_core::{Key, protocol::Plugin, testing::Harness};
 use ilao_plugin_host::{
-    App, AppCatalog, Desktop, FileIndex, FoundFile, HttpRequest, HttpResponse, IndexUnavailable, Network, OpenWindow,
-    Rect, builtin_plugins, rust_plugins, typescript::Deliver,
+    App, AppCatalog, ClipboardBusy, Desktop, FileIndex, FoundFile, HttpRequest, HttpResponse, IndexUnavailable,
+    Network, OpenWindow, Rect, builtin_plugins, rust_plugins, typescript::Deliver,
 };
 
 #[derive(Clone, Default)]
@@ -63,6 +63,7 @@ pub struct DesktopState {
     pub work_areas: Vec<Rect>,
     pub dark: bool,
     pub clipboard: Option<String>,
+    pub clipboard_busy: bool,
 }
 
 impl FakeDesktop {
@@ -115,8 +116,8 @@ impl Desktop for FakeDesktop {
         None
     }
 
-    fn clipboard_text(&self) -> Option<String> {
-        self.state().clipboard.clone()
+    fn clipboard_text(&self) -> Result<Option<String>, ClipboardBusy> {
+        if self.state().clipboard_busy { Err(ClipboardBusy) } else { Ok(self.state().clipboard.clone()) }
     }
 }
 

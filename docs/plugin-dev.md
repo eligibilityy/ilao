@@ -214,7 +214,7 @@ The loading bar shows by itself while the open View has a request running, once 
 
 ## Reading the clipboard
 
-With the `clipboard-read` Permission, `readClipboard()` from `@ilao/api` returns the text on the clipboard now. It returns `undefined` when the clipboard holds no text, such as an image or files, and when the app that put it there asked for it to be kept out of clipboard history, as password managers do. The history itself can't be read. `copy` takes effect once the code that called it has finished, so reading straight after it still gives the old text.
+With the `clipboard-read` Permission, `readClipboard()` from `@ilao/api` returns the text on the clipboard now. It returns `undefined` when the clipboard holds no text, such as an image or files, and when the app that put it there asked for it to be kept out of clipboard history, as password managers do. It throws when another app keeps the clipboard busy for half a second, so that isn't mistaken for an empty one. The history itself can't be read. `copy` takes effect once the code that called it has finished, so reading straight after it still gives the old text.
 
 ## Toasts
 

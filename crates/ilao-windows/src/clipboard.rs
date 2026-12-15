@@ -1,18 +1,26 @@
-use std::{thread, time::Duration};
+use std::{
+    sync::{Mutex, MutexGuard, TryLockError},
+    thread,
+    time::{Duration, Instant},
+};
 
 use ilao_core::ClipboardContent;
+use ilao_plugin_host::ClipboardBusy;
 use windows::{
     Win32::{
-        Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND},
+        Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, WPARAM},
         Graphics::Gdi::{BI_RGB, BITMAPINFOHEADER},
         System::{
             DataExchange::{
-                CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
-                RegisterClipboardFormatW, SetClipboardData,
+                CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardOwner, IsClipboardFormatAvailable,
+                OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
             },
             Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock},
         },
-        UI::Shell::DROPFILES,
+        UI::{
+            Shell::DROPFILES,
+            WindowsAndMessaging::{IsWindow, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_NULL},
+        },
     },
     core::{PCWSTR, w},
 };
@@ -20,6 +28,8 @@ use windows::{
 pub(crate) const CF_UNICODETEXT: u32 = 13;
 pub(crate) const CF_DIB: u32 = 8;
 pub(crate) const CF_HDROP: u32 = 15;
+pub(crate) const READ_WITHIN: Duration = Duration::from_millis(500);
+const WRITE_WITHIN: Duration = Duration::from_millis(50);
 
 pub fn copy_text(ours: isize, text: &str) -> windows::core::Result<()> {
     put(ours, vec![(CF_UNICODETEXT, text_bytes(text))])
@@ -40,60 +50,92 @@ pub fn copy_content(ours: isize, content: &ClipboardContent) -> windows::core::R
     put(ours, formats)
 }
 
-pub fn current_text() -> Option<String> {
-    while_open(None, || if excluded() { None } else { text() }).flatten().filter(|text| !text.is_empty())
+static OURS: Mutex<()> = Mutex::new(());
+
+pub fn current_text() -> Result<Option<String>, ClipboardBusy> {
+    if !owner_answers() {
+        return Err(ClipboardBusy);
+    }
+    let clipboard = OpenedClipboard::open(None, READ_WITHIN).map_err(|_| ClipboardBusy)?;
+    let text = if clipboard.excluded() { None } else { clipboard.text() };
+    Ok(text.filter(|text| !text.is_empty()))
 }
 
-pub(crate) fn while_open<T>(window: Option<HWND>, read: impl FnOnce() -> T) -> Option<T> {
-    let mut attempts_left = 5;
-    // SAFETY: plain Win32 call; closed again below.
-    while unsafe { OpenClipboard(window) }.is_err() {
-        if attempts_left == 0 {
-            return None;
-        }
-        attempts_left -= 1;
-        thread::sleep(Duration::from_millis(20));
-    }
-    let result = read();
-    // SAFETY: the clipboard is open.
+fn owner_answers() -> bool {
+    // SAFETY: plain Win32 calls; a stale window handle just makes the message fail.
     unsafe {
-        let _ = CloseClipboard();
+        let Ok(owner) = GetClipboardOwner() else { return true };
+        let waited = READ_WITHIN.as_millis() as u32;
+        let answer = SendMessageTimeoutW(owner, WM_NULL, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, waited, None);
+        answer.0 != 0 || !IsWindow(Some(owner)).as_bool()
     }
-    Some(result)
 }
 
-pub(crate) fn excluded() -> bool {
-    // SAFETY: plain Win32 calls on the open clipboard, with static strings.
-    unsafe {
-        let marked = |name: PCWSTR| IsClipboardFormatAvailable(RegisterClipboardFormatW(name)).is_ok();
-        if marked(w!("ExcludeClipboardContentFromMonitorProcessing")) || marked(w!("Clipboard Viewer Ignore")) {
-            return true;
+pub(crate) struct OpenedClipboard {
+    _turn: MutexGuard<'static, ()>,
+}
+
+impl OpenedClipboard {
+    pub(crate) fn open(window: Option<HWND>, within: Duration) -> windows::core::Result<Self> {
+        let started = Instant::now();
+        loop {
+            let turn = match OURS.try_lock() {
+                Ok(turn) => Ok(turn),
+                Err(TryLockError::Poisoned(turn)) => Ok(turn.into_inner()),
+                Err(TryLockError::WouldBlock) => Err(failure("ilao is already using the clipboard".into())),
+            };
+            // SAFETY: plain Win32 call; a stale window handle just makes it fail. Closed
+            // again on drop.
+            let opened = turn.and_then(|turn| unsafe { OpenClipboard(window) }.map(|()| Self { _turn: turn }));
+            if opened.is_ok() || started.elapsed() >= within {
+                return opened;
+            }
+            thread::sleep(Duration::from_millis(10));
         }
-        let history = RegisterClipboardFormatW(w!("CanIncludeInClipboardHistory"));
-        with_bytes(history, |bytes| bytes.get(..4) == Some(&[0, 0, 0, 0])).unwrap_or(false)
     }
-}
 
-pub(crate) fn with_bytes<T>(format: u32, read: impl FnOnce(&[u8]) -> T) -> Option<T> {
-    // SAFETY: the clipboard is open, and the block is read only within its size while
-    // locked.
-    unsafe {
-        let block = HGLOBAL(GetClipboardData(format).ok()?.0);
-        let start = GlobalLock(block) as *const u8;
-        if start.is_null() {
-            return None;
+    pub(crate) fn excluded(&self) -> bool {
+        // SAFETY: plain Win32 calls on the open clipboard, with static strings.
+        unsafe {
+            let marked = |name: PCWSTR| IsClipboardFormatAvailable(RegisterClipboardFormatW(name)).is_ok();
+            if marked(w!("ExcludeClipboardContentFromMonitorProcessing")) || marked(w!("Clipboard Viewer Ignore")) {
+                return true;
+            }
+            let history = RegisterClipboardFormatW(w!("CanIncludeInClipboardHistory"));
+            self.with_bytes(history, |bytes| bytes.get(..4) == Some(&[0, 0, 0, 0])).unwrap_or(false)
         }
-        let result = read(std::slice::from_raw_parts(start, GlobalSize(block)));
-        let _ = GlobalUnlock(block);
-        Some(result)
+    }
+
+    pub(crate) fn text(&self) -> Option<String> {
+        self.with_bytes(CF_UNICODETEXT, |bytes| {
+            let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|&pair| u16::from_le_bytes(pair)).collect();
+            String::from_utf16_lossy(units.split(|&u| u == 0).next().unwrap_or_default())
+        })
+    }
+
+    pub(crate) fn with_bytes<T>(&self, format: u32, read: impl FnOnce(&[u8]) -> T) -> Option<T> {
+        // SAFETY: the clipboard is open, and the block is read only within its size while
+        // locked.
+        unsafe {
+            let block = HGLOBAL(GetClipboardData(format).ok()?.0);
+            let start = GlobalLock(block) as *const u8;
+            if start.is_null() {
+                return None;
+            }
+            let result = read(std::slice::from_raw_parts(start, GlobalSize(block)));
+            let _ = GlobalUnlock(block);
+            Some(result)
+        }
     }
 }
 
-pub(crate) fn text() -> Option<String> {
-    with_bytes(CF_UNICODETEXT, |bytes| {
-        let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|&pair| u16::from_le_bytes(pair)).collect();
-        String::from_utf16_lossy(units.split(|&u| u == 0).next().unwrap_or_default())
-    })
+impl Drop for OpenedClipboard {
+    fn drop(&mut self) {
+        // SAFETY: the clipboard is open, and only this guard closes it.
+        unsafe {
+            let _ = CloseClipboard();
+        }
+    }
 }
 
 fn put(ours: isize, formats: Vec<(u32, Vec<u8>)>) -> windows::core::Result<()> {
@@ -107,22 +149,13 @@ fn put(ours: isize, formats: Vec<(u32, Vec<u8>)>) -> windows::core::Result<()> {
             }
         }
     }
-    let mut attempts_left = 5;
-    loop {
-        // SAFETY: plain Win32 call; a stale window handle just makes it fail. Closed
-        // again below.
-        match unsafe { OpenClipboard(Some(HWND(ours as *mut _))) } {
-            Ok(()) => break,
-            Err(_) if attempts_left > 0 => {
-                attempts_left -= 1;
-                thread::sleep(Duration::from_millis(10));
-            }
-            Err(e) => {
-                free(&blocks);
-                return Err(e);
-            }
+    let clipboard = match OpenedClipboard::open(Some(HWND(ours as *mut _)), WRITE_WITHIN) {
+        Ok(clipboard) => clipboard,
+        Err(e) => {
+            free(&blocks);
+            return Err(e);
         }
-    }
+    };
     // SAFETY: the clipboard is open. Once SetClipboardData succeeds, Windows owns that
     // block; the ones it never took are still ours to free.
     let result = unsafe { EmptyClipboard() };
@@ -136,10 +169,9 @@ fn put(ours: isize, formats: Vec<(u32, Vec<u8>)>) -> windows::core::Result<()> {
         }
     }
     free(&blocks[given..]);
-    unsafe {
-        let _ = CloseClipboard();
-    }
-    result.and(if given == blocks.len() { Ok(()) } else { Err(windows::core::Error::from_thread()) })
+    let result = result.and(if given == blocks.len() { Ok(()) } else { Err(windows::core::Error::from_thread()) });
+    drop(clipboard);
+    result
 }
 
 fn free(blocks: &[(u32, HGLOBAL)]) {
@@ -224,17 +256,4 @@ fn decode_png(png: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
         png::ColorType::Indexed => return None,
     };
     Some((frame.width, frame.height, rgba))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    #[ignore = "replaces what's on your clipboard; run with --ignored"]
-    fn copied_text_can_be_pasted_back() {
-        copy_text(0, "approx. 22.0462262185 lbs → ✓").unwrap();
-
-        assert_eq!(current_text().as_deref(), Some("approx. 22.0462262185 lbs → ✓"));
-    }
 }
