@@ -2,27 +2,11 @@
 import { Logo } from "../../../app/src/Logo";
 import { DOWNLOAD_URL, GITHUB_URL, PLUGIN_GUIDE_URL, THEMES_URL } from "../site";
 
-const columns = [
-  {
-    title: "Product",
-    links: [
-      { label: "Features", href: "#features" },
-      { label: "Plugins", href: "#plugins" },
-      { label: "Themes", href: "#themes" },
-      { label: "Download", href: DOWNLOAD_URL },
-    ],
-  },
-  {
-    title: "Developers",
-    links: [
-      { label: "Write a Plugin", href: PLUGIN_GUIDE_URL },
-      { label: "Theme Files", href: THEMES_URL },
-    ],
-  },
-  {
-    title: "Community",
-    links: [{ label: "GitHub", href: GITHUB_URL }],
-  },
+const links = [
+  { label: "Download", href: DOWNLOAD_URL },
+  { label: "Write a Plugin", href: PLUGIN_GUIDE_URL },
+  { label: "Theme Files", href: THEMES_URL },
+  { label: "GitHub", href: GITHUB_URL },
 ];
 ---
 
@@ -30,31 +14,29 @@ const columns = [
   <div class="mark">
     <Logo className="footer-logo" />
   </div>
-  {
-    columns.map((column) => (
-      <nav class="column" aria-label={column.title}>
-        <h2>{column.title}</h2>
-        <ul>
-          {column.links.map((link) => (
-            <li>
-              <a href={link.href}>{link.label}</a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-    ))
-  }
+  <nav aria-label="Footer">
+    <ul>
+      {
+        links.map((link) => (
+          <li>
+            <a href={link.href}>{link.label}</a>
+          </li>
+        ))
+      }
+    </ul>
+  </nav>
 </footer>
 
 <style>
   .footer {
-    display: grid;
-    grid-template-columns: 1.5fr repeat(3, 1fr);
-    gap: 32px;
-    padding-block: 72px 120px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px 32px;
+    padding-block: 56px;
   }
   .mark {
-    align-self: start;
     color: var(--ink);
   }
   .mark :global(.footer-logo) {
@@ -62,36 +44,30 @@ const columns = [
     width: 36px;
     height: 36px;
   }
-  h2 {
-    margin-bottom: 14px;
-    color: var(--muted);
-    font-size: 15px;
-    font-weight: 400;
-    letter-spacing: 0;
-    line-height: 1.4;
-  }
   ul {
-    display: grid;
-    gap: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 28px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .column a {
-    color: var(--ink);
+  a {
+    color: var(--muted);
     font-size: 14px;
     transition: color 0.2s var(--ease);
   }
-  .column a:hover {
-    color: var(--muted);
+  a:hover {
+    color: var(--ink);
   }
   @media (max-width: 760px) {
-    .footer {
-      grid-template-columns: repeat(3, 1fr);
-      padding-block: 56px 80px;
+    .footer,
+    ul {
+      flex-direction: column;
+      align-items: flex-start;
     }
-    .mark {
-      grid-column: 1 / -1;
+    ul {
+      gap: 12px;
     }
   }
 </style>

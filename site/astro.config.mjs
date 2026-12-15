@@ -9,6 +9,7 @@ const shim = (/** @type {string} */ f) =>
 
 // https://astro.build/config
 export default defineConfig({
+  site: "https://ilao.yiliya.studio",
   integrations: [react()],
   vite: {
     resolve: {
