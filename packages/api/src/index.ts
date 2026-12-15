@@ -21,7 +21,18 @@ export type { Icon } from "../../../app/src/bindings/Icon";
 export type { Symbol } from "../../../app/src/bindings/Symbol";
 export type { Color } from "../../../app/src/bindings/Color";
 export type { Component, Element, Node } from "./jsx-runtime";
-export { Action, ActionPanel, Detail, Form, Grid, List, pop, push, useEffect, useState } from "./views";
+export {
+  Action,
+  ActionPanel,
+  Detail,
+  Form,
+  Grid,
+  List,
+  pop,
+  push,
+  useEffect,
+  useState,
+} from "./views";
 export type {
   ActionProps,
   CheckboxProps,
@@ -50,7 +61,10 @@ export interface Signal {
 export interface PluginDefinition {
   /** A Command whose Manifest mode is "view" is a component that renders its View. */
   commands?: Record<string, (query: string) => void | Promise<void> | Node>;
-  rootSearch?: (query: string, options: { signal: Signal }) => ResultSpec[] | Promise<ResultSpec[]>;
+  rootSearch?: (
+    query: string,
+    options: { signal: Signal },
+  ) => ResultSpec[] | Promise<ResultSpec[]>;
   runAction?: (resultId: string, actionId: string) => void | Promise<void>;
 }
 
@@ -138,7 +152,10 @@ function store(
     },
     set(key: string, value: unknown) {
       const json = JSON.stringify(value);
-      if (json === undefined) throw new TypeError(`"${key}" can only be stored as a value JSON can hold`);
+      if (json === undefined)
+        throw new TypeError(
+          `"${key}" can only be stored as a value JSON can hold`,
+        );
       set(key, json);
     },
     remove,
@@ -180,9 +197,14 @@ export interface FetchResponse {
  * answer changes its state. Waiting doesn't count against the Plugin's time limit. It can't be used
  * while the Plugin is loading, only once something of it runs.
  */
-export async function fetch(url: string, options: FetchOptions = {}): Promise<FetchResponse> {
+export async function fetch(
+  url: string,
+  options: FetchOptions = {},
+): Promise<FetchResponse> {
   const headers = Object.entries(options.headers ?? {});
-  const answer = JSON.parse(await send(JSON.stringify({ url, ...options, headers }))) as {
+  const answer = JSON.parse(
+    await send(JSON.stringify({ url, ...options, headers })),
+  ) as {
     status: number;
     body: string;
   };
