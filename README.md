@@ -9,6 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/eligibilityy/ilao/releases/latest"><strong>Download</strong></a> ·
+  <a href="https://ilao.yiliya.studio">Website</a> ·
   <a href="#running-locally">Local Development</a> ·
   <a href="./docs/plugin-dev.md">Write a Plugin</a> ·
   <a href="https://github.com/eligibilityy/ilao/issues">Report a problem</a>
