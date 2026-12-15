@@ -4,93 +4,75 @@
 
 <h1 align="center">ilao</h1>
 
+<p align="center">    ilao is a small and focused app launcher with productivity features. It helps you find and launch apps, search the
+    web, and perform actions quickly.</p>
+
 <p align="center">
-  <a href="https://github.com/eligibilityy/ilao/releases/latest">Download</a> ·
+  <a href="https://github.com/eligibilityy/ilao/releases/latest"><strong>Download</strong></a> ·
+  <a href="#running-locally">Local Development</a> ·
   <a href="./docs/plugin-dev.md">Write a Plugin</a> ·
   <a href="https://github.com/eligibilityy/ilao/issues">Report a problem</a>
 </p>
 
-ilao is a keyboard launcher for Windows.
-
-Press Alt+Space, type a few letters, and press Enter to open an app or a file. It also does sums and keeps what you copy, so you can paste it again days later.
-
-Everything ilao does comes from Plugins, and you can write your own in TypeScript.
-
-> [!IMPORTANT]
-> The installer isn't signed, so Windows may warn you about an unknown publisher. Choose **More info**, then **Run anyway**.
-
 ## Getting started
 
-You need 64-bit Windows 11. Windows 10 is untested.
+> ilao is currently for Windows only and, so far, has been used in a machine running Windows 11. Please <a href="https://github.com/eligibilityy/ilao/issues">open an Issue</a> if bugs appear, stating your OS Version and other necessary information.
 
-Download the installer from the [latest release](https://github.com/eligibilityy/ilao/releases/latest) and open it. Then open ilao from the Start menu if it isn't open yet. A short setup lets you pick a hotkey and a Theme.
+Download the installer from the [latest release](https://github.com/eligibilityy/ilao/releases/latest) and run it. If ilao doesn't open by itself, open it from the Start menu.
 
-ilao installs for your account only, so it doesn't need an administrator. It doesn't update itself. To update, download the new installer and run it. You keep your settings.
+> [!IMPORTANT]
+> The installer isn't signed, so Windows may say that it doesn't know the publisher. Click **More info**, then **Run anyway**.
 
-To find files in ilao, install [Everything](https://www.voidtools.com/), a free app that keeps an index of your files, and leave it running. The other Plugins work without it.
-
-## Using ilao
-
-ilao searches your apps, files and Commands as you type. The ones you pick most often move up the list.
-
-| Key        | What it does                                 |
-| ---------- | -------------------------------------------- |
-| Alt+Space  | Opens ilao, unless you picked another hotkey |
-| Enter      | Runs the first Action, such as Open          |
-| Ctrl+Enter | Runs the second Action                       |
-| Ctrl+K     | Shows every Action for the selected row      |
-| Esc        | Goes back, or closes ilao                    |
-
-Some Commands have a Keyword. Type the Keyword and a space to search inside that Command. For example, `clip invoice` looks for "invoice" in what you've copied.
+In order for File Search to work, you need to have [Everything](https://www.voidtools.com/) downloaded. It's a free app that keeps a list of the files on your PC. Install it and leave it running.
 
 ## Built-in Plugins
 
-Keywords are in brackets.
-
-| Plugin                            | What you can do with it                                                                                |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Apps                              | Open the apps on your PC                                                                               |
-| Appearance                        | Switch Windows between light and dark mode                                                             |
-| Bangs                             | Search a website directly, such as `!yt lofi` for YouTube                                              |
-| Calculator                        | Do sums and convert units and currencies, such as `15% of 80` or `10 kg to lb`                         |
-| Clipboard History (`clip`)        | Find what you copied and paste it again. Copies are kept for 30 days, which you can change in Settings |
-| Define (`define`)                 | Look up what an English word means                                                                     |
-| Emoji & Symbols (`e`)             | Find an emoji or symbol by name and paste it                                                           |
-| File Search (`f`)                 | Find files by name                                                                                     |
-| GitHub (`prs`, `issues`, `repos`) | See your pull requests, issues and repositories. It needs a GitHub token                               |
-| Notes (`notes`)                   | Write notes and search them                                                                            |
-| Quicklinks (`ql`)                 | Open folders, files and web pages by a name you choose                                                 |
-| Quit Apps                         | Quit one or more running apps                                                                          |
-| Reminders (`rem`)                 | Keep a to-do list                                                                                      |
-| Snippets (`snip`)                 | Save text you type often and paste it                                                                  |
-| Switch Windows (`w`)              | Switch to any open window                                                                              |
-| System                            | Lock, sleep, restart or shut down your PC, sign out, or empty the Recycle Bin                          |
-| Timers                            | Start a countdown, such as `timer 5m tea`                                                              |
-| Window Management                 | Move a window to half of the screen, the center or the next display                                    |
-| Windows Settings                  | Open a page of Windows Settings, such as Display                                                       |
+| Plugin                            | Purpose                                                                                                 |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Apps                              | Open the apps on your PC                                                                                |
+| Appearance                        | Switch Windows between light and dark mode                                                              |
+| Bangs                             | Search a website directly, such as `!yt lofi` for YouTube                                               |
+| Calculator                        | Do sums and convert units and currencies, such as `15% of 80` or `10 kg to lb`                          |
+| Clipboard History (`clip`)        | Find what you copied and paste it again. It keeps copies for 30 days, or as long as you set in Settings |
+| Define (`define`)                 | Look up what an English word means                                                                      |
+| Emoji & Symbols (`e`)             | Find an emoji or symbol by name and paste it                                                            |
+| File Search (`f`)                 | Find files by name                                                                                      |
+| GitHub (`prs`, `issues`, `repos`) | See your pull requests, issues and repositories. It needs a GitHub token                                |
+| Notes (`notes`)                   | Write notes and search them                                                                             |
+| Quicklinks (`ql`)                 | Open folders, files and web pages by a name you choose                                                  |
+| Quit Apps                         | Quit one or more running apps                                                                           |
+| Reminders (`rem`)                 | Keep a to-do list                                                                                       |
+| Snippets (`snip`)                 | Save text you type often, to paste it later                                                             |
+| Switch Windows (`w`)              | Switch to any open window                                                                               |
+| System                            | Lock, sleep, restart or shut down your PC, sign out, or empty the Recycle Bin                           |
+| Timers                            | Start a countdown, such as `timer 5m tea`                                                               |
+| Window Management                 | Move a window to half of the screen, the center or the next screen                                      |
+| Windows Settings                  | Open a page of Windows Settings, such as Display                                                        |
 
 ## Settings and Themes
 
-Type `settings` to open Settings. You can change the hotkey, give a Command its own hotkey or Keyword, and turn off Plugins you don't use.
+You can open Settings by either searching for the `Open Settings` command, or by pressing `Ctrl + ,`. There you can change the hotkey, give a Command its own hotkey or Keyword, and turn off the Plugins you don't use.
 
-ilao comes with a light and a dark Theme. A Theme is a JSON file of colors. To make your own, open the Themes Folder from Settings, copy one of the files and edit the copy. ilao updates each time you save.
+ilao comes with a light Theme and a dark Theme, which are made up of a JSON file that lists its colors.
+
+To make your own, run `Open Themes Folder`, copy one of the files and edit the copy. You'll see your changes each time you save.
 
 ## Privacy
 
-ilao has no accounts and no tracking. What you type, copy and save stays on your PC, except for what these Plugins do online:
+ilao has no accounts and doesn't track you. What you type, copy and save stays on your PC, unless you use one of these Plugins:
 
-- Calculator downloads exchange rates from [Frankfurter](https://frankfurter.dev). It doesn't send your sums.
+- Calculator downloads exchange rates from [Frankfurter](https://frankfurter.dev). Your sums aren't sent.
 - Define sends the word you look up to [dictionaryapi.dev](https://dictionaryapi.dev).
-- GitHub sends your token and your requests to GitHub. The token is encrypted on your PC.
-- Bangs opens your search in your browser, on the website you chose.
+- GitHub sends your token to GitHub with each request. Your PC stores the token encrypted.
+- Bangs open your browser and sends your search to the website you chose.
 
-A Plugin you add yourself can use the internet only if its Manifest asks for the `network` Permission.
+If you add other Plugins, they can only use the internet if their Manifest asks for the `network` Permission.
 
 ## Writing a Plugin
 
-You write Plugins in TypeScript and JSX. Your code describes a list, a grid, a form or a page of text, and ilao draws it. To make your first one, follow [Writing a Plugin](docs/plugin-dev.md).
+Plugins are written in TypeScript and JSX. You can read up on how to start [writing a Plugin](./docs/plugin-dev.md).
 
-The API is still changing, so an ilao update may break your Plugin.
+The API is still changing, so a new version of ilao may break your Plugin.
 
 ## Running locally
 
@@ -107,13 +89,15 @@ cd app
 bun run tauri dev
 ```
 
-Run the tests with `cargo test --workspace`. To make the installer, run `bun run release` in `app/`. The installer is saved in `target/release/bundle/nsis/`.
+To run the tests, use `cargo test --workspace`.
+
+To make the installer, run `bun run release` in `app/`. The executable will be in `target/release/bundle/nsis/`.
 
 ### Folders
 
-| Folder                     | What's in it                                        |
+| Folder                     | Content                                             |
 | -------------------------- | --------------------------------------------------- |
-| `app/`                     | The window, its interface and the Tauri program     |
+| `app/`                     | The launcher's window and the Tauri program         |
 | `crates/ilao-core/`        | Searching, ranking, Views and Settings              |
 | `crates/ilao-plugin-host/` | Runs Plugins, and contains the ones written in Rust |
 | `crates/ilao-windows/`     | The code that calls Windows                         |
@@ -121,14 +105,14 @@ Run the tests with `cargo test --workspace`. To make the installer, run `bun run
 | `plugins/`                 | The TypeScript Plugins that come with ilao          |
 | `site/`                    | The website                                         |
 
-[`GLOSSARY.md`](./GLOSSARY.md) defines the project's terms. [`docs/adr/`](./docs/adr) records the design decisions and the reasons for them.
+See [`GLOSSARY.md`](./GLOSSARY.md) for the words used in the project.
 
 ## Feedback
 
-Found a problem or have an idea? [Open an issue](https://github.com/eligibilityy/ilao/issues).
+Did you find a problem, or do you have an idea? [Open an issue](https://github.com/eligibilityy/ilao/issues).
 
 ## License
 
-ilao is licensed under the 3rd version of the [GNU General Public License](./LICENSE). The Plugin API in `packages/api` has the [MIT License](./packages/api/LICENSE), so you can choose any license for the Plugins you write.
+ilao is licensed under version 3 of the [GNU General Public License](./LICENSE). The Plugin API in `packages/api` is under the [MIT License](./packages/api/LICENSE), so you can choose any license for your own Plugins.
 
-It uses the [Allo typeface](https://allo.joshpuckett.me) and [Commit Mono](https://commitmono.com) (both SIL Open Font License 1.1), and [Lucide](https://lucide.dev) icons (ISC License). The installer puts the licenses of every library and font ilao uses in its `licenses` folder.
+ilao uses the [Allo](https://allo.joshpuckett.me) and [Commit Mono](https://commitmono.com) fonts, which are under the SIL Open Font License 1.1. Its icons are from [Lucide](https://lucide.dev), under the ISC License. The `licenses` folder that's installed with ilao has the license of every library and font it uses.
