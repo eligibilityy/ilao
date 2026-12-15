@@ -24,6 +24,7 @@ fn network() -> FakeNetwork {
         ("save", "saved/7"),
         ("saved/7", "the link to 7"),
         ("details", "# Details"),
+        ("token", "secret"),
     ] {
         network.answer(&site(path), 200, body);
     }
@@ -51,6 +52,16 @@ fn feed(network: &FakeNetwork, deliver: Deliver, limits: Limits) -> TypeScriptPl
     let options = Options { limits, network: network.shared(), ..Options::default() };
     let manifest: Manifest = serde_json::from_str(MANIFEST).unwrap();
     TypeScriptPlugin::with_options(manifest, SOURCE.into(), deliver, options)
+}
+
+fn launcher_searching(network: &FakeNetwork, manifest: &str, source: &str) -> Harness {
+    let (deliver, received) = plugin_inbox();
+    let options = Options { network: network.shared(), ..Options::default() };
+    let manifest: Manifest = serde_json::from_str(manifest).unwrap();
+    let plugin = TypeScriptPlugin::with_options(manifest, source.into(), deliver, options);
+    let mut launcher = Harness::new(vec![Box::new(plugin)]).receiving_from(received);
+    launcher.hotkey();
+    launcher
 }
 
 fn run_action(launcher: &mut Harness, title: &str) {
@@ -429,17 +440,152 @@ fn a_root_search_waiting_for_a_request_learns_that_the_user_typed_on() {
         };"#;
     let network = network();
     network.hold(&site("news"));
-    let (deliver, received) = plugin_inbox();
-    let options = Options { network: network.shared(), ..Options::default() };
-    let manifest: Manifest = serde_json::from_str(manifest).unwrap();
-    let mut launcher =
-        Harness::new(vec![Box::new(TypeScriptPlugin::with_options(manifest, source.into(), deliver, options))])
-            .receiving_from(received);
-    launcher.hotkey();
+    let mut launcher = launcher_searching(&network, manifest, source);
     launcher.type_text("a");
     network.wait_for_request_to(&site("news"));
 
     launcher.type_text("b");
 
     wait_for_title(&mut launcher, "Aborted: true");
+}
+
+#[test]
+fn a_plugin_turned_off_while_its_view_is_open_does_nothing_more() {
+    let network = network();
+    network.hold(&site("save"));
+    let mut launcher = launcher(&network);
+    open_feed(&mut launcher);
+    run_action(&mut launcher, "Save");
+
+    launcher.settings_file(r#"{ "disabled": ["feed"] }"#);
+    network.release(&site("save"));
+    launcher.settle();
+
+    assert_eq!(copied(&launcher), None);
+    assert!(!launcher.screen().busy);
+}
+
+#[test]
+fn a_request_of_a_closed_pushed_view_that_fails_is_not_reported_over_the_view_beneath() {
+    let network = network();
+    network.fail(&site("closing"), "there is no network");
+    network.hold(&site("closing"));
+    let mut launcher = launcher(&network);
+    open_feed(&mut launcher);
+    run_action(&mut launcher, "Open Closing");
+    wait_until(&mut launcher, |l| l.screen().list().detail.is_some());
+    network.wait_for_request_to(&site("closing"));
+
+    launcher.press(Key::Escape);
+    launcher.settle();
+    network.release(&site("closing"));
+    launcher.settle();
+
+    assert_eq!(launcher.screen().toast, None);
+    assert_eq!(launcher.titles()[0], "News: calm");
+}
+
+#[test]
+fn a_view_that_loops_is_reported_though_a_run_the_launcher_dropped_is_still_going() {
+    let limits = Limits { run: Duration::from_millis(200), ..Limits::default() };
+    let network = network();
+    network.hold(&site("save"));
+    network.hold(&site("news"));
+    let mut launcher = launcher_with_limits(&network, limits);
+    launcher.type_text("refresh feed");
+    launcher.press(Key::Enter);
+    network.wait_for_request_to(&site("save"));
+
+    launcher.type_over("looping ");
+    wait_for_title(&mut launcher, "About to loop");
+    network.release(&site("news"));
+    wait_until(&mut launcher, |l| l.screen().toast.is_some());
+
+    assert_eq!(launcher.screen().toast, Some(Toast::problem("Feed stopped", "It took longer than 200 ms.")));
+    network.release(&site("save"));
+}
+
+#[test]
+fn state_set_after_a_redraw_that_changed_nothing_is_still_drawn() {
+    let network = network();
+    network.answer(&site("hidden"), 200, "");
+    network.hold(&site("hidden"));
+    let mut launcher = launcher(&network);
+    open_feed(&mut launcher);
+    launcher.settle();
+
+    network.release(&site("hidden"));
+
+    wait_for_title(&mut launcher, "Count: 0late");
+}
+
+#[test]
+fn an_action_waiting_for_a_request_its_view_sent_still_does_what_follows() {
+    let network = network();
+    network.hold(&site("token"));
+    let mut launcher = launcher(&network);
+    open_feed(&mut launcher);
+    run_action(&mut launcher, "Copy Token");
+
+    network.release(&site("token"));
+    wait_until(&mut launcher, |l| copied(l).is_some());
+
+    assert_eq!(copied(&launcher).as_deref(), Some("secret"));
+}
+
+#[test]
+fn the_view_that_opens_is_the_one_its_own_action_pushed() {
+    let network = network();
+    network.hold(&site("details"));
+    network.hold(&site("save"));
+    let mut launcher = launcher(&network);
+    open_feed(&mut launcher);
+    run_action(&mut launcher, "Details");
+    run_action(&mut launcher, "Push Then Wait");
+    network.wait_for_request_to(&site("save"));
+
+    network.release(&site("details"));
+    launcher.settle();
+    network.release(&site("save"));
+    wait_until(&mut launcher, |l| l.screen().list().detail.is_some());
+
+    assert_eq!(launcher.screen().list().detail.clone().unwrap().markdown, "First pushed");
+}
+
+#[test]
+fn a_root_search_shows_what_it_has_while_it_goes_on_fetching() {
+    let manifest = r#"{ "id": "cached", "name": "Cached", "apiVersion": 1, "rootSearch": true,
+        "permissions": ["network"] }"#;
+    let source = r#"export default { rootSearch: () => {
+        __ilao.fetch(JSON.stringify({ url: "https://example.test/news" }));
+        return [{ id: "saved", title: "Saved last time", ranking: "fromQuery" }];
+    } };"#;
+    let network = network();
+    network.hold(&site("news"));
+    let mut launcher = launcher_searching(&network, manifest, source);
+
+    launcher.type_text("a");
+
+    wait_for_title(&mut launcher, "Saved last time");
+    network.release(&site("news"));
+}
+
+#[test]
+fn something_that_could_not_be_opened_in_the_background_is_named_by_its_result() {
+    let network = network();
+    network.hold(&site("details"));
+    let mut launcher = launcher(&network);
+    open_feed(&mut launcher);
+    run_action(&mut launcher, "Open Link");
+
+    launcher.press(Key::Escape);
+    network.release(&site("details"));
+    wait_until(&mut launcher, |l| l.effects().contains(&Effect::Open { target: "# Details".into() }));
+    launcher.open_failed("# Details");
+
+    let title = launcher.effects().iter().find_map(|e| match e {
+        Effect::Notify { title, .. } => Some(title.clone()),
+        _ => None,
+    });
+    assert!(title.as_deref().is_some_and(|t| t.starts_with("Couldn't open News")), "{title:?}");
 }

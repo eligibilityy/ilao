@@ -6,6 +6,7 @@ import {
   copy,
   definePlugin,
   fetch,
+  open,
   paste,
   push,
   useEffect,
@@ -19,14 +20,55 @@ async function read(path: string): Promise<string> {
   return response.text();
 }
 
+function Closing() {
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    (async () => {
+      try {
+        await read("closing");
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+  return <Detail markdown={loading ? "Closing" : "Closed"} />;
+}
+
+function Looping() {
+  useEffect(() => {
+    read("news").then(() => {
+      for (;;) {}
+    });
+  }, []);
+  return (
+    <List>
+      <List.Item title="About to loop" />
+    </List>
+  );
+}
+
 function Feed() {
   const [news, setNews] = useState("loading");
   const [weather, setWeather] = useState("loading");
   const [count, setCount] = useState(0);
+  const [hidden, setHidden] = useState(false);
+  const [late, setLate] = useState("");
+  const [token] = useState(() => read("token"));
   useEffect(() => {
     read("news").then(setNews);
     read("weather").then(setWeather);
+    read("hidden").then(
+      () => setHidden(true),
+      () => {},
+    );
   }, []);
+  useEffect(() => {
+    if (!hidden) return;
+    (async () => {
+      await null;
+      setLate("late");
+    })();
+  }, [hidden]);
   return (
     <List>
       {news === "busy" && <List.Item id="breaking" title="Breaking" />}
@@ -44,6 +86,16 @@ function Feed() {
               }}
             />
             <Action title="Details" onAction={async () => push(<Detail markdown={await read("details")} />)} />
+            <Action title="Open Link" onAction={async () => open(await read("details"))} />
+            <Action title="Copy Token" onAction={async () => copy(await token)} />
+            <Action title="Open Closing" onAction={() => push(<Closing />)} />
+            <Action
+              title="Push Then Wait"
+              onAction={async () => {
+                push(<Detail markdown="First pushed" />);
+                await read("save");
+              }}
+            />
             <Action
               title="Show and Copy"
               onAction={async () => {
@@ -66,7 +118,7 @@ function Feed() {
         }
       />
       <List.Item id="weather" title={`Weather: ${weather}`} />
-      <List.Item id="count" title={`Count: ${count}`} />
+      <List.Item id="count" title={`Count: ${count}${late}`} />
     </List>
   );
 }
@@ -87,4 +139,13 @@ function Find() {
   );
 }
 
-export default definePlugin({ commands: { feed: Feed, find: Find } });
+export default definePlugin({
+  commands: {
+    feed: Feed,
+    find: Find,
+    looping: Looping,
+    refresh: async () => {
+      await read("save");
+    },
+  },
+});

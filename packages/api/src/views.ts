@@ -239,7 +239,7 @@ interface Level {
 }
 
 let levels: Level[] = [];
-let pushed: Node[] = [];
+const offered = new Map<number, Node>();
 let nextLevel = 0;
 let instances = new Map<string, Instance>();
 let visited = new Set<string>();
@@ -337,9 +337,10 @@ let shown = "";
 
 /** Shows a View above the open one, such as a Form. Esc, or `pop()`, goes back to it. */
 export function push(view: Node): void {
-  if (nextLevel === 0) throw new Error("push() can only be called while a View is open");
-  pushed.push(view);
-  __ilao.pushView();
+  if (nextLevel === 0) throw new Error("push() can only be called from a View");
+  const id = nextLevel++;
+  offered.set(id, view);
+  __ilao.pushView(id);
 }
 
 /** Goes back from a View the Plugin pushed, such as after a Form is saved. */
@@ -347,8 +348,8 @@ export function pop(): void {
   __ilao.popView();
 }
 
-function addLevel(root: Node) {
-  levels.push({ id: nextLevel++, root, instances: new Map() });
+function addLevel(id: number, root: Node) {
+  levels.push({ id, root, instances: new Map() });
 }
 
 function drawing<T>(work: () => T): T {
@@ -478,7 +479,6 @@ function iconOf(content: { source: string } | Icon): Icon {
 }
 
 function close(stillOpen = 0): void {
-  pushed = [];
   while (levels.length > stillOpen) {
     const top = levels.pop();
     for (const instance of top?.instances.values() ?? []) cleanUp(instance);
@@ -487,6 +487,7 @@ function close(stillOpen = 0): void {
     flush();
     return;
   }
+  offered.clear();
   instances = new Map();
   searchHandler = undefined;
   handlers = new Map();
@@ -496,19 +497,19 @@ function close(stillOpen = 0): void {
 export const viewHost = {
   open(component: Component<never>, text: string): string {
     close();
-    addLevel(jsx(component, null));
+    addLevel(nextLevel++, jsx(component, null));
     flush();
     if (text) search(text);
     return flush();
   },
-  search(text: string, depth: number): string {
-    const opening = depth > levels.length ? pushed.slice(levels.length - depth) : [];
-    if (levels.length > depth) close(depth);
-    pushed = [];
-    if (opening.length > 0) {
-      opening.forEach(addLevel);
-      flush();
+  search(text: string, pushed: number[]): string {
+    const same = levels.slice(1).filter((level, i) => level.id === pushed[i]).length;
+    if (levels.length > 1 + same) close(1 + same);
+    for (const id of pushed.slice(same)) {
+      if (offered.has(id)) addLevel(id, offered.get(id));
+      offered.delete(id);
     }
+    if (levels.length > 1 + same) flush();
     search(text);
     return flush();
   },
@@ -517,8 +518,8 @@ export const viewHost = {
     if (handler) await handler(values === undefined ? undefined : (JSON.parse(values) as FormValues));
     return redrawn();
   },
-  rendered(): string | null {
-    return dirty ? redrawn() : null;
+  rendered(): string | null | undefined {
+    return dirty && levels.length > 0 ? redrawn() : undefined;
   },
   isOpen(level: number): boolean {
     return levels.some((open) => open.id === level);

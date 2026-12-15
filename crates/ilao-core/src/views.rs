@@ -21,7 +21,7 @@ pub(crate) struct OpenView {
     layout: Layout,
     form: Option<FormState>,
     pub(crate) settings: Option<SettingsState>,
-    pushed: bool,
+    pushed: Option<u32>,
     answered: Option<QueryId>,
     returned_to: bool,
 }
@@ -63,7 +63,7 @@ impl Launcher {
             Some((plugin, command))
         })?;
         let keyword = Some(word.to_string());
-        Some(self.open_view(plugin, command, keyword, rest.trim_start().to_string(), String::new(), false))
+        Some(self.open_view(plugin, command, keyword, rest.trim_start().to_string(), String::new(), None))
     }
 
     pub(crate) fn without_keyword(&self, text: String) -> (String, bool) {
@@ -85,7 +85,7 @@ impl Launcher {
         keyword: Option<String>,
         query: String,
         beneath_query: String,
-        pushed: bool,
+        pushed: Option<u32>,
     ) -> Vec<Effect> {
         self.cancel_pending();
         let selected_id = self.results.get(self.selected).map(|r| r.row.id.clone());
@@ -112,7 +112,7 @@ impl Launcher {
     pub(crate) fn go_back(&mut self) -> Vec<Effect> {
         let Some(view) = self.views.pop() else { return vec![] };
         self.abandon_run();
-        let still_open = if view.pushed { self.depth() } else { 0 };
+        let still_open = if view.pushed.is_some() { 1 + self.pushed().len() } else { 0 };
         self.plugins[view.plugin].close_view(still_open);
         self.view_query = None;
         self.query = view.beneath.query;
@@ -129,14 +129,16 @@ impl Launcher {
         self.search()
     }
 
-    pub(crate) fn push_view_of(&mut self, plugin: usize) -> Vec<Effect> {
+    pub(crate) fn push_view_of(&mut self, plugin: usize, id: u32) -> Vec<Effect> {
         let Some(top) = self.views.last().filter(|v| v.plugin == plugin) else { return vec![] };
         let command = CommandSpec::new(&top.command_id, &top.title);
-        self.open_view(plugin, command, None, String::new(), self.query.clone(), true)
+        self.open_view(plugin, command, None, String::new(), self.query.clone(), Some(id))
     }
 
-    fn depth(&self) -> usize {
-        1 + self.views.iter().rev().take_while(|v| v.pushed).count()
+    fn pushed(&self) -> Vec<u32> {
+        let mut pushed: Vec<u32> = self.views.iter().rev().map_while(|v| v.pushed).collect();
+        pushed.reverse();
+        pushed
     }
 
     pub(crate) fn pop_view_of(&mut self, plugin: usize) -> Vec<Effect> {
@@ -148,7 +150,7 @@ impl Launcher {
 
     pub(crate) fn leave_command_views(&mut self) {
         for view in std::mem::take(&mut self.views) {
-            if !view.pushed {
+            if view.pushed.is_none() {
                 self.plugins[view.plugin].close_view(0);
             }
         }
@@ -172,7 +174,7 @@ impl Launcher {
         let id = QueryId(self.next_query);
         self.next_query = self.next_query.wrapping_add(1);
         self.view_query = Some(id);
-        let query = ViewQuery { id, command_id, text: self.query.clone(), at: self.now, depth: self.depth() };
+        let query = ViewQuery { id, command_id, text: self.query.clone(), at: self.now, pushed: self.pushed() };
         if let ViewAnswer::Now(list) = self.plugins[plugin].view_results(&query) {
             self.view_list_arrived(id, list);
         }
@@ -203,7 +205,7 @@ impl Launcher {
     }
 
     pub(crate) fn reopen_view_of(&mut self, plugin: usize) {
-        while self.views.last().is_some_and(|v| v.plugin == plugin && v.pushed) {
+        while self.views.last().is_some_and(|v| v.plugin == plugin && v.pushed.is_some()) {
             self.views.pop();
         }
         let Some(view) = self.views.last_mut().filter(|v| v.plugin == plugin) else { return };

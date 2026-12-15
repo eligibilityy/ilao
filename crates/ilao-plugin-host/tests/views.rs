@@ -2,7 +2,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::{FakeCatalog, START_MENU, plugin_inbox};
+use common::{FakeCatalog, START_MENU, plugin_inbox, wait_until};
 use ilao_core::{Accessory, Icon, Key, Symbol, Toast, View, protocol::Manifest, testing::Harness};
 use ilao_plugin_host::{
     rust_plugins,
@@ -102,13 +102,12 @@ fn a_view_whose_plugin_was_stopped_opens_again_and_keeps_working() {
     let stopped = Some(Toast::problem("Greek stopped", "It took longer than 200 ms."));
 
     launcher.press(Key::Enter);
-    launcher.wait_for_answer();
-    launcher.wait_for_answer();
+    wait_until(&mut launcher, |l| l.screen().toast.is_some());
     assert_eq!(launcher.screen().toast, stopped);
-    assert_eq!(launcher.titles(), ["Spin"]);
+    wait_until(&mut launcher, |l| l.titles() == ["Spin"]);
 
     launcher.press(Key::Enter);
-    launcher.wait_for_answer();
+    wait_until(&mut launcher, |l| l.screen().toast.is_some());
     assert_eq!(launcher.screen().toast, stopped);
 }
 

@@ -81,7 +81,7 @@ A saved piece of text the user finds in the launcher and pastes into the app the
 _Avoid_: Template, text expansion, macro
 
 **HUD**:
-A small message that floats near the bottom of the screen for a moment after the launcher hides, confirming what a **Command** did, such as "Copied to Clipboard".
+A small message that floats near the bottom of the screen for a moment after the launcher hides, or when an **Action** finishes in the background, confirming what was done, such as "Copied to Clipboard".
 _Avoid_: Toast (that is shown inside the launcher), notification, popup
 
 **Toast**:

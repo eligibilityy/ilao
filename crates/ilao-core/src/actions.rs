@@ -242,7 +242,7 @@ impl Launcher {
             && let Some(command) = self.view_command(*plugin, command_id)
         {
             self.remember(&result);
-            let mut effects = self.open_view(*plugin, command, None, String::new(), self.query.clone(), false);
+            let mut effects = self.open_view(*plugin, command, None, String::new(), self.query.clone(), None);
             effects.push(Effect::SaveFrecency(self.frecency.clone()));
             return effects;
         }
@@ -250,7 +250,7 @@ impl Launcher {
             && let Some(command) = self.view_command(*plugin, command_id)
         {
             let typed = self.query.trim().to_string();
-            return self.open_view(*plugin, command, None, typed, self.query.clone(), false);
+            return self.open_view(*plugin, command, None, typed, self.query.clone(), None);
         }
         if matches!(result.source, Source::ViewResult { .. }) && self.form_refuses() {
             return vec![];
@@ -282,24 +282,49 @@ impl Launcher {
 
     pub(crate) fn answered(&mut self, plugin_id: &str, run: RunId, requests: Vec<Request>) -> Vec<Effect> {
         let plugin = self.plugin_index(plugin_id);
-        let matches = |r: &Running| r.id == run && Some(r.plugin) == plugin;
-        match self.running.take_if(|r| matches(r)) {
-            Some(running) => {
-                self.busy = false;
-                self.carry_out(running.result, requests)
-            }
-            None => match self.finished_in_background(plugin, run) {
-                Some(plugin) if self.settings.enabled(&self.plugins[plugin].manifest().id) => {
-                    carried_out_in_background(requests)
-                }
-                _ => vec![],
+        let in_foreground = self.running.take_if(|r| r.id == run && Some(r.plugin) == plugin);
+        if in_foreground.is_some() {
+            self.busy = false;
+        }
+        if !self.settings.enabled(plugin_id) {
+            self.take_from_background(plugin, run);
+            return vec![];
+        }
+        match in_foreground {
+            Some(running) => self.carry_out(running.result, requests),
+            None => match self.take_from_background(plugin, run) {
+                Some(finished) => self.carry_out_in_background(&finished.result.row.title, requests),
+                None => vec![],
             },
         }
     }
 
-    fn finished_in_background(&mut self, plugin: Option<usize>, run: RunId) -> Option<usize> {
+    fn take_from_background(&mut self, plugin: Option<usize>, run: RunId) -> Option<Running> {
         let at = self.finishing_in_background.iter().position(|r| r.id == run && Some(r.plugin) == plugin)?;
-        Some(self.finishing_in_background.remove(at).plugin)
+        Some(self.finishing_in_background.remove(at))
+    }
+
+    fn carry_out_in_background(&mut self, title: &str, requests: Vec<Request>) -> Vec<Effect> {
+        let mut effects = vec![];
+        let mut hud = None;
+        for request in requests {
+            if let Some(target) = opened_by(&request) {
+                self.remember_opened(target, title);
+            }
+            match request {
+                Request::CopyToClipboard { text } => {
+                    hud.get_or_insert(COPIED.to_string());
+                    effects.push(Effect::CopyToClipboard { text });
+                }
+                Request::Hud { message } => hud = Some(message),
+                Request::Open { target } => effects.push(Effect::Open { target }),
+                Request::ShowInExplorer { path } => effects.push(Effect::ShowInExplorer { path }),
+                Request::System { action } => effects.push(Effect::System { action }),
+                _ => {}
+            }
+        }
+        effects.extend(hud.map(|message| Effect::Hud { message }));
+        effects
     }
 
     pub(crate) fn run_failed(&mut self, plugin_id: &str, run: RunId, failure: &PluginFailure) {
@@ -307,7 +332,7 @@ impl Launcher {
         if self.running.take_if(|r| r.id == run && Some(r.plugin) == plugin).is_some() {
             self.busy = false;
             self.toast = plugin.map(|p| Toast::failure(&self.plugins[p].manifest().name, failure));
-        } else if self.finished_in_background(plugin, run).is_none() {
+        } else if self.take_from_background(plugin, run).is_none() {
             return;
         }
         if let Some(plugin) = plugin.filter(|_| failure.stopped()) {
@@ -357,7 +382,7 @@ impl Launcher {
             self.remember(&result);
         }
         let hides = requests.iter().any(hides_launcher);
-        let changes_view = requests.iter().any(|r| matches!(r, Request::PushView | Request::PopView));
+        let changes_view = requests.iter().any(|r| matches!(r, Request::PushView { .. } | Request::PopView));
         let requests_refresh = requests.contains(&Request::Refresh);
         if hides {
             self.leave_command_views();
@@ -421,7 +446,7 @@ impl Launcher {
                     effects.extend(self.hide(true));
                     effects.push(Effect::System { action });
                 }
-                Request::PushView => effects.extend(self.push_view_of(result.source.plugin())),
+                Request::PushView { id } => effects.extend(self.push_view_of(result.source.plugin(), id)),
                 Request::PopView => effects.extend(self.pop_view_of(result.source.plugin())),
                 Request::ChangeSetting(change) => effects.extend(self.change_setting(change)),
                 Request::OpenFolder { folder } => {
@@ -469,33 +494,13 @@ impl Launcher {
 
 const COPIED: &str = "Copied to Clipboard";
 
-fn carried_out_in_background(requests: Vec<Request>) -> Vec<Effect> {
-    let mut effects = vec![];
-    let mut hud = None;
-    for request in requests {
-        match request {
-            Request::CopyToClipboard { text } => {
-                hud.get_or_insert(COPIED.to_string());
-                effects.push(Effect::CopyToClipboard { text });
-            }
-            Request::Hud { message } => hud = Some(message),
-            Request::Open { target } => effects.push(Effect::Open { target }),
-            Request::ShowInExplorer { path } => effects.push(Effect::ShowInExplorer { path }),
-            Request::System { action } => effects.push(Effect::System { action }),
-            _ => {}
-        }
-    }
-    effects.extend(hud.map(|message| Effect::Hud { message }));
-    effects
-}
-
 fn hides_launcher(request: &Request) -> bool {
     !matches!(
         request,
         Request::SetQuery { .. }
             | Request::QuitLauncher
             | Request::SetUp
-            | Request::PushView
+            | Request::PushView { .. }
             | Request::PopView
             | Request::ChangeSetting(_)
             | Request::Alarm { .. }

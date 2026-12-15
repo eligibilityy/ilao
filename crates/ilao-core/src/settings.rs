@@ -470,7 +470,7 @@ impl Launcher {
         self.leave_command_views();
         let plugin = self.settings_plugin;
         let command = self.view_command(plugin, settings_views::COMMAND).expect("Settings has its Command");
-        effects.extend(self.open_view(plugin, command, None, String::new(), String::new(), false));
+        effects.extend(self.open_view(plugin, command, None, String::new(), String::new(), None));
         effects
     }
 }

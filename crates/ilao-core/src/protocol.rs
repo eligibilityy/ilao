@@ -61,7 +61,7 @@ pub struct ViewQuery {
     pub command_id: String,
     pub text: String,
     pub at: Timestamp,
-    pub depth: usize,
+    pub pushed: Vec<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -436,7 +436,7 @@ pub enum Request {
     System { action: SystemAction },
     PasteContent { content: ClipboardContent },
     CopyContent { content: ClipboardContent },
-    PushView,
+    PushView { id: u32 },
     PopView,
     ChangeSetting(crate::settings::SettingChange),
     OpenFolder { folder: AppFolder },

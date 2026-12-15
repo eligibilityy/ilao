@@ -72,7 +72,7 @@ enum Job {
     Cancel(QueryId),
     Command(CommandRun),
     Action(ActionRun),
-    View { query: QueryId, command_id: String, text: String, depth: usize },
+    View { query: QueryId, command_id: String, text: String, pushed: Vec<u32> },
     CloseView { still_open: usize },
     Settings(String),
     Fetched { id: u32, answer: Result<HttpResponse, String> },
@@ -190,7 +190,7 @@ impl Plugin for TypeScriptPlugin {
 
     fn view_results(&mut self, query: &ViewQuery) -> ViewAnswer {
         let (command_id, text) = (query.command_id.clone(), query.text.clone());
-        self.send(Job::View { query: query.id, command_id, text, depth: query.depth });
+        self.send(Job::View { query: query.id, command_id, text, pushed: query.pushed.clone() });
         ViewAnswer::Later
     }
 
@@ -283,7 +283,7 @@ impl Asked {
 
     fn draws(&self, level: Option<u32>) {
         self.drawing.set(level);
-        if let (Some(_), Some(Owner::View { .. })) = (level, self.owner.get()) {
+        if let (Some(_), Some(Owner::View { level: None })) = (level, self.owner.get()) {
             self.owner.set(Some(Owner::View { level }));
         }
     }
@@ -291,6 +291,12 @@ impl Asked {
 
 fn next(id: &Cell<u32>) -> u32 {
     id.replace(id.get().wrapping_add(1))
+}
+
+enum Redrawn {
+    Changed(String),
+    Same,
+    NotNeeded,
 }
 
 struct Turn {
@@ -449,10 +455,10 @@ impl Worker {
                         run_action.call((run.result_id, run.action_id))
                     });
                 }
-                Job::View { query, command_id, text, depth } => {
+                Job::View { query, command_id, text, pushed } => {
                     let replaced = self.backlog.iter().any(|j| matches!(j, Job::View { .. } | Job::CloseView { .. }));
                     if !replaced {
-                        self.draw_view(query, command_id, text, depth);
+                        self.draw_view(query, command_id, text, pushed);
                     }
                 }
                 Job::CloseView { still_open } => self.close_view(still_open),
@@ -500,7 +506,7 @@ impl Worker {
         }
     }
 
-    fn draw_view(&mut self, query: QueryId, command_id: String, text: String, depth: usize) {
+    fn draw_view(&mut self, query: QueryId, command_id: String, text: String, pushed: Vec<u32>) {
         let opening = self.view.as_ref().is_none_or(|v| v.command_id != command_id);
         self.view = Some(OpenView { command_id: command_id.clone(), query });
         let turn = self.turn(Owner::View { level: None }, true, |_, definition| {
@@ -509,7 +515,7 @@ impl Worker {
                 let component: Value = commands.get(command_id.as_str())?;
                 view_host(&definition, "open")?.call((component, text))
             } else {
-                view_host(&definition, "search")?.call((text, depth))
+                view_host(&definition, "search")?.call((text, pushed))
             }
         });
         let Some(Turn { value, drawn, unhandled }) = turn else { return };
@@ -664,8 +670,9 @@ impl Worker {
         if draws {
             loop {
                 match rendered(ctx, &definition) {
-                    Ok(Some(json)) => drawn = Ok(Some(json)),
-                    Ok(None) => break,
+                    Ok(Redrawn::Changed(json)) => drawn = Ok(Some(json)),
+                    Ok(Redrawn::Same) => {}
+                    Ok(Redrawn::NotNeeded) => break,
                     Err(failure) => {
                         drawn = Err(failure);
                         break;
@@ -714,8 +721,13 @@ impl Worker {
         let mut tasks = runtime.tasks.take();
         let requests = runtime.asked.requests.take();
         if let Some(task) = tasks.iter_mut().find(|t| Owner::Task(t.id) == owner) {
-            task.requests.extend(requests);
             task.spent += took;
+        }
+        if !requests.is_empty() {
+            match asked_by(&mut tasks, owner) {
+                Some(task) => task.requests.extend(requests),
+                None => log::warn!("Plugin {} asked for {requests:?} outside of a run", self.manifest.id),
+            }
         }
         for (id, owner, request) in runtime.asked.fetches.take() {
             runtime.in_flight.insert(id, owner);
@@ -724,7 +736,7 @@ impl Worker {
         let in_flight = &runtime.in_flight;
         let waits = |task: &Task| in_flight.values().any(|owner| *owner == Owner::Task(task.id));
         let (done, going): (Vec<Task>, Vec<Task>) = tasks.into_iter().partition(|task| match &task.outcome {
-            Some(Ok(_)) => !waits(task),
+            Some(Ok(_)) => matches!(task.kind, TaskKind::RootSearch { .. }) || !waits(task),
             Some(Err(_)) => true,
             None => in_flight.is_empty(),
         });
@@ -744,17 +756,12 @@ impl Worker {
         let kinds: Vec<TaskKind> = tasks.into_iter().map(|task| task.kind).collect();
         self.runtime = None;
         self.outbox.forget_waiting();
-        let launcher_reopens_it = failure.stopped() && kinds.iter().any(|k| matches!(k, TaskKind::Run { .. }));
+        self.view_failed(failure.clone());
         for kind in kinds {
             match kind {
                 TaskKind::Run { run, .. } => self.answer(run, Err(failure.clone())),
                 TaskKind::RootSearch { query, .. } => self.answer_root_search(query, Err(failure.clone())),
             }
-        }
-        if launcher_reopens_it {
-            self.view = None;
-        } else {
-            self.view_failed(failure.clone());
         }
     }
 
@@ -823,6 +830,16 @@ impl PluginRuntime {
     }
 }
 
+fn asked_by(tasks: &mut [Task], owner: Owner) -> Option<&mut Task> {
+    let is_run = |t: &Task| matches!(t.kind, TaskKind::Run { .. });
+    let at = tasks
+        .iter()
+        .position(|t| is_run(t) && Owner::Task(t.id) == owner)
+        .or_else(|| tasks.iter().position(|t| is_run(t) && matches!(t.outcome, Some(Ok(_)))))
+        .or_else(|| tasks.iter().rposition(is_run))?;
+    tasks.get_mut(at)
+}
+
 fn view_spec(json: &str) -> Result<ViewSpec, PluginFailure> {
     serde_json::from_str(json).map_err(|e| PluginFailure::Threw(format!("its View doesn't fit: {e}")))
 }
@@ -831,9 +848,16 @@ fn view_host<'js>(definition: &Object<'js>, function: &str) -> rquickjs::Result<
     definition.get::<_, Object>("__view")?.get(function)
 }
 
-fn rendered<'js>(ctx: &Ctx<'js>, definition: &Object<'js>) -> Result<Option<String>, PluginFailure> {
+fn rendered<'js>(ctx: &Ctx<'js>, definition: &Object<'js>) -> Result<Redrawn, PluginFailure> {
     let rendered = definition.get::<_, Object>("__view").and_then(|host| host.get::<_, Option<Function>>("rendered"));
-    let drawn = rendered.and_then(|rendered| rendered.map_or(Ok(None), |rendered| text_of(rendered.call(())?)));
+    let drawn = rendered.and_then(|rendered| {
+        let Some(rendered) = rendered else { return Ok(Redrawn::NotNeeded) };
+        let drawn: Value = rendered.call(())?;
+        if drawn.is_undefined() {
+            return Ok(Redrawn::NotNeeded);
+        }
+        Ok(text_of(drawn)?.map_or(Redrawn::Same, Redrawn::Changed))
+    });
     drawn.catch(ctx).map_err(failure_of)
 }
 
@@ -931,10 +955,10 @@ fn install_api(ctx: &Ctx<'_>, permissions: &[Permission], asked: &Rc<Asked>, sto
             Ok(())
         })?,
     )?;
-    for (name, request) in [("pushView", Request::PushView), ("popView", Request::PopView)] {
-        let asked = asked.clone();
-        api.set(name, Function::new(ctx.clone(), move || asked.requests.borrow_mut().push(request.clone()))?)?;
-    }
+    let (pushing, popping) = (asked.clone(), asked.clone());
+    let push = move |id: u32| pushing.requests.borrow_mut().push(Request::PushView { id });
+    api.set("pushView", Function::new(ctx.clone(), push)?)?;
+    api.set("popView", Function::new(ctx.clone(), move || popping.requests.borrow_mut().push(Request::PopView))?)?;
     for (prefix, store) in [("storage", &stores.storage), ("cache", &stores.cache)] {
         let (get, set, remove) = (store.clone(), store.clone(), store.clone());
         api.set(format!("{prefix}Get"), Function::new(ctx.clone(), move |key: String| get.borrow().get(&key))?)?;
@@ -970,14 +994,14 @@ fn install_api(ctx: &Ctx<'_>, permissions: &[Permission], asked: &Rc<Asked>, sto
 
 fn http_request(json: &str) -> Result<HttpRequest, String> {
     #[derive(serde::Deserialize)]
-    struct Asked {
+    struct FetchOptions {
         url: String,
         method: Option<String>,
         #[serde(default)]
         headers: Vec<(String, String)>,
         body: Option<String>,
     }
-    let asked: Asked = serde_json::from_str(json).map_err(|e| format!("fetch was asked for oddly: {e}"))?;
-    let method = asked.method.map_or("GET".into(), |m| m.to_uppercase());
-    Ok(HttpRequest { method, url: asked.url, headers: asked.headers, body: asked.body })
+    let options: FetchOptions = serde_json::from_str(json).map_err(|e| format!("fetch was asked for oddly: {e}"))?;
+    let method = options.method.map_or("GET".into(), |m| m.to_uppercase());
+    Ok(HttpRequest { method, url: options.url, headers: options.headers, body: options.body })
 }

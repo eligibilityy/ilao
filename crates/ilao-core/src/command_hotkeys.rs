@@ -202,7 +202,7 @@ impl Launcher {
             self.visible = true;
             effects.push(Effect::Show);
         }
-        effects.extend(self.open_view(plugin, command, None, String::new(), String::new(), false));
+        effects.extend(self.open_view(plugin, command, None, String::new(), String::new(), None));
         effects
     }
 }

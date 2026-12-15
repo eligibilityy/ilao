@@ -6,7 +6,7 @@ declare const __ilao: {
   paste(text: string): void;
   hud(message: string): void;
   system(action: string): void;
-  pushView(): void;
+  pushView(id: number): void;
   popView(): void;
   storageGet(key: string): string | undefined;
   storageSet(key: string, json: string): void;

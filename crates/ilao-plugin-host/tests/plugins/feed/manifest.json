@@ -4,7 +4,9 @@
   "apiVersion": 1,
   "commands": [
     { "id": "feed", "title": "Show Feed", "mode": "view", "keyword": "feed" },
-    { "id": "find", "title": "Find News", "mode": "view", "keyword": "find" }
+    { "id": "find", "title": "Find News", "mode": "view", "keyword": "find" },
+    { "id": "looping", "title": "Show Looping", "mode": "view", "keyword": "looping" },
+    { "id": "refresh", "title": "Refresh Feed" }
   ],
-  "permissions": ["network", "clipboard-write", "paste"]
+  "permissions": ["network", "clipboard-write", "paste", "open"]
 }
