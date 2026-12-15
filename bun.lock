@@ -59,6 +59,13 @@
         "emojibase-data": "16",
       },
     },
+    "plugins/notes": {
+      "name": "@ilao/plugin-notes",
+      "version": "0.1.0",
+      "dependencies": {
+        "@ilao/api": "workspace:*",
+      },
+    },
     "plugins/quicklinks": {
       "name": "@ilao/plugin-quicklinks",
       "version": "0.1.0",
@@ -206,6 +213,8 @@
     "@ilao/plugin-define": ["@ilao/plugin-define@workspace:plugins/define"],
 
     "@ilao/plugin-emoji": ["@ilao/plugin-emoji@workspace:plugins/emoji"],
+
+    "@ilao/plugin-notes": ["@ilao/plugin-notes@workspace:plugins/notes"],
 
     "@ilao/plugin-quicklinks": ["@ilao/plugin-quicklinks@workspace:plugins/quicklinks"],
 

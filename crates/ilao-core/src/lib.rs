@@ -786,6 +786,11 @@ pub enum Symbol {
     Pause,
     Restart,
     Book,
+    Note,
+    Pin,
+    PinOff,
+    Archive,
+    ArchiveRestore,
     WindowLeftHalf,
     WindowRightHalf,
     WindowTopHalf,
@@ -1016,7 +1021,7 @@ impl Launcher {
             Input::Key(Key::Enter) if self.hold_enter_for_bang() || self.hold_enter_for_view() => vec![],
             Input::Key(Key::Enter) => self.run_acted_on(PRIMARY),
             Input::Shortcut(shortcut) => self.shortcut_pressed(&shortcut),
-            Input::Key(Key::Escape) if self.in_command_view() => self.go_back(),
+            Input::Key(Key::Escape) if self.in_command_view() => self.leave_view(),
             Input::Key(Key::Escape) => self.hide(true),
             Input::Key(Key::Tab) => match self.results.get(self.selected).and_then(|r| r.completion.clone()) {
                 Some(completion) => self.set_query(completion),
@@ -1089,6 +1094,9 @@ impl Launcher {
             Input::SettingsFile(text) => self.settings_file_read(text),
             Input::SettingsUnreadable(problem) => self.settings_unreadable(problem),
             Input::TimerFired(Timer::Idle(hid_at)) if !self.visible && self.hidden_at == Some(hid_at) => {
+                if self.has_unsaved_form() {
+                    return vec![Effect::Suspend];
+                }
                 self.leave_command_views();
                 let mut effects = self.set_query(String::new());
                 effects.push(Effect::Suspend);
@@ -1115,7 +1123,7 @@ impl Launcher {
 
     fn show(&mut self) -> Vec<Effect> {
         let hidden_for = self.hidden_at.filter(|_| !self.visible).map(|at| self.now.since(at));
-        let moved_on = hidden_for.is_some_and(|hidden_for| hidden_for >= KEEP_PLACE_FOR);
+        let moved_on = hidden_for.is_some_and(|hidden_for| hidden_for >= KEEP_PLACE_FOR) && !self.has_unsaved_form();
         self.visible = true;
         let mut effects = vec![Effect::Show];
         if moved_on {

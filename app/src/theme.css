@@ -854,6 +854,7 @@ kbd {
   user-select: text;
 }
 .detail.wide {
+  outline: none;
   padding: 18px 20px 56px 28px;
 }
 .markdown {
@@ -877,6 +878,10 @@ kbd {
 }
 .markdown h3 {
   font-size: 15px;
+}
+.markdown li:has(> input) {
+  margin-left: -20px;
+  list-style: none;
 }
 .markdown code {
   padding: 1px 4px;
@@ -1037,6 +1042,7 @@ kbd {
   background: var(--sl-shadow);
 }
 .dialog {
+  outline: none;
   width: 340px;
   padding: 18px 14px 14px;
   border: 1px solid var(--sl-border);
@@ -1159,6 +1165,36 @@ kbd {
   min-height: 96px;
   resize: vertical;
   user-select: text;
+}
+.form.writing {
+  position: relative;
+  padding: 0;
+}
+.form.writing .form-row {
+  flex: 1;
+  grid-template-columns: 1fr;
+  align-items: stretch;
+}
+.form.writing .form-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.form.writing .form-textarea {
+  flex: 1;
+  padding: 16px 28px 56px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  line-height: 1.55;
+  resize: none;
+}
+.form.writing .form-error {
+  position: absolute;
+  bottom: 18px;
+  left: 28px;
 }
 .form-files {
   text-align: left;

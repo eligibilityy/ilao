@@ -92,6 +92,10 @@ _Avoid_: Program, application, shortcut
 Something the user has to do, with perhaps a due day and a priority. It only waits in its list: unlike a **Countdown Timer**, it never alerts.
 _Avoid_: To-do, task
 
+**Note**:
+Text the user wrote to find and read again. Its first line is its title, and a `#word` in it is a tag. Unlike a **Snippet**, it isn't for pasting.
+_Avoid_: Document, memo
+
 **Snippet**:
 A saved piece of text the user finds in the launcher and pastes into the app they were using.
 _Avoid_: Template, text expansion, macro

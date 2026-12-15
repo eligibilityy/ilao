@@ -11,16 +11,18 @@ const ESCAPE = { ctrl: false, shift: false, alt: false, key: "Esc" };
 export function ConfirmDialog({
   confirmation,
   alone = false,
+  focused = alone,
   send,
 }: {
   confirmation: NonNullable<ScreenModel["confirmation"]>;
   alone?: boolean;
+  focused?: boolean;
   send: (input: Input) => void;
 }) {
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (alone) dialog.current?.focus();
-  }, [alone]);
+    if (focused) dialog.current?.focus();
+  }, [focused]);
 
   const card = (
     <div
@@ -28,9 +30,9 @@ export function ConfirmDialog({
       className={alone ? "dialog alone" : "dialog"}
       role="alertdialog"
       aria-label={confirmation.title}
-      tabIndex={alone ? -1 : undefined}
+      tabIndex={focused ? -1 : undefined}
       onKeyDown={
-        alone
+        focused
           ? (e) => {
               const input = keyInput(e.nativeEvent, "list");
               if (!input) return;

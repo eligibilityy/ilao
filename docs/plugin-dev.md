@@ -200,6 +200,14 @@ return (
 
 ilao keeps Ctrl+P for itself in every View, as it does Ctrl+K: an Action whose `shortcut` asks for either doesn't get it.
 
+## Long text
+
+A `Form` whose only field is a `Form.TextArea` fills the launcher with it, for writing something long. Its title isn't drawn, so let the Form's `title` and the field's `placeholder` say what to write.
+
+Esc in a Form asks before it throws away what the user entered, and the Form is still there however long the launcher was hidden. The Plugin doesn't have to do anything. `pop()` never asks, so call it once what was entered is saved or has nowhere to go.
+
+A `Detail` View fills the launcher with Markdown. The arrow keys, Page Up, Page Down, Home, End and Space scroll it, and it has no search box. In Markdown a single line break doesn't start a new line; end a line with two spaces where it should, such as for text the user typed. Links are drawn but can't be opened, and images show only from local files.
+
 ## Recording a key combination
 
 `Form.HotkeyField` records a key combination instead of taking typed text: focused, it shows the chord pressed as key caps, and its value is the chord written like `Ctrl+Shift+K`. Backspace clears it; Tab, Esc and Ctrl+Enter keep their usual meaning in the Form. It only records: registering the combination with Windows is up to ilao's own Settings.

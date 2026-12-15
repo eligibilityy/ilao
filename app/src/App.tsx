@@ -5,7 +5,7 @@ import type { ScreenModel } from "./bindings/ScreenModel";
 import type { ToastKind } from "./bindings/ToastKind";
 import { ActionPanel, Keys } from "./ActionPanel";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { DetailView } from "./DetailView";
+import { DetailPage, DetailView } from "./DetailView";
 import { DropdownButton, DropdownPanel } from "./FilterDropdown";
 import { FormView } from "./FormView";
 import { GridView } from "./GridView";
@@ -43,7 +43,7 @@ function useLeaving<T>(value: T | null) {
 export default function App() {
   const [screen, setScreen] = useState<ScreenModel | null>(null);
   const [text, setText] = useState("");
-  const search = useRef<HTMLInputElement>(null);
+  const search = useRef<HTMLElement | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const [timesShown, setTimesShown] = useState(0);
 
@@ -57,7 +57,7 @@ export default function App() {
       ),
       listen("focus-search", () => {
         search.current?.focus();
-        search.current?.select();
+        if (search.current instanceof HTMLInputElement) search.current.select();
         setTimesShown((n) => n + 1);
       }),
     ];
@@ -128,6 +128,7 @@ export default function App() {
   const title = root.type === "command" ? root.title : null;
   const settings = root.settings;
   const form = settings ? null : root.form;
+  const reading = !settings && !form && root.layout.type === "detail";
 
   const hintsInRow = !settings && !form && root.layout.type === "list" && !root.layout.detailPane && !root.empty;
   const toast = screen.toast && (
@@ -187,11 +188,13 @@ export default function App() {
         ) : (
           <Logo className="search-logo" />
         )}
-        {form ? (
+        {form || reading ? (
           <span className="view-title">{title}</span>
         ) : (
           <input
-            ref={search}
+            ref={(input) => {
+              if (input) search.current = input;
+            }}
             className="search"
             placeholder={settings ? "Search settings…" : (root.placeholder ?? title ?? "What do you need?")}
             spellCheck={false}
@@ -222,8 +225,8 @@ export default function App() {
           active={!screen.actionPanel && !screen.confirmation}
           send={send}
         />
-      ) : root.layout.type === "detail" ? (
-        <DetailView detail={root.detail} wide />
+      ) : reading ? (
+        <DetailPage key={root.queryRevision} detail={root.detail} focusable={search} send={send} />
       ) : root.layout.type === "grid" ? (
         <GridView ref={list} list={root} columns={root.layout.columns} send={send} />
       ) : root.layout.type === "list" && root.layout.detailPane && !root.empty ? (
@@ -261,7 +264,7 @@ export default function App() {
           send={send}
         />
       )}
-      {screen.confirmation && <ConfirmDialog confirmation={screen.confirmation} send={send} />}
+      {screen.confirmation && <ConfirmDialog confirmation={screen.confirmation} focused={form != null} send={send} />}
     </main>
   );
 }

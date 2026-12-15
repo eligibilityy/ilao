@@ -60,7 +60,7 @@ impl Launcher {
                 vec![]
             }
             Target::Field(index) => self.field_clicked(index),
-            Target::Back => self.go_back(),
+            Target::Back => self.leave_view(),
             _ => vec![],
         }
     }

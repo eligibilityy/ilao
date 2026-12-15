@@ -1,8 +1,10 @@
 mod common;
 
+use std::time::Duration;
+
 use common::{FakeCatalog, START_MENU, plugin_inbox};
 use ilao_core::{
-    Effect, Key, Layout, Shortcut, Target,
+    Effect, KEEP_PLACE_FOR, Key, Layout, Shortcut, Target,
     protocol::{FieldValue, Manifest},
     testing::Harness,
 };
@@ -206,4 +208,62 @@ fn ilaos_own_hotkey_is_recorded_in_a_focused_hotkey_field() {
 
     assert!(launcher.screen().visible);
     assert_eq!(hotkey_field(&launcher).value, FieldValue::text("Alt+Space"));
+}
+
+fn name(launcher: &Harness) -> Option<FieldValue> {
+    launcher.screen().list().form.as_ref().map(|form| form.fields[0].value.clone())
+}
+
+#[test]
+fn leaving_a_form_asks_before_throwing_away_what_was_entered() {
+    let mut launcher = opened("survey");
+    launcher.fill("name", FieldValue::text("Ada"));
+
+    launcher.press(Key::Escape);
+    assert_eq!(launcher.screen().confirmation.map(|c| c.title), Some("Discard what you entered?".into()));
+    launcher.press(Key::Escape);
+    assert_eq!(launcher.screen().confirmation, None);
+    assert_eq!(name(&launcher), Some(FieldValue::text("Ada")), "Esc again keeps the Form");
+
+    launcher.click(Target::Back);
+    assert!(launcher.screen().confirmation.is_some(), "the back button asks too");
+    launcher.press(Key::Enter);
+    assert_eq!(name(&launcher), None);
+    assert_eq!(launcher.screen().confirmation, None);
+}
+
+#[test]
+fn a_form_changed_back_to_how_it_started_is_left_without_asking() {
+    let mut launcher = opened("survey");
+    launcher.fill("name", FieldValue::text("Ada"));
+    launcher.fill("name", FieldValue::text(""));
+
+    launcher.press(Key::Escape);
+
+    assert_eq!(launcher.screen().confirmation, None);
+    assert_eq!(name(&launcher), None);
+}
+
+#[test]
+fn what_was_entered_in_a_form_outlasts_a_long_time_hidden() {
+    let mut launcher = opened("survey");
+    launcher.fill("name", FieldValue::text("Ada"));
+
+    launcher.lose_focus();
+    launcher.advance(KEEP_PLACE_FOR + Duration::from_secs(1));
+    launcher.hotkey();
+    launcher.settle();
+
+    assert_eq!(name(&launcher), Some(FieldValue::text("Ada")));
+}
+
+#[test]
+fn a_form_nothing_was_entered_in_closes_after_a_long_time_hidden() {
+    let mut launcher = opened("survey");
+
+    launcher.lose_focus();
+    launcher.advance(KEEP_PLACE_FOR + Duration::from_secs(1));
+    launcher.hotkey();
+
+    assert_eq!(name(&launcher), None);
 }

@@ -25,11 +25,9 @@ pub(crate) struct Opened {
     title: String,
 }
 
-pub(crate) struct Confirming {
-    result: RootResult,
-    index: usize,
-    by_hotkey: bool,
-    alone: bool,
+pub(crate) enum Confirming {
+    Action { result: Box<RootResult>, index: usize, by_hotkey: bool, alone: bool },
+    Discard,
 }
 
 pub(crate) struct OpenActionPanel {
@@ -193,12 +191,12 @@ impl Launcher {
     pub(crate) fn answer_confirmation(&mut self, input: &Input) -> Option<Vec<Effect>> {
         self.confirming.as_ref()?;
         match input {
-            Input::Key(Key::Enter) | Input::Clicked(Target::Confirm) => {
-                let Confirming { result, index, .. } = self.confirming.take()?;
-                Some(self.run_confirmed(result, index))
-            }
+            Input::Key(Key::Enter) | Input::Clicked(Target::Confirm) => Some(match self.confirming.take()? {
+                Confirming::Action { result, index, .. } => self.run_confirmed(*result, index),
+                Confirming::Discard => self.go_back(),
+            }),
             Input::Key(Key::Escape) | Input::Clicked(Target::Cancel | Target::Elsewhere) => {
-                let by_hotkey = self.confirming.take().is_some_and(|c| c.by_hotkey);
+                let by_hotkey = matches!(self.confirming.take(), Some(Confirming::Action { by_hotkey: true, .. }));
                 Some(if by_hotkey { self.hide(true) } else { vec![] })
             }
             input if input.is_key() || input.is_click() => Some(vec![]),
@@ -211,12 +209,18 @@ impl Launcher {
     }
 
     pub(crate) fn asking_alone(&self) -> bool {
-        self.confirming.as_ref().is_some_and(|c| c.alone)
+        matches!(self.confirming, Some(Confirming::Action { alone: true, .. }))
     }
 
     pub(crate) fn confirmation_screen(&self) -> Option<Confirmation> {
-        let confirming = self.confirming.as_ref()?;
-        confirming.result.actions.get(confirming.index)?.confirm.clone()
+        match self.confirming.as_ref()? {
+            Confirming::Action { result, index, .. } => result.actions.get(*index)?.confirm.clone(),
+            Confirming::Discard => Some(Confirmation {
+                title: "Discard what you entered?".into(),
+                message: None,
+                confirm_title: "Discard".into(),
+            }),
+        }
     }
 
     pub(crate) fn run_action(&mut self, result: RootResult, index: usize) -> Vec<Effect> {
@@ -230,7 +234,8 @@ impl Launcher {
             return effects;
         }
         if action.confirm.is_some() {
-            self.confirming = Some(Confirming { result, index, by_hotkey: false, alone: false });
+            self.confirming =
+                Some(Confirming::Action { result: Box::new(result), index, by_hotkey: false, alone: false });
             return vec![];
         }
         self.run_confirmed(result, index)
@@ -239,9 +244,8 @@ impl Launcher {
     pub(crate) fn run_by_hotkey(&mut self, result: RootResult, index: usize) -> Vec<Effect> {
         let effects = self.run_action(result, index);
         let hidden = !self.visible;
-        if let Some(confirming) = self.confirming.as_mut() {
-            confirming.by_hotkey = true;
-            confirming.alone = hidden;
+        if let Some(Confirming::Action { by_hotkey, alone, .. }) = self.confirming.as_mut() {
+            (*by_hotkey, *alone) = (true, hidden);
         }
         effects
     }

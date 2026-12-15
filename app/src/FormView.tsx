@@ -14,8 +14,9 @@ export function FormView({ form, active, send }: { form: Form; active: boolean; 
     if (active) fields.current[form.focused]?.focus();
   }, [form.focused, active]);
 
+  const writing = form.fields.length === 1 && form.fields[0].kind.type === "textArea";
   return (
-    <section className="form">
+    <section className={writing ? "form writing" : "form"}>
       {form.fields.map((field, i) => (
         <div
           key={field.id}
@@ -74,6 +75,11 @@ function Control({
     element.current = e;
     focusable(e);
   };
+  const isTextArea = kind.type === "textArea";
+  useEffect(() => {
+    if (isTextArea) (element.current as HTMLTextAreaElement).setSelectionRange(text.length, text.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const typed = (value: string) => {
     setText(value);
     change(value);

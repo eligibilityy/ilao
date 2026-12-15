@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::{
     CommandView, Effect, Form, Key, Launcher, Layout, PRIMARY, RootResult, Section, Source, Timer, Toast, View,
-    actions::BUSY_AFTER,
+    actions::{BUSY_AFTER, Confirming},
     dropdown::ViewDropdown,
     form::FormState,
     protocol::{
@@ -195,6 +195,20 @@ impl Launcher {
             effects.extend(self.hide(true));
         }
         effects
+    }
+
+    pub(crate) fn has_unsaved_form(&self) -> bool {
+        let forms = self.views.iter().filter(|v| v.asking.is_none()).filter_map(|v| v.form.as_ref());
+        forms.into_iter().any(FormState::has_unsaved)
+    }
+
+    pub(crate) fn leave_view(&mut self) -> Vec<Effect> {
+        let top = self.views.last().filter(|v| v.asking.is_none());
+        if top.and_then(|v| v.form.as_ref()).is_some_and(FormState::has_unsaved) {
+            self.confirming = Some(Confirming::Discard);
+            return vec![];
+        }
+        self.go_back()
     }
 
     pub(crate) fn push_view_of(&mut self, plugin: usize, id: u32) -> Vec<Effect> {

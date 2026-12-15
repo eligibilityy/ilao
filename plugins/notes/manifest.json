@@ -1,0 +1,27 @@
+{
+  "$schema": "../../crates/ilao-core/plugins/manifest.schema.json",
+  "id": "notes",
+  "name": "Notes",
+  "apiVersion": 1,
+  "description": "Keeps what you write down, easy to find again.",
+  "icon": { "type": "symbol", "symbol": "note" },
+  "color": "#b7791f",
+  "commands": [
+    {
+      "id": "notes",
+      "title": "Notes",
+      "description": "Lists your Notes, to read, change or add one.",
+      "mode": "view",
+      "keyword": "notes"
+    },
+    {
+      "id": "new-note",
+      "title": "New Note",
+      "description": "Writes a Note down.",
+      "mode": "view",
+      "icon": { "type": "symbol", "symbol": "plus" }
+    }
+  ],
+  "fallbacks": [{ "id": "save-as-note", "title": "Save as Note \"{query}\"" }],
+  "permissions": ["clipboard-write"]
+}

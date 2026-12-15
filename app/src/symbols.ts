@@ -19,6 +19,11 @@ import calculatorSvg from "lucide-static/icons/calculator.svg?raw";
 import fileSvg from "lucide-static/icons/file.svg?raw";
 import imageSvg from "lucide-static/icons/image.svg?raw";
 import plusSvg from "lucide-static/icons/plus.svg?raw";
+import noteSvg from "lucide-static/icons/sticky-note.svg?raw";
+import pinSvg from "lucide-static/icons/pin.svg?raw";
+import pinOffSvg from "lucide-static/icons/pin-off.svg?raw";
+import archiveSvg from "lucide-static/icons/archive.svg?raw";
+import archiveRestoreSvg from "lucide-static/icons/archive-restore.svg?raw";
 import pencilSvg from "lucide-static/icons/pencil.svg?raw";
 import externalLinkSvg from "lucide-static/icons/external-link.svg?raw";
 import checkSvg from "lucide-static/icons/check.svg?raw";
@@ -95,5 +100,10 @@ export const SYMBOLS: Record<Symbol, string> = {
   pause: pauseSvg,
   restart: restartSvg,
   book: bookSvg,
+  note: noteSvg,
+  pin: pinSvg,
+  pinOff: pinOffSvg,
+  archive: archiveSvg,
+  archiveRestore: archiveRestoreSvg,
   ...WINDOW_SYMBOLS,
 };

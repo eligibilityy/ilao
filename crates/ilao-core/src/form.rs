@@ -71,6 +71,10 @@ impl FormState {
         self.fields.iter().any(|f| f.kind == FieldKind::Password)
     }
 
+    pub(crate) fn has_unsaved(&self) -> bool {
+        self.fields.iter().any(|f| self.value(f) != initial(f))
+    }
+
     pub(crate) fn forget_passwords(&mut self) {
         for field in self.fields.iter().filter(|f| f.kind == FieldKind::Password) {
             self.edited.remove(&field.id);
@@ -108,8 +112,7 @@ impl FormState {
     }
 
     fn value(&self, field: &FieldSpec) -> FieldValue {
-        let given = self.edited.get(&field.id).or(field.value.as_ref()).cloned();
-        given.unwrap_or_else(|| empty(&field.kind))
+        self.edited.get(&field.id).cloned().unwrap_or_else(|| initial(field))
     }
 
     pub(crate) fn screen(&self) -> Form {
@@ -128,6 +131,10 @@ impl FormState {
             .collect();
         Form { fields, focused: self.focused }
     }
+}
+
+fn initial(field: &FieldSpec) -> FieldValue {
+    field.value.clone().unwrap_or_else(|| empty(&field.kind))
 }
 
 fn empty(kind: &FieldKind) -> FieldValue {

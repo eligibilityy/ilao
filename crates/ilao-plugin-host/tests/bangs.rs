@@ -115,7 +115,7 @@ fn the_fallback_commands_end_every_root_search_search_google_first() {
     launcher.hotkey();
     launcher.type_text("disc");
     wait_until(&mut launcher, |l| l.titles().last().is_some_and(|t| t.starts_with("Add Reminder")));
-    let fallbacks = ["Search Google for disc", r#"Define "disc""#, r#"Add Reminder "disc""#];
+    let fallbacks = ["Search Google for disc", r#"Define "disc""#, r#"Save as Note "disc""#, r#"Add Reminder "disc""#];
     assert_eq!(launcher.titles(), [&["Discord"], &fallbacks[..]].concat());
 
     launcher.press(Key::Down);
