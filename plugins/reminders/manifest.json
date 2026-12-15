@@ -1,0 +1,21 @@
+{
+  "$schema": "../../crates/ilao-core/plugins/manifest.schema.json",
+  "id": "reminders",
+  "name": "Reminders",
+  "apiVersion": 1,
+  "description": "Keeps a list of what you have to do.",
+  "icon": { "type": "symbol", "symbol": "circleCheck" },
+  "color": "#30a46c",
+  "commands": [
+    {
+      "id": "reminders",
+      "title": "Reminders",
+      "description": "Lists your reminders, to tick one off or add your own.",
+      "mode": "view",
+      "keyword": "rem"
+    }
+  ],
+  "fallbacks": [
+    { "id": "add-reminder", "title": "Add Reminder \"{query}\"", "icon": { "type": "symbol", "symbol": "plus" } }
+  ]
+}

@@ -261,4 +261,4 @@ try {
 
 ## Fallback Commands
 
-A Fallback Command is offered below every Root Search, with `{query}` in its title replaced by what was typed. `"singleWord": true` offers it only when that's a single word. A Fallback whose `id` names a View Command opens that View with what was typed as its search text.
+A Fallback Command is offered below every Root Search, with `{query}` in its title replaced by what was typed. `"singleWord": true` offers it only when that's a single word. A Fallback whose `id` names a View Command opens that View with what was typed as its search text. Any other runs the function with its `id` in `definePlugin`'s `commands`, given what was typed. That one needn't be among the Manifest's `commands`, which keeps it out of Root Search.

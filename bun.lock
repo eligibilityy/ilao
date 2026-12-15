@@ -66,6 +66,13 @@
         "@ilao/api": "workspace:*",
       },
     },
+    "plugins/reminders": {
+      "name": "@ilao/plugin-reminders",
+      "version": "0.1.0",
+      "dependencies": {
+        "@ilao/api": "workspace:*",
+      },
+    },
     "plugins/snippets": {
       "name": "@ilao/plugin-snippets",
       "version": "0.1.0",
@@ -201,6 +208,8 @@
     "@ilao/plugin-emoji": ["@ilao/plugin-emoji@workspace:plugins/emoji"],
 
     "@ilao/plugin-quicklinks": ["@ilao/plugin-quicklinks@workspace:plugins/quicklinks"],
+
+    "@ilao/plugin-reminders": ["@ilao/plugin-reminders@workspace:plugins/reminders"],
 
     "@ilao/plugin-snippets": ["@ilao/plugin-snippets@workspace:plugins/snippets"],
 

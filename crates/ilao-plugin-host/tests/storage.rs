@@ -1,65 +1,9 @@
 mod common;
 
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::{fs, path::Path};
 
-use common::{FakeCatalog, FakeDesktop, NoFiles, START_MENU, plugin_inbox};
+use common::AppData;
 use ilao_core::{Key, View, testing::Harness};
-use ilao_plugin_host::{Folders, Loaded, load_plugins};
-
-struct AppData(PathBuf);
-
-impl AppData {
-    fn new(test: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("ilao-storage-{test}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&path);
-        fs::create_dir_all(path.join("plugins")).unwrap();
-        Self(path)
-    }
-
-    fn add(&self, folder: &str, manifest: &str, source: &str) {
-        let plugin = self.0.join("plugins").join(folder);
-        fs::create_dir_all(&plugin).unwrap();
-        fs::write(plugin.join("manifest.json"), manifest).unwrap();
-        fs::write(plugin.join("index.js"), source).unwrap();
-    }
-
-    fn remove(&self, folder: &str) {
-        fs::remove_dir_all(self.0.join("plugins").join(folder)).unwrap();
-    }
-
-    fn folder(&self, name: &str) -> PathBuf {
-        self.0.join(name)
-    }
-
-    fn start(&self) -> (Harness, Vec<String>) {
-        let (deliver, received) = plugin_inbox();
-        let folders = Folders {
-            plugins: Some(self.folder("plugins")),
-            data: Some(self.folder("plugin-data")),
-            cache: Some(self.folder("plugin-cache")),
-        };
-        let Loaded { plugins, problems, .. } = load_plugins(
-            Box::new(FakeCatalog::with(START_MENU)),
-            Box::new(NoFiles),
-            FakeDesktop::default().shared(),
-            common::offline(),
-            &folders,
-            deliver,
-        );
-        let mut launcher = Harness::new(plugins).receiving_from(received);
-        launcher.hotkey();
-        (launcher, problems)
-    }
-}
-
-impl Drop for AppData {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 fn memo(id: &str, store: &str) -> (String, String) {
     let manifest = format!(

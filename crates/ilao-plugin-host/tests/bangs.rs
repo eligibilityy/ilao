@@ -114,8 +114,9 @@ fn the_fallback_commands_end_every_root_search_search_google_first() {
     let mut launcher = launcher_with_builtins();
     launcher.hotkey();
     launcher.type_text("disc");
-    wait_until(&mut launcher, |l| l.titles().last().is_some_and(|t| t.starts_with("Define")));
-    assert_eq!(launcher.titles(), ["Discord", "Search Google for disc", r#"Define "disc""#]);
+    wait_until(&mut launcher, |l| l.titles().last().is_some_and(|t| t.starts_with("Add Reminder")));
+    let fallbacks = ["Search Google for disc", r#"Define "disc""#, r#"Add Reminder "disc""#];
+    assert_eq!(launcher.titles(), [&["Discord"], &fallbacks[..]].concat());
 
     launcher.press(Key::Down);
     run_selected(&mut launcher);

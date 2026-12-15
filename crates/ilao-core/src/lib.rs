@@ -769,6 +769,8 @@ pub enum Symbol {
     ClipboardPaste,
     ListX,
     CircleX,
+    Circle,
+    CircleCheck,
     OctagonX,
     ArrowRight,
     Link,

@@ -37,6 +37,8 @@ import toggleRightSvg from "lucide-static/icons/toggle-right.svg?raw";
 import typeSvg from "lucide-static/icons/type.svg?raw";
 import clipboardPasteSvg from "lucide-static/icons/clipboard-paste.svg?raw";
 import listXSvg from "lucide-static/icons/list-x.svg?raw";
+import circleCheckSvg from "lucide-static/icons/circle-check.svg?raw";
+import circleSvg from "lucide-static/icons/circle.svg?raw";
 import circleXSvg from "lucide-static/icons/circle-x.svg?raw";
 import octagonXSvg from "lucide-static/icons/octagon-x.svg?raw";
 import arrowRightSvg from "lucide-static/icons/arrow-right.svg?raw";
@@ -81,6 +83,8 @@ export const SYMBOLS: Record<Symbol, string> = {
   clipboardPaste: clipboardPasteSvg,
   listX: listXSvg,
   circleX: circleXSvg,
+  circle: circleSvg,
+  circleCheck: circleCheckSvg,
   octagonX: octagonXSvg,
   arrowRight: arrowRightSvg,
   link: linkSvg,
