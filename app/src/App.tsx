@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { DropdownList } from "./bindings/DropdownList";
 import type { ScreenModel } from "./bindings/ScreenModel";
 import type { ToastKind } from "./bindings/ToastKind";
 import { ActionPanel, Keys } from "./ActionPanel";
@@ -104,7 +105,7 @@ export default function App() {
 
   const panelOpen = screen?.actionPanel != null;
   const editing = screen?.view.settings?.editing ?? false;
-  const dropdownOpen = screen?.view.dropdown?.list != null;
+  const dropdownOpen = screen?.view.dropdown?.list != null || screen?.view.form?.choosing != null;
   useEffect(() => {
     if (!panelOpen && !dropdownOpen && !editing) keyboard.current?.focus();
   }, [panelOpen, dropdownOpen, editing]);
@@ -114,7 +115,12 @@ export default function App() {
     [screen],
   );
   const panel = useLeaving(openPanel);
-  const options = useLeaving(screen?.view.dropdown?.list ?? null);
+  const openOptions = useMemo(() => {
+    const { dropdown, form } = screen?.view ?? {};
+    if (form?.choosing) return { list: form.choosing, field: form.fields[form.focused].id };
+    return dropdown?.list ? { list: dropdown.list } : null;
+  }, [screen]);
+  const options = useLeaving<{ list: DropdownList; field?: string }>(openOptions);
 
   if (!screen) return null;
   if (screen.onlyConfirmation && screen.confirmation) {
@@ -224,7 +230,7 @@ export default function App() {
         <FormView
           key={`${timesShown}/${root.queryRevision}`}
           form={form}
-          active={!screen.actionPanel && !screen.confirmation}
+          active={!screen.actionPanel && !screen.confirmation && !form.choosing}
           send={send}
         />
       ) : reading ? (
@@ -260,7 +266,8 @@ export default function App() {
       {options.shown && (
         <DropdownPanel
           key={options.opened}
-          list={options.shown}
+          list={options.shown.list}
+          field={options.shown.field}
           closing={options.closing}
           onClosed={options.closed}
           send={send}

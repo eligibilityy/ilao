@@ -212,6 +212,10 @@ Esc in a Form asks before it throws away what the user entered, and so does open
 
 A `Detail` View fills the launcher with Markdown. The arrow keys, Page Up, Page Down, Home, End and Space scroll it, and it has no search box. In Markdown a single line break doesn't start a new line; end a line with two spaces where it should, such as for text the user typed. Links are drawn but can't be opened, and images show only from local files.
 
+## Choosing one of several
+
+`Form.Dropdown` shows its options in a list under the field, with a box that narrows them by title as the user types, so it suits a long list too. A click, Enter, Space, the up and down arrows or Ctrl+P open it.
+
 ## Recording a key combination
 
 `Form.HotkeyField` records a key combination instead of taking typed text: focused, it shows the chord pressed as key caps, and its value is the chord written like `Ctrl+Shift+K`. Backspace clears it; Tab, Esc and Ctrl+Enter keep their usual meaning in the Form. It only records: registering the combination with Windows is up to ilao's own Settings.

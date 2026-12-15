@@ -3,7 +3,9 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::{
-    protocol::{FieldKind, FieldSpec, FieldValue},
+    DropdownList,
+    dropdown::ViewDropdown,
+    protocol::{DropdownItemSpec, DropdownOption, DropdownSpec, FieldKind, FieldSpec, FieldValue},
     settings::normalize_hotkey,
 };
 
@@ -13,6 +15,8 @@ use crate::{
 pub struct Form {
     pub fields: Vec<Field>,
     pub focused: usize,
+    /// The options of the focused dropdown, while it is open.
+    pub choosing: Option<DropdownList>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -35,6 +39,13 @@ pub(crate) struct FormState {
     refused: BTreeMap<String, String>,
     focused: usize,
     being_submitted: bool,
+    choosing: Option<Choosing>,
+}
+
+#[derive(Debug, Clone)]
+struct Choosing {
+    field: String,
+    dropdown: ViewDropdown,
 }
 
 impl FormState {
@@ -43,6 +54,43 @@ impl FormState {
         self.refused.retain(|id, _| fields.iter().any(|f| f.id == *id && f.kind == FieldKind::Hotkey));
         self.focused = self.focused.min(fields.len().saturating_sub(1));
         self.fields = fields;
+        self.choosing = self.choosing.take().and_then(|Choosing { field, dropdown }| {
+            let options = self.options_of(self.fields.iter().find(|f| f.id == field)?);
+            ViewDropdown::redrawn(Some(dropdown), options).map(|dropdown| Choosing { field, dropdown })
+        });
+    }
+
+    fn options_of(&self, field: &FieldSpec) -> Option<DropdownSpec> {
+        let FieldKind::Dropdown { options } = &field.kind else { return None };
+        let item =
+            |o: &DropdownOption| DropdownItemSpec { value: o.value.clone(), title: o.title.clone(), section: None };
+        let FieldValue::Text(value) = self.value(field) else { return None };
+        (!options.is_empty()).then(|| DropdownSpec { items: options.iter().map(item).collect(), value })
+    }
+
+    pub(crate) fn open_options(&mut self) -> bool {
+        let Some(field) = self.field(self.focused) else { return false };
+        let (id, options) = (field.id.clone(), self.options_of(field));
+        self.choosing = options.map(|spec| Choosing { field: id, dropdown: ViewDropdown::opened(spec) });
+        self.choosing.is_some()
+    }
+
+    pub(crate) fn close_options(&mut self) {
+        self.choosing = None;
+    }
+
+    pub(crate) fn dropdown(&self) -> Option<&ViewDropdown> {
+        self.choosing.as_ref().map(|c| &c.dropdown)
+    }
+
+    pub(crate) fn dropdown_mut(&mut self) -> Option<&mut ViewDropdown> {
+        self.choosing.as_mut().map(|c| &mut c.dropdown)
+    }
+
+    pub(crate) fn choose(&mut self, value: String) {
+        if let Some(Choosing { field, .. }) = self.choosing.take() {
+            self.change(&field, FieldValue::Text(value));
+        }
     }
 
     pub(crate) fn change(&mut self, id: &str, value: FieldValue) {
@@ -135,7 +183,8 @@ impl FormState {
                 error: self.refused.get(&f.id).or(f.error.as_ref()).cloned(),
             })
             .collect();
-        Form { fields, focused: self.focused }
+        let choosing = self.dropdown().and_then(|d| d.screen().list);
+        Form { fields, focused: self.focused, choosing }
     }
 }
 

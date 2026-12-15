@@ -5,11 +5,13 @@ use crate::{
     views::headings,
 };
 
+#[derive(Debug, Clone)]
 pub(crate) struct ViewDropdown {
     spec: DropdownSpec,
     open: Option<OpenList>,
 }
 
+#[derive(Debug, Clone)]
 struct OpenList {
     filter: String,
     selected: usize,
@@ -48,12 +50,18 @@ impl ViewDropdown {
         self.shown().get(open.selected).map(|item| item.value.as_str())
     }
 
+    pub(crate) fn opened(spec: DropdownSpec) -> Self {
+        let mut dropdown = Self { spec, open: None };
+        dropdown.open();
+        dropdown
+    }
+
     fn open(&mut self) {
         let selected = self.spec.items.iter().position(|item| item.value == self.spec.value).unwrap_or(0);
         self.open = Some(OpenList { filter: String::new(), selected });
     }
 
-    fn screen(&self) -> Dropdown {
+    pub(crate) fn screen(&self) -> Dropdown {
         let chosen = self.spec.items.iter().find(|item| item.value == self.spec.value);
         let list = self.open.as_ref().map(|open| {
             let shown = self.shown();
@@ -78,11 +86,19 @@ impl ViewDropdown {
 
 impl Launcher {
     fn dropdown(&mut self) -> Option<&mut ViewDropdown> {
-        self.views.last_mut()?.dropdown.as_mut()
+        let view = self.views.last_mut()?;
+        match &mut view.form {
+            Some(form) => form.dropdown_mut(),
+            None => view.dropdown.as_mut(),
+        }
     }
 
     pub(crate) fn dropdown_open(&self) -> bool {
-        self.views.last().and_then(|v| v.dropdown.as_ref()).is_some_and(|d| d.open.is_some())
+        let dropdown = self.views.last().and_then(|view| match &view.form {
+            Some(form) => form.dropdown(),
+            None => view.dropdown.as_ref(),
+        });
+        dropdown.is_some_and(|d| d.open.is_some())
     }
 
     pub(crate) fn dropdown_screen(&self) -> Option<Dropdown> {
@@ -90,6 +106,9 @@ impl Launcher {
     }
 
     pub(crate) fn close_dropdown(&mut self) {
+        if let Some(form) = self.open_form() {
+            return form.close_options();
+        }
         if let Some(dropdown) = self.dropdown() {
             dropdown.open = None;
         }
@@ -98,6 +117,12 @@ impl Launcher {
     pub(crate) fn toggle_dropdown(&mut self) {
         if self.dropdown_open() {
             return self.close_dropdown();
+        }
+        if let Some(form) = self.open_form() {
+            if form.open_options() {
+                self.action_panel = None;
+            }
+            return;
         }
         if let Some(dropdown) = self.dropdown() {
             dropdown.open();
@@ -132,6 +157,9 @@ impl Launcher {
         let Some(dropdown) = self.dropdown() else { return };
         let Some(value) = dropdown.shown().get(place).map(|item| item.value.clone()) else { return };
         dropdown.open = None;
+        if let Some(form) = self.open_form() {
+            return form.choose(value);
+        }
         let plugin = self.views.last().expect("an open View").plugin;
         self.plugins[plugin].dropdown_changed(&value);
     }

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { Dropdown } from "./bindings/Dropdown";
 import type { DropdownList } from "./bindings/DropdownList";
 import type { Input } from "./bindings/Input";
@@ -26,25 +26,59 @@ export function DropdownButton({ dropdown, send }: { dropdown: Dropdown; send: (
   );
 }
 
+const ROOM = 290;
+const GAP = 4;
+
+function placeBy(field: string, panel: HTMLElement): CSSProperties {
+  const input = document.getElementById(`field-${field}`)?.getBoundingClientRect();
+  const launcher = panel.offsetParent;
+  if (!input || !(launcher instanceof HTMLElement)) return {};
+  const around = launcher.getBoundingClientRect();
+  const scale = around.width / launcher.offsetWidth;
+  const top = (input.top - around.top) / scale;
+  const bottom = (around.bottom - input.bottom) / scale;
+  const opensUp = bottom < ROOM && top > bottom;
+  return {
+    boxSizing: "border-box",
+    left: (input.left - around.left) / scale - launcher.clientLeft,
+    right: "auto",
+    width: input.width / scale,
+    maxHeight: (opensUp ? top : bottom) - 2 * GAP,
+    transformOrigin: opensUp ? "bottom" : "top",
+    top: opensUp ? "auto" : launcher.offsetHeight - bottom - launcher.clientTop + GAP,
+    bottom: opensUp ? launcher.offsetHeight - top - launcher.clientTop + GAP : "auto",
+  };
+}
+
 export function DropdownPanel({
   list,
+  field,
   closing,
   onClosed,
   send,
 }: {
   list: DropdownList;
+  field?: string;
   closing: boolean;
   onClosed: () => void;
   send: (input: Input) => void;
 }) {
   const options = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<CSSProperties>();
+
+  useLayoutEffect(() => {
+    if (field !== undefined && panel.current) setPlace(placeBy(field, panel.current));
+  }, [field]);
 
   useLayoutEffect(() => {
     options.current?.querySelector(".selected")?.scrollIntoView({ block: "nearest" });
-  }, [list.selected, list.options]);
+  }, [list.selected, list.options, place]);
 
   return (
     <div
+      ref={panel}
+      style={place}
       className={closing ? "dropdown-panel closing" : "dropdown-panel"}
       inert={closing}
       onClick={(e) => e.stopPropagation()}

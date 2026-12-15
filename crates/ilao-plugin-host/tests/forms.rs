@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use common::{FakeCatalog, START_MENU, plugin_inbox};
 use ilao_core::{
-    Effect, KEEP_PLACE_FOR, Key, Layout, Shortcut, Target,
+    DropdownList, Effect, KEEP_PLACE_FOR, Key, Layout, Shortcut, Target,
     protocol::{FieldValue, Manifest},
     testing::Harness,
 };
@@ -266,4 +266,86 @@ fn a_form_nothing_was_entered_in_closes_after_a_long_time_hidden() {
     launcher.hotkey();
 
     assert_eq!(name(&launcher), None);
+}
+
+fn choices(launcher: &Harness) -> Option<DropdownList> {
+    launcher.screen().list().form.clone().expect("a Form").choosing
+}
+
+fn choice_titles(launcher: &Harness) -> Vec<String> {
+    choices(launcher).expect("the options").options.into_iter().map(|o| o.title).collect()
+}
+
+fn color(launcher: &Harness) -> FieldValue {
+    launcher.screen().list().form.clone().expect("a Form").fields[2].value.clone()
+}
+
+#[test]
+fn a_dropdown_opens_at_its_value_and_enter_chooses() {
+    let mut launcher = opened("survey");
+    assert_eq!(choices(&launcher), None);
+
+    launcher.click(Target::Field(2));
+    assert_eq!(focused(&launcher), "Color");
+    assert_eq!(choice_titles(&launcher), ["Red", "Blue"]);
+    let list = choices(&launcher).unwrap();
+    assert_eq!((list.selected, list.options[1].chosen), (Some(1), true));
+
+    launcher.press(Key::Up);
+    launcher.press(Key::Enter);
+    assert_eq!((choices(&launcher), color(&launcher)), (None, FieldValue::text("red")));
+    submit(&mut launcher);
+    let sent = |e: &Effect| matches!(e, Effect::CopyToClipboard { text } if text.contains(r#""color":"red""#));
+    assert!(launcher.effects().iter().any(sent), "{:?}", launcher.effects());
+}
+
+#[test]
+fn typing_narrows_a_fields_options_and_a_click_chooses() {
+    let mut launcher = opened("survey");
+    launcher.click(Target::Field(2));
+
+    launcher.type_text("re");
+    assert_eq!(choice_titles(&launcher), ["Red"]);
+    launcher.click(Target::DropdownOption(0));
+
+    assert_eq!((choices(&launcher), color(&launcher)), (None, FieldValue::text("red")));
+}
+
+#[test]
+fn esc_and_a_click_elsewhere_close_only_the_options() {
+    for close in [|l: &mut Harness| l.press(Key::Escape), |l: &mut Harness| l.click(Target::Elsewhere)] {
+        let mut launcher = opened("survey");
+        launcher.click(Target::Field(2));
+        launcher.press(Key::Up);
+
+        close(&mut launcher);
+
+        assert_eq!((choices(&launcher), color(&launcher)), (None, FieldValue::text("blue")));
+    }
+}
+
+#[test]
+fn ctrl_p_opens_and_closes_the_dropdown_that_has_the_focus() {
+    let mut launcher = opened("survey");
+    launcher.press_shortcut(Shortcut::ctrl("P"));
+    assert_eq!(choices(&launcher), None);
+
+    launcher.press(Key::Tab);
+    launcher.press(Key::Tab);
+    launcher.press_shortcut(Shortcut::ctrl("P"));
+    assert!(choices(&launcher).is_some());
+
+    launcher.press_shortcut(Shortcut::ctrl("P"));
+    assert_eq!(choices(&launcher), None);
+}
+
+#[test]
+fn hiding_the_launcher_closes_a_fields_options() {
+    let mut launcher = opened("survey");
+    launcher.click(Target::Field(2));
+
+    launcher.hotkey();
+    launcher.hotkey();
+
+    assert_eq!(choices(&launcher), None);
 }

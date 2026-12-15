@@ -115,7 +115,9 @@ impl Harness {
 
     pub fn type_text(&mut self, text: &str) {
         let screen = self.screen();
-        if let Some(list) = screen.list().dropdown.as_ref().and_then(|d| d.list.as_ref()) {
+        let in_view = screen.list().dropdown.as_ref().and_then(|d| d.list.as_ref());
+        let in_form = screen.list().form.as_ref().and_then(|f| f.choosing.as_ref());
+        if let Some(list) = in_view.or(in_form) {
             return self.send(Input::DropdownFilterChanged(format!("{}{text}", list.filter)));
         }
         match screen.action_panel {

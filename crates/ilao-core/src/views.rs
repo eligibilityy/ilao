@@ -28,7 +28,7 @@ pub(crate) struct OpenView {
     placeholder: Option<String>,
     pub(crate) dropdown: Option<ViewDropdown>,
     layout: Layout,
-    form: Option<FormState>,
+    pub(crate) form: Option<FormState>,
     pub(crate) settings: Option<SettingsState>,
     pub(crate) asking: Option<Asking>,
     pushed: Option<u32>,
@@ -479,7 +479,7 @@ impl Launcher {
         self.selected = 0;
     }
 
-    fn open_form(&mut self) -> Option<&mut FormState> {
+    pub(crate) fn open_form(&mut self) -> Option<&mut FormState> {
         self.views.last_mut().and_then(|v| v.form.as_mut())
     }
 
@@ -533,6 +533,10 @@ impl Launcher {
         let Some(form) = self.open_form() else { return vec![] };
         form.focus(index);
         let Some(field) = form.field(index) else { return vec![] };
+        if matches!(field.kind, FieldKind::Dropdown { .. }) {
+            self.toggle_dropdown();
+            return vec![];
+        }
         let FieldKind::FilePicker { multiple, folders } = field.kind else { return vec![] };
         let field = field.id.clone();
         self.choosing_files = true;

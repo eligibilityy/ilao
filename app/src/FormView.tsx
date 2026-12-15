@@ -4,6 +4,7 @@ import type { Form } from "./bindings/Form";
 import type { Input } from "./bindings/Input";
 import { HotkeyRecorder, Keys } from "./HotkeyRecorder";
 import { formKeyInput } from "./keys";
+import chevronSvg from "lucide-static/icons/chevron-down.svg?raw";
 
 type Send = (input: Input) => void;
 
@@ -22,12 +23,19 @@ export function FormView({ form, active, send }: { form: Form; active: boolean; 
           key={field.id}
           className={field.error ? "form-row invalid" : "form-row"}
           onMouseDown={() => send({ type: "clicked", value: { type: "field", index: i } })}
+          onClick={(e) => field.kind.type === "dropdown" && e.stopPropagation()}
         >
           <label className="form-label" htmlFor={`field-${field.id}`}>
             {field.title}
           </label>
           <div className="form-control">
-            <Control field={field} index={i} send={send} focusable={(e) => (fields.current[i] = e)} />
+            <Control
+              field={field}
+              index={i}
+              send={send}
+              open={i === form.focused && form.choosing !== null}
+              focusable={(e) => (fields.current[i] = e)}
+            />
             {field.description && <span className="form-description">{field.description}</span>}
             {field.error && (
               <span className="form-error" role="alert">
@@ -53,15 +61,18 @@ function useText(value: Field["value"]) {
 function Control({
   field,
   index,
+  open,
   send,
   focusable,
 }: {
   field: Field;
   index: number;
+  open: boolean;
   send: Send;
   focusable: (element: HTMLElement | null) => void;
 }) {
   const change = (value: Field["value"]) => send({ type: "fieldChanged", value: { field: field.id, value } });
+  const clicked: Input = { type: "clicked", value: { type: "field", index } };
   const keys = (e: React.KeyboardEvent) => {
     const input = formKeyInput(e.nativeEvent);
     if (!input) return;
@@ -114,19 +125,27 @@ function Control({
       );
     case "dropdown":
       return (
-        <select
+        <button
           ref={focusable}
           {...common}
-          className="form-input"
-          value={String(field.value)}
-          onChange={(e) => change(e.target.value)}
+          className={open ? "form-input form-dropdown open" : "form-input form-dropdown"}
+          type="button"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return keys(e);
+            e.preventDefault();
+            send(clicked);
+          }}
+          onClick={(e) => {
+            if (e.detail === 0) send(clicked);
+          }}
         >
-          {kind.options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.title}
-            </option>
-          ))}
-        </select>
+          <span className="title">
+            {kind.options.find((option) => option.value === field.value)?.title ?? String(field.value)}
+          </span>
+          <span className="glyph" aria-hidden="true" dangerouslySetInnerHTML={{ __html: chevronSvg }} />
+        </button>
       );
     case "checkbox":
       return (
@@ -164,7 +183,7 @@ function Control({
           className="form-input form-files"
           type="button"
           onClick={(e) => {
-            if (e.detail === 0) send({ type: "clicked", value: { type: "field", index } });
+            if (e.detail === 0) send(clicked);
           }}
         >
           {paths.length === 0 ? (kind.multiple ? "Choose Files…" : "Choose a File…") : paths.join(", ")}

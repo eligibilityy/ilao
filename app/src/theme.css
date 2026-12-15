@@ -815,7 +815,11 @@ kbd {
   transform-origin: top right;
   animation: panel-in var(--sl-duration-base) var(--sl-ease-out);
 }
+.dropdown-panel .actions {
+  min-height: 0;
+}
 .dropdown-filter {
+  flex: none;
   border-bottom: 1px solid var(--sl-border);
 }
 .dropdown-panel .section {
@@ -1195,6 +1199,29 @@ kbd {
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--sl-text-secondary);
+}
+.form-dropdown {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  cursor: default;
+}
+.form-dropdown.open {
+  border-color: var(--sl-accent);
+}
+.form-dropdown .title {
+  flex: 1;
+  min-width: 0;
+}
+.form-dropdown .glyph {
+  flex: none;
+  display: flex;
+  color: var(--sl-text-secondary);
+}
+.form-dropdown .glyph svg {
+  width: 14px;
+  height: 14px;
 }
 .form-hotkey {
   display: flex;
