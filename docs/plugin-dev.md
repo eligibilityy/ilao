@@ -229,7 +229,7 @@ To keep the rest of the examples short, they leave out `import { … } from "@il
 
 ## The dev command
 
-`bun run dev` puts a bundled copy of your Plugin in `%APPDATA%\dev.ilao.launcher\plugins\<id>`, and updates it whenever you change `src/` or `manifest.json`. ilao sees the change and reloads the Plugin. If one of its Views is open, it starts over and loses its state, but anything in `storage` is safe.
+`bun run dev` puts a bundled copy of your Plugin in `%APPDATA%\dev.ilao.launcher\plugins\<id>`, and updates it whenever you change `src/`, `manifest.json` or an image the Manifest uses. ilao sees the change and reloads the Plugin. If one of its Views is open, it starts over and loses its state, but anything in `storage` is safe.
 
 If your code doesn't build, you'll see why in the terminal. If it builds but ilao can't load it, you'll get a Windows notification instead. In both cases the last working version keeps running.
 
@@ -737,7 +737,7 @@ Write colours as `#rgb` or `#rrggbb`.
 
 If you need a logo, [simple-icons](https://simpleicons.org) has plenty. They're trademarks, so only use one for the service it belongs to.
 
-The dev command doesn't copy images. If your Manifest uses one, put it in `%APPDATA%\dev.ilao.launcher\plugins\<id>` yourself.
+If your Manifest uses an image, put it in your Plugin's folder and the dev command copies it along. ilao remembers a picture by its path for up to a day, so if you change one, give it a new name to see it right away.
 
 ## Saving things
 

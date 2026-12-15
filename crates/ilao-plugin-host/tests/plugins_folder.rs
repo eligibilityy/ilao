@@ -2,8 +2,11 @@ mod common;
 
 use std::{
     fs,
-    path::PathBuf,
+    io::{BufRead, BufReader},
+    path::{Path, PathBuf},
+    process::Stdio,
     sync::{Arc, Mutex, mpsc},
+    time::{Duration, Instant},
 };
 
 use common::{FakeCatalog, FakeDesktop, NoFiles, START_MENU};
@@ -260,4 +263,86 @@ fn a_plugins_action_named_like_the_launchers_own_still_runs_as_the_plugins() {
     launcher.wait_for_run_answer();
 
     assert!(launcher.effects().contains(&Effect::CopyToClipboard { text: "launcher:add-favorite".into() }));
+}
+
+struct DevCommand(std::process::Child);
+
+impl DevCommand {
+    fn start(plugin: &Path, plugins: &Path) -> Self {
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/api/dev.ts");
+        let mut command = std::process::Command::new("bun");
+        command.arg(script).arg(plugin).env("ILAO_PLUGINS_FOLDER", plugins);
+        Self(command.stdout(Stdio::null()).stderr(Stdio::piped()).spawn().expect("Bun on the PATH"))
+    }
+
+    fn complaint(&mut self) -> String {
+        let mut line = String::new();
+        BufReader::new(self.0.stderr.as_mut().unwrap()).read_line(&mut line).unwrap();
+        line
+    }
+}
+
+impl Drop for DevCommand {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn becomes(file: &Path, content: &str) -> bool {
+    let until = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < until {
+        if fs::read_to_string(file).is_ok_and(|c| c == content) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    false
+}
+
+fn plugin_source(folder: &Folder, icon: &str) -> PathBuf {
+    folder.add("source", &manifest_with_icon(icon), "");
+    let plugin = folder.0.join("source");
+    fs::create_dir_all(plugin.join("src")).unwrap();
+    fs::create_dir_all(plugin.join("images")).unwrap();
+    fs::write(plugin.join("src/index.ts"), "export default {};").unwrap();
+    plugin
+}
+
+#[test]
+fn the_dev_command_copies_the_images_the_manifest_names() {
+    let folder = Folder::new("dev-images");
+    let plugin = plugin_source(&folder, r#"{ "type": "image", "path": "images/icon.png" }"#);
+    fs::write(plugin.join("images/icon.png"), "first").unwrap();
+    fs::write(plugin.join("images/unused.png"), "unused").unwrap();
+    let plugins = folder.0.join("plugins");
+    let copied = plugins.join("greeter/images/icon.png");
+
+    let _dev = DevCommand::start(&plugin, &plugins);
+    assert!(becomes(&copied, "first"));
+    assert!(becomes(
+        &plugins.join("greeter/manifest.json"),
+        &fs::read_to_string(plugin.join("manifest.json")).unwrap()
+    ));
+    assert!(!plugins.join("greeter/images/unused.png").exists());
+
+    std::thread::sleep(Duration::from_millis(500));
+    fs::write(plugin.join("images/icon.png"), "second").unwrap();
+    assert!(becomes(&copied, "second"));
+}
+
+#[test]
+fn the_dev_command_says_which_image_it_cant_copy() {
+    for (test, path) in [("dev-missing", "gone.png"), ("dev-outside", "../outside.png")] {
+        let folder = Folder::new(test);
+        let plugin = plugin_source(&folder, &format!(r#"{{ "type": "image", "path": "{path}" }}"#));
+        fs::write(folder.0.join("outside.png"), "outside").unwrap();
+        let plugins = folder.0.join("plugins");
+
+        let complaint = DevCommand::start(&plugin, &plugins).complaint();
+
+        assert!(complaint.contains(path), "{complaint}");
+        assert!(!plugins.join("greeter/manifest.json").exists());
+        assert!(!plugins.join("outside.png").exists());
+    }
 }

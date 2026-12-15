@@ -2,7 +2,8 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, normalize, resolve } from "node:path";
+import type { Manifest } from "./src/index.ts";
 
 const APP_DATA = join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "dev.ilao.launcher");
 
@@ -15,10 +16,18 @@ if (!existsSync(manifestPath)) {
   process.exit(1);
 }
 
-function writeWhole(path: string, text: string) {
-  writeFileSync(`${path}.tmp`, text);
+function writeWhole(path: string, content: string | Buffer) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(`${path}.tmp`, content);
   renameSync(`${path}.tmp`, path);
 }
+
+function imagesOf({ icon, commands = [], fallbacks = [] }: Partial<Manifest>): string[] {
+  const icons = [icon, ...[...commands, ...fallbacks].map((c) => c.icon)];
+  return icons.flatMap((i) => (i?.type === "image" ? [i.path] : []));
+}
+
+let images: string[] = [];
 
 async function bundle(): Promise<void> {
   try {
@@ -30,7 +39,7 @@ async function bundle(): Promise<void> {
 
 async function bundleOnce(): Promise<void> {
   const started = performance.now();
-  let manifest: { id?: unknown };
+  let manifest: Partial<Manifest>;
   const manifestText = readFileSync(manifestPath, "utf8");
   try {
     manifest = JSON.parse(manifestText);
@@ -38,6 +47,12 @@ async function bundleOnce(): Promise<void> {
     return fail(`manifest.json isn't valid JSON: ${(e as Error).message}`);
   }
   if (typeof manifest.id !== "string") return fail('manifest.json has no "id".');
+  images = imagesOf(manifest);
+  for (const image of images) {
+    const inside = resolve(pluginFolder, image).startsWith(join(pluginFolder, "/"));
+    if (!inside) return fail(`the image ${image} isn't in the Plugin's folder.`);
+    if (!existsSync(join(pluginFolder, image))) return fail(`there is no image ${image}.`);
+  }
   const entry = ["src/index.tsx", "src/index.ts"].map((e) => join(pluginFolder, e)).find(existsSync);
   if (!entry) return fail("there is no src/index.tsx or src/index.ts.");
 
@@ -51,7 +66,7 @@ async function bundleOnce(): Promise<void> {
   if (!built.success) return fail(built.logs.map(located).join("\n"));
 
   const out = join(pluginsFolder, manifest.id);
-  mkdirSync(out, { recursive: true });
+  for (const image of images) writeWhole(join(out, image), readFileSync(join(pluginFolder, image)));
   writeWhole(join(out, "manifest.json"), manifestText);
   writeWhole(join(out, "index.js"), await built.outputs[0].text());
   const ms = Math.round(performance.now() - started);
@@ -83,7 +98,8 @@ function saved() {
 
 await bundle();
 watch(pluginFolder, { recursive: true }, (_, file) => {
-  const path = String(file ?? "").replaceAll("\\", "/");
-  if (path === "manifest.json" || path.startsWith("src/")) saved();
+  const path = normalize(String(file ?? ""));
+  if (path === "manifest.json" || path.startsWith(normalize("src/")) || images.some((i) => normalize(i) === path))
+    saved();
 });
 console.log(`Watching ${pluginFolder} for saves. Press Ctrl+C to stop.`);
