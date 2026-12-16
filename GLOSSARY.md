@@ -76,6 +76,14 @@ _Avoid_: Default action, catch-all
 A short word typed at the start of **Root Search** that jumps straight to a **Command**, such as `clip` for clipboard history.
 _Avoid_: Alias, trigger, prefix
 
+**Argument**:
+A value the user types or chooses for a **Command** before it runs, such as the 40 in "Set Volume 40". A **Command** that opens a **View** has none: its **View** asks for what it needs.
+_Avoid_: Parameter, input, option
+
+**Selected Text**:
+The text highlighted in the app the user was in before the launcher, read only when a **Command** that uses it runs.
+_Avoid_: Selection (the highlighted **Result** is the selected one), highlighted text
+
 **Hotkey**:
 A key combination that works anywhere in Windows. The launcher has one, which opens **Root Search**, and any **Command** may have its own, which runs it or opens its **View** without going through **Root Search**.
 _Avoid_: Shortcut (the keys for an **Action** inside the launcher), keybinding

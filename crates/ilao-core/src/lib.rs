@@ -1,5 +1,6 @@
 mod actions;
 mod alarms;
+mod arguments;
 mod command_hotkeys;
 mod dropdown;
 mod favorites;
@@ -14,6 +15,7 @@ mod ranking;
 mod reload;
 mod required_settings;
 mod search;
+mod selected_text;
 pub mod settings;
 mod settings_pages;
 mod settings_views;
@@ -99,6 +101,11 @@ pub enum Input {
     TrayClicked,
     #[serde(skip)]
     TraySettings,
+    #[serde(skip)]
+    SelectedTextRead {
+        id: u32,
+        text: Option<String>,
+    },
     #[serde(skip)]
     ClipboardChanged {
         copied: Copied,
@@ -229,6 +236,8 @@ pub enum Target {
     Dropdown,
     DropdownOption(usize),
     Elsewhere,
+    SearchBox,
+    Argument(usize),
     Confirm,
     Cancel,
     Field(usize),
@@ -258,6 +267,8 @@ pub enum Key {
     Right,
     Tab,
     Space,
+    /// Pressed in an Argument's box that has nothing to delete.
+    Backspace,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -327,6 +338,10 @@ pub enum Effect {
     },
     CopyContent {
         content: ClipboardContent,
+    },
+    /// Read the Selected Text and answer with `Input::SelectedTextRead`, always, even when there is none.
+    ReadSelectedText {
+        id: u32,
     },
     Suspend,
     Quit,
@@ -548,6 +563,31 @@ pub struct ListView {
     pub detail: Option<Detail>,
     pub form: Option<Form>,
     pub settings: Option<SettingsScreen>,
+    /// The boxes beside the search text for the selected Command's Arguments, each changed as a field with its id.
+    pub arguments: Option<Arguments>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Arguments {
+    pub fields: Vec<ArgumentField>,
+    /// The box with the keyboard focus. The search box has it when there is none.
+    pub focused: Option<usize>,
+    /// The focused dropdown's options, while they are listed.
+    pub choosing: Option<DropdownList>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ArgumentField {
+    pub id: String,
+    pub title: String,
+    pub required: bool,
+    pub value: String,
+    /// For a dropdown, the title of its choice, empty until one is made.
+    pub chosen: Option<String>,
+    /// It has to be filled in before the Command can run, and the user tried to.
+    pub missing: bool,
 }
 
 /// What a View shows when it has no Results.
@@ -877,6 +917,9 @@ pub struct Launcher {
     opened: Vec<actions::Opened>,
     reselect: Option<String>,
     earlier_search: Option<usize>,
+    arguments: Option<arguments::TypedArguments>,
+    reading: Option<selected_text::Reading>,
+    next_reading: u32,
     hidden_at: Option<Timestamp>,
     windows_appearance: Appearance,
     theme_files: BTreeMap<String, String>,
@@ -936,6 +979,9 @@ impl Launcher {
             opened: vec![],
             reselect: None,
             earlier_search: None,
+            arguments: None,
+            reading: None,
+            next_reading: 0,
             hidden_at: None,
             windows_appearance: Appearance::Dark,
             theme_files: BTreeMap::new(),
@@ -969,6 +1015,7 @@ impl Launcher {
 
     pub fn handle(&mut self, input: Input, now: Timestamp) -> Vec<Effect> {
         let mut effects = self.take_in(input, now);
+        self.follow_arguments();
         self.follow_practice();
         effects.extend(self.follow_loading());
         if self.window_look.is_some() {
@@ -979,11 +1026,17 @@ impl Launcher {
 
     fn take_in(&mut self, input: Input, now: Timestamp) -> Vec<Effect> {
         let input = match input {
-            Input::KeyRepeated(Key::Up) if self.at_top_of_root_search() => return vec![],
+            Input::KeyRepeated(Key::Up) if self.at_top_of_root_search() && !self.in_argument() => return vec![],
             Input::KeyRepeated(key) => Input::Key(key),
             input => input,
         };
         self.now = now;
+        if self.reading.is_some() && input == Input::Key(Key::Enter) {
+            return vec![];
+        }
+        if input.is_key() || input.is_click() || input.is_typing() {
+            self.reading = None;
+        }
         if input.is_key() {
             self.stop_waiting();
         }
@@ -1003,12 +1056,20 @@ impl Launcher {
         if let Some(effects) = self.answer_confirmation(&input) {
             return effects;
         }
+        if let Input::Key(key) = &input
+            && self.action_panel.is_none()
+            && !self.dropdown_open()
+            && self.argument_key(*key)
+        {
+            return vec![];
+        }
         match self.recorded(input) {
             Input::Hotkey if self.choosing_files => vec![],
             Input::Hotkey if self.visible => self.hide(true),
             Input::Hotkey => self.show(),
             Input::QueryChanged(text) => {
                 self.earlier_search = None;
+                self.focus_argument(None);
                 self.action_panel = None;
                 self.close_dropdown();
                 self.abandon_run();
@@ -1046,6 +1107,10 @@ impl Launcher {
                 vec![]
             }
             Input::FieldChanged { value, .. } if self.panel_records() => self.record_in_panel(value),
+            Input::FieldChanged { field, value: FieldValue::Text(value) } if !self.in_command_view() => {
+                self.change_argument(&field, value);
+                vec![]
+            }
             Input::FieldChanged { field, value } => {
                 if let Some(effects) = self.settings_field_changed(&field, value.clone()) {
                     return effects;
@@ -1083,10 +1148,11 @@ impl Launcher {
                 self.page(down, rows);
                 vec![]
             }
-            Input::Key(Key::Space) | Input::KeyRepeated(_) => vec![],
+            Input::Key(Key::Space | Key::Backspace) | Input::KeyRepeated(_) => vec![],
             Input::FocusLost if self.choosing_files => vec![],
             Input::FocusLost if self.visible => self.hide(true),
             Input::FocusLost => vec![],
+            Input::SelectedTextRead { id, text } => self.selected_text_read(id, text),
             Input::TrayQuit => vec![Effect::Quit],
             Input::TraySettings => self.open_settings(),
             Input::ClipboardChanged { excluded: true, .. } => vec![],
@@ -1179,6 +1245,7 @@ impl Launcher {
         let hidden_for = self.hidden_at.filter(|_| !self.visible).map(|at| self.now.since(at));
         let moved_on = hidden_for.is_some_and(|hidden_for| hidden_for >= KEEP_PLACE_FOR) && !self.has_unsaved_form();
         self.visible = true;
+        self.reading = None;
         let mut effects = vec![Effect::Show];
         if moved_on {
             self.leave_command_views();
@@ -1195,6 +1262,7 @@ impl Launcher {
         self.hidden_at = Some(self.now);
         self.choosing_files = false;
         self.earlier_search = None;
+        self.arguments = None;
         self.action_panel = None;
         self.close_dropdown();
         self.confirming = None;
@@ -1309,6 +1377,7 @@ impl Launcher {
             detail,
             form: self.form_screen(),
             settings,
+            arguments: self.arguments_screen(),
         }
     }
 
@@ -1361,7 +1430,19 @@ impl Launcher {
         self.query = query;
         self.query_revision = self.query_revision.wrapping_add(1);
         self.select_top();
+        self.arguments = None;
         self.search()
+    }
+
+    fn set_query_at(&mut self, query: String, row: String) -> Vec<Effect> {
+        self.earlier_search = None;
+        self.query = query;
+        self.query_revision = self.query_revision.wrapping_add(1);
+        self.selected = 0;
+        self.reselect = Some(row);
+        let effects = self.search();
+        self.stop_waiting();
+        effects
     }
 }
 
@@ -1409,6 +1490,7 @@ struct RootResult {
     detail: Option<Detail>,
     search_terms: Vec<String>,
     section: Option<String>,
+    arguments: BTreeMap<String, String>,
 }
 
 const PRIMARY: usize = 0;

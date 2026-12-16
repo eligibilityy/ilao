@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, time::Duration};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use serde::{Deserialize, Serialize};
 
@@ -64,6 +64,7 @@ pub struct ViewQuery {
     pub text: String,
     pub at: Timestamp,
     pub pushed: Vec<u32>,
+    pub selected_text: Option<Arc<str>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -96,6 +97,10 @@ pub struct ViewSpec {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub placeholder: Option<String>,
+    /// Put in the search box as the View opens, unless something was typed. The Results already answer it.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub search_text: Option<String>,
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub dropdown: Option<DropdownSpec>,
@@ -223,6 +228,8 @@ pub struct CommandRun {
     pub id: RunId,
     pub command_id: String,
     pub query: String,
+    pub arguments: BTreeMap<String, String>,
+    pub selected_text: Option<Arc<str>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -575,6 +582,15 @@ pub struct Manifest {
 }
 
 impl Manifest {
+    pub fn problem(&self) -> Option<String> {
+        let may_read = self.permissions.contains(&Permission::SelectedText);
+        let refused = self.commands.iter().find(|c| c.selected_text && !may_read).map(|c| {
+            let name = Permission::SelectedText.name();
+            format!("{} uses Selected Text, so the Plugin needs the \"{name}\" Permission.", c.title)
+        });
+        refused.or_else(|| self.commands.iter().find_map(CommandSpec::problem))
+    }
+
     pub fn described(self, description: &str) -> Self {
         Self { description: Some(description.into()), ..self }
     }
@@ -695,6 +711,68 @@ pub struct CommandSpec {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub icon: Option<Icon>,
+    /// Boxes beside the search text that the user fills in before a no-view Command runs. At most three.
+    #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<Vec<ArgumentSpec>>", optional))]
+    pub arguments: Vec<ArgumentSpec>,
+    /// Reads the text selected in the app the user was in before the Command starts, for `selectedText()` to return.
+    /// Needs the `selected-text` Permission.
+    #[serde(default, rename = "selectedText")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub selected_text: bool,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArgumentSpec {
+    /// The name the Command's function gets its value by.
+    pub id: String,
+    /// Shown in the box until something is typed, such as "Level".
+    pub title: String,
+    /// Text when left out.
+    #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<ArgumentKind>", optional))]
+    pub kind: ArgumentKind,
+    /// The Command doesn't run until it's filled in.
+    #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub required: bool,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub enum ArgumentKind {
+    #[default]
+    Text,
+    Dropdown {
+        options: Vec<DropdownOption>,
+    },
+}
+
+const MOST_ARGUMENTS: usize = 3;
+
+impl CommandSpec {
+    fn problem(&self) -> Option<String> {
+        let (title, arguments) = (&self.title, &self.arguments);
+        if !arguments.is_empty() && self.mode == CommandMode::View {
+            return Some(format!("{title} opens a View, so it can't have arguments."));
+        }
+        if arguments.len() > MOST_ARGUMENTS {
+            return Some(format!("{title} can have at most {MOST_ARGUMENTS} arguments."));
+        }
+        arguments.iter().enumerate().find_map(|(at, argument)| {
+            let id = &argument.id;
+            if arguments[..at].iter().any(|a| a.id == *id) {
+                return Some(format!("{title} has two arguments with the id \"{id}\"."));
+            }
+            let empty = matches!(&argument.kind, ArgumentKind::Dropdown { options } if options.is_empty());
+            empty.then(|| format!("{title}'s argument \"{id}\" has no options."))
+        })
+    }
 }
 
 impl CommandSpec {
@@ -707,6 +785,8 @@ impl CommandSpec {
             keyword: None,
             confirm: None,
             icon: None,
+            arguments: vec![],
+            selected_text: false,
         }
     }
 
@@ -762,6 +842,7 @@ pub enum Permission {
     Open,
     RunProcess,
     System,
+    SelectedText,
 }
 
 impl Permission {
@@ -774,6 +855,7 @@ impl Permission {
             Permission::Open => "open",
             Permission::RunProcess => "run-process",
             Permission::System => "system",
+            Permission::SelectedText => "selected-text",
         }
     }
 }

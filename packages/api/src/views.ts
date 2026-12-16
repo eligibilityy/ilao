@@ -46,6 +46,8 @@ interface LoadingProps {
 interface SearchProps {
   /** Shown in the search box until something is typed, such as "Search issues…". Without it, the Command's title is. */
   searchBarPlaceholder?: string;
+  /** What the search box holds when the Command opens, unless the user already typed something for it. */
+  defaultSearchText?: string;
   /** A `List.Dropdown` or `Grid.Dropdown`, drawn beside the search box. */
   searchBarAccessory?: Node;
 }
@@ -456,6 +458,8 @@ let searchHandler: ((text: string) => void) | undefined;
 let dropdownHandler: ((value: string) => void) | undefined;
 let handlers = new Map<string, (values?: FormValues) => void | Promise<void>>();
 let shown = "";
+let defaultSearch: string | undefined;
+let searchText: string | undefined;
 
 /** Shows a View above the open one, such as a Form. Esc, or `pop()`, goes back to it. */
 export function push(view: Node): void {
@@ -533,6 +537,7 @@ function read(tree: Rendered[]): ViewSpec {
   const views: Drawn[] = ["list", "grid", "detail", "form"];
   const view = tree.find((node) => views.includes(node.drawn));
   handlers = new Map();
+  defaultSearch = (view?.props as SearchProps | undefined)?.defaultSearchText;
   searchHandler = view?.props.onSearchTextChange as ((text: string) => void) | undefined;
   dropdownHandler = undefined;
   if (!view) return EMPTY;
@@ -565,7 +570,7 @@ function read(tree: Rendered[]): ViewSpec {
     ? { type: "grid", columns: Math.min(12, Math.max(1, Math.round((view.props as GridProps).columns ?? 5))) }
     : { type: "list", detailPane: Boolean((view.props as ListProps).isShowingDetail) };
   const dropdown = dropdownOf(view.dropdown.find((node) => node.drawn === "dropdown"));
-  return { results, filtering: !searchHandler, layout, loading, empty, placeholder, dropdown };
+  return { results, filtering: !searchHandler, layout, loading, empty, placeholder, searchText, dropdown };
 }
 
 function inSections<P>(nodes: Rendered[], drawn: Drawn): { node: Rendered; props: P; section: string | undefined }[] {
@@ -681,7 +686,10 @@ export const viewHost = {
     addLevel(nextLevel++, jsx(component, null));
     flush();
     if (text) search(text);
-    return flush();
+    else if (defaultSearch) search((searchText = defaultSearch));
+    const opened = flush();
+    searchText = undefined;
+    return opened;
   },
   search(text: string, pushed: number[]): string {
     const same = levels.slice(1).filter((level, i) => level.id === pushed[i]).length;

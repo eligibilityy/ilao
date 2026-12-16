@@ -58,9 +58,15 @@ export interface Signal {
   readonly aborted: boolean;
 }
 
+/** What the user typed or chose, by the Argument's `id`. An optional one left empty is undefined. */
+export type ArgumentValues = Record<string, string | undefined>;
+
 export interface PluginDefinition {
   /** A Command whose Manifest mode is "view" is a component that renders its View. */
-  commands?: Record<string, (query: string) => void | Promise<void> | Node>;
+  commands?: Record<
+    string,
+    (query: string, typed: ArgumentValues) => void | Promise<void> | Node
+  >;
   rootSearch?: (
     query: string,
     options: { signal: Signal },
@@ -94,6 +100,15 @@ export function copy(text: string): void {
  */
 export function readClipboard(): string | undefined {
   return __ilao.readClipboard();
+}
+
+/**
+ * Needs the `selected-text` Permission, and `"selectedText": true` on the Command. The text that was selected in
+ * the app the user was in when the Command started, or `undefined` if there was none or the user typed text for the
+ * Command instead.
+ */
+export function selectedText(): string | undefined {
+  return __ilao.selectedText();
 }
 
 export function setQuery(text: string): void {

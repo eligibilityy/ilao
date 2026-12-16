@@ -5,8 +5,10 @@ import {
   List,
   copy,
   definePlugin,
+  hud,
   open,
   pop,
+  selectedText,
   setQuery,
   storage,
   useState,
@@ -149,6 +151,12 @@ function suggestions(typed: string): ResultSpec[] {
 
 const GOOGLE = BANGS.find((b) => b.bang === "g")!;
 
+function searchSelectedText() {
+  const selected = selectedText()?.trim();
+  if (selected) open(url(GOOGLE, selected));
+  else hud("No text selected");
+}
+
 function search(typed: string, query: string): ResultSpec[] {
   const bang = allBangs().find((b) => b.bang === typed.toLowerCase());
   if (!bang) return [{ id: "unknown", title: `No Bang !${typed}`, ranking: "fromQuery" }];
@@ -286,6 +294,7 @@ export default definePlugin({
 
   commands: {
     "search-google": (query) => open(url(GOOGLE, query)),
+    "search-selected-text": searchSelectedText,
     "manage-bangs": ManageBangs,
   },
 });

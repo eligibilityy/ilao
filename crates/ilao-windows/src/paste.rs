@@ -3,14 +3,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_CONTROL,
-    VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT, VK_V,
-};
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT, VK_V};
 
 use ilao_core::ClipboardContent;
 
-use crate::{clipboard, focus, keys::held};
+use crate::{
+    clipboard, focus,
+    keys::{held, press_with_ctrl},
+};
 
 const WAIT_FOR_FOCUS: Duration = Duration::from_millis(500);
 const WAIT_FOR_KEYS: Duration = Duration::from_secs(1);
@@ -33,25 +33,6 @@ pub fn paste(ours: isize, content: ClipboardContent) {
         while held(&[VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN]) && started.elapsed() < WAIT_FOR_KEYS {
             thread::sleep(Duration::from_millis(10));
         }
-        press_ctrl_v();
+        press_with_ctrl(VK_V);
     });
-}
-
-fn press_ctrl_v() {
-    let key = |vk: VIRTUAL_KEY, up: bool| INPUT {
-        r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 {
-            ki: KEYBDINPUT {
-                wVk: vk,
-                dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) },
-                ..Default::default()
-            },
-        },
-    };
-    let inputs = [key(VK_CONTROL, false), key(VK_V, false), key(VK_V, true), key(VK_CONTROL, true)];
-    // SAFETY: plain Win32 call with a correctly sized array of keyboard inputs.
-    let sent = unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
-    if sent as usize != inputs.len() {
-        log::warn!("Windows took only {sent} of the {} key presses for Ctrl+V", inputs.len());
-    }
 }

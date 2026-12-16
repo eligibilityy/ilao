@@ -35,7 +35,7 @@ use ilao_windows::{
     keys::{BesidesAlt, held_besides_alt},
     notify, paste,
     placement::{Area, Down, Monitor, Shape, on_display_change, primary_monitor},
-    power,
+    power, selected_text,
     startup::StartAtLogin,
     system,
     window::{
@@ -43,7 +43,7 @@ use ilao_windows::{
     },
 };
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
+    AppHandle, Emitter, Manager, PhysicalPosition, State, WebviewWindow, WindowEvent,
     http::{Response, StatusCode, header},
     menu::{CheckMenuItem, Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -69,6 +69,7 @@ struct Shell {
     shown: AtomicBool,
     resizes: AtomicU32,
     previous_app: Arc<Mutex<Option<isize>>>,
+    lending_focus: AtomicU32,
     painted: AtomicBool,
     suspended: AtomicBool,
     own_corners: Mutex<Option<bool>>,
@@ -141,6 +142,7 @@ fn apply(app: &AppHandle, effect: Effect) {
                 move_home(app);
             }
         }
+        Effect::ReadSelectedText { id } => read_selected_text(app, ours, id),
         Effect::Suspend => {
             let _ = app.emit("prepare-suspend", ());
         }
@@ -517,6 +519,31 @@ fn resume_then(app: &AppHandle, then: impl FnOnce(&AppHandle) + Send + 'static) 
     }
 }
 
+fn read_selected_text(app: &AppHandle, ours: isize, id: u32) {
+    let shell = app.state::<Shell>();
+    let behind = shell.shown.load(Ordering::Acquire).then(|| *shell.previous_app.lock().unwrap());
+    if behind.is_some() {
+        shell.lending_focus.fetch_add(1, Ordering::AcqRel);
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let text = match behind {
+            Some(previous_app) => selected_text::read_behind(ours, previous_app),
+            None => selected_text::read(ours),
+        };
+        let _ = app.clone().run_on_main_thread(move || {
+            if behind.is_some() {
+                app.state::<Shell>().lending_focus.fetch_sub(1, Ordering::AcqRel);
+                if focus::foreground() != ours {
+                    return dispatch(&app, Input::FocusLost);
+                }
+                let _ = main_window(&app).set_focus();
+            }
+            dispatch(&app, Input::SelectedTextRead { id, text });
+        });
+    });
+}
+
 fn give_focus_back(shell: &Shell, ours: isize) {
     if focus::foreground() == ours {
         focus::give_focus_away(ours, *shell.previous_app.lock().unwrap());
@@ -659,7 +686,10 @@ pub fn run() {
             frame
         ])
         .on_window_event(|window, event| {
-            if let WindowEvent::Focused(false) = event {
+            let lending = |shell: State<Shell>| shell.lending_focus.load(Ordering::Acquire) > 0;
+            if let WindowEvent::Focused(false) = event
+                && !window.try_state::<Shell>().is_some_and(lending)
+            {
                 dispatch(window.app_handle(), Input::FocusLost);
             }
         })
@@ -694,6 +724,7 @@ pub fn run() {
                 shown: AtomicBool::new(false),
                 resizes: AtomicU32::new(0),
                 previous_app,
+                lending_focus: AtomicU32::new(0),
                 painted: AtomicBool::new(false),
                 suspended: AtomicBool::new(false),
                 own_corners: Mutex::new(None),

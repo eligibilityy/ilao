@@ -89,13 +89,16 @@ impl Launcher {
         if self.shown_form().is_some() {
             return self.shown_form_mut()?.dropdown_mut();
         }
+        if self.views.is_empty() {
+            return self.argument_dropdown_mut();
+        }
         self.views.last_mut()?.dropdown.as_mut()
     }
 
     pub(crate) fn dropdown_open(&self) -> bool {
         let dropdown = match self.shown_form() {
             Some(form) => form.dropdown(),
-            None => self.views.last().and_then(|view| view.dropdown.as_ref()),
+            None => self.views.last().map_or_else(|| self.argument_dropdown(), |view| view.dropdown.as_ref()),
         };
         dropdown.is_some_and(|d| d.open.is_some())
     }
@@ -105,7 +108,7 @@ impl Launcher {
     }
 
     pub(crate) fn close_dropdown(&mut self) {
-        if self.stop_choosing_setting() {
+        if self.stop_choosing_argument() || self.stop_choosing_setting() {
             return;
         }
         if let Some(form) = self.open_form() {
@@ -140,7 +143,7 @@ impl Launcher {
             Key::Up => open.selected = open.selected.saturating_sub(1),
             Key::Down => open.selected = (open.selected + 1).min(last),
             Key::Escape => self.close_dropdown(),
-            Key::Tab | Key::Left | Key::Right | Key::Space => {}
+            Key::Tab | Key::Left | Key::Right | Key::Space | Key::Backspace => {}
             Key::Enter => {
                 let selected = open.selected;
                 return self.choose_option(selected);
@@ -172,6 +175,9 @@ impl Launcher {
         let Some(dropdown) = self.dropdown() else { return vec![] };
         let Some(value) = dropdown.shown().get(place).map(|item| item.value.clone()) else { return vec![] };
         dropdown.open = None;
+        if self.choose_argument(&value) {
+            return vec![];
+        }
         if self.in_settings() {
             return self.choose_setting(value);
         }

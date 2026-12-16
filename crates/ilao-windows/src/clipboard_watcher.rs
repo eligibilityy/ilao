@@ -20,7 +20,10 @@ use windows::{
     core::{PCWSTR, w},
 };
 
-use crate::clipboard::{CF_DIB, CF_HDROP, OpenedClipboard, READ_WITHIN};
+use crate::{
+    clipboard::{CF_DIB, CF_HDROP, OpenedClipboard, READ_WITHIN},
+    selected_text,
+};
 
 type OnCopy = Box<dyn Fn(Copied)>;
 
@@ -77,7 +80,9 @@ fn listen() -> windows::core::Result<()> {
 
 unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if message == WM_CLIPBOARDUPDATE {
-        if let Some(copied) = read(window) {
+        if !selected_text::changed_the_clipboard()
+            && let Some(copied) = read(window)
+        {
             ON_COPY.with(|slot| {
                 if let Some(on_copy) = slot.borrow().as_ref() {
                     on_copy(copied);

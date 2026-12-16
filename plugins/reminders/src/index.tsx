@@ -2,6 +2,7 @@ import {
   type Accessory,
   Action,
   ActionPanel,
+  type ArgumentValues,
   Form,
   type FormValues,
   type Icon,
@@ -226,8 +227,8 @@ function Reminders() {
   );
 }
 
-function addReminder(query: string) {
-  const title = query.trim();
+function addReminder(_query: string, typed: ArgumentValues) {
+  const title = typed.title?.trim();
   if (!title) return;
   save(added(loadUnexpired(), { title }));
   hud(`Reminder added: ${title}`);

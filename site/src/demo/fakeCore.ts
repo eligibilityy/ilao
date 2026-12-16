@@ -1,6 +1,8 @@
 import type { ActionRow } from "../../../app/src/bindings/ActionRow";
+import type { Arguments } from "../../../app/src/bindings/Arguments";
 import type { Icon } from "../../../app/src/bindings/Icon";
 import type { Input } from "../../../app/src/bindings/Input";
+import type { Key } from "../../../app/src/bindings/Key";
 import type { ResultRow } from "../../../app/src/bindings/ResultRow";
 import type { ScreenModel } from "../../../app/src/bindings/ScreenModel";
 import type { Section } from "../../../app/src/bindings/Section";
@@ -13,7 +15,16 @@ import light from "../../../crates/ilao-core/themes/light.json";
 import { calculate, convert } from "./calculate";
 import { emit } from "./tauri-event";
 
-type Item = { row: ResultRow; plugin?: string; verb: string; done: Toast; opens?: () => Page; run?: () => void };
+type Item = {
+  row: ResultRow;
+  plugin?: string;
+  verb: string;
+  done: Toast;
+  asks?: { id: string; title: string }[];
+  opens?: () => Page;
+  run?: () => void;
+};
+type Typed = { row: string; values: Record<string, string>; focused: number | null; refused: boolean };
 type Listing = { items: Item[]; sections: Section[] };
 type Page = { title: string | null; columns?: number; list: (query: string) => Listing };
 type Panel = { filter: string; selected: number };
@@ -255,6 +266,11 @@ const TIMER = command(
   { done: done("Start Timer", "Try “timer 5m tea”") },
   "timer",
 );
+const REMIND: Item = {
+  ...command("remind", "Add Reminder", symbol("plus", "#30a46c"), "Reminders"),
+  asks: [{ id: "title", title: "What to do" }],
+  run: () => show(done("Reminder added", typed?.values.title.trim())),
+};
 const LOCK = command("lock", "Lock Screen", symbol("lock", "#6b6b70"), "System", {
   done: done("Locked", "(not really, it’s a demo)"),
 });
@@ -290,6 +306,7 @@ const COMMANDS = [
   DEFINE,
   SWITCH,
   TIMER,
+  REMIND,
   LEFT,
   RIGHT,
   MAXIMIZE,
@@ -416,6 +433,7 @@ let query = "";
 let revision = 0;
 let selected = 0;
 let panel: Panel | null = null;
+let typed: Typed | null = null;
 let toast: Toast | null = null;
 let toastTimer = 0;
 let searches: string[] = [];
@@ -455,17 +473,63 @@ function show(next: Toast) {
 }
 
 function setQuery(text: string) {
+  typed = null;
   recalled = -1;
   query = text;
   revision++;
   selected = 0;
 }
 
+function firstMissing(item: Item): number {
+  return item.asks?.findIndex((box) => !typed?.values[box.id]?.trim()) ?? -1;
+}
+
+function followArguments() {
+  const item = stack.length === 1 ? selectedItem() : undefined;
+  if (!item?.asks) typed = null;
+  else if (typed?.row !== item.row.id) typed = { row: item.row.id, values: {}, focused: null, refused: false };
+}
+
+function argumentsOf(item: Item | undefined): Arguments | null {
+  if (!item?.asks || !typed) return null;
+  const missing = typed.refused ? firstMissing(item) : -1;
+  const { values, focused } = typed;
+  const fields = item.asks.map((box, i) => ({
+    ...box,
+    required: true,
+    value: values[box.id] ?? "",
+    chosen: null,
+    missing: missing === i,
+  }));
+  return { fields, focused, choosing: null };
+}
+
+function argumentKey(key: Key): boolean {
+  const item = selectedItem();
+  if (panel || !typed || !item?.asks) return false;
+  const { focused } = typed;
+  if (key === "tab") {
+    const next = focused === null ? 0 : focused + 1;
+    typed.focused = next < item.asks.length ? next : null;
+    return true;
+  }
+  if (focused === null) return false;
+  if (key === "up" && selected === 0) return true;
+  const leaves = key === "escape" || (key === "backspace" && focused === 0 && !typed.values[item.asks[0].id]);
+  if (leaves) typed.focused = null;
+  return leaves;
+}
+
 function activate(item: Item) {
   panel = null;
-  const typed = query.trim();
-  if (stack.length === 1 && typed) {
-    searches = [typed, ...searches.filter((text) => text.toLowerCase() !== typed.toLowerCase())].slice(0, 50);
+  const missing = firstMissing(item);
+  if (typed && missing >= 0) {
+    typed = { ...typed, focused: missing, refused: true };
+    return;
+  }
+  const searched = query.trim();
+  if (stack.length === 1 && searched) {
+    searches = [searched, ...searches.filter((text) => text.toLowerCase() !== searched.toLowerCase())].slice(0, 50);
     recalled = -1;
   }
   if (item.opens) {
@@ -473,8 +537,8 @@ function activate(item: Item) {
     setQuery("");
     return;
   }
-  item.run?.();
   show(item.done);
+  item.run?.();
   stack = [ROOT];
   setQuery("");
 }
@@ -487,6 +551,7 @@ export function screen(): ScreenModel {
   const { items, sections } = listing();
   selected = Math.max(0, Math.min(selected, items.length - 1));
   const current = items[selected];
+  followArguments();
   const top = page();
   const list = {
     query,
@@ -507,6 +572,7 @@ export function screen(): ScreenModel {
     detail: null,
     form: null,
     settings: null,
+    arguments: argumentsOf(current),
   };
   const view: View = top.title ? { type: "command", title: top.title, ...list } : { type: "rootSearch", ...list };
   const actions = panel && current ? actionsFor(current) : [];
@@ -605,6 +671,13 @@ function respond(input: Input): boolean {
       query = input.value;
       selected = 0;
       recalled = -1;
+      if (typed) typed.focused = null;
+      return true;
+    case "fieldChanged":
+      if (typed) {
+        typed.values[input.value.field] = String(input.value.value);
+        typed.refused = false;
+      }
       return true;
     case "actionFilterChanged":
       if (panel) panel = { filter: input.value, selected: 0 };
@@ -613,6 +686,7 @@ function respond(input: Input): boolean {
       if (input.value === "up" && !panel && stack.length === 1 && selected === 0) return false;
       return respond({ type: "key", value: input.value });
     case "key":
+      if (argumentKey(input.value)) return true;
       switch (input.value) {
         case "down":
           move(panel ? 1 : columns);
@@ -649,6 +723,12 @@ function respond(input: Input): boolean {
       }
       if (s.ctrl && !s.shift && !s.alt && (s.key === "ArrowUp" || s.key === "ArrowDown")) {
         jump(s.key === "ArrowDown");
+        return true;
+      }
+      if (s.shift && !s.ctrl && !s.alt && s.key === "Tab" && typed && !panel) {
+        const count = selectedItem()?.asks?.length ?? 0;
+        const before = typed.focused === null ? count - 1 : typed.focused - 1;
+        typed.focused = before < 0 ? null : before;
         return true;
       }
       if (s.ctrl && !s.shift && !s.alt && s.key === "K") {
@@ -688,6 +768,10 @@ function clicked(target: Target): boolean {
   switch (target.type) {
     case "result":
       selected = target.index;
+      return true;
+    case "searchBox":
+    case "argument":
+      if (typed) typed.focused = target.type === "argument" ? target.index : null;
       return true;
     case "primaryAction":
       if (selectedItem()) activate(selectedItem()!);

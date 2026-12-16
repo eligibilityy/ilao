@@ -3,6 +3,7 @@ declare const __ilao: {
   showInExplorer(path: string): void;
   copy(text: string): void;
   readClipboard(): string | undefined;
+  selectedText(): string | undefined;
   setQuery(text: string): void;
   paste(text: string): void;
   hud(message: string): void;

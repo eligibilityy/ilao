@@ -10,6 +10,7 @@ import {
   definePlugin,
   hud,
   pop,
+  selectedText,
   setQuery,
   showToast,
   useState,
@@ -245,7 +246,7 @@ function keep(text: string) {
 }
 
 function NewNote() {
-  return <NoteForm onSave={keep} />;
+  return <NoteForm text={selectedText()} onSave={keep} />;
 }
 
 function saveAsNote(query: string) {

@@ -184,6 +184,9 @@ impl PluginFiles {
                 ),
             ));
         }
+        if let Some(problem) = manifest.problem() {
+            return Err((id, format!("{name}: {problem}")));
+        }
         let manifest = with_images_in(manifest, folder).map_err(|e| (id.clone(), format!("{name}: {e}")))?;
         let source = self.source.map_err(|e| (id, format!("{name}: {e}")))?;
         Ok((manifest, source))

@@ -113,6 +113,22 @@ impl Harness {
         self.send(Input::ClipboardChanged { copied, excluded: true });
     }
 
+    pub fn reading(&self) -> Option<u32> {
+        self.effects.iter().rev().find_map(|e| match e {
+            Effect::ReadSelectedText { id } => Some(*id),
+            _ => None,
+        })
+    }
+
+    pub fn selected_text(&mut self, text: Option<&str>) {
+        let id = self.reading().expect("the launcher asked for the Selected Text");
+        self.selected_text_read(id, text);
+    }
+
+    pub fn selected_text_read(&mut self, id: u32, text: Option<&str>) {
+        self.send(Input::SelectedTextRead { id, text: text.map(String::from) });
+    }
+
     pub fn hotkey(&mut self) {
         self.send(Input::Hotkey);
     }

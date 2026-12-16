@@ -27,6 +27,8 @@ impl Launcher {
                 Target::PrimaryAction => self.run_acted_on(PRIMARY),
                 Target::Result(_)
                 | Target::Elsewhere
+                | Target::SearchBox
+                | Target::Argument(_)
                 | Target::Confirm
                 | Target::Cancel
                 | Target::Field(_)
@@ -60,6 +62,14 @@ impl Launcher {
                 vec![]
             }
             Target::Field(index) => self.field_clicked(index),
+            Target::SearchBox => {
+                self.focus_argument(None);
+                vec![]
+            }
+            Target::Argument(at) => {
+                self.argument_clicked(at);
+                vec![]
+            }
             Target::Back => self.leave_view(),
             _ => vec![],
         }

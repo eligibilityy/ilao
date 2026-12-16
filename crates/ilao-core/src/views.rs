@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, ops::Range};
+use std::{collections::BTreeMap, ops::Range, sync::Arc};
 
 use crate::{
     CommandView, Effect, Form, Key, Launcher, Layout, PRIMARY, RootResult, Section, Source, Timer, Toast, View,
@@ -31,6 +31,7 @@ pub(crate) struct OpenView {
     pub(crate) form: Option<FormState>,
     pub(crate) settings: Option<SettingsState>,
     pub(crate) asking: Option<Asking>,
+    selected_text: Option<Arc<str>>,
     pushed: Option<u32>,
     answered: Option<QueryId>,
     typed: Option<QueryId>,
@@ -58,6 +59,7 @@ impl OpenView {
             form: None,
             settings: None,
             asking: None,
+            selected_text: None,
             pushed: None,
             answered: None,
             typed: None,
@@ -109,17 +111,26 @@ impl Launcher {
             return None;
         }
         let (word, rest) = text.split_once(' ')?;
-        let (plugin, command) = (0..self.plugins.len()).find_map(|plugin| {
-            let command = self.manifest_of(plugin).commands.into_iter().find(|c| {
-                c.mode == CommandMode::View && c.keyword.as_deref().is_some_and(|k| k.eq_ignore_ascii_case(word))
-            })?;
-            Some((plugin, command))
-        })?;
+        let Some((plugin, command)) = self.command_by_keyword(word, |c| c.mode == CommandMode::View) else {
+            return self.jump_by_keyword(word, rest.trim_start());
+        };
         if let Some(effects) = self.ask_before_keyword(plugin, &command, text) {
             return Some(effects);
         }
         let keyword = Some(word.to_string());
         Some(self.open_view(plugin, command, keyword, rest.trim_start().to_string(), String::new(), None))
+    }
+
+    pub(crate) fn command_by_keyword(
+        &self,
+        word: &str,
+        may_open: impl Fn(&CommandSpec) -> bool,
+    ) -> Option<(usize, CommandSpec)> {
+        let has_keyword = |c: &CommandSpec| c.keyword.as_deref().is_some_and(|k| k.eq_ignore_ascii_case(word));
+        (0..self.plugins.len()).find_map(|plugin| {
+            let mut commands = self.manifest_of(plugin).commands.into_iter();
+            commands.find(|c| has_keyword(c) && may_open(c)).map(|command| (plugin, command))
+        })
     }
 
     pub(crate) fn without_keyword(&self, text: String) -> (String, bool) {
@@ -145,6 +156,17 @@ impl Launcher {
     ) -> Vec<Effect> {
         let view = OpenView { keyword, pushed, ..OpenView::new(plugin, command, self.beneath(beneath_query)) };
         self.put_on_top(view, query)
+    }
+
+    pub(crate) fn open_view_with(
+        &mut self,
+        plugin: usize,
+        command: CommandSpec,
+        selected_text: Option<Arc<str>>,
+        beneath_query: String,
+    ) -> Vec<Effect> {
+        let view = OpenView { selected_text, ..OpenView::new(plugin, command, self.beneath(beneath_query)) };
+        self.put_on_top(view, String::new())
     }
 
     pub(crate) fn open_asking(
@@ -313,11 +335,12 @@ impl Launcher {
             self.show_view_list();
             return vec![];
         }
-        let (plugin, command_id) = (view.plugin, view.command_id.clone());
+        let (plugin, command_id, selected_text) = (view.plugin, view.command_id.clone(), view.selected_text.clone());
         let id = QueryId(self.next_query);
         self.next_query = self.next_query.wrapping_add(1);
         self.view_query = Some(id);
-        let query = ViewQuery { id, command_id, text: self.query.clone(), at: self.now, pushed: self.pushed() };
+        let (text, pushed) = (self.query.clone(), self.pushed());
+        let query = ViewQuery { id, command_id, text, at: self.now, pushed, selected_text };
         if let ViewAnswer::Now(list) = self.plugins[plugin].view_results(&query) {
             self.view_list_arrived(id, list);
         }
@@ -414,6 +437,11 @@ impl Launcher {
         let again = (view.answered == Some(query) || std::mem::take(&mut view.returned_to)) && !view.stays_on_top;
         let (selected_index, selected_id) = (self.selected, self.results.get(self.selected).map(|r| r.row.id.clone()));
         let selected_id = selected_id.filter(|_| again);
+        let search_text = list.search_text.filter(|_| view.answered.is_none() && self.query.is_empty());
+        if let Some(text) = search_text {
+            self.query = text;
+            self.query_revision = self.query_revision.wrapping_add(1);
+        }
         view.answered = Some(query);
         view.filtering = list.filtering;
         view.loading = list.loading.unwrap_or(false);

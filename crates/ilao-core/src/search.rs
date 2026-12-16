@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::{
     Accessory, Effect, Launcher, PRIMARY, RECENT_LIMIT, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Section, Source,
     Symbol, Timer, Toast, icons,
@@ -325,6 +327,7 @@ impl Launcher {
             detail: None,
             search_terms: c.keyword.into_iter().collect(),
             section: None,
+            arguments: BTreeMap::new(),
         }
     }
 
@@ -357,6 +360,7 @@ impl Launcher {
                 detail: None,
                 search_terms: vec![],
                 section: None,
+                arguments: BTreeMap::new(),
             }));
         }
         fallbacks
@@ -387,6 +391,7 @@ impl Launcher {
                 detail: r.detail,
                 search_terms: r.search_terms,
                 section: r.section,
+                arguments: BTreeMap::new(),
             })
             .collect()
     }

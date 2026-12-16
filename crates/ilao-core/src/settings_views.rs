@@ -587,6 +587,7 @@ fn permission_title(permission: Permission) -> &'static str {
         Permission::Open => "Open files and links",
         Permission::RunProcess => "Run programs",
         Permission::System => "Lock, sleep, restart and shut down",
+        Permission::SelectedText => "Read the text you selected in another app",
     }
 }
 

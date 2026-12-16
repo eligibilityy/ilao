@@ -1,9 +1,13 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 use crate::{
     Effect, Input, Launcher, PRIMARY, RootResult, Toast,
     form::FormState,
-    protocol::{CommandMode, FieldValue},
+    protocol::{CommandMode, CommandSpec, FieldValue},
+    selected_text::Starting,
     settings::{SettingChange, normalize_hotkey},
 };
 
@@ -236,6 +240,19 @@ impl Launcher {
         if let Some(effects) = self.ask_before_losing_form() {
             return effects;
         }
+        if command.selected_text {
+            let command = Box::new(command);
+            return vec![self.read_selected_text(Starting::ViewByHotkey { plugin, command })];
+        }
+        self.show_command_by_hotkey(plugin, command, None)
+    }
+
+    pub(crate) fn show_command_by_hotkey(
+        &mut self,
+        plugin: usize,
+        command: CommandSpec,
+        selected_text: Option<Arc<str>>,
+    ) -> Vec<Effect> {
         self.action_panel = None;
         self.confirming = None;
         self.abandon_run();
@@ -245,7 +262,7 @@ impl Launcher {
             self.visible = true;
             effects.push(Effect::Show);
         }
-        effects.extend(self.open_view(plugin, command, None, String::new(), String::new(), None));
+        effects.extend(self.open_view_with(plugin, command, selected_text, String::new()));
         effects
     }
 }

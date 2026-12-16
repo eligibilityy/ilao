@@ -267,6 +267,7 @@ Some parts of the API only work if you list a Permission for them in the Manifes
 | `clipboard-read`  | `readClipboard`                                                 |
 | `paste`           | `paste`, `Action.Paste`                                         |
 | `system`          | `system`                                                        |
+| `selected-text`   | `selectedText`                                                  |
 | `run-process`     | Nothing yet.                                                    |
 
 ## Commands
@@ -289,8 +290,10 @@ You list your Commands in the Manifest:
 | `id`, `title` | Every Command needs both.                                                                                                            |
 | `description` | A short sentence about the Command, shown in Settings.                                                                               |
 | `mode`        | Use `"view"` if the Command opens a View. The default is `"no-view"`, which runs a function.                                         |
-| `keyword`     | A shortcut for opening a `view` Command. The user types it and a space, and whatever they type next goes into the View's search box. |
+| `keyword`     | A shortcut for a `view` Command, or one with [Arguments](#arguments). The user types it and a space, and whatever they type next goes into the View's search box or the first Argument. |
 | `icon`        | If you leave it out, the Command gets the Plugin's icon.                                                                             |
+| `arguments`   | Boxes the user fills in before a `no-view` Command runs. See [Arguments](#arguments).                                                |
+| `selectedText` | Set it to `true` if the Command uses the text the user selected in another app. See [Selected Text](#selected-text). |
 | `confirm`     | Asks the user before a `no-view` Command runs. Give it a `title`, a `confirmTitle` for the button and, if you like, a `message`.     |
 
 Then you write the code for each one. A `view` Command is a component that returns a `List`, `Grid`, `Detail` or `Form`. A `no-view` Command is a plain function, and it can be `async`.
@@ -312,6 +315,66 @@ export default definePlugin({
 
 People can find your Commands by typing the Plugin's `name`, so you don't have to repeat it in every title. "My Issues" is enough. It doesn't have to be "GitHub Issues".
 
+### Arguments
+
+A `no-view` Command can ask for up to three things before it runs. When it's selected in Root Search, a box for each one shows beside the search text, and Tab moves between them.
+
+```json
+"commands": [
+  {
+    "id": "set-volume",
+    "title": "Set Volume",
+    "keyword": "vol",
+    "arguments": [
+      { "id": "level", "title": "Level", "required": true },
+      {
+        "id": "device",
+        "title": "Device",
+        "kind": {
+          "type": "dropdown",
+          "options": [
+            { "value": "speakers", "title": "Speakers" },
+            { "value": "headphones", "title": "Headphones" }
+          ]
+        }
+      }
+    ]
+  }
+]
+```
+
+An Argument is a text box unless you give it a `kind`. The `title` shows in the box until it's filled in. The Command doesn't run while a `required` one is empty. Instead, ilao takes the user to that box.
+
+Your function gets what was typed as its second value, by `id`. Everything is a string, and an optional Argument that was left empty is `undefined`.
+
+```tsx
+async function setVolume(query: string, { level, device }: ArgumentValues) {
+  hud(`Volume set to ${level} on ${device ?? "every device"}`);
+}
+```
+
+With a keyword, the user can type `vol 40` and press Enter. If the user gives the Command a Hotkey, ilao opens at the first required Argument, or runs the Command right away when none is required. A Fallback Command with the same `id` puts the typed text in the first Argument.
+
+### Selected Text
+
+A Command can use the text the user has selected in the app they were in. Set `selectedText` on the Command and list the `selected-text` Permission:
+
+```json
+"commands": [{ "id": "count-words", "title": "Count Words", "selectedText": true }],
+"permissions": ["selected-text"]
+```
+
+ilao reads the text just before your Command starts, so `selectedText()` has it right away. It works in a View too.
+
+```tsx
+function countWords() {
+  const text = selectedText();
+  hud(text ? `${text.trim().split(/\s+/).length} words` : "No text selected");
+}
+```
+
+It returns `undefined` when nothing is selected, when ilao can't read the app, and always for password boxes. It also does when the user typed text for the Command with a keyword or a Fallback Command, because what they typed wins. The text is as it was when the Command started, and the next Command that uses Selected Text replaces it. So call `selectedText()` first, before any `await`.
+
 ### Fallback Commands
 
 Fallback Commands show up at the bottom of Root Search, whatever the user types. They're good for things like "Save as Note", where the typed text is what you want to work with. ilao puts that text where you write `{query}` in the `title`.
@@ -322,7 +385,7 @@ Fallback Commands show up at the bottom of Root Search, whatever the user types.
 
 You can give a Fallback Command an `icon`. If it only makes sense for one word, like looking up a definition, add `"singleWord": true`.
 
-When the `id` matches one of your `view` Commands, ilao opens that View with the text already in the search box. Otherwise it calls the function with that `id` in `definePlugin` and passes it the text. You don't have to list that function under `commands` in the Manifest. If you don't, it only shows up as a fallback.
+When the `id` matches one of your `view` Commands, ilao opens that View with the text already in the search box. Otherwise it calls the function with that `id` in `definePlugin` and passes it the text, which also fills the first Argument if the Command has any. You don't have to list that function under `commands` in the Manifest. If you don't, it only shows up as a fallback.
 
 ## Lists
 
@@ -403,7 +466,7 @@ function Notes() {
 }
 ```
 
-You can change what's in the search box with `setQuery(text)`. For example, you could clear it after the user adds something.
+To open the View with something already in the search box, pass it as `defaultSearchText`. Text the user typed for the Command wins over it. Later, you can change what's in the search box with `setQuery(text)`. For example, you could clear it after the user adds something.
 
 ### Accessories
 

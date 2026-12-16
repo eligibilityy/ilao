@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use crate::{
     ActionPanel, ActionRow, Effect, HotkeyRecording, Input, Key, Launcher, PRIMARY, RootResult, SECONDARY, Shortcut,
@@ -116,6 +116,9 @@ impl Launcher {
             self.focus_previous_field();
             return vec![];
         }
+        if *shortcut == Shortcut::shift("Tab") && self.action_panel.is_none() && self.focus_previous_argument() {
+            return vec![];
+        }
         let Some(result) = self.acted_on() else { return vec![] };
         let own_shortcut = |(_, a): &(usize, &crate::protocol::ActionSpec)| a.shortcut.as_ref() == Some(shortcut);
         let launchers_first = result.actions.iter().enumerate().rev().filter(|(_, a)| is_launchers_own(a));
@@ -137,7 +140,7 @@ impl Launcher {
             Key::Up => panel.selected = panel.selected.saturating_sub(1),
             Key::Down => panel.selected = (panel.selected + 1).min(shown.len().saturating_sub(1)),
             Key::Escape => self.action_panel = None,
-            Key::Tab | Key::Left | Key::Right | Key::Space => {}
+            Key::Tab | Key::Left | Key::Right | Key::Space | Key::Backspace => {}
             Key::Enter => {
                 let selected = panel.selected;
                 return self.run_shown_action(selected);
@@ -318,17 +321,22 @@ impl Launcher {
         self.start_action(result, index, false)
     }
 
-    fn start_action(&mut self, result: RootResult, index: usize, by_hotkey: bool) -> Vec<Effect> {
+    fn start_action(&mut self, mut result: RootResult, index: usize, by_hotkey: bool) -> Vec<Effect> {
         let Some(action) = result.actions.get(index) else { return vec![] };
         self.action_panel = None;
         self.close_dropdown();
         if self.is_asking() && matches!(result.source, Source::ViewResult { .. }) && !is_launchers_own(action) {
             return self.save_asked();
         }
+        if !is_launchers_own(action)
+            && let Some(effects) = self.fill_arguments(&mut result)
+        {
+            return effects;
+        }
         if let Some(effects) = self.ask_before_running(&result, index) {
             return effects;
         }
-        if action.confirm.is_some() {
+        if result.actions[index].confirm.is_some() {
             self.confirming = Some(Confirming::Action { result: Box::new(result), index, by_hotkey, alone: false });
             return vec![];
         }
@@ -350,6 +358,20 @@ impl Launcher {
             let action = action.id.clone();
             return self.run_launchers_action(&result, &action);
         }
+        if let Some(effects) = self.read_before_running(&result, index, by_hotkey) {
+            return effects;
+        }
+        self.run_with(result, index, by_hotkey, None)
+    }
+
+    pub(crate) fn run_with(
+        &mut self,
+        result: RootResult,
+        index: usize,
+        by_hotkey: bool,
+        selected_text: Option<Arc<str>>,
+    ) -> Vec<Effect> {
+        let Some(action) = result.actions.get(index) else { return vec![] };
         let typed = self.query.trim();
         let searched = (!by_hotkey && !self.in_command_view() && !typed.is_empty()).then(|| typed.to_string());
         if let Source::Command { plugin, command_id } = &result.source
@@ -357,7 +379,7 @@ impl Launcher {
         {
             self.remember(&result);
             self.keep_search(searched);
-            let mut effects = self.open_view(*plugin, command, None, String::new(), self.query.clone(), None);
+            let mut effects = self.open_view_with(*plugin, command, selected_text, self.query.clone());
             effects.push(Effect::SaveFrecency(self.frecency.clone()));
             return effects;
         }
@@ -377,7 +399,8 @@ impl Launcher {
         self.next_run = self.next_run.wrapping_add(1);
         let (plugin, answer) = match &result.source {
             Source::Command { plugin, command_id } | Source::Fallback { plugin, command_id } => {
-                let run = CommandRun { id, command_id: command_id.clone(), query: self.query.clone() };
+                let (command_id, arguments) = (command_id.clone(), result.arguments.clone());
+                let run = CommandRun { id, command_id, query: self.query.clone(), arguments, selected_text };
                 (*plugin, self.plugins[*plugin].run_command(&run))
             }
             Source::PluginResult { plugin, result_id } | Source::ViewResult { plugin, result_id } => {
@@ -483,6 +506,7 @@ impl Launcher {
         let is_action =
             |r: &Running| matches!(r.result.source, Source::PluginResult { .. } | Source::ViewResult { .. });
         self.finishing_in_background.extend(self.running.take().filter(is_action));
+        self.reading = None;
         self.busy = false;
     }
 
