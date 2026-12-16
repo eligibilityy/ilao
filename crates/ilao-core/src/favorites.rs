@@ -4,6 +4,7 @@ use crate::{
     Effect, Launcher, RootResult, Shortcut, Source, Symbol, Toast,
     frecency::Seen,
     protocol::{ActionSpec, Ranking},
+    settings::SettingChange,
 };
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -58,6 +59,8 @@ const REMOVE: &str = "launcher:remove-favorite";
 const MOVE_UP: &str = "launcher:move-favorite-up";
 const MOVE_DOWN: &str = "launcher:move-favorite-down";
 const SETTINGS: &str = "launcher:settings";
+const SET_HOTKEY: &str = "launcher:set-hotkey";
+const REMOVE_HOTKEY: &str = "launcher:remove-hotkey";
 pub(crate) const FAVORITES: &str = "Favorites";
 
 pub(crate) fn is_launchers_own(action: &ActionSpec) -> bool {
@@ -71,6 +74,14 @@ fn launchers(action: ActionSpec) -> ActionSpec {
 impl Launcher {
     pub(crate) fn with_launchers_actions(&self, result: RootResult) -> RootResult {
         let mut result = self.with_favorite_actions(result);
+        if matches!(result.source, Source::Command { .. }) {
+            let set = ActionSpec::new(SET_HOTKEY, "Set Hotkey").with_icon(Symbol::Keyboard);
+            result.actions.push(launchers(set));
+            if self.hotkey_of(&result.row.id).is_some() {
+                let remove = ActionSpec::new(REMOVE_HOTKEY, "Remove Hotkey").with_icon(Symbol::CircleX);
+                result.actions.push(launchers(remove));
+            }
+        }
         if !self.in_settings() {
             let settings = ActionSpec::new(SETTINGS, "Settings").with_icon(Symbol::Settings);
             result.actions.push(launchers(settings.with_shortcut(crate::actions::settings_shortcut())));
@@ -91,14 +102,14 @@ impl Launcher {
         let shown = self.shown_favorites();
         if let Some(at) = shown.iter().position(|id| *id == result.row.id) {
             if at > 0 {
-                result
-                    .actions
-                    .push(launchers(ActionSpec::new(MOVE_UP, "Move Up").with_shortcut(Shortcut::alt("ArrowUp"))));
+                result.actions.push(launchers(
+                    ActionSpec::new(MOVE_UP, "Move Up").with_shortcut(Shortcut::ctrl_shift("ArrowUp")),
+                ));
             }
             if at + 1 < shown.len() {
-                result
-                    .actions
-                    .push(launchers(ActionSpec::new(MOVE_DOWN, "Move Down").with_shortcut(Shortcut::alt("ArrowDown"))));
+                result.actions.push(launchers(
+                    ActionSpec::new(MOVE_DOWN, "Move Down").with_shortcut(Shortcut::ctrl_shift("ArrowDown")),
+                ));
             }
         }
         result
@@ -141,6 +152,16 @@ impl Launcher {
             SETTINGS => {
                 let category = self.settings_category_of(result.source.plugin());
                 return self.open_settings_at(category);
+            }
+            SET_HOTKEY => {
+                self.start_recording(result.clone(), action);
+                return vec![];
+            }
+            REMOVE_HOTKEY => {
+                let mut effects = self.change_setting(SettingChange::CommandHotkey { command: id, hotkey: None });
+                effects.extend(self.show_command_hotkeys());
+                self.toast = Some(Toast::done("Hotkey removed", &result.row.title));
+                return effects;
             }
             ADD => {
                 let saved = self.saved_copy_of(result);

@@ -14,6 +14,8 @@ pub struct Frecency {
     queries: HashMap<String, Vec<String>>,
     #[serde(default)]
     favorites: Favorites,
+    #[serde(default)]
+    searches: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -37,6 +39,8 @@ const MAX_BOOST: f64 = 0.25;
 const HALF_BOOST_AT: f64 = 5.0;
 
 const QUERIES_KEPT: usize = 5;
+
+const SEARCHES_KEPT: usize = 50;
 
 impl DecayingScore {
     fn score_at(&self, now: Timestamp) -> f64 {
@@ -68,6 +72,18 @@ impl Frecency {
             return &[];
         }
         self.queries.get(id).map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn keep_search(&mut self, text: String) {
+        self.searches.retain(|kept| normalized(kept) != normalized(&text));
+        self.searches.push(text);
+        if self.searches.len() > SEARCHES_KEPT {
+            self.searches.remove(0);
+        }
+    }
+
+    pub(crate) fn searches_newest_first(&self) -> impl Iterator<Item = (usize, &String)> {
+        self.searches.iter().rev().enumerate()
     }
 
     pub(crate) fn favorites(&self) -> &Favorites {

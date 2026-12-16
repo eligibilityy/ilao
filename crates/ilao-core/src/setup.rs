@@ -2,8 +2,8 @@ use serde::Serialize;
 
 use crate::{
     Appearance, Effect, Input, Key, Launcher, RootResult, Source, StartAtLogin, Target, actions::action_panel_shortcut,
-    dropdown::dropdown_shortcut, protocol::FieldValue, settings::SettingChange, settings_views::checked_hotkey,
-    theme::Colors,
+    dropdown::dropdown_shortcut, navigation::root_search_shortcut, protocol::FieldValue, settings::SettingChange,
+    settings_views::checked_hotkey, theme::Colors,
 };
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -131,6 +131,8 @@ impl Launcher {
     }
 
     pub(crate) fn setup_input(&mut self, input: &Input) -> Option<Vec<Effect>> {
+        let escape = Input::Key(Key::Escape);
+        let input = if *input == Input::Shortcut(root_search_shortcut()) { &escape } else { input };
         let setup = self.setup.as_mut()?;
         match input {
             Input::FocusLost | Input::CommandHotkeyPressed(_) => return Some(vec![]),

@@ -228,8 +228,10 @@ export default function App() {
             }}
             onKeyDown={(e) => {
               const mode = settings ? "settings" : root.layout.type === "grid" ? "grid" : "list";
-              const input = keyInput(e.nativeEvent, mode);
+              const input = keyInput(e.nativeEvent, mode, settings ? null : list.current);
               if (!input) return;
+              const heldAtTop = e.repeat && !title && !root.selected && input.type === "key" && input.value === "up";
+              if (heldAtTop) return e.preventDefault();
               send(input);
               e.preventDefault();
             }}

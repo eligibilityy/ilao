@@ -418,6 +418,8 @@ let selected = 0;
 let panel: Panel | null = null;
 let toast: Toast | null = null;
 let toastTimer = 0;
+let searches: string[] = [];
+let recalled = -1;
 
 const page = () => stack[stack.length - 1];
 const listing = () => page().list(query);
@@ -460,6 +462,11 @@ function setQuery(text: string) {
 
 function activate(item: Item) {
   panel = null;
+  const typed = query.trim();
+  if (stack.length === 1 && typed) {
+    searches = [typed, ...searches.filter((text) => text.toLowerCase() !== typed.toLowerCase())].slice(0, 50);
+    recalled = -1;
+  }
   if (item.opens) {
     stack.push(item.opens());
     setQuery("");
@@ -508,7 +515,12 @@ export function screen(): ScreenModel {
     view,
     actionPanel:
       panel && current
-        ? { filter: panel.filter, actions: actions.map((a) => a.row), selected: actions.length ? panel.selected : null }
+        ? {
+            filter: panel.filter,
+            actions: actions.map((a) => a.row),
+            selected: actions.length ? panel.selected : null,
+            recording: null,
+          }
         : null,
     actionPanelShortcut: ACTIONS,
     toast,
@@ -527,6 +539,43 @@ function move(by: number) {
     return;
   }
   selected = Math.max(0, Math.min(selected + by, listing().items.length - 1));
+}
+
+function jump(down: boolean) {
+  if (panel) return;
+  const { items, sections } = listing();
+  const starts = sections.length ? sections.map((s) => s.start) : [0];
+  const to = down ? starts.find((s) => s > selected) : starts.findLast((s) => s < selected);
+  selected = Math.max(0, to ?? (down ? items.length - 1 : 0));
+}
+
+function movePage(down: boolean, rows: number) {
+  const columns = panel ? 1 : (page().columns ?? 1);
+  const count = panel ? 0 : listing().items.length;
+  const inColumn = down
+    ? Math.floor((count - 1) / columns) - Math.floor(selected / columns)
+    : Math.floor(selected / columns);
+  const by = (columns > 1 ? Math.min(rows, inColumn) : rows) * columns;
+  move(down ? by : -by);
+}
+
+function toRootSearch() {
+  const wasOpen = panel !== null;
+  panel = null;
+  if (stack.length > 1) {
+    stack = [ROOT];
+    setQuery("");
+  } else if (!wasOpen && query) setQuery("");
+}
+
+function searchAgain(): boolean {
+  if (stack.length > 1 || selected > 0) return false;
+  const at = searches.findIndex((text, i) => i > recalled && text !== query.trim());
+  if (at >= 0) {
+    setQuery(searches[at]);
+    recalled = at;
+  }
+  return true;
 }
 
 function runAction(index: number) {
@@ -554,6 +603,7 @@ function respond(input: Input): boolean {
     case "queryChanged":
       query = input.value;
       selected = 0;
+      recalled = -1;
       return true;
     case "actionFilterChanged":
       if (panel) panel = { filter: input.value, selected: 0 };
@@ -564,6 +614,7 @@ function respond(input: Input): boolean {
           move(panel ? 1 : columns);
           return true;
         case "up":
+          if (!panel && searchAgain()) return true;
           move(panel ? -1 : -columns);
           return true;
         case "right":
@@ -583,8 +634,19 @@ function respond(input: Input): boolean {
         default:
           return false;
       }
+    case "page":
+      movePage(input.value.down, input.value.rows);
+      return true;
     case "shortcut": {
       const s = input.value;
+      if (s.shift && !s.ctrl && !s.alt && s.key === "Escape") {
+        toRootSearch();
+        return true;
+      }
+      if (s.ctrl && !s.shift && !s.alt && (s.key === "ArrowUp" || s.key === "ArrowDown")) {
+        jump(s.key === "ArrowDown");
+        return true;
+      }
       if (s.ctrl && !s.shift && !s.alt && s.key === "K") {
         togglePanel();
         return true;

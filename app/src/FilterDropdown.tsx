@@ -91,6 +91,7 @@ export function DropdownPanel({
         className="dropdown-filter"
         placeholder="Search options..."
         type="dropdownFilterChanged"
+        list={options}
         send={send}
       />
       <div ref={options} className="actions" role="listbox">

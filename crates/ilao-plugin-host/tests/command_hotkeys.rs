@@ -2,7 +2,7 @@ mod common;
 
 use common::{launcher_with_builtins, run, wait_until};
 use ilao_core::{
-    AppFolder, ControlKind, Effect, Key, Shortcut, View,
+    Accessory, AppFolder, ControlKind, Effect, HotkeyRecording, Key, Shortcut, View,
     protocol::{FieldKind, FieldValue},
     testing::Harness,
 };
@@ -399,4 +399,132 @@ fn a_recording_left_by_clicking_another_app_doesnt_keep_ilao_from_opening() {
 
     assert!(launcher.screen().visible);
     assert_eq!(field_error(&launcher), None);
+}
+
+fn panel_on(launcher: &mut Harness, query: &str) -> Vec<String> {
+    if !launcher.screen().visible {
+        launcher.hotkey();
+    }
+    launcher.type_over(query);
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+    launcher.screen().action_panel.expect("an Action Panel").actions.into_iter().map(|a| a.title).collect()
+}
+
+fn choose(launcher: &mut Harness, action: &str) {
+    launcher.type_text(action);
+    launcher.press(Key::Enter);
+}
+
+fn recording(launcher: &Harness) -> Option<HotkeyRecording> {
+    launcher.screen().action_panel.and_then(|p| p.recording)
+}
+
+fn recording_for_clipboard(hotkeys: &[(&str, &str)]) -> Harness {
+    let mut launcher = launcher_with_hotkeys(hotkeys);
+    for (_, hotkey) in hotkeys {
+        launcher.command_hotkey_registered(hotkey);
+    }
+    panel_on(&mut launcher, "Clipboard History");
+    choose(&mut launcher, "Set Hotkey");
+    launcher
+}
+
+fn keys_on_first_row(launcher: &mut Harness) -> Vec<Accessory> {
+    launcher.settle();
+    launcher.screen().root_search().results[0].accessories.clone()
+}
+
+#[test]
+fn only_commands_offer_set_hotkey_and_only_ones_with_a_hotkey_offer_to_remove_it() {
+    let mut launcher = launcher_with_hotkeys(&[(CLIPBOARD, "Ctrl+Alt+V")]);
+
+    let offered = panel_on(&mut launcher, "Clipboard History");
+    assert!(offered.contains(&"Set Hotkey".into()) && offered.contains(&"Remove Hotkey".into()));
+
+    let offered = panel_on(&mut launcher, "Quit ilao");
+    assert!(offered.contains(&"Set Hotkey".into()) && !offered.contains(&"Remove Hotkey".into()));
+
+    let offered = panel_on(&mut launcher, "Discord");
+    assert!(!offered.contains(&"Set Hotkey".into()), "an App");
+}
+
+#[test]
+fn a_hotkey_recorded_in_the_action_panel_is_saved_once_windows_gives_it() {
+    let mut launcher = recording_for_clipboard(&[]);
+    assert_eq!(recording(&launcher), Some(HotkeyRecording { hotkey: None, error: None }));
+
+    launcher.fill("hotkey", FieldValue::text("Ctrl+Alt+V"));
+    assert_eq!(asked_for(&launcher), ["Ctrl+Alt+V"]);
+    assert_eq!(saved_hotkey(&launcher, CLIPBOARD), None, "not until Windows gives it");
+
+    launcher.command_hotkey_registered("Ctrl+Alt+V");
+
+    assert_eq!(saved_hotkey(&launcher, CLIPBOARD).as_deref(), Some("Ctrl+Alt+V"));
+    assert_eq!(launcher.screen().action_panel, None);
+    assert_eq!(launcher.screen().toast.expect("a Toast").title, "Hotkey set");
+    let keys = ["Ctrl", "Alt", "V"].map(String::from).to_vec();
+    assert_eq!(keys_on_first_row(&mut launcher), [Accessory::Keys { keys }]);
+}
+
+#[test]
+fn a_hotkey_already_used_is_refused_in_the_action_panel() {
+    let mut launcher = recording_for_clipboard(&[("ilao/quit", "Ctrl+Alt+Q")]);
+
+    launcher.fill("hotkey", FieldValue::text("Ctrl+Alt+Q"));
+    let error = recording(&launcher).expect("still recording").error;
+    assert_eq!(error.as_deref(), Some("Already the Hotkey for Quit ilao"));
+
+    launcher.press_command_hotkey("Ctrl+Alt+Q");
+    assert!(!launcher.effects().contains(&Effect::Quit), "a Hotkey pressed while recording is recorded");
+
+    launcher.hotkey();
+    let error = recording(&launcher).expect("still recording").error;
+    assert_eq!(error.as_deref(), Some("Already ilao's Hotkey"));
+    assert_eq!(saved_hotkey(&launcher, CLIPBOARD), None);
+}
+
+#[test]
+fn a_hotkey_another_app_holds_is_refused_in_the_action_panel() {
+    let mut launcher = recording_for_clipboard(&[]);
+
+    launcher.fill("hotkey", FieldValue::text("Ctrl+Alt+V"));
+    launcher.command_hotkey_unavailable("Ctrl+Alt+V");
+    let error = recording(&launcher).expect("still recording").error;
+    assert_eq!(error.as_deref(), Some("Another app uses Ctrl+Alt+V"));
+    assert_eq!(launcher.screen().toast, None);
+
+    launcher.fill("hotkey", FieldValue::text("Ctrl+Alt+B"));
+    launcher.command_hotkey_registered("Ctrl+Alt+B");
+    assert_eq!(saved_hotkey(&launcher, CLIPBOARD).as_deref(), Some("Ctrl+Alt+B"));
+}
+
+#[test]
+fn esc_goes_from_the_recorder_to_the_actions_then_closes_the_panel() {
+    let mut launcher = recording_for_clipboard(&[(CLIPBOARD, "Ctrl+Alt+V")]);
+    let shown = recording(&launcher).expect("recording");
+    assert_eq!(shown.hotkey.as_deref(), Some("Ctrl+Alt+V"));
+
+    launcher.press(Key::Escape);
+    assert_eq!(recording(&launcher), None);
+    let panel = launcher.screen().action_panel.expect("the Actions");
+    assert_eq!(panel.actions[panel.selected.unwrap()].title, "Set Hotkey");
+
+    launcher.press(Key::Escape);
+    assert_eq!(launcher.screen().action_panel, None);
+    assert!(launcher.screen().visible);
+}
+
+#[test]
+fn remove_hotkey_lets_it_go_and_clears_the_row() {
+    let mut launcher = launcher_with_hotkeys(&[(CLIPBOARD, "Ctrl+Alt+V")]);
+    launcher.command_hotkey_registered("Ctrl+Alt+V");
+    panel_on(&mut launcher, "Clipboard History");
+    assert_eq!(keys_on_first_row(&mut launcher).len(), 1);
+
+    choose(&mut launcher, "Remove Hotkey");
+
+    assert_eq!(let_go_of(&launcher), ["Ctrl+Alt+V"]);
+    assert_eq!(saved_hotkey(&launcher, CLIPBOARD), None);
+    assert_eq!(keys_on_first_row(&mut launcher), []);
+    assert_eq!(launcher.screen().root_search().query, "Clipboard History");
 }

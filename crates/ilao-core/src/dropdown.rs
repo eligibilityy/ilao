@@ -149,6 +149,19 @@ impl Launcher {
         vec![]
     }
 
+    pub(crate) fn page_dropdown(&mut self, paged: impl Fn(usize, usize) -> usize) -> bool {
+        if !self.dropdown_open() {
+            return false;
+        }
+        if let Some(dropdown) = self.dropdown() {
+            let count = dropdown.shown().len();
+            if let Some(open) = dropdown.open.as_mut() {
+                open.selected = paged(open.selected, count);
+            }
+        }
+        true
+    }
+
     pub(crate) fn filter_options(&mut self, filter: String) {
         if let Some(open) = self.dropdown().and_then(|d| d.open.as_mut()) {
             (open.filter, open.selected) = (filter, 0);

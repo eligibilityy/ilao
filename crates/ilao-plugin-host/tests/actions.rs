@@ -41,7 +41,7 @@ impl Plugin for Notes {
             actions: vec![
                 ActionSpec::new("open", "Open Note"),
                 ActionSpec::new("pin", "Pin Note"),
-                ActionSpec::new("share", "Share Note"),
+                ActionSpec::new("share", "Share Note").with_shortcut(Shortcut::alt("ArrowDown")),
                 ActionSpec::new("delete", "Delete Note").with_shortcut(Shortcut::ctrl_shift("D")),
             ],
             completion: None,
@@ -292,4 +292,16 @@ fn the_screen_names_what_enter_does_to_the_selected_result() {
     assert_eq!(launcher.screen().root_search().primary_action.as_deref(), Some("Open Note"));
     launcher.type_over("zzz");
     assert_eq!(launcher.screen().root_search().primary_action, None);
+}
+
+#[test]
+fn an_action_cant_take_the_keys_that_move_the_selection() {
+    let (mut launcher, notes) = notes_open();
+
+    launcher.press_shortcut(Shortcut::alt("ArrowDown"));
+    assert_eq!(notes.ran(), Vec::<String>::new());
+
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+    let panel = launcher.screen().action_panel.expect("an open Action Panel");
+    assert_eq!(panel.actions.iter().find(|a| a.id == "share").expect("Share Note").shortcut, None);
 }

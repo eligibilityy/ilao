@@ -1,6 +1,6 @@
 use crate::{
-    Effect, Launcher, PRIMARY, RECENT_LIMIT, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Section, Source, Symbol,
-    Timer, Toast, icons,
+    Accessory, Effect, Launcher, PRIMARY, RECENT_LIMIT, ROOT_SEARCH_DEADLINE, ResultRow, RootResult, Section, Source,
+    Symbol, Timer, Toast, icons,
     protocol::{
         ActionSpec, CommandSpec, Manifest, PluginFailure, QueryId, Ranking, ResultSpec, RootSearchAnswer,
         RootSearchQuery,
@@ -299,6 +299,11 @@ impl Launcher {
         (candidates, waiting)
     }
 
+    fn hotkey_keys(&self, command: &str) -> Vec<Accessory> {
+        let keys = |hotkey: &str| Accessory::Keys { keys: hotkey.split('+').map(String::from).collect() };
+        self.working_hotkey_of(command).map(keys).into_iter().collect()
+    }
+
     pub(crate) fn command_result(&self, plugin: usize, manifest: &Manifest, c: CommandSpec) -> RootResult {
         RootResult {
             row: ResultRow {
@@ -310,7 +315,7 @@ impl Launcher {
                 answer: false,
                 conversion: None,
                 keyword: c.keyword.clone(),
-                accessories: vec![],
+                accessories: self.hotkey_keys(&result_id(&manifest.id, &c.id)),
                 source: None,
             },
             source: Source::Command { plugin, command_id: c.id },

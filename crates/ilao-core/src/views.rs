@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, ops::Range};
 
 use crate::{
     CommandView, Effect, Form, Key, Launcher, Layout, PRIMARY, RootResult, Section, Source, Timer, Toast, View,
@@ -198,6 +198,38 @@ impl Launcher {
         effects
     }
 
+    pub(crate) fn leave_for_root_search(&mut self) -> Vec<Effect> {
+        let panel_was_open = self.action_panel.take().is_some();
+        self.close_dropdown();
+        if !self.in_command_view() {
+            return if panel_was_open { vec![] } else { self.hide(true) };
+        }
+        if self.has_unsaved_form() {
+            self.confirming = Some(Confirming::Discard { to_root_search: true });
+            return vec![];
+        }
+        self.back_to_root_search()
+    }
+
+    pub(crate) fn back_to_root_search(&mut self) -> Vec<Effect> {
+        let hides_after = self.views.iter().any(|v| v.asking.as_ref().is_some_and(|a| a.hides_after));
+        self.abandon_run();
+        self.stop_asking_to_discard();
+        let Some(first) = self.views.first_mut() else { return vec![] };
+        let query = std::mem::take(&mut first.beneath.query);
+        let selected_id = first.beneath.selected_id.take();
+        self.leave_command_views();
+        self.query = query;
+        self.query_revision = self.query_revision.wrapping_add(1);
+        self.selected = 0;
+        self.reselect = selected_id;
+        let mut effects = self.search();
+        if hides_after && self.visible {
+            effects.extend(self.hide(true));
+        }
+        effects
+    }
+
     pub(crate) fn has_unsaved_form(&self) -> bool {
         let forms = self.views.iter().filter(|v| v.asking.is_none()).filter_map(|v| v.form.as_ref());
         forms.into_iter().any(FormState::has_unsaved)
@@ -206,7 +238,7 @@ impl Launcher {
     pub(crate) fn leave_view(&mut self) -> Vec<Effect> {
         let top = self.views.last().filter(|v| v.asking.is_none());
         if top.and_then(|v| v.form.as_ref()).is_some_and(FormState::has_unsaved) {
-            self.confirming = Some(Confirming::Discard);
+            self.confirming = Some(Confirming::Discard { to_root_search: false });
             return vec![];
         }
         self.go_back()
@@ -218,12 +250,12 @@ impl Launcher {
         }
         let effects = if self.visible { vec![] } else { self.show() };
         self.action_panel = None;
-        self.confirming = Some(Confirming::Discard);
+        self.confirming = Some(Confirming::Discard { to_root_search: false });
         Some(effects)
     }
 
     fn stop_asking_to_discard(&mut self) {
-        self.confirming.take_if(|c| matches!(c, Confirming::Discard));
+        self.confirming.take_if(|c| matches!(c, Confirming::Discard { .. }));
     }
 
     pub(crate) fn submitting_form(&mut self, being_submitted: bool) {
@@ -571,14 +603,26 @@ impl Launcher {
         };
     }
 
-    fn in_next_grid_row(&self, columns: usize, key: Key) -> usize {
+    pub(crate) fn page_in_grid(&mut self, columns: usize, key: Key, rows: usize) {
+        for _ in 0..rows {
+            let in_last_row = self.grid_row(columns, self.selected).end >= self.results.len();
+            if key == Key::Down && in_last_row {
+                return;
+            }
+            self.selected = self.in_next_grid_row(columns, key);
+        }
+    }
+
+    fn grid_row(&self, columns: usize, at: usize) -> Range<usize> {
         let sections = section_of_each(&self.results);
-        let row_of = |at: usize| {
-            let start = sections.partition_point(|&s| s < sections[at]);
-            let end = sections.partition_point(|&s| s <= sections[at]);
-            let first = at - (at - start) % columns;
-            first..(first + columns).min(end)
-        };
+        let start = sections.partition_point(|&s| s < sections[at]);
+        let end = sections.partition_point(|&s| s <= sections[at]);
+        let first = at - (at - start) % columns;
+        first..(first + columns).min(end)
+    }
+
+    fn in_next_grid_row(&self, columns: usize, key: Key) -> usize {
+        let row_of = |at: usize| self.grid_row(columns, at);
         if self.results.is_empty() {
             return 0;
         }

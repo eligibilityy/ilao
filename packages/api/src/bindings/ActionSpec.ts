@@ -6,8 +6,8 @@ import type { Confirmation } from "./Confirmation";
 export type ActionSpec = { id: string, title: string, icon?: Icon, 
 /**
  * Ignored on the first Action; the second runs with it as well as with Ctrl+Enter. The
- * launcher keeps Ctrl+K, Ctrl+P and the text-editing chords (Ctrl with A, C, V, X, Y, Z,
- * Backspace, Delete, arrows, Home, End, and Ctrl+Shift+Z) for itself.
+ * launcher keeps Ctrl+K, Ctrl+P, Alt+Up, Alt+Down and the text-editing chords (Ctrl with A, C, V,
+ * X, Y, Z, Backspace, Delete, arrows, Home, End, and Ctrl+Shift+Z) for itself.
  */
 shortcut?: Shortcut, 
 /**

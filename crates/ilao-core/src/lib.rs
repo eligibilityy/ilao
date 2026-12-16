@@ -7,6 +7,7 @@ mod form;
 mod frecency;
 mod icons;
 mod mouse;
+mod navigation;
 mod passwords;
 pub mod protocol;
 mod ranking;
@@ -74,6 +75,11 @@ pub enum Input {
     QueryChanged(String),
     Key(Key),
     Shortcut(Shortcut),
+    /// Move the selection by a page, where `rows` is how many rows fit in what is scrolled.
+    Page {
+        down: bool,
+        rows: usize,
+    },
     ActionFilterChanged(String),
     DropdownFilterChanged(String),
     FieldChanged {
@@ -480,6 +486,16 @@ pub struct ActionPanel {
     pub filter: String,
     pub actions: Vec<ActionRow>,
     pub selected: Option<usize>,
+    /// Shown in place of `actions` while a Command's Hotkey is recorded, which comes back as a change to the field
+    /// "hotkey".
+    pub recording: Option<HotkeyRecording>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct HotkeyRecording {
+    pub hotkey: Option<String>,
+    pub error: Option<String>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -858,6 +874,7 @@ pub struct Launcher {
     confirming: Option<actions::Confirming>,
     opened: Vec<actions::Opened>,
     reselect: Option<String>,
+    earlier_search: Option<usize>,
     hidden_at: Option<Timestamp>,
     windows_appearance: Appearance,
     theme_files: BTreeMap<String, String>,
@@ -916,6 +933,7 @@ impl Launcher {
             confirming: None,
             opened: vec![],
             reselect: None,
+            earlier_search: None,
             hidden_at: None,
             windows_appearance: Appearance::Dark,
             theme_files: BTreeMap::new(),
@@ -959,7 +977,7 @@ impl Launcher {
 
     fn take_in(&mut self, input: Input, now: Timestamp) -> Vec<Effect> {
         self.now = now;
-        if let Input::Key(_) | Input::Shortcut(_) = input {
+        if input.is_key() {
             self.stop_waiting();
         }
         let mut click_spent = false;
@@ -983,6 +1001,7 @@ impl Launcher {
             Input::Hotkey if self.visible => self.hide(true),
             Input::Hotkey => self.show(),
             Input::QueryChanged(text) => {
+                self.earlier_search = None;
                 self.action_panel = None;
                 self.close_dropdown();
                 self.abandon_run();
@@ -1019,6 +1038,7 @@ impl Launcher {
                 self.filter_options(text);
                 vec![]
             }
+            Input::FieldChanged { value, .. } if self.panel_records() => self.record_in_panel(value),
             Input::FieldChanged { field, value } => {
                 if let Some(effects) = self.settings_field_changed(&field, value.clone()) {
                     return effects;
@@ -1047,8 +1067,13 @@ impl Launcher {
                 Some(completion) => self.set_query(completion),
                 None => vec![],
             },
+            Input::Key(Key::Up) if self.selected == 0 && !self.in_command_view() => self.search_again(),
             Input::Key(key @ (Key::Up | Key::Down | Key::Left | Key::Right)) => {
                 self.move_selection(key);
+                vec![]
+            }
+            Input::Page { down, rows } => {
+                self.page(down, rows);
                 vec![]
             }
             Input::Key(Key::Space) => vec![],
@@ -1162,6 +1187,7 @@ impl Launcher {
         self.visible = false;
         self.hidden_at = Some(self.now);
         self.choosing_files = false;
+        self.earlier_search = None;
         self.action_panel = None;
         self.close_dropdown();
         self.confirming = None;
@@ -1333,7 +1359,7 @@ impl Launcher {
 
 impl Input {
     fn is_key(&self) -> bool {
-        matches!(self, Input::Key(_) | Input::Shortcut(_))
+        matches!(self, Input::Key(_) | Input::Shortcut(_) | Input::Page { .. })
     }
 
     fn is_typing(&self) -> bool {

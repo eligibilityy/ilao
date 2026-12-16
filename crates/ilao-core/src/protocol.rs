@@ -374,8 +374,8 @@ pub struct ActionSpec {
     #[cfg_attr(test, ts(optional))]
     pub icon: Option<Icon>,
     /// Ignored on the first Action; the second runs with it as well as with Ctrl+Enter. The
-    /// launcher keeps Ctrl+K, Ctrl+P and the text-editing chords (Ctrl with A, C, V, X, Y, Z,
-    /// Backspace, Delete, arrows, Home, End, and Ctrl+Shift+Z) for itself.
+    /// launcher keeps Ctrl+K, Ctrl+P, Alt+Up, Alt+Down and the text-editing chords (Ctrl with A, C, V,
+    /// X, Y, Z, Backspace, Delete, arrows, Home, End, and Ctrl+Shift+Z) for itself.
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub shortcut: Option<Shortcut>,

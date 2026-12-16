@@ -195,15 +195,15 @@ fn three_favorites() -> Harness {
 }
 
 #[test]
-fn alt_down_and_alt_up_move_a_favorite_and_the_selection_follows() {
+fn ctrl_shift_down_and_up_move_a_favorite_and_the_selection_follows() {
     let mut launcher = three_favorites();
 
-    launcher.press_shortcut(Shortcut::alt("ArrowDown"));
+    launcher.press_shortcut(Shortcut::ctrl_shift("ArrowDown"));
     assert_eq!(section(&launcher, "Favorites"), ["Notepad", "Paint", "Calculator"]);
     assert_eq!(launcher.screen().root_search().selected, Some(1));
 
-    launcher.press_shortcut(Shortcut::alt("ArrowDown"));
-    launcher.press_shortcut(Shortcut::alt("ArrowUp"));
+    launcher.press_shortcut(Shortcut::ctrl_shift("ArrowDown"));
+    launcher.press_shortcut(Shortcut::ctrl_shift("ArrowUp"));
     reopened(&mut launcher);
     assert_eq!(section(&launcher, "Favorites"), ["Notepad", "Paint", "Calculator"]);
 }

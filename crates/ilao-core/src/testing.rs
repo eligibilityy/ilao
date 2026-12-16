@@ -152,6 +152,14 @@ impl Harness {
         self.send(Input::Key(key));
     }
 
+    pub fn page_down(&mut self, rows: usize) {
+        self.send(Input::Page { down: true, rows });
+    }
+
+    pub fn page_up(&mut self, rows: usize) {
+        self.send(Input::Page { down: false, rows });
+    }
+
     pub fn press_shortcut(&mut self, shortcut: Shortcut) {
         self.send(Input::Shortcut(shortcut));
     }
