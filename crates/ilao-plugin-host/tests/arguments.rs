@@ -340,6 +340,75 @@ fn a_hotkey_opens_the_launcher_at_the_first_required_box() {
 }
 
 #[test]
+fn a_hotkey_that_needs_an_argument_puts_away_a_confirmation() {
+    let (mut launcher, sound) = with_hotkey("set");
+    launcher.hotkey();
+    launcher.type_text("Reset Sound");
+    launcher.press(Key::Tab);
+    fill(&mut launcher, "why", "broken");
+    launcher.press(Key::Enter);
+    assert!(launcher.screen().confirmation.is_some());
+
+    launcher.press_command_hotkey("Ctrl+Alt+V");
+
+    assert_eq!(launcher.screen().confirmation, None);
+    assert_eq!(selected_title(&launcher), "Set Volume");
+    launcher.press(Key::Enter);
+    assert_eq!(sound.ran(), []);
+}
+
+struct NeedsSetup(Sound);
+
+impl Plugin for NeedsSetup {
+    fn manifest(&self) -> Manifest {
+        let setting = r#"[{ "id": "token", "title": "Token", "kind": { "type": "text" }, "required": true }]"#;
+        Manifest { settings: serde_json::from_str(setting).unwrap(), ..self.0.manifest() }
+    }
+
+    fn run_command(&mut self, run: &CommandRun) -> Answer {
+        self.0.run_command(run)
+    }
+}
+
+fn filled_before_setup() -> (Harness, Sound) {
+    let sound = Sound::default();
+    let mut launcher = Harness::new(vec![Box::new(NeedsSetup(sound.clone()))]);
+    launcher.settings_file(r#"{ "hotkeys": { "sound/set": "Ctrl+Alt+V" } }"#);
+    launcher.command_hotkey_registered("Ctrl+Alt+V");
+    launcher.hotkey();
+    launcher.type_text("Set Volume");
+    launcher.press(Key::Tab);
+    fill(&mut launcher, "level", "40");
+    (launcher, sound)
+}
+
+#[test]
+fn leaving_the_settings_form_keeps_what_was_typed() {
+    let (mut launcher, _) = filled_before_setup();
+    launcher.press(Key::Enter);
+    assert!(launcher.screen().list().form.is_some());
+    launcher.press(Key::Escape);
+
+    assert_eq!(values(&launcher), ["40", ""]);
+}
+
+#[test]
+fn saving_the_settings_form_runs_it_with_what_was_typed() {
+    for by_hotkey in [false, true] {
+        let (mut launcher, sound) = filled_before_setup();
+        if by_hotkey {
+            launcher.press_command_hotkey("Ctrl+Alt+V");
+        } else {
+            launcher.press(Key::Enter);
+        }
+        fill(&mut launcher, "token", "abc");
+        launcher.press_shortcut(Shortcut::ctrl("Enter"));
+
+        assert_eq!(sound.ran(), [ran("set", &[("level", "40")])], "by Hotkey: {by_hotkey}");
+    }
+}
+
+#[test]
 fn a_hotkey_runs_at_once_when_every_argument_is_optional() {
     let (mut launcher, sound) = with_hotkey("chime");
     launcher.press_command_hotkey("Ctrl+Alt+V");
@@ -375,6 +444,14 @@ fn a_manifest_that_breaks_the_rules_is_told_why() {
     assert_eq!(with(empty).as_deref(), Some("X's argument \"a\" has no options."));
     let view = format!(r#"{{ "id": "x", "title": "X", "mode": "view", "arguments": [{}] }}"#, text("a"));
     assert_eq!(problem(&view).as_deref(), Some("X opens a View, so it can't have arguments."));
+
+    let fallback = r#"{ "id": "a", "name": "A", "apiVersion": 1, "fallbacks": [{ "id": "x", "title": "X {query}" }],
+        "commands": [{ "id": "x", "title": "X", "arguments": [{ "id": "a", "title": "T",
+            "kind": { "type": "dropdown", "options": [{ "value": "o", "title": "O" }] } }] }] }"#;
+    assert_eq!(
+        serde_json::from_str::<Manifest>(fallback).unwrap().problem().as_deref(),
+        Some("X is also a Fallback Command, so its first argument must be a text box.")
+    );
 }
 
 #[test]

@@ -19,7 +19,7 @@ use windows::{
         },
         UI::{
             Shell::DROPFILES,
-            WindowsAndMessaging::{IsWindow, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_NULL},
+            WindowsAndMessaging::{GetWindowThreadProcessId, IsWindow, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_NULL},
         },
     },
     core::{PCWSTR, w},
@@ -63,6 +63,7 @@ pub fn current_text() -> Result<Option<String>, ClipboardBusy> {
     Ok(text.filter(|text| !text.is_empty()))
 }
 
+const KEEP_FROM_MONITORS: PCWSTR = w!("ExcludeClipboardContentFromMonitorProcessing");
 const KEEP_OUT_OF_HISTORY: PCWSTR = w!("CanIncludeInClipboardHistory");
 
 pub(crate) struct Saved {
@@ -95,11 +96,17 @@ pub(crate) fn save() -> Option<Saved> {
 
 pub(crate) fn put_back(ours: isize, saved: Saved) -> windows::core::Result<()> {
     let mut formats = saved.formats;
-    if !formats.is_empty() && !saved.excluded {
-        // SAFETY: plain Win32 call with a static string.
-        let history = unsafe { RegisterClipboardFormatW(KEEP_OUT_OF_HISTORY) };
-        formats.retain(|(format, _)| *format != history);
-        formats.push((history, vec![0; 4]));
+    if !formats.is_empty() {
+        let mut mark = |name: PCWSTR| {
+            // SAFETY: plain Win32 call with a static string.
+            let mark = unsafe { RegisterClipboardFormatW(name) };
+            formats.retain(|(format, _)| *format != mark);
+            formats.push((mark, vec![0; 4]));
+        };
+        mark(KEEP_OUT_OF_HISTORY);
+        if saved.excluded {
+            mark(KEEP_FROM_MONITORS);
+        }
     }
     put_within(ours, formats, READ_WITHIN)
 }
@@ -114,6 +121,15 @@ fn holds_a_handle(format: u32) -> bool {
     matches!(format, BITMAP | METAFILE | PALETTE | ENHANCED_METAFILE)
         || OWNER_DRAWN_AND_DISPLAY.contains(&format)
         || PRIVATE_AND_GDI.contains(&format)
+}
+
+pub(crate) fn owner_process() -> Option<u32> {
+    // SAFETY: plain Win32 calls; a stale window handle leaves the process at 0.
+    unsafe {
+        let mut process = 0;
+        GetWindowThreadProcessId(GetClipboardOwner().ok()?, Some(&mut process));
+        (process != 0).then_some(process)
+    }
 }
 
 fn owner_answers() -> bool {
@@ -159,7 +175,7 @@ impl OpenedClipboard {
         // SAFETY: plain Win32 calls on the open clipboard, with static strings.
         unsafe {
             let marked = |name: PCWSTR| IsClipboardFormatAvailable(RegisterClipboardFormatW(name)).is_ok();
-            if marked(w!("ExcludeClipboardContentFromMonitorProcessing")) || marked(w!("Clipboard Viewer Ignore")) {
+            if marked(KEEP_FROM_MONITORS) || marked(w!("Clipboard Viewer Ignore")) {
                 return true;
             }
             let history = RegisterClipboardFormatW(KEEP_OUT_OF_HISTORY);

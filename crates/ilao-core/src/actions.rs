@@ -329,7 +329,7 @@ impl Launcher {
             return self.save_asked();
         }
         if !is_launchers_own(action)
-            && let Some(effects) = self.fill_arguments(&mut result)
+            && let Some(effects) = self.ask_for_missing_argument(&mut result)
         {
             return effects;
         }
@@ -361,10 +361,10 @@ impl Launcher {
         if let Some(effects) = self.read_before_running(&result, index, by_hotkey) {
             return effects;
         }
-        self.run_with(result, index, by_hotkey, None)
+        self.run_with_selected_text(result, index, by_hotkey, None)
     }
 
-    pub(crate) fn run_with(
+    pub(crate) fn run_with_selected_text(
         &mut self,
         result: RootResult,
         index: usize,
@@ -379,7 +379,7 @@ impl Launcher {
         {
             self.remember(&result);
             self.keep_search(searched);
-            let mut effects = self.open_view_with(*plugin, command, selected_text, self.query.clone());
+            let mut effects = self.open_view_with_selected_text(*plugin, command, selected_text, self.query.clone());
             effects.push(Effect::SaveFrecency(self.frecency.clone()));
             return effects;
         }

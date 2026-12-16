@@ -339,7 +339,6 @@ pub enum Effect {
     CopyContent {
         content: ClipboardContent,
     },
-    /// Read the Selected Text and answer with `Input::SelectedTextRead`, always, even when there is none.
     ReadSelectedText {
         id: u32,
     },
@@ -1425,20 +1424,21 @@ impl Launcher {
         self.reselect = None;
     }
 
-    fn set_query(&mut self, query: String) -> Vec<Effect> {
+    fn replace_query(&mut self, query: String) {
         self.earlier_search = None;
         self.query = query;
         self.query_revision = self.query_revision.wrapping_add(1);
         self.select_top();
+    }
+
+    fn set_query(&mut self, query: String) -> Vec<Effect> {
+        self.replace_query(query);
         self.arguments = None;
         self.search()
     }
 
     fn set_query_at(&mut self, query: String, row: String) -> Vec<Effect> {
-        self.earlier_search = None;
-        self.query = query;
-        self.query_revision = self.query_revision.wrapping_add(1);
-        self.selected = 0;
+        self.replace_query(query);
         self.reselect = Some(row);
         let effects = self.search();
         self.stop_waiting();

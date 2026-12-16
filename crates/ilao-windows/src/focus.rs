@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use windows::Win32::{
     Foundation::HWND,
     Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
@@ -7,6 +9,8 @@ use windows::Win32::{
         IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow, WS_EX_TOOLWINDOW,
     },
 };
+
+pub(crate) const WAIT_FOR_FOCUS: Duration = Duration::from_millis(500);
 
 pub fn foreground() -> isize {
     unsafe { GetForegroundWindow() }.0 as isize

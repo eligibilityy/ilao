@@ -262,7 +262,7 @@ impl Launcher {
             self.visible = true;
             effects.push(Effect::Show);
         }
-        effects.extend(self.open_view_with(plugin, command, selected_text, String::new()));
+        effects.extend(self.open_view_with_selected_text(plugin, command, selected_text, String::new()));
         effects
     }
 }

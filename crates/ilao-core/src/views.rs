@@ -3,6 +3,7 @@ use std::{collections::BTreeMap, ops::Range, sync::Arc};
 use crate::{
     CommandView, Effect, Form, Key, Launcher, Layout, PRIMARY, RootResult, Section, Source, Timer, Toast, View,
     actions::{BUSY_AFTER, Confirming},
+    arguments::TypedArguments,
     dropdown::ViewDropdown,
     form::FormState,
     protocol::{
@@ -94,6 +95,7 @@ pub(crate) struct LoadingBar {
 struct Beneath {
     query: String,
     selected_id: Option<String>,
+    arguments: Option<TypedArguments>,
 }
 
 impl Launcher {
@@ -158,7 +160,7 @@ impl Launcher {
         self.put_on_top(view, query)
     }
 
-    pub(crate) fn open_view_with(
+    pub(crate) fn open_view_with_selected_text(
         &mut self,
         plugin: usize,
         command: CommandSpec,
@@ -176,13 +178,14 @@ impl Launcher {
         asking: Asking,
         beneath_query: String,
     ) -> Vec<Effect> {
-        let view = OpenView { asking: Some(asking), ..OpenView::new(plugin, command, self.beneath(beneath_query)) };
+        let beneath = Beneath { arguments: self.arguments.take(), ..self.beneath(beneath_query) };
+        let view = OpenView { asking: Some(asking), ..OpenView::new(plugin, command, beneath) };
         self.put_on_top(view, String::new())
     }
 
     fn beneath(&self, query: String) -> Beneath {
         let selected = || self.results.get(self.selected).map(|r| r.row.id.clone());
-        Beneath { query, selected_id: self.reselect.clone().or_else(selected) }
+        Beneath { query, selected_id: self.reselect.clone().or_else(selected), arguments: None }
     }
 
     fn put_on_top(&mut self, view: OpenView, query: String) -> Vec<Effect> {
@@ -212,6 +215,7 @@ impl Launcher {
             self.selected = self.results.iter().position(|r| Some(r.row.id.as_str()) == id).unwrap_or(0);
         } else {
             self.reselect = view.beneath.selected_id;
+            self.arguments = view.beneath.arguments;
         }
         let mut effects = self.search();
         if view.asking.is_some_and(|a| a.hides_after) && self.visible {

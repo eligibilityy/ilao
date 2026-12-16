@@ -22,7 +22,9 @@ use windows::{
                 CUIAutomation8, IUIAutomation, IUIAutomation2, IUIAutomationElement, IUIAutomationTextPattern,
                 UIA_TextPatternId,
             },
-            Input::KeyboardAndMouse::{VK_C, VK_CONTROL, VK_LWIN, VK_MENU, VK_RETURN, VK_RWIN, VK_SHIFT},
+            Input::KeyboardAndMouse::{
+                VK_C, VK_CONTROL, VK_LBUTTON, VK_LWIN, VK_MENU, VK_RBUTTON, VK_RETURN, VK_RWIN, VK_SHIFT,
+            },
             WindowsAndMessaging::{GetClassNameW, GetWindowThreadProcessId},
         },
     },
@@ -30,14 +32,14 @@ use windows::{
 };
 
 use crate::{
-    clipboard::{self, OpenedClipboard, READ_WITHIN},
-    focus,
-    keys::{held, press_with_ctrl},
+    clipboard::{self, OpenedClipboard, READ_WITHIN, Saved},
+    focus::{self, WAIT_FOR_FOCUS},
+    keys::{WAIT_FOR_KEYS, held, press_with_ctrl},
 };
 
-const WAIT_FOR_FOCUS: Duration = Duration::from_millis(500);
-const WAIT_FOR_KEYS: Duration = Duration::from_secs(1);
 const WAIT_FOR_COPY: Duration = Duration::from_millis(400);
+const COPY_SETTLES_IN: Duration = Duration::from_millis(15);
+const WATCH_FOR_LATE_COPY: Duration = Duration::from_secs(3);
 const APP_TAKES_FOCUS_IN: Duration = Duration::from_millis(30);
 const ASK_AGAIN_AFTER: Duration = Duration::from_millis(150);
 const ANSWER_WITHIN: Duration = Duration::from_millis(1000);
@@ -67,7 +69,9 @@ const EDITORS_WITH_A_TERMINAL: &[&str] = &[
     "code.exe",
     "cursor.exe",
     "datagrip64.exe",
+    "dataspell64.exe",
     "devenv.exe",
+    "fleet.exe",
     "goland64.exe",
     "idea64.exe",
     "kiro.exe",
@@ -131,7 +135,7 @@ pub fn read(ours: isize) -> Option<String> {
     read_from(ours, focus::foreground_other_than(ours)?)
 }
 
-pub fn read_behind(ours: isize, app: Option<isize>) -> Option<String> {
+pub fn read_behind(ours: isize, app: Option<isize>, still_shown: impl Fn() -> bool) -> Option<String> {
     let _turn = turn();
     let app = app?;
     if !wait_until(WAIT_FOR_KEYS, || !held(&[VK_RETURN])) || focus::foreground() != ours {
@@ -142,7 +146,7 @@ pub fn read_behind(ours: isize, app: Option<isize>) -> Option<String> {
         thread::sleep(APP_TAKES_FOCUS_IN);
         read_from(ours, app)
     });
-    if [app, 0].contains(&focus::foreground()) {
+    if still_shown() && [app, 0].contains(&focus::foreground()) {
         focus::take_focus_back(ours);
     }
     text.flatten()
@@ -231,7 +235,7 @@ impl Accessibility {
             let mut told = Told::Unsupported;
             let mut at = focused;
             for _ in 0..MOST_PARENTS {
-                match selection_of(&at) {
+                match selected_text_in(&at) {
                     Told::Text(text) => return Told::Text(text),
                     other if told == Told::Unsupported => told = other,
                     _ => {}
@@ -247,7 +251,7 @@ impl Accessibility {
     }
 }
 
-fn selection_of(element: &IUIAutomationElement) -> Told {
+fn selected_text_in(element: &IUIAutomationElement) -> Told {
     // SAFETY: plain COM calls on live objects.
     unsafe {
         let Ok(pattern) = element.GetCurrentPattern(UIA_TextPatternId) else { return Told::Unsupported };
@@ -264,13 +268,19 @@ fn selection_of(element: &IUIAutomationElement) -> Told {
     }
 }
 
+fn process_of(window: isize) -> u32 {
+    let mut process = 0;
+    // SAFETY: plain Win32 call; a stale window handle leaves the process at 0.
+    unsafe { GetWindowThreadProcessId(HWND(window as *mut _), Some(&mut process)) };
+    process
+}
+
 fn exe_of(window: isize) -> String {
     // SAFETY: plain Win32 calls; the buffer's length is given, and the process handle is
     // closed.
     unsafe {
-        let mut process = 0;
-        GetWindowThreadProcessId(HWND(window as *mut _), Some(&mut process));
-        let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process) else { return String::new() };
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_of(window));
+        let Ok(process) = process else { return String::new() };
         let mut buffer = [0u16; 1024];
         let mut length = buffer.len() as u32;
         let named = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut length);
@@ -291,11 +301,16 @@ fn window_class_of(window: isize) -> String {
 }
 
 static BORROWED: AtomicBool = AtomicBool::new(false);
+static LATE_FROM: AtomicU32 = AtomicU32::new(0);
+static COPIES: AtomicU32 = AtomicU32::new(0);
 static PUT_BACK: AtomicU32 = AtomicU32::new(0);
 static PUT_BACK_FOR_ANYONE: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn changed_the_clipboard() -> bool {
-    BORROWED.load(Ordering::Acquire) || PUT_BACK.load(Ordering::Acquire) == sequence()
+    let late_from = LATE_FROM.load(Ordering::Acquire);
+    BORROWED.load(Ordering::Acquire)
+        || PUT_BACK.load(Ordering::Acquire) == sequence()
+        || (late_from != 0 && clipboard::owner_process() == Some(late_from))
 }
 
 pub(crate) fn marked_only_by_us() -> bool {
@@ -330,14 +345,38 @@ fn copy_from(ours: isize, app: isize) -> Option<String> {
     if focus::foreground() != app {
         return None;
     }
-    let _borrowed = Borrowed::start();
+    let copy = COPIES.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
+    LATE_FROM.store(0, Ordering::Release);
+    let borrowed = Borrowed::start();
     let before = sequence();
     press_with_ctrl(VK_C);
     if !wait_until(WAIT_FOR_COPY, || sequence() != before) {
+        LATE_FROM.store(process_of(app), Ordering::Release);
+        drop(borrowed);
+        thread::spawn(move || undo_late_copy(ours, saved, before, copy));
         return None;
     }
-    thread::sleep(Duration::from_millis(15));
+    thread::sleep(COPY_SETTLES_IN);
     let text = copied();
+    put_back(ours, saved);
+    text
+}
+
+fn undo_late_copy(ours: isize, saved: Saved, before: u32, copy: u32) {
+    let app = LATE_FROM.load(Ordering::Acquire);
+    let superseded = || COPIES.load(Ordering::Acquire) != copy;
+    let user_may_copy = || held(&[VK_CONTROL, VK_LBUTTON, VK_RBUTTON]);
+    wait_until(WATCH_FOR_LATE_COPY, || superseded() || user_may_copy() || sequence() != before);
+    if !superseded() && sequence() != before && app != 0 && clipboard::owner_process() == Some(app) {
+        thread::sleep(COPY_SETTLES_IN);
+        put_back(ours, saved);
+    }
+    if !superseded() {
+        LATE_FROM.store(0, Ordering::Release);
+    }
+}
+
+fn put_back(ours: isize, saved: Saved) {
     let marks = !saved.is_empty() && !saved.excluded();
     match clipboard::put_back(ours, saved) {
         Ok(()) => {
@@ -346,7 +385,6 @@ fn copy_from(ours: isize, app: isize) -> Option<String> {
         }
         Err(e) => log::warn!("could not put the clipboard back after reading the Selected Text: {e}"),
     }
-    text
 }
 
 fn copied() -> Option<String> {

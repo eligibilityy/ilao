@@ -8,12 +8,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{VK_LWIN, VK_MENU, VK_RWIN, VK_
 use ilao_core::ClipboardContent;
 
 use crate::{
-    clipboard, focus,
-    keys::{held, press_with_ctrl},
+    clipboard,
+    focus::{self, WAIT_FOR_FOCUS},
+    keys::{WAIT_FOR_KEYS, held, press_with_ctrl},
 };
-
-const WAIT_FOR_FOCUS: Duration = Duration::from_millis(500);
-const WAIT_FOR_KEYS: Duration = Duration::from_secs(1);
 
 pub fn paste(ours: isize, content: ClipboardContent) {
     thread::spawn(move || {

@@ -528,16 +528,23 @@ fn read_selected_text(app: &AppHandle, ours: isize, id: u32) {
     let app = app.clone();
     std::thread::spawn(move || {
         let text = match behind {
-            Some(previous_app) => selected_text::read_behind(ours, previous_app),
+            Some(previous_app) => {
+                let still_shown = || app.state::<Shell>().shown.load(Ordering::Acquire);
+                selected_text::read_behind(ours, previous_app, still_shown)
+            }
             None => selected_text::read(ours),
         };
         let _ = app.clone().run_on_main_thread(move || {
             if behind.is_some() {
-                app.state::<Shell>().lending_focus.fetch_sub(1, Ordering::AcqRel);
-                if focus::foreground() != ours {
-                    return dispatch(&app, Input::FocusLost);
+                let shell = app.state::<Shell>();
+                shell.lending_focus.fetch_sub(1, Ordering::AcqRel);
+                if !shell.shown.load(Ordering::Acquire) {
+                    give_focus_back(&shell, ours);
+                } else if focus::foreground() != ours {
+                    dispatch(&app, Input::FocusLost);
+                } else {
+                    let _ = main_window(&app).set_focus();
                 }
-                let _ = main_window(&app).set_focus();
             }
             dispatch(&app, Input::SelectedTextRead { id, text });
         });

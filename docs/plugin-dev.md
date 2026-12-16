@@ -385,7 +385,7 @@ Fallback Commands show up at the bottom of Root Search, whatever the user types.
 
 You can give a Fallback Command an `icon`. If it only makes sense for one word, like looking up a definition, add `"singleWord": true`.
 
-When the `id` matches one of your `view` Commands, ilao opens that View with the text already in the search box. Otherwise it calls the function with that `id` in `definePlugin` and passes it the text, which also fills the first Argument if the Command has any. You don't have to list that function under `commands` in the Manifest. If you don't, it only shows up as a fallback.
+When the `id` matches one of your `view` Commands, ilao opens that View with the text already in the search box. Otherwise it calls the function with that `id` in `definePlugin` and passes it the text, which also fills the first Argument if the Command has any. That Argument has to be a text box. You don't have to list that function under `commands` in the Manifest. If you don't, it only shows up as a fallback.
 
 ## Lists
 

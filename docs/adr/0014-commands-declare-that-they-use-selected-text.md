@@ -9,6 +9,6 @@ A Command that uses the text highlighted in the app the user was in says so in i
 
 ## Consequences
 
-- The text is as it was when the Command started. A View that stays open doesn't see a later selection.
+- The text is as it was when the Command started. A View that stays open doesn't see Selected Text from later on.
 - Nothing is read when the user typed text for the Command with a Keyword or a Fallback Command: what they typed wins.
 - Windows' own clipboard history (Win+V) may keep the copy made in apps that need Ctrl+C. The launcher can't prevent that.

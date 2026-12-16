@@ -36,7 +36,7 @@ impl Launcher {
         let Some(reading) = self.reading.take_if(|r| r.id == id) else { return vec![] };
         let text: Option<Arc<str>> = text.filter(|t| !t.trim().is_empty()).map(Arc::from);
         match reading.starting {
-            Starting::Run { result, index, by_hotkey } => self.run_with(*result, index, by_hotkey, text),
+            Starting::Run { result, index, by_hotkey } => self.run_with_selected_text(*result, index, by_hotkey, text),
             Starting::ViewByHotkey { plugin, command } => self.show_command_by_hotkey(plugin, *command, text),
         }
     }

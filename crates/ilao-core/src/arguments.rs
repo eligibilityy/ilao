@@ -189,6 +189,8 @@ impl Launcher {
         if let Some(effects) = self.ask_before_losing_form() {
             return effects;
         }
+        self.action_panel = None;
+        self.confirming = None;
         self.abandon_run();
         self.leave_command_views();
         let mut effects = vec![];
@@ -201,7 +203,7 @@ impl Launcher {
         effects
     }
 
-    pub(crate) fn fill_arguments(&mut self, result: &mut RootResult) -> Option<Vec<Effect>> {
+    pub(crate) fn ask_for_missing_argument(&mut self, result: &mut RootResult) -> Option<Vec<Effect>> {
         let specs = self.arguments_of(&result.source);
         if specs.is_empty() {
             return None;
@@ -222,7 +224,10 @@ impl Launcher {
             (typed.focused, typed.refused) = (Some(at), true);
             return Some(vec![]);
         }
-        let command = result.row.id.trim_end_matches("#fallback").to_string();
+        let (Source::Command { plugin, command_id } | Source::Fallback { plugin, command_id }) = &result.source else {
+            return None;
+        };
+        let command = result_id(&self.manifest_of(*plugin).id, command_id);
         Some(self.open_at_argument(command, String::new(), result.arguments.clone(), at))
     }
 }

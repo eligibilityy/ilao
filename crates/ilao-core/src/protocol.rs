@@ -588,7 +588,14 @@ impl Manifest {
             let name = Permission::SelectedText.name();
             format!("{} uses Selected Text, so the Plugin needs the \"{name}\" Permission.", c.title)
         });
-        refused.or_else(|| self.commands.iter().find_map(CommandSpec::problem))
+        let begins_with_a_choice = |c: &&CommandSpec| c.arguments.first().is_some_and(|a| a.kind != ArgumentKind::Text);
+        let unfillable = |c: &&CommandSpec| begins_with_a_choice(c) && self.fallbacks.iter().any(|f| f.id == c.id);
+        let text_first = |c: &CommandSpec| {
+            format!("{} is also a Fallback Command, so its first argument must be a text box.", c.title)
+        };
+        refused
+            .or_else(|| self.commands.iter().find_map(CommandSpec::problem))
+            .or_else(|| self.commands.iter().find(unfillable).map(text_first))
     }
 
     pub fn described(self, description: &str) -> Self {
