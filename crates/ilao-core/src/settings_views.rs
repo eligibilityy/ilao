@@ -4,7 +4,7 @@ use std::{
 };
 
 use crate::{
-    Icon, MetadataEntry, Password, StartAtLogin, Symbol, icons,
+    Icon, MetadataEntry, Password, StartAtLogin, Symbol, UpdateState, icons,
     protocol::{
         ActionRun, ActionSpec, Answer, AppFolder, CommandMode, CommandSpec, FallbackSpec, FieldValue, Manifest,
         Permission, Plugin, Request, ResultSpec, SettingKind, SettingSpec, SettingValue, SettingValues, ViewAnswer,
@@ -15,6 +15,7 @@ use crate::{
         CHOOSE, COMMANDS, Category, Control, ControlKind, OPEN, SAVE, SETTINGS, SettingsPages, SettingsRow, TOGGLE,
     },
     theme::Colors,
+    updates,
 };
 
 pub(crate) const ID: &str = "ilao-settings";
@@ -28,6 +29,7 @@ pub(crate) struct SettingsSnapshot {
     pub themes: Vec<ThemeChoice>,
     pub windows_themes: Vec<Colors>,
     pub start_at_login: StartAtLogin,
+    pub update: UpdateState,
     pub lost_hotkeys: BTreeMap<String, Option<String>>,
     pub passwords_set: BTreeSet<(String, String)>,
 }
@@ -47,6 +49,8 @@ pub(crate) struct SettingsPlugin {
 const THEME_COLUMNS: usize = 3;
 const HOTKEY: &str = "hotkey";
 const START_AT_LOGIN: &str = "start-at-login";
+const UPDATE: &str = "update";
+const CHECK_FOR_UPDATES: &str = "check-for-updates";
 const FOLLOW_WINDOWS: &str = "follow-windows";
 const SETTINGS_FILE: &str = "settings-file";
 const PLUGINS_FOLDER: &str = "plugins-folder";
@@ -75,6 +79,9 @@ impl SettingsPlugin {
                 StartAtLogin::NotInstalled => return Answer::Now(vec![]),
                 state => Ok(SettingChange::StartAtLogin(state != StartAtLogin::On)),
             },
+            (TOGGLE, _) if id == CHECK_FOR_UPDATES => {
+                Ok(SettingChange::CheckForUpdates(!snapshot.settings.checks_for_updates()))
+            }
             (TOGGLE, Some(RowId::Plugin(plugin))) => Ok(toggled(snapshot, plugin.into())),
             (TOGGLE, Some(RowId::Command(plugin, command) | RowId::Fallback(plugin, command))) => {
                 Ok(toggled(snapshot, command_key(plugin, command)))
@@ -110,6 +117,12 @@ impl SettingsPlugin {
             }
             (CHOOSE, _) if id == FOLLOW_WINDOWS => Ok(SettingChange::Theme(None)),
             (CHOOSE, Some(RowId::Theme(file))) => Ok(SettingChange::Theme(Some(file.into()))),
+            (OPEN, _) if id == UPDATE => {
+                return Answer::Now(vec![match snapshot.update {
+                    UpdateState::Available(_) | UpdateState::InstallFailed(_) => Request::InstallUpdate,
+                    _ => Request::CheckForUpdates,
+                }]);
+            }
             (OPEN, _) if id == SETTINGS_FILE => return Answer::Now(vec![Request::OpenSettingsFile]),
             (OPEN, _) if id == PLUGINS_FOLDER => {
                 return Answer::Now(vec![Request::OpenFolder { folder: AppFolder::Plugins }]);
@@ -531,13 +544,34 @@ fn about(snapshot: &SettingsSnapshot) -> Category {
         _ => "Installed",
     };
     let version = format!("Version {} · {build}", env!("CARGO_PKG_VERSION"));
-    let mut rows = vec![row("ilao", "ilao", &version, Some(Icon::symbol(Symbol::Info)), vec![])];
+    let (status, button) = match &snapshot.update {
+        UpdateState::NotInstalled => (None, None),
+        UpdateState::NotChecked => (None, Some("Check for Updates".into())),
+        UpdateState::Checking => (Some("Checking for updates…".into()), None),
+        UpdateState::UpToDate => (Some("Up to date".into()), Some("Check for Updates".into())),
+        UpdateState::Available(new) => (Some(format!("{new} is available")), Some("Update and Restart".into())),
+        UpdateState::Installing(new) => (Some(format!("Downloading {new}…")), None),
+        UpdateState::CheckFailed => (Some("Couldn't check for updates".into()), Some("Try Again".into())),
+        UpdateState::InstallFailed(new) => (Some(format!("Couldn't install {new}")), Some("Try Again".into())),
+    };
+    let subtitle = status.map_or(version.clone(), |status: String| format!("{version} · {status}"));
+    let button = button.map(|title| Control::new(UPDATE, ControlKind::Button { title }));
+    let installed = snapshot.update != UpdateState::NotInstalled;
+    let checks = Control::new(
+        CHECK_FOR_UPDATES,
+        ControlKind::Switch { on: installed && snapshot.settings.checks_for_updates(), disabled: !installed },
+    );
+    let what = if installed { "Asks GitHub for a new version once a day" } else { "Only in installed builds" };
+    let mut rows = vec![
+        row("ilao", "ilao", &subtitle, Some(Icon::symbol(Symbol::Info)), button.into_iter().collect()),
+        row(CHECK_FOR_UPDATES, "Check for Updates Daily", what, Some(Icon::symbol(Symbol::Restart)), vec![checks]),
+    ];
     for (name, what, _) in CREDITS {
         let id = format!("credit/{name}");
         let button = Control::new(&id, ControlKind::Button { title: "Website".into() });
         rows.push(under("Credits", row(&id, name, what, Some(Icon::symbol(Symbol::ExternalLink)), vec![button])));
     }
-    category("about", "About", Icon::symbol(Symbol::Info), rows)
+    category(updates::ABOUT, "About", Icon::symbol(Symbol::Info), rows)
 }
 
 fn fallback_title(fallback: &FallbackSpec) -> String {

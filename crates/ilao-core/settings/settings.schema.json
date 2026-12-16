@@ -10,6 +10,13 @@
         "null"
       ]
     },
+    "checkForUpdates": {
+      "description": "Whether ilao looks for a new version of itself once a day. Left out, it does.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
     "disabled": {
       "description": "Plugins and Commands turned off: a Plugin's id, or \"<plugin id>/<command id>\".",
       "type": "array",

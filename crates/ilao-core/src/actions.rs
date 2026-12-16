@@ -9,7 +9,7 @@ use crate::{
         ActionRun, Answer, ClipboardContent, CommandRun, Confirmation, PluginFailure, Ranking, Request, RunId,
         WindowChange,
     },
-    ranking,
+    ranking, updates,
 };
 
 pub(crate) const BUSY_AFTER: Duration = Duration::from_millis(150);
@@ -485,6 +485,15 @@ impl Launcher {
                     let category = self.settings_category_of(result.source.plugin());
                     effects.extend(self.open_settings_at(category));
                 }
+                Request::CheckForUpdates => {
+                    if !self.in_settings() {
+                        effects.extend(self.open_settings_at(Some(updates::ABOUT.into())));
+                    }
+                    if !matches!(self.updates.state, updates::UpdateState::Available(_)) {
+                        effects.extend(self.check_for_updates());
+                    }
+                }
+                Request::InstallUpdate => effects.extend(self.install_update()),
                 Request::SetUp => effects.extend(self.set_up()),
                 Request::Hud { message } => {
                     effects.extend(self.hide_once(true));
@@ -528,6 +537,8 @@ fn hides_launcher(request: &Request) -> bool {
         Request::SetQuery { .. }
             | Request::QuitLauncher
             | Request::OpenSettings
+            | Request::CheckForUpdates
+            | Request::InstallUpdate
             | Request::SetUp
             | Request::PushView { .. }
             | Request::PopView

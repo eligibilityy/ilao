@@ -60,8 +60,9 @@ To make your own, run `Open Themes Folder`, copy one of the files and edit the c
 
 ## Privacy
 
-ilao has no accounts and doesn't track you. What you type, copy and save stays on your PC, unless you use one of these Plugins:
+ilao has no accounts and doesn't track you. What you type, copy and save stays on your PC. These are the only times ilao uses the internet:
 
+- ilao asks GitHub once a day if there's a new version. You can turn this off in Settings, under About.
 - Calculator downloads exchange rates from [Frankfurter](https://frankfurter.dev). Your sums aren't sent.
 - Define sends the word you look up to [dictionaryapi.dev](https://dictionaryapi.dev).
 - GitHub sends your token to GitHub with each request. Your PC stores the token encrypted.

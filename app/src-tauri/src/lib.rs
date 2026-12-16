@@ -8,6 +8,7 @@ mod plugins_folder;
 mod settings_file;
 mod setup_file;
 mod themes_folder;
+mod updates;
 mod webview;
 
 use std::{
@@ -22,6 +23,7 @@ use std::{
 
 use ilao_core::{
     AppFolder, Appearance, Backdrop, ClipboardContent, Effect, Frame, Hud, Input, Launcher, ScreenModel, Timestamp,
+    UpdateState,
 };
 use ilao_plugin_host::{Folders, Loaded, Reloader, load_plugins, typescript::Deliver};
 use ilao_windows::{
@@ -227,7 +229,7 @@ fn apply(app: &AppHandle, effect: Effect) {
         Effect::SetStartAtLogin { on } => {
             let app = app.clone();
             let _ = app.clone().run_on_main_thread(move || {
-                if MANAGES_START_AT_LOGIN {
+                if INSTALLED {
                     if on {
                         turn_on_start_at_login();
                     } else {
@@ -266,6 +268,8 @@ fn apply(app: &AppHandle, effect: Effect) {
                 Err(e) => log::warn!("could not write {}: {e}", path.display()),
             }
         }
+        Effect::CheckForUpdates => updates::check(app),
+        Effect::InstallUpdate => updates::install(app),
         Effect::Hud { message, kind } => {
             let id = shell.latest_hud.fetch_add(1, Ordering::AcqRel) + 1;
             let theme = shell.launcher.lock().unwrap().theme().clone();
@@ -628,6 +632,7 @@ pub fn run() {
                 })
                 .build(),
         )
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol("icon", move |_ctx, request, responder| {
             let id = request.uri().path().trim_start_matches('/');
             let id = percent_encoding::percent_decode_str(id).decode_utf8_lossy().into_owned();
@@ -737,6 +742,10 @@ pub fn run() {
             repoint_start_at_login();
             add_tray(app)?;
             dispatch(app.handle(), Input::StartAtLogin(login_state()));
+            if INSTALLED {
+                dispatch(app.handle(), Input::UpdateState(UpdateState::NotChecked));
+                updates::check_now_and_then(app.handle());
+            }
             Ok(())
         })
         .run(context)
@@ -831,10 +840,10 @@ fn start_at_login() -> StartAtLogin {
     StartAtLogin::new("ilao")
 }
 
-const MANAGES_START_AT_LOGIN: bool = !cfg!(debug_assertions);
+const INSTALLED: bool = !cfg!(debug_assertions);
 
 fn login_state() -> ilao_core::StartAtLogin {
-    match (MANAGES_START_AT_LOGIN, start_at_login().is_on()) {
+    match (INSTALLED, start_at_login().is_on()) {
         (false, _) => ilao_core::StartAtLogin::NotInstalled,
         (true, true) => ilao_core::StartAtLogin::On,
         (true, false) => ilao_core::StartAtLogin::Off,
@@ -865,7 +874,7 @@ fn turn_on_start_at_login() {
 }
 
 fn repoint_start_at_login() {
-    if MANAGES_START_AT_LOGIN
+    if INSTALLED
         && let Some(command) = login_command()
         && let Err(e) = start_at_login().repoint(&command)
     {
@@ -876,14 +885,8 @@ fn repoint_start_at_login() {
 fn add_tray(app: &tauri::App) -> tauri::Result<()> {
     let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit ilao", true, None::<&str>)?;
-    let login = CheckMenuItem::with_id(
-        app,
-        "login",
-        "Start at Login",
-        MANAGES_START_AT_LOGIN,
-        start_at_login().is_on(),
-        None::<&str>,
-    )?;
+    let login =
+        CheckMenuItem::with_id(app, "login", "Start at Login", INSTALLED, start_at_login().is_on(), None::<&str>)?;
     let menu = Menu::with_items(app, &[&settings, &login, &quit])?;
     app.manage(TrayLoginItem(login));
     let tray = TrayIconBuilder::new()

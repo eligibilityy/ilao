@@ -21,6 +21,7 @@ mod setup;
 pub mod testing;
 pub mod theme;
 mod toasts;
+mod updates;
 mod views;
 
 use std::{
@@ -46,6 +47,7 @@ pub use settings_pages::{Category, Control, ControlKind, SettingsPages, Settings
 pub use setup::{SetupScreen, SetupStep, SetupTheme};
 pub use theme::{Appearance, Backdrop, Colors, Theme};
 pub use toasts::ToastId;
+pub use updates::UpdateState;
 
 pub const ROOT_SEARCH_DEADLINE: Duration = Duration::from_millis(8);
 
@@ -179,6 +181,12 @@ pub enum Input {
     /// Whether Windows will start ilao when the user signs in, at startup and after each change.
     #[serde(skip)]
     StartAtLogin(StartAtLogin),
+    /// Whether this copy can be updated, at startup, and then what each check or install came to.
+    #[serde(skip)]
+    UpdateState(UpdateState),
+    /// Sent now and then, for the launcher to check for updates if it's time to.
+    #[serde(skip)]
+    UpdateCheckDue,
     /// The passwords saved before, at startup and ahead of the settings file.
     #[serde(skip)]
     Passwords(Passwords),
@@ -360,6 +368,10 @@ pub enum Effect {
         folder: AppFolder,
     },
     OpenSettingsFile,
+    /// Answered with an `Input::UpdateState`.
+    CheckForUpdates,
+    /// Installs the update the last check found, which restarts ilao. Answered only if that fails.
+    InstallUpdate,
     Hud {
         message: String,
         kind: ToastKind,
@@ -867,6 +879,7 @@ pub struct Launcher {
     hotkey: settings::HotkeyState,
     command_hotkeys: command_hotkeys::CommandHotkeys,
     start_at_login: StartAtLogin,
+    updates: updates::Updates,
     settings_plugin: usize,
     settings_snapshot: Arc<Mutex<settings_views::SettingsSnapshot>>,
     alarms: alarms::Alarms,
@@ -924,6 +937,7 @@ impl Launcher {
             hotkey: settings::HotkeyState::default(),
             command_hotkeys: command_hotkeys::CommandHotkeys::default(),
             start_at_login: StartAtLogin::NotInstalled,
+            updates: updates::Updates::default(),
             settings_plugin,
             settings_snapshot,
             alarms: alarms::Alarms::default(),
@@ -1093,6 +1107,8 @@ impl Launcher {
                 self.settings_changed();
                 vec![]
             }
+            Input::UpdateState(state) => self.update_state_changed(state),
+            Input::UpdateCheckDue => self.update_check_due(),
             Input::Passwords(passwords) => {
                 self.passwords = passwords;
                 vec![]

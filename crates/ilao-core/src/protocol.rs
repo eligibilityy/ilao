@@ -489,6 +489,8 @@ pub enum Request {
     OpenFolder { folder: AppFolder },
     OpenSettingsFile,
     OpenSettings,
+    CheckForUpdates,
+    InstallUpdate,
     SetUp,
     Hud { message: String },
     Window { window: u64, change: WindowChange },

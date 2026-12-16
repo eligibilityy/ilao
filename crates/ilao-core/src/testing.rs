@@ -241,6 +241,14 @@ impl Harness {
         self.send(Input::StartAtLogin(state));
     }
 
+    pub fn update_state(&mut self, state: crate::UpdateState) {
+        self.send(Input::UpdateState(state));
+    }
+
+    pub fn update_check_due(&mut self) {
+        self.send(Input::UpdateCheckDue);
+    }
+
     pub fn open_settings_from_tray(&mut self) {
         self.send(Input::TraySettings);
     }

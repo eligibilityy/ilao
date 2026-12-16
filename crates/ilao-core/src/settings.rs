@@ -30,6 +30,9 @@ pub struct Settings {
     /// follows Windows' light or dark mode.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme: Option<String>,
+    /// Whether ilao looks for a new version of itself once a day. Left out, it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_for_updates: Option<bool>,
     /// Plugins and Commands turned off: a Plugin's id, or "<plugin id>/<command id>".
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub disabled: BTreeSet<String>,
@@ -53,6 +56,7 @@ pub enum SettingChange {
     Keyword { command: String, keyword: String },
     CommandHotkey { command: String, hotkey: Option<String> },
     StartAtLogin(bool),
+    CheckForUpdates(bool),
     PluginSettings { plugin: String, values: SettingValues },
     Password { plugin: String, setting: String, password: Option<Password> },
 }
@@ -79,6 +83,10 @@ impl Settings {
 
     pub fn hotkey(&self) -> String {
         self.hotkey.as_deref().and_then(|h| normalize_hotkey(h).ok()).unwrap_or_else(|| DEFAULT_HOTKEY.into())
+    }
+
+    pub fn checks_for_updates(&self) -> bool {
+        self.check_for_updates.unwrap_or(true)
     }
 
     pub fn enabled(&self, id: &str) -> bool {
@@ -320,6 +328,7 @@ impl Launcher {
             themes,
             windows_themes,
             start_at_login: self.start_at_login,
+            update: self.updates.state.clone(),
             lost_hotkeys: self.command_hotkeys.lost(),
             passwords_set: self.passwords_set(),
         };
@@ -363,6 +372,7 @@ impl Launcher {
                     _ => vec![Effect::SetStartAtLogin { on }],
                 };
             }
+            SettingChange::CheckForUpdates(on) => settings.check_for_updates = (!on).then_some(false),
             SettingChange::CommandHotkey { command, hotkey: None } => {
                 settings.hotkeys.remove(&command);
             }
