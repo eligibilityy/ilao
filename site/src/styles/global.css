@@ -7,18 +7,18 @@
 }
 
 :root {
-  --bg: #0e0e0e;
-  --soft: #1a1a1c;
-  --soft-strong: #262629;
-  --ink: #ededef;
-  --muted: #9b9ba1;
-  --faint: #636368;
+  --bg: #fbfbfa;
+  --soft: #f4f4f1;
+  --soft-strong: #e9e9e5;
+  --ink: #1b1b1f;
+  --muted: #6b6b70;
+  --faint: #9a9a9f;
   --brand: #e07f44;
-  --blue: #5b8ef0;
-  --green: #3fb872;
-  --pink: #e35cb2;
-  --red: #ec5d62;
-  --peach: #2a1d15;
+  --blue: #2f6fde;
+  --green: #218358;
+  --pink: #d6409f;
+  --red: #d13438;
+  --peach: #fdeee2;
   --radius: 24px;
   --radius-lg: 32px;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -28,7 +28,7 @@
     "Geist Mono Variable", ui-monospace, "Cascadia Mono", "SF Mono", Menlo,
     Consolas, monospace;
   --page: 880px;
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 *,
@@ -93,8 +93,7 @@ a {
 }
 
 ::selection {
-  background: rgba(255, 160, 101, 0.4);
-  color: rgb(255, 160, 101);
+  background: rgb(224 127 68 / 0.22);
 }
 
 :focus-visible {
@@ -155,7 +154,7 @@ a {
     background-color 0.25s var(--ease);
 }
 .button:hover {
-  background: #ffffff;
+  background: #2c2c32;
 }
 .button:active,
 .button.pressed {
@@ -167,7 +166,7 @@ a {
   color: var(--ink);
 }
 .button.quiet:hover {
-  background: #303034;
+  background: #dededa;
 }
 .button.small {
   height: 36px;
@@ -175,8 +174,8 @@ a {
   font-size: 14px;
 }
 .button svg {
-  width: 17px;
-  height: 17px;
+  width: 20px;
+  height: 20px;
 }
 
 .kbd {
@@ -195,8 +194,8 @@ a {
   transition: transform 0.2s var(--ease-press);
 }
 .button .kbd {
-  background: rgb(0 0 0 / 0.1);
-  color: rgb(0 0 0 / 0.65);
+  background: rgb(255 255 255 / 0.14);
+  color: rgb(255 255 255 / 0.8);
 }
 .button.small .kbd {
   min-width: 24px;
