@@ -5,7 +5,7 @@ use crate::{
     Source, Target, Timer, Toast,
     dropdown::dropdown_shortcut,
     favorites::is_launchers_own,
-    navigation::{kept_by_launcher, moves_selection, root_search_shortcut},
+    navigation::{is_vertical_arrow_chord, kept_by_launcher, root_search_shortcut},
     protocol::{
         ActionRun, Answer, ClipboardContent, CommandRun, Confirmation, FieldValue, PluginFailure, Ranking, Request,
         RunId, WindowChange,
@@ -105,7 +105,7 @@ impl Launcher {
         if let Some(effects) = self.settings_shortcut(shortcut) {
             return effects;
         }
-        if moves_selection(shortcut) {
+        if is_vertical_arrow_chord(shortcut) {
             self.jump_section(shortcut);
             return vec![];
         }
@@ -237,7 +237,11 @@ impl Launcher {
         let command = panel.result.row.id.clone();
         let Some(recording) = panel.recording.as_mut().filter(|r| r.waits_for.is_none()) else { return vec![] };
         if entered.is_empty() {
-            return vec![];
+            if self.hotkey_of(&command).is_none() {
+                return vec![];
+            }
+            let Some(panel) = self.action_panel.take() else { return vec![] };
+            return self.remove_command_hotkey(&panel.result);
         }
         let checked = checked_hotkey(&self.settings_snapshot.lock().unwrap(), Some(&command), &entered);
         match checked {
@@ -411,7 +415,13 @@ impl Launcher {
         match in_foreground {
             Some(running) => self.carry_out(running.result, requests, running.searched),
             None => match self.take_from_background(plugin, run) {
-                Some(finished) => self.carry_out_in_background(&finished.result.row.title, requests),
+                Some(finished) => {
+                    let sets_query = requests.iter().any(|r| matches!(r, Request::SetQuery { .. }));
+                    let kept = self.keep_search(finished.searched.filter(|_| !sets_query));
+                    let mut effects = self.carry_out_in_background(&finished.result.row.title, requests);
+                    effects.extend(kept.then(|| Effect::SaveFrecency(self.frecency.clone())));
+                    effects
+                }
                 None => vec![],
             },
         }

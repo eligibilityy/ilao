@@ -2,10 +2,13 @@ mod common;
 
 use std::time::Duration;
 
-use common::{FakeCatalog, START_MENU, launcher_with, launcher_with_builtins, plugin_inbox};
+use common::{FakeCatalog, START_MENU, launcher_plus, launcher_with, launcher_with_builtins, plugin_inbox};
 use ilao_core::{
     Effect, Frecency, KEEP_PLACE_FOR, Key, Shortcut, View,
-    protocol::{FieldValue, Manifest},
+    protocol::{
+        ActionRun, ActionSpec, Answer, FieldValue, Manifest, Plugin, Request, ResultSpec, RootSearchAnswer,
+        RootSearchQuery, RunId,
+    },
     testing::Harness,
 };
 use ilao_plugin_host::{rust_plugins, typescript::TypeScriptPlugin};
@@ -446,8 +449,83 @@ fn a_command_run_by_its_hotkey_keeps_no_search() {
 }
 
 #[test]
-fn a_usage_history_from_before_earlier_searches_still_loads() {
+fn frecency_saved_before_earlier_searches_still_loads() {
     let saved = r#"{ "scores": {}, "seen": {}, "queries": { "apps/paint.app": ["pai"] } }"#;
 
     assert!(serde_json::from_str::<Frecency>(saved).is_ok());
+}
+
+#[test]
+fn opening_a_view_starts_over_from_the_newest_search() {
+    let mut launcher = having_picked(&["pai", "note", "calc"]);
+    earlier(&mut launcher);
+    assert_eq!(earlier(&mut launcher), "note");
+
+    launcher.press_shortcut(Shortcut::ctrl(","));
+    launcher.press(Key::Escape);
+    assert_eq!(launcher.screen().root_search().query, "");
+    launcher.page_up(1000);
+    assert_eq!(earlier(&mut launcher), "calc");
+}
+
+#[test]
+fn up_held_down_stops_at_the_top_row() {
+    let mut launcher = having_picked(&["pai"]);
+    launcher.press(Key::Down);
+
+    launcher.hold(Key::Up);
+    assert_eq!(selected_row(&launcher), 0);
+    launcher.hold(Key::Up);
+    assert_eq!(launcher.screen().root_search().query, "");
+
+    assert_eq!(earlier(&mut launcher), "pai");
+}
+
+#[test]
+fn shift_esc_leaves_the_hotkey_recorder_for_root_search() {
+    let mut launcher = launcher_with(FakeCatalog::with(APPS));
+    launcher.hotkey();
+    launcher.type_text("quit ilao");
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+    launcher.type_text("set hotkey");
+    launcher.press(Key::Enter);
+    assert!(launcher.screen().action_panel.expect("the panel").recording.is_some());
+
+    shift_esc(&mut launcher);
+
+    assert!(launcher.screen().action_panel.is_none());
+    assert!(launcher.screen().visible);
+}
+
+struct SlowLinks;
+
+impl Plugin for SlowLinks {
+    fn manifest(&self) -> Manifest {
+        Manifest { id: "links".into(), name: "Links".into(), root_search: true, ..Manifest::default() }
+    }
+
+    fn root_search(&mut self, _query: &RootSearchQuery) -> RootSearchAnswer {
+        let link = serde_json::json!({ "id": "site", "title": "Quokka Site", "ranking": "byTitle" });
+        let mut link: ResultSpec = serde_json::from_value(link).unwrap();
+        link.actions = vec![ActionSpec::new("open", "Open")];
+        RootSearchAnswer::Now(vec![link])
+    }
+
+    fn run_action(&mut self, _run: &ActionRun) -> Answer {
+        Answer::Later
+    }
+}
+
+#[test]
+fn a_pick_that_finishes_after_the_launcher_hides_keeps_its_search() {
+    let mut launcher = launcher_plus(vec![Box::new(SlowLinks)]);
+    launcher.hotkey();
+    launcher.type_text("quokka");
+    launcher.press(Key::Enter);
+    launcher.hotkey();
+
+    launcher.answer("links", RunId(0), vec![Request::Open { target: "https://example.test".into() }]);
+    reopened(&mut launcher);
+
+    assert_eq!(earlier(&mut launcher), "quokka");
 }

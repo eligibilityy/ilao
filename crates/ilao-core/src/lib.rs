@@ -74,6 +74,8 @@ pub enum Input {
     Hotkey,
     QueryChanged(String),
     Key(Key),
+    /// A key sent again because it's held down.
+    KeyRepeated(Key),
     Shortcut(Shortcut),
     /// Move the selection by a page, where `rows` is how many rows fit in what is scrolled.
     Page {
@@ -976,6 +978,11 @@ impl Launcher {
     }
 
     fn take_in(&mut self, input: Input, now: Timestamp) -> Vec<Effect> {
+        let input = match input {
+            Input::KeyRepeated(Key::Up) if self.at_top_of_root_search() => return vec![],
+            Input::KeyRepeated(key) => Input::Key(key),
+            input => input,
+        };
         self.now = now;
         if input.is_key() {
             self.stop_waiting();
@@ -1067,7 +1074,7 @@ impl Launcher {
                 Some(completion) => self.set_query(completion),
                 None => vec![],
             },
-            Input::Key(Key::Up) if self.selected == 0 && !self.in_command_view() => self.search_again(),
+            Input::Key(Key::Up) if self.at_top_of_root_search() => self.search_again(),
             Input::Key(key @ (Key::Up | Key::Down | Key::Left | Key::Right)) => {
                 self.move_selection(key);
                 vec![]
@@ -1076,7 +1083,7 @@ impl Launcher {
                 self.page(down, rows);
                 vec![]
             }
-            Input::Key(Key::Space) => vec![],
+            Input::Key(Key::Space) | Input::KeyRepeated(_) => vec![],
             Input::FocusLost if self.choosing_files => vec![],
             Input::FocusLost if self.visible => self.hide(true),
             Input::FocusLost => vec![],
@@ -1350,6 +1357,7 @@ impl Launcher {
     }
 
     fn set_query(&mut self, query: String) -> Vec<Effect> {
+        self.earlier_search = None;
         self.query = query;
         self.query_revision = self.query_revision.wrapping_add(1);
         self.select_top();

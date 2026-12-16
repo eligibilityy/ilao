@@ -666,7 +666,7 @@ For common jobs you can use one of these. They all come with a title and an icon
 | `Action.Push`            | Opens another View, which you pass as `target`.                                                              |
 | `Action.SubmitForm`      | Gives you a Form's values in `onSubmit`.                                                                     |
 
-There's no point in giving the first Action a shortcut, since Enter already runs it and ilao ignores any other. ilao also keeps Ctrl+K, Ctrl+P, Ctrl+, and the usual text editing shortcuts for itself, as well as Ctrl and Alt with the up and down arrows.
+There's no point in giving the first Action a shortcut, since Enter already runs it and ilao ignores any other. ilao also keeps Ctrl+K, Ctrl+P, Ctrl+, and Shift+Esc, and the usual text editing shortcuts for itself, as well as Ctrl and Alt with the up and down arrows.
 
 An Action keeps going even if the user leaves the View or closes the launcher. By then they may be doing something else, so it can no longer paste or call `push`, `pop`, `setQuery` or `openSettings`.
 

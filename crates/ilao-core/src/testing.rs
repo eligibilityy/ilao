@@ -152,6 +152,10 @@ impl Harness {
         self.send(Input::Key(key));
     }
 
+    pub fn hold(&mut self, key: Key) {
+        self.send(Input::KeyRepeated(key));
+    }
+
     pub fn page_down(&mut self, rows: usize) {
         self.send(Input::Page { down: true, rows });
     }

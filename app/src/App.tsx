@@ -230,9 +230,7 @@ export default function App() {
               const mode = settings ? "settings" : root.layout.type === "grid" ? "grid" : "list";
               const input = keyInput(e.nativeEvent, mode, settings ? null : list.current);
               if (!input) return;
-              const heldAtTop = e.repeat && !title && !root.selected && input.type === "key" && input.value === "up";
-              if (heldAtTop) return e.preventDefault();
-              send(input);
+              send(e.repeat && input.type === "key" ? { type: "keyRepeated", value: input.value } : input);
               e.preventDefault();
             }}
           />

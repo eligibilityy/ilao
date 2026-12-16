@@ -64,6 +64,10 @@ _Avoid_: Popularity, usage count, history
 A **Result** the user chose to keep at the top of **Root Search** when nothing is typed, in the order they chose. Any **Result** of **Root Search** can be one except a **Fallback Command**, an answer worked out from what was typed, or a **Result** inside a **View**.
 _Avoid_: Pin, star, bookmark
 
+**Earlier Search**:
+What the user typed in **Root Search** before picking something. Up on the top row brings back the newest, then older ones.
+_Avoid_: History, recent search (**Recent** is a list of picks)
+
 **Fallback Command**:
 A **Command** offered at the bottom of **Root Search** that acts on whatever was typed, such as "Search Google for …".
 _Avoid_: Default action, catch-all
@@ -121,7 +125,7 @@ _Avoid_: Schedule, cron
 _Avoid_: Snapping, tiling
 
 **Action Panel**:
-The searchable list of every **Action** available on the selected **Result**.
+The searchable list of every **Action** available on the selected **Result**. A **Command**'s **Hotkey** is recorded there too.
 _Avoid_: Context menu, action menu
 
 **Theme**:

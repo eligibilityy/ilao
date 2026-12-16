@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
-    Effect, Input, Launcher, PRIMARY, Toast,
+    Effect, Input, Launcher, PRIMARY, RootResult, Toast,
     form::FormState,
     protocol::{CommandMode, FieldValue},
-    settings::normalize_hotkey,
+    settings::{SettingChange, normalize_hotkey},
 };
 
 #[derive(Debug, Default)]
@@ -41,6 +41,14 @@ impl Launcher {
     pub(crate) fn working_hotkey_of(&self, command: &str) -> Option<&str> {
         let registered = &self.command_hotkeys.registered;
         registered.iter().find(|(_, theirs)| *theirs == command).map(|(hotkey, _)| hotkey.as_str())
+    }
+
+    pub(crate) fn remove_command_hotkey(&mut self, result: &RootResult) -> Vec<Effect> {
+        let command = result.row.id.clone();
+        let mut effects = self.change_setting(SettingChange::CommandHotkey { command, hotkey: None });
+        effects.extend(self.show_command_hotkeys());
+        self.toast = Some(Toast::done("Hotkey removed", &result.row.title));
+        effects
     }
 
     pub(crate) fn show_command_hotkeys(&mut self) -> Vec<Effect> {

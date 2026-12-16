@@ -455,6 +455,7 @@ function show(next: Toast) {
 }
 
 function setQuery(text: string) {
+  recalled = -1;
   query = text;
   revision++;
   selected = 0;
@@ -570,7 +571,7 @@ function toRootSearch() {
 
 function searchAgain(): boolean {
   if (stack.length > 1 || selected > 0) return false;
-  const at = searches.findIndex((text, i) => i > recalled && text !== query.trim());
+  const at = searches.findIndex((text, i) => i > recalled && text.toLowerCase() !== query.trim().toLowerCase());
   if (at >= 0) {
     setQuery(searches[at]);
     recalled = at;
@@ -608,6 +609,9 @@ function respond(input: Input): boolean {
     case "actionFilterChanged":
       if (panel) panel = { filter: input.value, selected: 0 };
       return true;
+    case "keyRepeated":
+      if (input.value === "up" && !panel && stack.length === 1 && selected === 0) return false;
+      return respond({ type: "key", value: input.value });
     case "key":
       switch (input.value) {
         case "down":

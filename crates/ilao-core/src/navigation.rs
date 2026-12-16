@@ -7,14 +7,14 @@ pub(crate) fn kept_by_launcher(shortcut: &Shortcut) -> bool {
     *shortcut == action_panel_shortcut()
         || *shortcut == dropdown_shortcut()
         || *shortcut == root_search_shortcut()
-        || moves_selection(shortcut)
+        || is_vertical_arrow_chord(shortcut)
 }
 
 pub(crate) fn root_search_shortcut() -> Shortcut {
     Shortcut::shift("Escape")
 }
 
-pub(crate) fn moves_selection(shortcut: &Shortcut) -> bool {
+pub(crate) fn is_vertical_arrow_chord(shortcut: &Shortcut) -> bool {
     ["ArrowUp", "ArrowDown"].iter().any(|key| *shortcut == Shortcut::ctrl(key) || *shortcut == Shortcut::alt(key))
 }
 
@@ -23,6 +23,10 @@ fn paged(selected: usize, down: bool, rows: usize, count: usize) -> usize {
 }
 
 impl Launcher {
+    pub(crate) fn at_top_of_root_search(&self) -> bool {
+        self.selected == 0 && !self.in_command_view() && self.action_panel.is_none()
+    }
+
     pub(crate) fn search_again(&mut self) -> Vec<Effect> {
         if self.setup.is_some() {
             return vec![];

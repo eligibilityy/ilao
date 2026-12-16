@@ -528,3 +528,14 @@ fn remove_hotkey_lets_it_go_and_clears_the_row() {
     assert_eq!(keys_on_first_row(&mut launcher), []);
     assert_eq!(launcher.screen().root_search().query, "Clipboard History");
 }
+
+#[test]
+fn backspace_in_the_action_panels_recorder_removes_the_hotkey() {
+    let mut launcher = recording_for_clipboard(&[(CLIPBOARD, "Ctrl+Alt+V")]);
+
+    launcher.fill("hotkey", FieldValue::text(""));
+
+    assert_eq!(let_go_of(&launcher), ["Ctrl+Alt+V"]);
+    assert_eq!(saved_hotkey(&launcher, CLIPBOARD), None);
+    assert_eq!(launcher.screen().action_panel, None);
+}

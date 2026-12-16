@@ -4,7 +4,6 @@ use crate::{
     Effect, Launcher, RootResult, Shortcut, Source, Symbol, Toast,
     frecency::Seen,
     protocol::{ActionSpec, Ranking},
-    settings::SettingChange,
 };
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -157,12 +156,7 @@ impl Launcher {
                 self.start_recording(result.clone(), action);
                 return vec![];
             }
-            REMOVE_HOTKEY => {
-                let mut effects = self.change_setting(SettingChange::CommandHotkey { command: id, hotkey: None });
-                effects.extend(self.show_command_hotkeys());
-                self.toast = Some(Toast::done("Hotkey removed", &result.row.title));
-                return effects;
-            }
+            REMOVE_HOTKEY => return self.remove_command_hotkey(result),
             ADD => {
                 let saved = self.saved_copy_of(result);
                 self.frecency.favorites_mut().add(&id, saved);

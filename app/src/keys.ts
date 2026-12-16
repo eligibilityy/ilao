@@ -18,6 +18,10 @@ const MODIFIERS = new Set(["Control", "Shift", "Alt", "Meta", "AltGraph"]);
 
 const ROOT_SEARCH: Input = { type: "shortcut", value: { ctrl: false, shift: true, alt: false, key: "Escape" } };
 
+export function escapeInput(e: { shiftKey: boolean }): Input {
+  return e.shiftKey ? ROOT_SEARCH : { type: "key", value: "escape" };
+}
+
 const PAGE_KEYS: Record<string, boolean> = { PageUp: false, PageDown: true };
 const ALT_PAGE_KEYS: Record<string, boolean> = { ArrowUp: false, ArrowDown: true };
 
@@ -88,7 +92,7 @@ export function formKeyInput(e: KeyboardEvent): Input | null {
       : { type: "key", value: "tab" };
   }
   if (e.key === "Escape" && !e.ctrlKey && !e.altKey) {
-    return e.shiftKey ? ROOT_SEARCH : { type: "key", value: "escape" };
+    return escapeInput(e);
   }
   if (e.ctrlKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) return null;
   const chord = (e.ctrlKey || e.altKey) && !e.getModifierState("AltGraph");
@@ -119,8 +123,9 @@ export function heldKeys(e: KeyboardEvent, withKey = !isModifier(e)): string[] {
 
 export function hotkeyChord(e: KeyboardEvent): string | null | undefined {
   if (e.isComposing) return null;
+  if (e.key === "Escape" && !e.ctrlKey && !e.altKey && !e.metaKey) return undefined;
   const bare = !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey;
-  if ((e.key === "Tab" && !e.ctrlKey && !e.altKey) || (e.key === "Escape" && bare)) return undefined;
+  if (e.key === "Tab" && !e.ctrlKey && !e.altKey) return undefined;
   if (e.key === "Enter" && e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) return undefined;
   if (isModifier(e)) return null;
   if (bare && (e.key === "Backspace" || e.key === "Delete")) return "";
