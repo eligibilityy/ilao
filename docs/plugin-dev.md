@@ -14,15 +14,15 @@ Two more words come up a lot. A row in a list is called a `Result`, and the thin
 
 ## Your first Plugin
 
-Let's make a Plugin that keeps a list of links to read later. You'll need [Bun](https://bun.sh), a running copy of ilao, and ilao's repository on your PC, since `@ilao/api` isn't on npm yet.
+Let's make a Plugin that keeps a list of links to read later. You'll need [Bun](https://bun.sh) and a running copy of ilao.
 
-In the repository, make a folder called `plugins/reading-list`. It needs four files.
+Make a folder called `reading-list` anywhere on your PC. It needs four files.
 
 The first is `manifest.json`, which tells ilao what your Plugin is called and what it offers:
 
 ```json first-plugin/manifest.json
 {
-  "$schema": "../../crates/ilao-core/plugins/manifest.schema.json",
+  "$schema": "./node_modules/@ilao/api/manifest.schema.json",
   "id": "reading-list",
   "name": "Reading List",
   "apiVersion": 1,
@@ -46,12 +46,13 @@ Next is `package.json`, which brings in the API and the dev command:
 
 ```json package.json
 {
-  "name": "@ilao/plugin-reading-list",
+  "name": "reading-list",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "scripts": { "dev": "ilao-dev" },
-  "dependencies": { "@ilao/api": "workspace:*" }
+  "dependencies": { "@ilao/api": "^0.1.0" },
+  "devDependencies": { "typescript": "^6.0.3" }
 }
 ```
 
@@ -213,17 +214,16 @@ function ReadingList() {
 export default definePlugin({ commands: { "reading-list": ReadingList } });
 ```
 
-Run `bun install` in the repository so it picks up the new folder. Then go to `plugins/reading-list` and start the dev command:
+In the `reading-list` folder, install the API and start the dev command:
 
 ```sh
+bun install
 bun run dev
 ```
 
 Now open ilao and type `read` followed by a space. Your list is empty, so press Enter to add a link, fill in the Form and press Ctrl+Enter to save it. Leave the dev command running while you work, and ilao will reload the Plugin every time you save a file.
 
-If you want to check your types, run `bunx tsc --noEmit` in the Plugin's folder. When you're ready for something bigger, have a look at `plugins/reminders`, `plugins/notes` and `plugins/github`.
-
-Keep in mind that if you build ilao from this copy of the repository, everything in `plugins/` gets built into it.
+If you want to check your types, run `bunx tsc --noEmit` in the Plugin's folder. When you're ready for something bigger, have a look at the [Reminders](../plugins/reminders), [Notes](../plugins/notes) and [GitHub](../plugins/github) Plugins that come with ilao.
 
 To keep the rest of the examples short, they leave out `import { … } from "@ilao/api"`.
 
@@ -235,7 +235,7 @@ If your code doesn't build, you'll see why in the terminal. If it builds but ila
 
 You can also use this to change a Plugin that comes with ilao, because a Plugin in that folder replaces the built-in one with the same `id`. To remove a Plugin, delete its folder and restart ilao.
 
-If a folder has no `dev` script, run `bun packages/api/dev.ts <plugin folder>` from the repository. You can set `ILAO_PLUGINS_FOLDER` if you want the bundle to go somewhere else.
+You can set `ILAO_PLUGINS_FOLDER` if you want the bundle to go somewhere else.
 
 ## The Manifest
 

@@ -3,9 +3,25 @@
   "private": true,
   "license": "MIT",
   "version": "0.1.0",
+  "description": "Write Plugins for ilao, a keyboard launcher for Windows.",
+  "keywords": [
+    "ilao",
+    "launcher",
+    "plugin",
+    "windows"
+  ],
+  "homepage": "https://github.com/eligibilityy/ilao/blob/main/docs/plugin-dev.md",
+  "bugs": "https://github.com/eligibilityy/ilao/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eligibilityy/ilao.git",
+    "directory": "packages/api"
+  },
+  "author": "eligibilityy",
   "type": "module",
   "scripts": {
-    "check-guide": "bun check-guide.ts"
+    "check-guide": "bun check-guide.ts",
+    "pack": "bun pack.ts"
   },
   "bin": {
     "ilao-dev": "./dev.ts"
