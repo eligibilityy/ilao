@@ -412,6 +412,7 @@ fn every_repository_is_listed_when_there_are_more_than_one_answer_holds() {
 
     open(&mut launcher, "repos");
 
+    wait_until(&mut launcher, |l| !l.titles().is_empty());
     assert_eq!(launcher.titles().len(), 101);
 }
 
