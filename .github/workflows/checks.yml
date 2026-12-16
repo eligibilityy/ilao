@@ -1,0 +1,61 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Update Rust
+        run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install packages
+        run: bun install --frozen-lockfile
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
+      - name: Check TypeScript formatting
+        run: bun run format:check
+        working-directory: app
+      - name: Build the page
+        run: bun run build
+        working-directory: app
+      - name: Check the Plugins' types
+        run: |
+          for folder in packages/api plugins/*; do
+            echo "$folder"
+            (cd "$folder" && bunx tsc --noEmit)
+          done
+      - name: Build the npm package
+        run: bun run pack
+        working-directory: packages/api
+      - name: Run the tests
+        run: cargo test --workspace --locked
+      - name: Check that generated files are committed
+        run: |
+          git add --all
+          git diff --cached --exit-code --stat || {
+            echo "::error::Run cargo test --workspace and commit the files it changes."
+            exit 1
+          }

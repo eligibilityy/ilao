@@ -1,0 +1,45 @@
+name: Report a bug
+description: Something in ilao doesn't work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong?
+      description: Say what happened and what you expected instead. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: If it's consistent, how can it be reproduced?
+      placeholder: |
+        1. Open ilao
+        2. Type ...
+        3. Press ...
+    validations:
+      required: true
+  - type: input
+    id: ilao
+    attributes:
+      label: ilao version
+      description: Open Settings with Ctrl + , and look under About.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Press Win + R, type winver and press Enter.
+      placeholder: Windows 11, version 25H2 (build 26200)
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Optional. Paste the last lines of `%APPDATA%\dev.ilao.launcher\logs\ilao.log`.
+        Read them first, because they can include file names and paths from your PC, and issues are public.
+      render: text

@@ -1,0 +1,16 @@
+name: Suggest an idea
+description: Something you'd like ilao to do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe what's hard or missing today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: If you've seen it in another app, name the app.

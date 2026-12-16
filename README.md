@@ -110,10 +110,8 @@ See [`GLOSSARY.md`](./GLOSSARY.md) for the words used in the project.
 
 ## Feedback
 
-Did you find a problem, or do you have an idea? [Open an issue](https://github.com/eligibilityy/ilao/issues).
+Did you find a problem, or do you have an idea? [Open an issue](https://github.com/eligibilityy/ilao/issues/new/choose). If you'd like to change the code, read [Contributing](./CONTRIBUTING.md) first.
 
 ## License
 
 ilao is licensed under version 3 of the [GNU General Public License](./LICENSE). The Plugin API in `packages/api` is under the [MIT License](./packages/api/LICENSE), so you can choose any license for your own Plugins.
-
-ilao uses the [Allo](https://allo.joshpuckett.me) and [Commit Mono](https://commitmono.com) fonts, which are under the SIL Open Font License 1.1. Its icons are from [Lucide](https://lucide.dev), under the ISC License. The `licenses` folder that's installed with ilao has the license of every library and font it uses.
