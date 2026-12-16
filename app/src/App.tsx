@@ -51,7 +51,7 @@ export default function App() {
 
   useEffect(() => {
     const changes = listen<ScreenModel>("screen", (e) => setScreen(e.payload));
-    changes.then(() => invoke<ScreenModel>("screen")).then((first) => setScreen((newer) => newer ?? first));
+    changes.then(() => invoke<ScreenModel | null>("screen")).then((first) => setScreen((newer) => newer ?? first));
     const unlisten = [
       changes,
       listen("prepare-suspend", () =>

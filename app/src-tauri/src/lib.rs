@@ -524,8 +524,9 @@ fn give_focus_back(shell: &Shell, ours: isize) {
 }
 
 #[tauri::command]
-fn screen(shell: tauri::State<Shell>) -> ScreenModel {
-    shell.launcher.lock().unwrap().screen()
+fn screen(app: AppHandle) -> Option<ScreenModel> {
+    let shell = app.try_state::<Shell>()?;
+    Some(shell.launcher.lock().unwrap().screen())
 }
 
 #[tauri::command]
