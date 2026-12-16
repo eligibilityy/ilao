@@ -7,7 +7,7 @@
     },
     "app": {
       "name": "@ilao/app",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@tauri-apps/api": "^2",
         "allo-font": "^1.2.4",
