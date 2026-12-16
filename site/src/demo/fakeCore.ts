@@ -83,16 +83,46 @@ function search(items: Item[], query: string): Item[] {
 }
 
 const EMOJI: [string, string][] = [
-  ["😀", "grinning face"], ["😄", "smile"], ["😂", "tears of joy"], ["🥹", "holding back tears"],
-  ["😊", "blush"], ["😍", "heart eyes"], ["🤔", "thinking"], ["😎", "sunglasses"],
-  ["🥳", "party"], ["😴", "sleeping"], ["🤯", "mind blown"], ["😭", "crying"],
-  ["👍", "thumbs up"], ["👋", "wave"], ["🙏", "thanks pray"], ["👏", "clap"],
-  ["💪", "strong"], ["✌️", "peace victory"], ["🤝", "handshake"], ["👀", "eyes"],
-  ["❤️", "red heart"], ["🧡", "orange heart"], ["✨", "sparkles"], ["🔥", "fire"],
-  ["⭐", "star"], ["🎉", "tada party"], ["✅", "check done"], ["❌", "cross"],
-  ["☕", "coffee"], ["🍵", "tea"], ["🍕", "pizza"], ["🍩", "doughnut"],
-  ["🚀", "rocket"], ["💡", "idea bulb"], ["📌", "pin"], ["📎", "paperclip"],
-  ["🐱", "cat"], ["🐶", "dog"], ["🌱", "seedling plant"], ["🌙", "moon night"],
+  ["😀", "grinning face"],
+  ["😄", "smile"],
+  ["😂", "tears of joy"],
+  ["🥹", "holding back tears"],
+  ["😊", "blush"],
+  ["😍", "heart eyes"],
+  ["🤔", "thinking"],
+  ["😎", "sunglasses"],
+  ["🥳", "party"],
+  ["😴", "sleeping"],
+  ["🤯", "mind blown"],
+  ["😭", "crying"],
+  ["👍", "thumbs up"],
+  ["👋", "wave"],
+  ["🙏", "thanks pray"],
+  ["👏", "clap"],
+  ["💪", "strong"],
+  ["✌️", "peace victory"],
+  ["🤝", "handshake"],
+  ["👀", "eyes"],
+  ["❤️", "red heart"],
+  ["🧡", "orange heart"],
+  ["✨", "sparkles"],
+  ["🔥", "fire"],
+  ["⭐", "star"],
+  ["🎉", "tada party"],
+  ["✅", "check done"],
+  ["❌", "cross"],
+  ["☕", "coffee"],
+  ["🍵", "tea"],
+  ["🍕", "pizza"],
+  ["🍩", "doughnut"],
+  ["🚀", "rocket"],
+  ["💡", "idea bulb"],
+  ["📌", "pin"],
+  ["📎", "paperclip"],
+  ["🐱", "cat"],
+  ["🐶", "dog"],
+  ["🌱", "seedling plant"],
+  ["🌙", "moon night"],
 ];
 
 function emojiPage(): Page {
@@ -125,7 +155,7 @@ const clipboardPage = () =>
     ["Meeting moved to 3:30, same room", "Just now", "text"],
     ["https://github.com/ilao", "2 min ago", "link"],
     ["#e07f44", "8 min ago", "palette"],
-    ["git commit -m \"first try\"", "15 min ago", "text"],
+    ['git commit -m "first try"', "15 min ago", "text"],
     ["42 Wallaby Way, Sydney", "1 hour ago", "text"],
     ["Thanks so much, talk soon!", "Yesterday", "text"],
   ]);
@@ -158,23 +188,85 @@ function command(
 }
 
 function app(title: string, color: string): Item {
-  return { row: row(`app:${title}`, title, letter(title, color), { source: "App" }), verb: "Open", done: done(`Opened ${title}`) };
+  return {
+    row: row(`app:${title}`, title, letter(title, color), { source: "App" }),
+    verb: "Open",
+    done: done(`Opened ${title}`),
+  };
 }
 
-const CLIPBOARD = command("clip", "Clipboard History", symbol("clipboard", "#e5484d"), "Clipboard", { opens: clipboardPage }, "clip");
-const EMOJI_COMMAND = command("emoji", "Search Emoji", symbol("smile", "#f5a524"), "Emoji", { opens: emojiPage }, "emoji");
-const SNIPPETS = command("snip", "Search Snippets", symbol("text", "#30a46c"), "Snippets", { opens: snippetsPage }, "snip");
-const DEFINE = command("define", "Define Word", symbol("book", "#8e4ec6"), "Define", { done: done("Define Word", "Type a word after “define”") }, "define");
-const LEFT = command("left", "Left Half", symbol("windowLeftHalf", "#0091ff"), "Window Management", { done: done("Moved to the left half") });
-const RIGHT = command("right", "Right Half", symbol("windowRightHalf", "#0091ff"), "Window Management", { done: done("Moved to the right half") });
-const MAXIMIZE = command("max", "Maximize", symbol("windowMaximize", "#0091ff"), "Window Management", { done: done("Maximized") });
-const CENTER = command("center", "Center", symbol("windowCenter", "#0091ff"), "Window Management", { done: done("Centered") });
-const SWITCH = command("switch", "Switch Windows", symbol("window", "#12a594"), "Windows", { done: done("Switch Windows", "Lists every open window") }, "sw");
-const TIMER = command("timer", "Start Timer", symbol("timer", "#e07f44"), "Timers", { done: done("Start Timer", "Try “timer 5m tea”") }, "timer");
-const LOCK = command("lock", "Lock Screen", symbol("lock", "#6b6b70"), "System", { done: done("Locked", "(not really, it’s a demo)") });
-const SLEEP = command("sleep", "Sleep", symbol("moon", "#6b6b70"), "System", { done: done("Sleeping", "(not really, it’s a demo)") });
-const THEMES = command("themes", "Change Theme", symbol("palette", "#d6409f"), "Settings", { done: done("Change Theme", "Light, Dark, or your own") });
-const SETTINGS = command("settings", "ilao Settings", symbol("settings", "#6b6b70"), "Settings", { done: done("ilao Settings") });
+const CLIPBOARD = command(
+  "clip",
+  "Clipboard History",
+  symbol("clipboard", "#e5484d"),
+  "Clipboard",
+  { opens: clipboardPage },
+  "clip",
+);
+const EMOJI_COMMAND = command(
+  "emoji",
+  "Search Emoji",
+  symbol("smile", "#f5a524"),
+  "Emoji",
+  { opens: emojiPage },
+  "emoji",
+);
+const SNIPPETS = command(
+  "snip",
+  "Search Snippets",
+  symbol("text", "#30a46c"),
+  "Snippets",
+  { opens: snippetsPage },
+  "snip",
+);
+const DEFINE = command(
+  "define",
+  "Define Word",
+  symbol("book", "#8e4ec6"),
+  "Define",
+  { done: done("Define Word", "Type a word after “define”") },
+  "define",
+);
+const LEFT = command("left", "Left Half", symbol("windowLeftHalf", "#0091ff"), "Window Management", {
+  done: done("Moved to the left half"),
+});
+const RIGHT = command("right", "Right Half", symbol("windowRightHalf", "#0091ff"), "Window Management", {
+  done: done("Moved to the right half"),
+});
+const MAXIMIZE = command("max", "Maximize", symbol("windowMaximize", "#0091ff"), "Window Management", {
+  done: done("Maximized"),
+});
+const CENTER = command("center", "Center", symbol("windowCenter", "#0091ff"), "Window Management", {
+  done: done("Centered"),
+});
+const SWITCH = command(
+  "switch",
+  "Switch Windows",
+  symbol("window", "#12a594"),
+  "Windows",
+  { done: done("Switch Windows", "Lists every open window") },
+  "sw",
+);
+const TIMER = command(
+  "timer",
+  "Start Timer",
+  symbol("timer", "#e07f44"),
+  "Timers",
+  { done: done("Start Timer", "Try “timer 5m tea”") },
+  "timer",
+);
+const LOCK = command("lock", "Lock Screen", symbol("lock", "#6b6b70"), "System", {
+  done: done("Locked", "(not really, it’s a demo)"),
+});
+const SLEEP = command("sleep", "Sleep", symbol("moon", "#6b6b70"), "System", {
+  done: done("Sleeping", "(not really, it’s a demo)"),
+});
+const THEMES = command("themes", "Change Theme", symbol("palette", "#d6409f"), "Settings", {
+  done: done("Change Theme", "Light, Dark, or your own"),
+});
+const SETTINGS = command("settings", "ilao Settings", symbol("settings", "#6b6b70"), "Settings", {
+  done: done("ilao Settings"),
+});
 
 const INBOX: Item = {
   row: row("ql:inbox", "Inbox", symbol("link", "#2f6fde"), { source: "Quicklink", keyword: "mail" }),
@@ -191,24 +283,65 @@ const APPS = [
   app("Calculator", "#6b6b70"),
 ];
 
-const COMMANDS = [CLIPBOARD, EMOJI_COMMAND, SNIPPETS, DEFINE, SWITCH, TIMER, LEFT, RIGHT, MAXIMIZE, CENTER, LOCK, SLEEP, THEMES, SETTINGS, INBOX];
+const COMMANDS = [
+  CLIPBOARD,
+  EMOJI_COMMAND,
+  SNIPPETS,
+  DEFINE,
+  SWITCH,
+  TIMER,
+  LEFT,
+  RIGHT,
+  MAXIMIZE,
+  CENTER,
+  LOCK,
+  SLEEP,
+  THEMES,
+  SETTINGS,
+  INBOX,
+];
 
-const BANGS: Record<string, string> = { yt: "YouTube", g: "Google", w: "Wikipedia", gh: "GitHub", a: "Amazon", r: "Reddit" };
+const BANGS: Record<string, string> = {
+  yt: "YouTube",
+  g: "Google",
+  w: "Wikipedia",
+  gh: "GitHub",
+  a: "Amazon",
+  r: "Reddit",
+};
 
 function answers(query: string): Item[] {
   const result = calculate(query);
   if (result !== null) {
-    return [{ row: row("answer", result, null, { subtitle: query.trim(), answer: true }), verb: "Copy Answer", done: done(`Copied ${result}`) }];
+    return [
+      {
+        row: row("answer", result, null, { subtitle: query.trim(), answer: true }),
+        verb: "Copy Answer",
+        done: done(`Copied ${result}`),
+      },
+    ];
   }
   const conversion = convert(query);
   if (conversion) {
     const text = conversion.answer.type === "measure" ? conversion.answer.text : "";
-    return [{ row: row("answer", text, null, { answer: true, conversion }), verb: "Copy Answer", done: done(`Copied ${text}`) }];
+    return [
+      {
+        row: row("answer", text, null, { answer: true, conversion }),
+        verb: "Copy Answer",
+        done: done(`Copied ${text}`),
+      },
+    ];
   }
   const bang = /^!(\w+)\s+(.+)$/.exec(query.trim());
   if (bang && BANGS[bang[1]]) {
     const site = BANGS[bang[1]];
-    return [{ row: row("bang", `Search ${site} for “${bang[2]}”`, symbol("globe", "#2f6fde"), { source: "Bangs" }), verb: "Search", done: done(`Searched ${site}`, bang[2]) }];
+    return [
+      {
+        row: row("bang", `Search ${site} for “${bang[2]}”`, symbol("globe", "#2f6fde"), { source: "Bangs" }),
+        verb: "Search",
+        done: done(`Searched ${site}`, bang[2]),
+      },
+    ];
   }
   const timer = /^timer\s+(\d+)\s*(s|m|h)\s*(.*)$/i.exec(query.trim());
   if (timer) {
@@ -232,10 +365,18 @@ function answers(query: string): Item[] {
 function fallbacks(query: string): Item[] {
   const q = query.trim();
   const items = [
-    { row: row("fb:google", `Search Google for “${q}”`, symbol("search", "#6b6b70"), { source: "Fallback" }), verb: "Search", done: done("Searched Google", q) },
+    {
+      row: row("fb:google", `Search Google for “${q}”`, symbol("search", "#6b6b70"), { source: "Fallback" }),
+      verb: "Search",
+      done: done("Searched Google", q),
+    },
   ];
   if (/^[a-z]+$/i.test(q)) {
-    items.push({ row: row("fb:define", `Define “${q}”`, symbol("book", "#8e4ec6"), { source: "Define" }), verb: "Define", done: done(`Defined “${q}”`) });
+    items.push({
+      row: row("fb:define", `Define “${q}”`, symbol("book", "#8e4ec6"), { source: "Define" }),
+      verb: "Define",
+      done: done(`Defined “${q}”`),
+    });
   }
   return items;
 }
@@ -243,7 +384,9 @@ function fallbacks(query: string): Item[] {
 function running(): Item[] {
   timers = timers.filter((t) => t.until > Date.now());
   return timers.map((t, i) => ({
-    row: row(`timer:${i}`, t.label, symbol("timer", "#e07f44"), { accessories: [{ type: "countdown", until: t.until }] }),
+    row: row(`timer:${i}`, t.label, symbol("timer", "#e07f44"), {
+      accessories: [{ type: "countdown", until: t.until }],
+    }),
     verb: "Stop Timer",
     done: done("Timer stopped", t.label),
     run: () => timers.splice(i, 1),
@@ -283,7 +426,12 @@ function actionsFor(item: Item): { row: ActionRow; run: () => void }[] {
   const all = [
     { row: { id: "primary", title: item.verb, icon: item.row.icon, shortcut: ENTER }, run: () => activate(item) },
     {
-      row: { id: "favorite", title: "Add to Favorites", icon: symbol("plus"), shortcut: keys("F", { ctrl: true, shift: true }) },
+      row: {
+        id: "favorite",
+        title: "Add to Favorites",
+        icon: symbol("plus"),
+        shortcut: keys("F", { ctrl: true, shift: true }),
+      },
       run: () => show(done("Added to Favorites", item.row.title)),
     },
     {
@@ -345,7 +493,9 @@ export function screen(): ScreenModel {
     primaryAction: current?.verb ?? null,
     primaryShortcut: ENTER,
     hasActions: current !== undefined,
-    layout: top.columns ? ({ type: "grid", columns: top.columns } as const) : ({ type: "list", detailPane: false } as const),
+    layout: top.columns
+      ? ({ type: "grid", columns: top.columns } as const)
+      : ({ type: "list", detailPane: false } as const),
     detail: null,
     form: null,
     settings: null,
@@ -356,7 +506,10 @@ export function screen(): ScreenModel {
     visible: true,
     busy: false,
     view,
-    actionPanel: panel && current ? { filter: panel.filter, actions: actions.map((a) => a.row), selected: actions.length ? panel.selected : null } : null,
+    actionPanel:
+      panel && current
+        ? { filter: panel.filter, actions: actions.map((a) => a.row), selected: actions.length ? panel.selected : null }
+        : null,
     actionPanelShortcut: ACTIONS,
     toast,
     confirmation: null,

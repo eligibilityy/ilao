@@ -1,7 +1,6 @@
 @font-face {
   font-family: "Allo";
-  src: url("allo-font/fonts/webfonts/AlloVariableFriendly.woff2")
-    format("woff2");
+  src: url("allo-font/fonts/webfonts/AlloVariableFriendly.woff2") format("woff2");
   font-weight: 100 900;
   font-display: swap;
 }
@@ -24,9 +23,7 @@
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-press: cubic-bezier(0.32, 0.72, 0, 1);
   --font: "Allo", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --mono:
-    "Geist Mono Variable", ui-monospace, "Cascadia Mono", "SF Mono", Menlo,
-    Consolas, monospace;
+  --mono: "Geist Mono Variable", ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
   --page: 880px;
   color-scheme: light;
 }
@@ -188,7 +185,7 @@ a {
   background: var(--soft-strong);
   color: var(--muted);
   font-family: var(--font);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   line-height: 1;
   transition: transform 0.2s var(--ease-press);

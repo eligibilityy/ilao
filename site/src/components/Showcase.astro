@@ -1,0 +1,1045 @@
+---
+import { Code } from "astro:components";
+import { SYMBOLS } from "../../../app/src/symbols";
+import type { IconName } from "../icons";
+import Icon from "./Icon.astro";
+import MiniLauncher from "./MiniLauncher.astro";
+
+const features: { id: string; icon: IconName; title: string; text: string }[] = [
+  {
+    id: "clipboard",
+    icon: "clipboard",
+    title: "Clipboard History",
+    text: "Find text, images and files you copied, and paste them again.",
+  },
+  {
+    id: "calculator",
+    icon: "calculator",
+    title: "Calculator",
+    text: "Do math and convert units and currencies. Press Enter to copy the answer.",
+  },
+  {
+    id: "windows",
+    icon: "panels",
+    title: "Window Management",
+    text: "Move a window to half of the screen, the center or the next display.",
+  },
+  {
+    id: "snippets",
+    icon: "textCursor",
+    title: "Snippets",
+    text: "Save text you type often and paste it by name.",
+  },
+  {
+    id: "plugins",
+    icon: "puzzle",
+    title: "Plugins",
+    text: "Write your own features in TypeScript.",
+  },
+];
+
+const moves: { icon: keyof typeof SYMBOLS; title: string }[] = [
+  { icon: "windowLeftHalf", title: "Left Half" },
+  { icon: "windowRightHalf", title: "Right Half" },
+  { icon: "windowTopHalf", title: "Top Half" },
+  { icon: "windowBottomHalf", title: "Bottom Half" },
+  { icon: "windowMaximize", title: "Maximize" },
+  { icon: "windowAlmostMaximize", title: "Almost Maximize" },
+  { icon: "windowCenter", title: "Center" },
+  { icon: "windowRestore", title: "Restore" },
+  { icon: "windowNextDisplay", title: "Next Display" },
+];
+
+const plugin = `// plugins/shout/index.tsx
+function Shout() {
+  const [text, setText] = useState("");
+  const loud = text.toUpperCase();
+  return (
+    <List onSearchTextChange={setText}>
+      <List.Item
+        id="shout"
+        title={loud || "Type something"}
+        actions={
+          <ActionPanel>
+            <Action.CopyToClipboard content={loud} />
+          </ActionPanel>
+        }
+      />
+    </List>
+  );
+}`;
+---
+
+<section id="features" class="showcase">
+  <div class="panel" data-showcase data-reveal style="--d: 1">
+    <ul class="picks" data-picks>
+      {features.map((f) => (
+        <li class="pick" data-pick={f.id}>
+          <button type="button" aria-expanded="false" aria-controls={`about-${f.id}`}>
+            <span class="signs" aria-hidden="true">
+              <span class="plus">
+                <Icon name="plus" />
+              </span>
+              <span class="own">
+                <Icon name={f.icon} />
+              </span>
+              <span class="toward previous">
+                <Icon name="chevronLeft" />
+              </span>
+              <span class="toward next">
+                <Icon name="chevronRight" />
+              </span>
+            </span>
+            <span class="name">{f.title}</span>
+          </button>
+          <div class="about" id={`about-${f.id}`}>
+            <div class="about-clip">
+              <p>{f.text}</p>
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
+
+    <div class="stage" aria-hidden="true">
+      <div class="scene root active" data-scene="root">
+        <MiniLauncher
+          query=""
+          hint="Open"
+          rows={[
+            { image: "/apps/vscodium.png", title: "VSCodium", from: "App", section: "Favorites" },
+            { image: "/apps/vscode.png", title: "Visual Studio Code", from: "App" },
+            { image: "/apps/chrome.png", title: "Google Chrome", from: "App" },
+            { image: "/apps/helium.png", title: "Helium", from: "App" },
+            {
+              icon: "clipboard",
+              color: "#8e4ec6",
+              title: "Clipboard History",
+              from: "Clipboard History",
+              keyword: "clip",
+              section: "Recent",
+            },
+            { icon: "play", color: "#5b8def", title: "Set Up ilao", from: "ilao" },
+            { icon: "settings", color: "#5b8def", title: "Open Settings", from: "ilao" },
+            { icon: "quote", color: "#e2770b", title: "Search Snippets", from: "Snippets", keyword: "snip" },
+          ]}
+        />
+      </div>
+
+      <div class="scene clipboard" data-scene="clipboard">
+        <MiniLauncher
+          query="clip"
+          rows={[
+            { icon: "text", color: "#8e4ec6", title: "Meeting moved to 3:30", section: "Clipboard History" },
+            { icon: "text", color: "#8e4ec6", title: "https://github.com/ilao" },
+            { icon: "text", color: "#8e4ec6", title: "#e07f44" },
+            { icon: "text", color: "#8e4ec6", title: "42 Wallaby Way, Sydney" },
+            { icon: "text", color: "#8e4ec6", title: "Thanks, talk soon!" },
+          ]}
+          detail={"Meeting moved to 3:30, same room.\n\nBring the launch notes and the new icons."}
+        />
+      </div>
+
+      <div class="scene calculator" data-scene="calculator">
+        <MiniLauncher
+          query="10 km to mi"
+          selected={-1}
+          rows={[
+            { icon: "globe", color: "#4285f4", title: "Search Google for 10 km to mi", section: "Results" },
+            { icon: "note", color: "#b7791f", title: 'Save as Note "10 km to mi"' },
+            { icon: "circleCheck", color: "#30a46c", title: 'Add Reminder "10 km to mi"' },
+          ]}
+        >
+          <div class="answer">
+            <div class="side">
+              <span class="value">10 km</span>
+              <span class="unit">Kilometers</span>
+            </div>
+            <span class="arrow">
+              <Fragment set:html={SYMBOLS.arrowRight} />
+            </span>
+            <div class="side">
+              <span class="value">6.213712 mi</span>
+              <span class="unit">Miles</span>
+            </div>
+          </div>
+        </MiniLauncher>
+      </div>
+
+      <div class="scene windows" data-scene="windows">
+        <MiniLauncher
+          query="window management"
+          hint="Run Command"
+          rows={moves.map((m, i) => ({
+            ...m,
+            color: "#30a46c",
+            from: "Window Management",
+            section: i === 0 ? "Results" : undefined,
+          }))}
+        />
+      </div>
+
+      <div class="scene snippets" data-scene="snippets">
+        <MiniLauncher
+          query="snip"
+          rows={[
+            { icon: "quote", color: "#e2770b", title: "Email signature", section: "Snippets" },
+            { icon: "quote", color: "#e2770b", title: "Home address" },
+            { icon: "quote", color: "#e2770b", title: "Meeting link" },
+            { icon: "quote", color: "#e2770b", title: "Bug report" },
+          ]}
+          detail={"Best,\nMia Santos\n\nDesigner at Northwind\nmia@example.com"}
+        />
+      </div>
+
+      <div class="scene plugins" data-scene="plugins">
+        <div class="code">
+          <Code code={plugin} lang="tsx" theme="github-light" />
+        </div>
+        <MiniLauncher query="hello" hint="Copy" rows={[{ icon: "type", color: "#3e63dd", title: "HELLO" }]} />
+      </div>
+    </div>
+
+    <button type="button" class="close" aria-label="Close" data-close>
+      <Icon name="close" />
+    </button>
+  </div>
+</section>
+
+<script>
+  const DRAG_START = 8;
+  const DRAG_SHARE = 0.34;
+  const DRAG_MOST = 150;
+  const FLICK_SPEED = 0.35;
+  const DRAG_GROWTH = 0.6;
+  const END_RESISTANCE = 0.15;
+  const DRAG_FADE = 0.5;
+  const PILL_HEIGHT = 48;
+  const PILL_GAP = 8;
+  const ARROW_WIDTH = 64;
+  const ARROW_SHOWN = 40;
+  const CARD_WIDTH = 420;
+  const EDGE = 12;
+  const ROOT = -1;
+
+  interface Box {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }
+
+  function start(showcase: HTMLElement) {
+    const list = showcase.querySelector<HTMLElement>("[data-picks]")!;
+    const picks = [...list.querySelectorAll<HTMLElement>("[data-pick]")];
+    const buttons = picks.map((pick) => pick.querySelector("button")!);
+    const texts = picks.map((pick) => pick.querySelector("p")!);
+    const scenes = [...showcase.querySelectorAll<HTMLElement>("[data-scene]")];
+    const close = showcase.querySelector<HTMLButtonElement>("[data-close]")!;
+    const narrow = matchMedia("(max-width: 860px)");
+    let current = ROOT;
+    let held = 0;
+
+    function place(boxes: Box[]) {
+      picks.forEach((pick, i) => {
+        pick.style.setProperty("--x", `${boxes[i].x}px`);
+        pick.style.setProperty("--y", `${-boxes[i].y}px`);
+        pick.style.setProperty("--w", `${boxes[i].width}px`);
+        pick.style.setProperty("--h", `${boxes[i].height}px`);
+      });
+    }
+
+    function pillBoxes(): Box[] {
+      let end = EDGE;
+      return buttons.map((button) => {
+        const box = { x: end, y: 0, width: button.offsetWidth, height: PILL_HEIGHT };
+        end += box.width + PILL_GAP;
+        return box;
+      });
+    }
+
+    function cardHeight(pick: number) {
+      return PILL_HEIGHT + texts[pick].offsetHeight;
+    }
+
+    function openBoxes(opened: number): Box[] {
+      const view = list.clientWidth;
+      const card = texts[opened].offsetWidth;
+      const height = cardHeight(opened);
+      return picks.map((_, i) => {
+        const away = i - opened;
+        if (away === 0) return { x: held + (view - card) / 2, y: 0, width: card, height };
+        const hidden = Math.abs(away) > 1 ? ARROW_WIDTH : 0;
+        const x = away < 0 ? ARROW_SHOWN - ARROW_WIDTH - hidden : view - ARROW_SHOWN + hidden;
+        return { x: held + x, y: (height - PILL_HEIGHT) / 2, width: ARROW_WIDTH, height: PILL_HEIGHT };
+      });
+    }
+
+    function layOut(opened: number) {
+      if (!narrow.matches) return;
+      const card = Math.min(CARD_WIDTH, list.clientWidth - 2 * (ARROW_SHOWN + PILL_GAP));
+      list.style.setProperty("--card", `${card}px`);
+      const pills = pillBoxes();
+      const last = pills[pills.length - 1];
+      list.style.setProperty("--track", `${last.x + last.width + EDGE}px`);
+      place(opened === ROOT ? pills : openBoxes(opened));
+    }
+
+    function withoutMotion(change: () => void) {
+      list.classList.add("still");
+      change();
+      void list.offsetWidth;
+      list.classList.remove("still");
+    }
+
+    function sceneOf(pick: number) {
+      const name = picks[pick]?.dataset.pick ?? "root";
+      return scenes.find((scene) => scene.dataset.scene === name)!;
+    }
+
+    const stack = [sceneOf(current)];
+    const goals = new Map<HTMLElement, number>();
+    let pulled: HTMLElement | undefined;
+    let pulledFrom = 0;
+
+    function opacityOf(scene: HTMLElement) {
+      return Number(getComputedStyle(scene).opacity);
+    }
+
+    function addOnTop(scene: HTMLElement) {
+      const top = stack[stack.length - 1];
+      scene.style.zIndex = String(Number(top?.style.zIndex ?? 0) + 1);
+      scene.style.opacity = "0";
+      scene.classList.add("shown");
+      stack.push(scene);
+      void scene.offsetWidth;
+    }
+
+    function drop(scene: HTMLElement) {
+      stack.splice(stack.indexOf(scene), 1);
+      goals.delete(scene);
+      scene.classList.remove("shown");
+      scene.style.opacity = "0";
+      void scene.offsetWidth;
+    }
+
+    function finishFade(scene: HTMLElement) {
+      if (goals.get(scene) === 0) drop(scene);
+      if (goals.get(scene) === 1) stack.slice(0, stack.indexOf(scene)).forEach(drop);
+    }
+
+    function fade(scene: HTMLElement, goal: number) {
+      goals.set(scene, goal);
+      scene.style.opacity = String(goal);
+      if (opacityOf(scene) === goal) finishFade(scene);
+    }
+
+    function letGo() {
+      pulled?.classList.remove("pulled");
+      void pulled?.offsetWidth;
+      pulled = undefined;
+    }
+
+    function reveal(scene: HTMLElement) {
+      letGo();
+      if (!stack.includes(scene)) addOnTop(scene);
+      stack.slice(stack.indexOf(scene) + 1).forEach((above) => fade(above, 0));
+      fade(scene, 1);
+    }
+
+    function takeHold(scene: HTMLElement) {
+      const above = stack.indexOf(scene) > stack.indexOf(sceneOf(current));
+      if (stack.includes(scene) && !above) return;
+      if (!above) addOnTop(scene);
+      pulledFrom = opacityOf(scene);
+      goals.delete(scene);
+      scene.classList.add("pulled");
+      scene.style.opacity = String(pulledFrom);
+      pulled = scene;
+    }
+
+    for (const scene of scenes) {
+      scene.addEventListener("transitionend", (event) => {
+        if (event.target === scene && event.propertyName === "opacity") finishFade(scene);
+      });
+    }
+
+    function show(next: number, wait = "0.06s") {
+      if (next !== ROOT && !picks[next]) return;
+      if (current === ROOT) held = list.scrollLeft;
+      current = next;
+      list.style.setProperty("--wait", wait);
+      showcase.classList.toggle("open", current !== ROOT);
+      picks.forEach((pick, i) => {
+        const away = current === ROOT ? 0 : i - current;
+        pick.classList.toggle("active", i === current);
+        pick.classList.toggle("before", away < 0);
+        pick.classList.toggle("after", away > 0);
+        pick.classList.toggle("far", Math.abs(away) > 1);
+        buttons[i].setAttribute("aria-expanded", String(i === current));
+      });
+      for (const scene of scenes) scene.classList.toggle("active", scene === sceneOf(current));
+      reveal(sceneOf(current));
+      layOut(current);
+    }
+
+    function leave() {
+      const last = current;
+      if (last === ROOT) return;
+      withoutMotion(() => {
+        const pill = pillBoxes()[last];
+        list.scrollLeft = pill.x + (pill.width - list.clientWidth) / 2;
+        held = list.scrollLeft;
+        layOut(last);
+      });
+      show(ROOT);
+      buttons[last].focus({ preventScroll: true });
+    }
+
+    buttons.forEach((button, i) => button.addEventListener("click", () => show(i)));
+    close.addEventListener("click", leave);
+    showcase.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") leave();
+    });
+
+    list.addEventListener("scroll", () => {
+      if (current !== ROOT && narrow.matches) list.scrollLeft = held;
+    });
+
+    let drag: { x: number; y: number; moving: boolean; lastX: number; lastAt: number; speed: number } | undefined;
+    let coming = ROOT;
+    let progress = 0;
+
+    function aim(next: number) {
+      coming = picks[next] ? next : ROOT;
+      picks.forEach((pick, i) => {
+        pick.classList.toggle("coming", i === coming);
+        pick.classList.toggle("leaving", i === current && coming !== ROOT);
+      });
+      if (pulled) {
+        const released = pulled;
+        letGo();
+        fade(released, 0);
+      }
+      if (coming !== ROOT) takeHold(sceneOf(coming));
+    }
+
+    function pull(x: number) {
+      const next = current - Math.sign(x);
+      if (x !== 0 && (picks[next] ? next : ROOT) !== coming) aim(next);
+      const now = openBoxes(current);
+      if (coming === ROOT) {
+        progress = 0;
+        now[current].x += x * END_RESISTANCE;
+        place(now);
+        return;
+      }
+      const far = Math.abs(x);
+      progress = Math.min(1, far / Math.min(DRAG_MOST, list.clientWidth * DRAG_SHARE));
+      showcase.style.setProperty("--drag", String(progress));
+      if (pulled) pulled.style.opacity = String(Math.max(pulledFrom, progress * DRAG_FADE));
+      now.forEach((box, i) => {
+        if (x < 0 ? i <= current : i >= current) box.x += x;
+      });
+      const growing = now[coming];
+      const growth = progress * DRAG_GROWTH;
+      if (x < 0) growing.x -= far;
+      growing.width += far;
+      growing.height += (cardHeight(coming) - growing.height) * growth;
+      growing.y *= 1 - growth;
+      place(now);
+      if (progress < 1) return;
+      drag = undefined;
+      settle(true);
+    }
+
+    function settle(accepted: boolean) {
+      const next = coming;
+      showcase.classList.remove("dragging");
+      for (const pick of picks) pick.classList.remove("coming", "leaving");
+      showcase.style.setProperty("--drag", "0");
+      coming = ROOT;
+      show(accepted ? next : current, "0s");
+    }
+
+    showcase.addEventListener("pointerdown", (event) => {
+      if (!narrow.matches || current === ROOT || !event.isPrimary || event.button !== 0) return;
+      if (close.contains(event.target as Node)) return;
+      drag = {
+        x: event.clientX,
+        y: event.clientY,
+        moving: false,
+        lastX: event.clientX,
+        lastAt: event.timeStamp,
+        speed: 0,
+      };
+    });
+    showcase.addEventListener("pointermove", (event) => {
+      if (!drag || !event.isPrimary) return;
+      const x = event.clientX - drag.x;
+      if (!drag.moving) {
+        const y = Math.abs(event.clientY - drag.y);
+        if (Math.max(Math.abs(x), y) < DRAG_START) return;
+        if (y > Math.abs(x)) {
+          drag = undefined;
+          return;
+        }
+        drag.moving = true;
+        drag.x += Math.sign(x) * DRAG_START;
+        showcase.setPointerCapture(event.pointerId);
+        showcase.classList.add("dragging");
+        aim(ROOT);
+      }
+      const passed = event.timeStamp - drag.lastAt;
+      if (passed > 0) drag.speed = (event.clientX - drag.lastX) / passed;
+      drag.lastX = event.clientX;
+      drag.lastAt = event.timeStamp;
+      pull(event.clientX - drag.x);
+    });
+    showcase.addEventListener("pointerup", (event) => {
+      const done = drag;
+      drag = undefined;
+      if (!done?.moving) return;
+      const toward = Math.sign(done.x - event.clientX);
+      const flicked = event.timeStamp - done.lastAt < 100 && done.speed * -toward > FLICK_SPEED;
+      settle(coming !== ROOT && flicked);
+    });
+    showcase.addEventListener("pointercancel", () => {
+      if (drag?.moving) settle(false);
+      drag = undefined;
+    });
+
+    const sizes = new ResizeObserver(() => withoutMotion(() => layOut(current)));
+    sizes.observe(list);
+    stack[0].style.opacity = "1";
+    stack[0].classList.add("shown");
+    for (const button of buttons) sizes.observe(button);
+    withoutMotion(() => layOut(current));
+  }
+
+  const showcase = document.querySelector<HTMLElement>("[data-showcase]");
+  if (showcase) start(showcase);
+</script>
+
+<style>
+  @property --fade-x {
+    syntax: "<percentage>";
+    inherits: false;
+    initial-value: 58%;
+  }
+  @property --fade-y {
+    syntax: "<percentage>";
+    inherits: false;
+    initial-value: 62%;
+  }
+
+  .showcase {
+    display: grid;
+    gap: 28px;
+    padding-bottom: 88px;
+    scroll-margin-top: 32px;
+  }
+  .showcase > h2 {
+    font-size: clamp(28px, 4vw, 40px);
+  }
+  .panel {
+    position: relative;
+    display: grid;
+    grid-template-columns: 324px minmax(0, 1fr);
+    width: min(var(--page), 100% - 48px);
+    min-height: 580px;
+    margin-inline: auto;
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+  }
+
+  .picks {
+    display: grid;
+    align-content: center;
+    gap: 10px;
+    margin: 0;
+    padding: 40px 12px 40px 0;
+    list-style: none;
+    interpolate-size: allow-keywords;
+  }
+  .pick {
+    width: 100%;
+    overflow: hidden;
+    border-radius: 26px;
+    background: var(--soft-strong);
+    transition:
+      width 0.5s var(--ease),
+      background-color 0.3s var(--ease);
+  }
+  @media (min-width: 861px) {
+    :global(html.js) .pick:not(.active) {
+      width: max-content;
+    }
+    .pick:not(.active):hover {
+      background: #dededa;
+    }
+  }
+  .pick button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    height: 52px;
+    padding: 0 22px 0 16px;
+    border: 0;
+    border-radius: 26px;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .pick button:focus-visible {
+    outline-offset: -3px;
+  }
+  .pick.active button {
+    cursor: default;
+  }
+  .signs {
+    display: grid;
+    flex: none;
+    width: 22px;
+    height: 22px;
+  }
+  .signs > span {
+    display: grid;
+    grid-area: 1 / 1;
+    place-items: center;
+    transition:
+      opacity 0.3s var(--ease),
+      transform 0.5s var(--ease);
+  }
+  .plus {
+    border: 1.5px solid currentColor;
+    border-radius: 50%;
+  }
+  .plus :global(svg) {
+    width: 14px;
+    height: 14px;
+  }
+  .own :global(svg) {
+    width: 22px;
+    height: 22px;
+  }
+  .signs > .toward {
+    display: none;
+  }
+  .pick:not(.active) .own,
+  .pick.active .plus {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  .about {
+    display: grid;
+    grid-template-rows: 1fr;
+    contain: inline-size;
+    transition:
+      grid-template-rows 0.5s var(--ease),
+      opacity 0.4s var(--ease),
+      visibility 0.4s;
+  }
+  :global(html.js) .pick:not(.active) .about {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+  }
+  .about-clip {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .about p {
+    width: 312px;
+    padding: 2px 22px 22px;
+    color: var(--muted);
+    font-size: 15px;
+  }
+
+  .stage {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    min-width: 0;
+    overflow: hidden;
+    isolation: isolate;
+    --fade-x: 58%;
+    --fade-y: 62%;
+    mask-image:
+      linear-gradient(to right, #000 var(--fade-x), transparent 98%),
+      linear-gradient(to bottom, #000 var(--fade-y), transparent 96%);
+    mask-composite: intersect;
+    transition:
+      --fade-x 0.5s ease,
+      --fade-y 0.5s ease;
+  }
+  .stage:has(> .calculator.active) {
+    --fade-x: 66%;
+  }
+  .stage:has(> .plugins.active) {
+    --fade-x: 70%;
+    --fade-y: 84%;
+  }
+  .scene {
+    --glow: #c79af0;
+    --deep: #8e4ec6;
+    --width: 660px;
+    position: relative;
+    grid-area: 1 / 1;
+    min-width: 0;
+    padding: 112px 0 0 84px;
+    opacity: 0;
+    visibility: hidden;
+  }
+  .scene.active {
+    opacity: 1;
+    visibility: visible;
+  }
+  .scene.shown {
+    visibility: visible;
+    transition: opacity 0.5s ease;
+  }
+  .scene.pulled {
+    transition: none;
+  }
+  .scene::before {
+    content: "";
+    position: absolute;
+    inset: 56px 0 0 32px;
+    border-radius: 24px 0 0 0;
+    background:
+      radial-gradient(55% 60% at 45% 0%, rgb(255 255 255 / 0.35), transparent),
+      linear-gradient(135deg, var(--deep), var(--glow) 60%);
+  }
+  .scene > :global(*) {
+    position: relative;
+    width: var(--width);
+    zoom: var(--scale);
+  }
+  .scene :global(.mini) {
+    max-width: none;
+    min-height: 552px;
+  }
+  .scene :global(.mini-body.split) {
+    min-height: 490px;
+  }
+  .scene.root {
+    --glow: #9fd6df;
+    --deep: #2b8a9e;
+  }
+  .scene.calculator {
+    --glow: #a9b9cc;
+    --deep: #5f7894;
+  }
+  .scene.windows {
+    --glow: #8fd6b0;
+    --deep: #30a46c;
+  }
+  .scene.snippets {
+    --glow: #ffb877;
+    --deep: #f2690d;
+  }
+  .scene.plugins {
+    --glow: #9db5f7;
+    --deep: #3e63dd;
+  }
+
+  .answer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    border: 1px solid #2f6fde;
+    border-radius: 12px;
+    background: #dcdcd8;
+    font-variant-numeric: tabular-nums;
+  }
+  .side {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    padding: 24px 16px 14px;
+  }
+  .value {
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .unit {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgb(27 27 31 / 0.1);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .arrow :global(svg) {
+    display: block;
+    width: 20px;
+    height: 20px;
+  }
+  .code {
+    min-height: 552px;
+    overflow: hidden;
+    border-radius: 20px;
+    background: #ffffff;
+  }
+  .scene.plugins :global(.mini) {
+    width: 420px;
+    min-height: 0;
+    margin: -196px 0 0 130px;
+  }
+  .scene.plugins :global(.mini-actions) {
+    display: none;
+  }
+  .code :global(pre) {
+    margin: 0;
+    padding: 22px 24px;
+    overflow: hidden;
+    background: transparent !important;
+    font-size: 13px;
+    line-height: 1.65;
+  }
+  .close {
+    position: absolute;
+    z-index: 2;
+    bottom: 62px;
+    right: 8px;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--soft-strong);
+    color: var(--ink);
+    cursor: pointer;
+    opacity: 0;
+    visibility: hidden;
+    transform: scale(0.8);
+    transition:
+      opacity 0.3s var(--ease),
+      transform 0.5s var(--ease),
+      background-color 0.3s var(--ease),
+      visibility 0.3s;
+  }
+  .close:hover {
+    background: #dededa;
+  }
+  .panel.open .close {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+  }
+
+  @media (max-width: 860px) {
+    .panel {
+      grid-template-columns: minmax(0, 1fr);
+      width: calc(100% - 24px);
+      min-height: 0;
+      border-radius: var(--radius);
+    }
+    :global(html.js) .panel {
+      height: 608px;
+    }
+    .stage {
+      order: -1;
+      height: 312px;
+      border-radius: var(--radius);
+      mask-image: none;
+    }
+    :global(html.js) .stage {
+      height: 100%;
+    }
+    .panel.open,
+    .panel.open :global(*) {
+      touch-action: pan-y pinch-zoom;
+    }
+    .scene {
+      --width: max(560px, 100% + 24px);
+      --scale: 1;
+      padding: 72px 0 0 24px;
+    }
+    .scene::before {
+      inset: 0;
+      border-radius: 0;
+    }
+    .code :global(pre) {
+      font-size: 11.5px;
+    }
+    .scene.plugins :global(.mini) {
+      width: min(290px, 100% - 36px);
+      margin: -280px 0 0 18px;
+    }
+
+    .picks {
+      padding: 20px 12px;
+    }
+    .about p {
+      width: auto;
+    }
+
+    :global(html.js) .picks {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      display: block;
+      padding: 0;
+      overflow: auto hidden;
+      overscroll-behavior-x: contain;
+      scrollbar-width: none;
+    }
+    :global(html.js) .panel.open .picks {
+      overflow: hidden;
+    }
+    :global(html.js) .picks::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      width: var(--track);
+      height: 1px;
+    }
+    :global(html.js) .pick {
+      position: absolute;
+      bottom: 16px;
+      left: 0;
+      width: var(--w);
+      height: var(--h);
+      border-radius: 24px;
+      background: rgb(27 27 31 / 0.9);
+      color: #ffffff;
+      backdrop-filter: blur(16px);
+      transform: translate(var(--x), var(--y));
+      transition:
+        width 0.6s var(--ease),
+        height 0.6s var(--ease),
+        transform 0.6s var(--ease),
+        visibility 0.6s;
+      transition-delay: var(--wait, 0s);
+    }
+    :global(html.js) .picks.still .pick,
+    :global(html.js) .panel.dragging .pick,
+    :global(html.js) .panel.dragging .pick :global(*) {
+      transition: none;
+    }
+    :global(html.js) .pick.far {
+      visibility: hidden;
+    }
+    :global(html.js) .panel.dragging .pick {
+      visibility: visible;
+    }
+    .panel.dragging {
+      cursor: grabbing;
+      user-select: none;
+    }
+    :global(html.js) .pick:has(button:focus-visible) {
+      outline: 2px solid #ffffff;
+      outline-offset: -4px;
+    }
+
+    :global(html.js) .pick button {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: max-content;
+      height: 48px;
+      outline: none;
+      color: inherit;
+    }
+    :global(html.js) .pick.active button {
+      pointer-events: none;
+    }
+    .name,
+    .signs {
+      transition:
+        opacity 0.3s var(--ease),
+        transform 0.6s var(--ease);
+    }
+    .pick.active .name {
+      transition-delay: 0.15s;
+    }
+    .pick.before .name,
+    .pick.after .name {
+      transition-duration: 0.08s;
+    }
+    .pick.before .name,
+    .pick.after .name {
+      opacity: 0;
+    }
+    .pick.before .signs {
+      transform: translateX(17px);
+    }
+    .pick.after .signs {
+      transform: translateX(-7px);
+    }
+    .signs > .toward {
+      display: grid;
+      opacity: 0;
+      transform: scale(0.6);
+    }
+    .pick.before .signs > .previous,
+    .pick.after .signs > .next {
+      opacity: 1;
+      transform: none;
+    }
+    .pick.before .plus,
+    .pick.after .plus {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+
+    :global(html.js) .pick .about {
+      position: absolute;
+      bottom: 0;
+      left: 50%;
+      display: block;
+      contain: none;
+      transform: translateX(-50%);
+    }
+    :global(html.js) .about p {
+      width: var(--card);
+      padding: 0 18px 18px;
+      color: rgb(255 255 255 / 0.72);
+      font-size: 14px;
+      line-height: 1.45;
+      opacity: 0;
+      transform: translateY(16px);
+      transition:
+        opacity 0.08s linear,
+        transform 0s 0.08s;
+    }
+    :global(html.js) .pick.active p {
+      opacity: 1;
+      transform: none;
+      transition:
+        opacity 0.4s ease 0.2s,
+        transform 0.6s var(--ease) 0.2s;
+    }
+    :global(html.js) .pick.leaving button,
+    :global(html.js) .pick.leaving p {
+      opacity: calc(1 - var(--drag) * 0.8);
+    }
+    :global(html.js) .pick.coming button {
+      opacity: calc(1 - var(--drag) * 2);
+    }
+
+    .close,
+    .close:hover {
+      top: 14px;
+      right: 14px;
+      background: rgb(27 27 31 / 0.9);
+      color: #ffffff;
+      backdrop-filter: blur(16px);
+    }
+    .close:focus-visible {
+      outline: 2px solid #ffffff;
+      outline-offset: -5px;
+    }
+  }
+</style>

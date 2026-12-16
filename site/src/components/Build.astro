@@ -26,39 +26,55 @@ function Shout() {
 export default definePlugin({ commands: { shout: Shout } });`;
 
 const points = [
-  { icon: "feather", title: "TypeScript and React", text: "Write views with the components you know. ilao draws them in your theme." },
-  { icon: "shieldCheck", title: "Asks before it acts", text: "A plugin lists what it needs, like the network or the clipboard, before any of its code runs." },
-  { icon: "zap", title: "Never slows the launcher", text: "Plugins run in their own sandbox, so a slow one can't freeze your search." },
+  {
+    icon: "feather",
+    title: "TypeScript and React",
+    text: "Write views with the components you know. ilao draws them in your theme.",
+  },
+  {
+    icon: "shieldCheck",
+    title: "Asks before it acts",
+    text: "A plugin lists what it needs, like the network or the clipboard, before any of its code runs.",
+  },
+  {
+    icon: "zap",
+    title: "Never slows the launcher",
+    text: "Plugins run in their own sandbox, so a slow one can't freeze your search.",
+  },
 ] as const;
 ---
 
 <section id="plugins" class="section page">
   <div class="section-head" data-reveal>
     <h2>Build your own</h2>
-    <p>Every feature in ilao is a plugin, built on the same API you get. If ilao doesn't do it yet, you can teach it.</p>
+    <p>
+      Every feature in ilao is a plugin, built on the same API you get. If ilao doesn't do it yet, you can teach it.
+    </p>
   </div>
   <div class="build">
     <div class="code" data-reveal style="--d: 1">
       <div class="code-bar">
-        <span class="dots"><i></i><i></i><i></i></span>
+        <span class="dots">
+          <i></i>
+          <i></i>
+          <i></i>
+        </span>
         <span class="file">shout/src/index.tsx</span>
       </div>
       <Code code={plugin} lang="tsx" theme="github-light" />
     </div>
     <ul class="points">
-      {
-        points.map((p, i) => (
-          <li data-reveal style={`--d: ${i + 2}`}>
-            <span class="icon-tile">
-              <Icon name={p.icon} />
-            </span>
-            <div>
-              <h3>{p.title}</h3>
-              <p>{p.text}</p>
-            </div>
-          </li>
-        ))
-      }
+      {points.map((p, i) => (
+        <li data-reveal style={`--d: ${i + 2}`}>
+          <span class="icon-tile">
+            <Icon name={p.icon} />
+          </span>
+          <div>
+            <h3>{p.title}</h3>
+            <p>{p.text}</p>
+          </div>
+        </li>
+      ))}
     </ul>
   </div>
 </section>

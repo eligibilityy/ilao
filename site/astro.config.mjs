@@ -4,8 +4,7 @@ import { defineConfig } from "astro/config";
 import react from "@astrojs/react";
 
 import { fileURLToPath } from "node:url";
-const shim = (/** @type {string} */ f) =>
-  fileURLToPath(new URL(`./src/demo/${f}`, import.meta.url));
+const shim = (/** @type {string} */ f) => fileURLToPath(new URL(`./src/demo/${f}`, import.meta.url));
 
 // https://astro.build/config
 export default defineConfig({

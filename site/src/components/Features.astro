@@ -5,11 +5,13 @@ import MiniLauncher from "./MiniLauncher.astro";
 <section class="section page features">
   <article class="feature">
     <div class="feature-text" data-reveal>
-      <span class="eyebrow" style="color: var(--red)">Clipboard History</span>
+      <span class="eyebrow" style="color: var(--red)">
+        Clipboard History
+      </span>
       <h2>Everything you copied, still there.</h2>
       <p>
-        Type <kbd class="kbd">clip</kbd> to see what you copied today: text, links and images. Pick one and ilao
-        pastes it straight into the app you were in.
+        Type <kbd class="kbd">clip</kbd> to see what you copied today: text, links and images. Pick one and ilao pastes
+        it straight into the app you were in.
       </p>
     </div>
     <div class="feature-visual" data-reveal style="--d: 2">
@@ -19,7 +21,7 @@ import MiniLauncher from "./MiniLauncher.astro";
           { icon: "clipboard", color: "#e5484d", title: "Meeting moved to 3:30, same room" },
           { icon: "link", color: "#2f6fde", title: "https://github.com/ilao", note: "2 min ago" },
           { icon: "palette", color: "#e07f44", title: "#e07f44", note: "8 min ago" },
-          { icon: "textCursor", color: "#6b6b70", title: "42 Wallaby Way, Sydney", note: "1 hour ago" },
+          { icon: "text", color: "#6b6b70", title: "42 Wallaby Way, Sydney", note: "1 hour ago" },
         ]}
       />
     </div>
@@ -27,7 +29,9 @@ import MiniLauncher from "./MiniLauncher.astro";
 
   <article class="feature flip">
     <div class="feature-text" data-reveal>
-      <span class="eyebrow" style="color: var(--blue)">Window Management</span>
+      <span class="eyebrow" style="color: var(--blue)">
+        Window Management
+      </span>
       <h2>Windows where you want them.</h2>
       <p>
         Left half, right half, maximize, center, or the next display. Give the ones you use most a hotkey of their own
@@ -37,7 +41,11 @@ import MiniLauncher from "./MiniLauncher.astro";
     <div class="feature-visual" data-reveal style="--d: 2">
       <div class="desktop" aria-hidden="true">
         <div class="window">
-          <span class="dots"><i></i><i></i><i></i></span>
+          <span class="dots">
+            <i></i>
+            <i></i>
+            <i></i>
+          </span>
         </div>
         <ol class="steps">
           <li>Left Half</li>
@@ -51,7 +59,9 @@ import MiniLauncher from "./MiniLauncher.astro";
 
   <article class="feature">
     <div class="feature-text" data-reveal>
-      <span class="eyebrow" style="color: var(--green)">Snippets & Quicklinks</span>
+      <span class="eyebrow" style="color: var(--green)">
+        Snippets & Quicklinks
+      </span>
       <h2>Type less, every day.</h2>
       <p>
         Save the text you write again and again, and paste it from anywhere. Name your folders and sites, and open them
@@ -62,8 +72,8 @@ import MiniLauncher from "./MiniLauncher.astro";
       <MiniLauncher
         query="snip"
         rows={[
-          { icon: "textCursor", color: "#30a46c", title: "Email signature" },
-          { icon: "textCursor", color: "#30a46c", title: "Home address", keyword: "addr" },
+          { icon: "text", color: "#30a46c", title: "Email signature" },
+          { icon: "text", color: "#30a46c", title: "Home address", keyword: "addr" },
           { icon: "link", color: "#2f6fde", title: "Meeting link", keyword: "meet" },
           { icon: "globe", color: "#2f6fde", title: "Search YouTube", keyword: "!yt" },
         ]}
