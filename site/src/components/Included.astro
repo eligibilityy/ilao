@@ -26,14 +26,12 @@ const features: [IconName, string][] = [
     <p>Everything below comes with ilao. No account, and nothing else to install.</p>
   </div>
   <ul class="chips">
-    {
-      features.map(([icon, name], i) => (
-        <li class="chip" data-reveal style={`--d: ${Math.floor(i / 3)}`}>
-          <Icon name={icon} />
-          {name}
-        </li>
-      ))
-    }
+    {features.map(([icon, name], i) => (
+      <li class="chip" data-reveal style={`--d: ${Math.floor(i / 3)}`}>
+        <Icon name={icon} />
+        {name}
+      </li>
+    ))}
   </ul>
 </section>
 

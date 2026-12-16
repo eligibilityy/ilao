@@ -2,65 +2,75 @@
 import type { IconName } from "../icons";
 import DownloadButton from "./DownloadButton.astro";
 import Icon from "./Icon.astro";
+import Showcase from "./Showcase.astro";
 
 const features: { icon: IconName; title: string; text: string }[] = [
-  { icon: "search", title: "Apps and files", text: "Type a few letters to open any app or find a file on your PC." },
-  { icon: "clipboard", title: "Clipboard History", text: "Find something you copied earlier and paste it again." },
-  { icon: "calculator", title: "Calculator", text: "Do math and convert units right in the search bar." },
-  { icon: "textCursor", title: "Snippets", text: "Save the text you type often and paste it in a few keystrokes." },
-  { icon: "panels", title: "Window Management", text: "Snap windows into place without reaching for the mouse." },
-  { icon: "puzzle", title: "Plugins", text: "Add what's missing by writing your own in TypeScript." },
+  { icon: "search", title: "Apps and files", text: "Type a few letters of a name to open an app or find a file." },
+  { icon: "smile", title: "Emoji & Symbols", text: "Find an emoji or symbol by name, then paste it or copy it." },
+  { icon: "link", title: "Quicklinks", text: "Open folders, files and web pages by a name you choose." },
+  {
+    icon: "timer",
+    title: "Timers",
+    text: "Start timers to keep track of tasks. Used for studying or any other activity.",
+  },
+  {
+    icon: "circleCheck",
+    title: "Reminders",
+    text: "Keep a to-do list. You can give each reminder a due date and a priority.",
+  },
+  { icon: "book", title: "Define", text: "Look up an English word to see its meanings, with examples." },
 ];
 ---
 
 <section class="hero page">
   <img class="logo" src="/icon.svg" alt="ilao" data-reveal />
-    <div class="content">
-          <h1 data-reveal style="--d: 1">The productivity app.</h1>
-  <p class="lede" data-reveal style="--d: 2">
-    ilao is a small and focused app launcher with productivity features. It helps you find and launch apps, search the
-    web, and perform actions quickly.
-  </p>
-    </div>
-<div class="actions">
-        <div class="ctas" data-reveal style="--d: 3">
-    <DownloadButton />
+  <div class="content">
+    <h1 data-reveal style="--d: 1">
+      The productivity app.
+    </h1>
+    <p class="lede" data-reveal style="--d: 2">
+      ilao is a small and focused app launcher with productivity features. It helps you find and launch apps, search the
+      web, and perform actions quickly.
+    </p>
   </div>
-  <p class="mini" data-reveal style="--d: 4">Open source under the GPL v3 and MIT licenses.</p>
-</div>
+  <div class="actions">
+    <div class="ctas" data-reveal style="--d: 3">
+      <DownloadButton />
+    </div>
+    <p class="mini" data-reveal style="--d: 4">
+      Open source under the GPL v3 and MIT licenses.
+    </p>
+  </div>
 </section>
 
 <section class="shot" data-reveal style="--d: 4">
   <picture>
     <!-- Swaps to your mobile image on screens 768px wide or smaller -->
-    <source
-      media="(max-width: 768px)"
-      srcset="/bg-phone2.png"
-      width="750"
-      height="1334"
-    />
+    <source media="(max-width: 768px)" srcset="/bg-phone.png" width="525" height="700" />
     <!-- Your existing desktop image -->
-    <img
-      src="/bg.png"
-      width="1440"
-      height="1080"
-      alt="ilao screenshot"
-    />
+    <img src="/bg.png" width="1440" height="1080" alt="ilao screenshot" />
   </picture>
 </section>
 
-<section id="features" class="details page">
-  {
-    features.map((f, i) => (
-      <article class="feature" data-reveal style={`--d: ${i % 3}`}>
-        <h2>
-          <Icon name={f.icon} />
-          {f.title}
-        </h2>
-        <p>{f.text}</p>
-      </article>
-    ))
-  }
+<section class="intro page">
+  <p class="lede" data-reveal style="--d: 1">
+    Press <kbd class="kbd">Alt</kbd> <kbd class="kbd">Space</kbd> from anywhere on your PC and type what you want. ilao
+    aims to keep your hands on the keyboard and your mind in the work.
+  </p>
+</section>
+
+<Showcase />
+
+<section class="details page" aria-label="More features">
+  {features.map((f, i) => (
+    <article class="feature" data-reveal style={`--d: ${i % 3}`}>
+      <h3>
+        <Icon name={f.icon} />
+        {f.title}
+      </h3>
+      <p>{f.text}</p>
+    </article>
+  ))}
 </section>
 
 <style>
@@ -74,8 +84,16 @@ const features: { icon: IconName; title: string; text: string }[] = [
     font-size: 24px;
     line-height: 1.02;
   }
+  .intro {
+    display: grid;
+    gap: 12px;
+    padding-bottom: 8px;
+  }
+  .intro h2 {
+    font-size: 24px;
+  }
   .lede {
-    max-width: 540px;
+    max-width: 500px;
     color: var(--muted);
     font-size: 18px;
   }
@@ -121,14 +139,14 @@ const features: { icon: IconName; title: string; text: string }[] = [
     align-content: start;
     gap: 8px;
   }
-  .feature h2 {
+  .feature h3 {
     display: flex;
     align-items: center;
     gap: 10px;
     font-size: 16px;
     line-height: 1.4;
   }
-  .feature h2 :global(svg) {
+  .feature h3 :global(svg) {
     flex: none;
     width: 20px;
     height: 20px;
@@ -136,6 +154,11 @@ const features: { icon: IconName; title: string; text: string }[] = [
   .feature p {
     color: var(--muted);
     font-size: 15px;
+  }
+  @media (max-width: 860px) {
+    .intro {
+      padding-bottom: 40px;
+    }
   }
   @media (max-width: 760px) {
     .details {

@@ -9,7 +9,9 @@ function hasIconFont(): boolean {
     context.font = `32px ${font}`;
     return context.measureText("\uE73E").width;
   };
-  return ["monospace", "serif"].some((fallback) => width(`"Segoe Fluent Icons", "Segoe MDL2 Assets", ${fallback}`) !== width(fallback));
+  return ["monospace", "serif"].some(
+    (fallback) => width(`"Segoe Fluent Icons", "Segoe MDL2 Assets", ${fallback}`) !== width(fallback),
+  );
 }
 
 document.documentElement.classList.toggle("no-icon-font", !hasIconFont());

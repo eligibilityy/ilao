@@ -12,16 +12,27 @@ const tries = [
 ---
 
 <section class="hero page">
-  <h1 data-reveal style="--d: 1">The productivity app.</h1>
+  <h1 data-reveal style="--d: 1">
+    The productivity app.
+  </h1>
   <p class="lede" data-reveal style="--d: 2">
     ilao is a small and focused app launcher.
   </p>
   <div class="ctas" data-reveal style="--d: 3">
     <DownloadButton />
-    <a class="button quiet" href="#try">Try it here</a>
+    <a class="button quiet" href="#try">
+      Try it here
+    </a>
   </div>
   <p class="hotkey" data-reveal style="--d: 4">
-    Then press {HOTKEY.map((k, i) => (<>{i > 0 && " "}<kbd class="kbd">{k}</kbd></>))} anywhere.
+    Then press{" "}
+    {HOTKEY.map((k, i) => (
+      <>
+        {i > 0 && " "}
+        <kbd class="kbd">{k}</kbd>
+      </>
+    ))}{" "}
+    anywhere.
   </p>
 </section>
 
@@ -31,8 +42,14 @@ const tries = [
   </div>
   <div class="tries">
     <span class="tries-label">Try</span>
-    {tries.map((t) => <button class="try" type="button" data-try={t.query}>{t.label}</button>)}
-    <span class="tries-label">or press <kbd class="kbd">Ctrl</kbd> <kbd class="kbd">K</kbd> for actions</span>
+    {tries.map((t) => (
+      <button class="try" type="button" data-try={t.query}>
+        {t.label}
+      </button>
+    ))}
+    <span class="tries-label">
+      or press <kbd class="kbd">Ctrl</kbd> <kbd class="kbd">K</kbd> for actions
+    </span>
   </div>
 </section>
 

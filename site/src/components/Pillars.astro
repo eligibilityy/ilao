@@ -4,9 +4,21 @@ import Icon from "./Icon.astro";
 
 const pillars: { icon: IconName; title: string; text: string }[] = [
   { icon: "command", title: "One hotkey", text: "Alt Space opens ilao over whatever you're doing. Esc puts it away." },
-  { icon: "keyboard", title: "Keyboard first", text: "Type a few letters, press Enter. Every action has a shortcut, and the mouse still works." },
-  { icon: "zap", title: "Learns what you use", text: "What you pick often rises to the top, so the next time takes one keystroke." },
-  { icon: "puzzle", title: "Plugins do the rest", text: "Everything ilao does is a plugin, and you can write your own in TypeScript." },
+  {
+    icon: "keyboard",
+    title: "Keyboard first",
+    text: "Type a few letters, press Enter. Every action has a shortcut, and the mouse still works.",
+  },
+  {
+    icon: "zap",
+    title: "Learns what you use",
+    text: "What you pick often rises to the top, so the next time takes one keystroke.",
+  },
+  {
+    icon: "puzzle",
+    title: "Plugins do the rest",
+    text: "Everything ilao does is a plugin, and you can write your own in TypeScript.",
+  },
 ];
 ---
 
@@ -16,17 +28,15 @@ const pillars: { icon: IconName; title: string; text: string }[] = [
     <p>Stay on the keyboard and stay in the work. ilao gets out of the way as fast as it came.</p>
   </div>
   <div class="pillars">
-    {
-      pillars.map((p, i) => (
-        <article class="pillar" data-reveal style={`--d: ${i + 1}`}>
-          <span class="icon-tile">
-            <Icon name={p.icon} />
-          </span>
-          <h3>{p.title}</h3>
-          <p>{p.text}</p>
-        </article>
-      ))
-    }
+    {pillars.map((p, i) => (
+      <article class="pillar" data-reveal style={`--d: ${i + 1}`}>
+        <span class="icon-tile">
+          <Icon name={p.icon} />
+        </span>
+        <h3>{p.title}</h3>
+        <p>{p.text}</p>
+      </article>
+    ))}
   </div>
 </section>
 

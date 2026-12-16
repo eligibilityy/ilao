@@ -1,6 +1,7 @@
 ---
 import { Logo } from "../../../app/src/Logo";
 import { DOWNLOAD_URL, GITHUB_URL, PLUGIN_GUIDE_URL, THEMES_URL } from "../site";
+import Icon from "./Icon.astro";
 
 const links = [
   { label: "Download", href: DOWNLOAD_URL },
@@ -16,23 +17,28 @@ const links = [
   </div>
   <nav aria-label="Footer">
     <ul>
-      {
-        links.map((link) => (
-          <li>
-            <a href={link.href}>{link.label}</a>
-          </li>
-        ))
-      }
+      {links.map((link) => (
+        <li>
+          <a href={link.href} target="_blank" rel="noopener noreferrer">
+            {link.label} <Icon name={link.label === "GitHub" ? "github" : "externalLink"} />
+          </a>
+        </li>
+      ))}
     </ul>
   </nav>
 </footer>
 
 <style>
+  a :global(svg) {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
   .footer {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
+    justify-content: start;
     gap: 24px 32px;
     padding-block: 56px;
   }
@@ -56,6 +62,9 @@ const links = [
     color: var(--muted);
     font-size: 14px;
     transition: color 0.2s var(--ease);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
   }
   a:hover {
     color: var(--ink);

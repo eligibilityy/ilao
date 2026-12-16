@@ -1,0 +1,134 @@
+---
+import logo from "../../../app/src-tauri/icons/ilao.svg?raw";
+
+const fill = (shape: string) => new RegExp(`<${shape}[^>]*fill="(#[0-9A-Fa-f]+)"`).exec(logo)![1];
+const PETALS = /<path d="([^"]+)"/.exec(logo)![1];
+const colors = { petals: fill("path"), face: fill("circle"), eyes: fill("rect") };
+
+const eyes = [
+  { side: -20, transform: "translate(80 61) rotate(5)" },
+  { side: 20, transform: "translate(120 61) rotate(-5)" },
+];
+---
+
+<div class="peek" aria-hidden="true">
+  <svg viewBox="0 0 200 100" data-peek data-reveal>
+    <path class="petals" d={PETALS} fill={colors.petals}></path>
+    <circle cx="100" cy="100" r="72.5" fill={colors.face}></circle>
+    {eyes.map((eye) => (
+      <g data-eye={eye.side} transform={eye.transform}>
+        <rect class="eye" x="-7.5" y="-15" width="15" height="30" rx="7.5" fill={colors.eyes} />
+      </g>
+    ))}
+  </svg>
+</div>
+
+<script>
+  const LOOK_X = 34;
+  const LOOK_UP = 39;
+  const LOWEST = 15;
+  const FULL_LOOK = 0.9;
+  const FACE_RADIUS = 90;
+  const TILT = 5 / (20 * 39);
+  const PETAL_TURN = 0.2;
+  const PULL = 11;
+
+  function start(face: SVGSVGElement) {
+    const eyes = [...face.querySelectorAll<SVGGElement>("[data-eye]")];
+    const petals = face.querySelector<SVGPathElement>(".petals")!;
+    const rest = { x: 0, y: -LOOK_UP };
+    const look = { ...rest };
+    let target = rest;
+    let frame = 0;
+    let last = 0;
+
+    function narrowing(x: number) {
+      return Math.sqrt(1 - (x / FACE_RADIUS) ** 2);
+    }
+
+    function draw() {
+      for (const eye of eyes) {
+        const side = Number(eye.dataset.eye);
+        const x = side + look.x;
+        const squeeze = narrowing(x) / narrowing(side);
+        eye.setAttribute(
+          "transform",
+          `translate(${100 + x} ${100 + look.y}) rotate(${x * look.y * TILT}) scale(${squeeze} 1)`,
+        );
+      }
+      petals.setAttribute("transform", `rotate(${look.x * PETAL_TURN} 100 100)`);
+    }
+
+    function follow(time: number) {
+      const passed = Math.min(0.05, (time - (last || time)) / 1000);
+      last = time;
+      const pull = 1 - Math.exp(-passed * PULL);
+      look.x += (target.x - look.x) * pull;
+      look.y += (target.y - look.y) * pull;
+      const settled = Math.hypot(target.x - look.x, target.y - look.y) < 0.02;
+      frame = settled ? 0 : requestAnimationFrame(follow);
+      if (settled) last = 0;
+      draw();
+    }
+
+    function lookAt(next: typeof rest) {
+      target = next;
+      if (!frame) frame = requestAnimationFrame(follow);
+    }
+
+    function lookAtPointer(event: PointerEvent) {
+      if (event.pointerType !== "mouse") return;
+      const box = face.getBoundingClientRect();
+      const x = event.clientX - (box.left + box.width / 2);
+      const y = event.clientY - box.bottom;
+      const distance = Math.hypot(x, y) || 1;
+      const reach = Math.min(1, distance / (box.height * FULL_LOOK)) / distance;
+      lookAt({ x: x * reach * LOOK_X, y: Math.min(-LOWEST, y * reach * LOOK_UP) });
+    }
+
+    window.addEventListener("pointermove", lookAtPointer, { passive: true });
+    document.documentElement.addEventListener("pointerleave", (event) => {
+      if (event.pointerType === "mouse") lookAt(rest);
+    });
+    face.addEventListener("click", () => {
+      face.animate(
+        [
+          { transform: "none" },
+          { transform: "scale(1.05, 0.9)", offset: 0.25 },
+          { transform: "scale(0.98, 1.04)", offset: 0.6 },
+          { transform: "none" },
+        ],
+        { duration: 450, easing: "ease-out" },
+      );
+    });
+  }
+
+  const face = document.querySelector<SVGSVGElement>("[data-peek]");
+  if (face && !matchMedia("(prefers-reduced-motion: reduce)").matches) start(face);
+</script>
+
+<style>
+  .peek {
+    overflow: hidden;
+    padding-top: 24px;
+  }
+  svg {
+    display: block;
+    width: min(656px, 100% - 48px);
+    margin-inline: auto;
+    transform-origin: bottom;
+  }
+  .eye {
+    animation: blink 5s var(--ease) infinite;
+  }
+  @keyframes blink {
+    0%,
+    94%,
+    100% {
+      transform: scaleY(1);
+    }
+    96.5% {
+      transform: scaleY(0.1);
+    }
+  }
+</style>

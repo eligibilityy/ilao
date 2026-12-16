@@ -19,17 +19,15 @@ const stars = [
 <section class="cta">
   <div class="page cta-inner">
     <div class="mascot" data-mascot data-press-d aria-hidden="true" data-reveal>
-      {
-        stars.map((s) => (
-          <svg
-            class="star"
-            viewBox="0 0 24 24"
-            style={`left: ${s.x}; top: ${s.y}; width: ${s.size}px; color: ${s.color}; animation-delay: ${s.delay}s`}
-          >
-            <path d={STAR} fill="currentColor" />
-          </svg>
-        ))
-      }
+      {stars.map((s) => (
+        <svg
+          class="star"
+          viewBox="0 0 24 24"
+          style={`left: ${s.x}; top: ${s.y}; width: ${s.size}px; color: ${s.color}; animation-delay: ${s.delay}s`}
+        >
+          <path d={STAR} fill="currentColor" />
+        </svg>
+      ))}
       <kbd class="float alt">Alt</kbd>
       <kbd class="float space">Space</kbd>
       <svg class="face" viewBox="0 0 200 200">
@@ -45,7 +43,10 @@ const stars = [
     </div>
     <div class="cta-text" data-reveal style="--d: 1">
       <h2>Get ilao</h2>
-      <p>A small, fast launcher for Windows that keeps your hands on the keyboard. One hotkey, and the rest of your PC is a few letters away.</p>
+      <p>
+        A small, fast launcher for Windows that keeps your hands on the keyboard. One hotkey, and the rest of your PC is
+        a few letters away.
+      </p>
       <DownloadButton />
     </div>
   </div>
