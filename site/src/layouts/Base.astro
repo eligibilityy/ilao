@@ -8,6 +8,21 @@ interface Props {
 }
 
 const { title, description } = Astro.props;
+const page = new URL(Astro.url.pathname, Astro.site).href;
+const image = new URL("/og.png", Astro.site).href;
+const app = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "ilao",
+  description,
+  url: page,
+  image,
+  applicationCategory: "UtilitiesApplication",
+  operatingSystem: "Windows 11",
+  downloadUrl: "https://github.com/eligibilityy/ilao/releases/latest",
+  license: "https://www.gnu.org/licenses/gpl-3.0.html",
+  offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
+};
 ---
 
 <html lang="en">
@@ -15,13 +30,23 @@ const { title, description } = Astro.props;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
+    <link rel="canonical" href={page} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ilao" />
+    <meta property="og:url" content={page} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={title} />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#0e0e0e" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/favicon.png" />
     <title>{title}</title>
+    <script is:inline type="application/ld+json" set:html={JSON.stringify(app)} />
     <script is:inline>document.documentElement.classList.add("js");</script>
   </head>
   <body>
