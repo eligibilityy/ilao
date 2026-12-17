@@ -19,7 +19,13 @@ export function IconView({ icon, tile = false }: { icon: Icon | null; tile?: boo
       return (
         <span
           className={tiled ? "icon symbol tile" : bare}
-          style={icon.color ? (tiled ? { background: icon.color } : { color: icon.color }) : undefined}
+          style={
+            icon.color
+              ? tiled
+                ? { background: icon.color, color: inkOn(icon.color) }
+                : { color: icon.color }
+              : undefined
+          }
           dangerouslySetInnerHTML={{ __html: SYMBOLS[icon.symbol] }}
         />
       );

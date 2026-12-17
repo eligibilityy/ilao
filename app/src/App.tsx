@@ -19,7 +19,7 @@ import { keyInput, type KeyMode } from "./keys";
 import { mouseTarget } from "./mouse";
 import { send } from "./send";
 import { applyTheme } from "./theme";
-import backSvg from "lucide-static/icons/arrow-left.svg?raw";
+import backSvg from "@coolicons/svg/fill/round/arrow-left.svg?raw";
 import "./theme.css";
 
 const TOAST_ICONS: Record<ToastKind, string> = { working: "", done: "\uE73E", problem: "\uE7BA" };

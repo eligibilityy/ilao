@@ -62,7 +62,7 @@ const CREDITS: &[(&str, &str, &str)] = &[
     ("fend", "Calculator", "https://github.com/printfn/fend"),
     ("Frankfurter", "Exchange rates", "https://frankfurter.dev"),
     ("Commit Mono", "Monospaced text, by Eigil Nikolajsen", "https://commitmono.com"),
-    ("Lucide", "Icons", "https://lucide.dev"),
+    ("coolicons", "Icons, by Kryston Schwarze", "https://coolicons.cool"),
 ];
 
 impl SettingsPlugin {

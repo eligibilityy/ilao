@@ -1,69 +1,66 @@
-import windowSvg from "lucide-static/icons/app-window.svg?raw";
-import shieldSvg from "lucide-static/icons/shield.svg?raw";
-import folderSvg from "lucide-static/icons/folder.svg?raw";
-import copySvg from "lucide-static/icons/copy.svg?raw";
-import globeSvg from "lucide-static/icons/globe.svg?raw";
-import textSvg from "lucide-static/icons/text.svg?raw";
-import settingsSvg from "lucide-static/icons/settings.svg?raw";
-import clipboardSvg from "lucide-static/icons/clipboard.svg?raw";
-import searchSvg from "lucide-static/icons/search.svg?raw";
-import powerSvg from "lucide-static/icons/power.svg?raw";
-import moonSvg from "lucide-static/icons/moon.svg?raw";
-import sunSvg from "lucide-static/icons/sun.svg?raw";
-import lockSvg from "lucide-static/icons/lock.svg?raw";
-import trashSvg from "lucide-static/icons/trash-2.svg?raw";
-import refreshSvg from "lucide-static/icons/refresh-cw.svg?raw";
-import smileSvg from "lucide-static/icons/smile.svg?raw";
-import quoteSvg from "lucide-static/icons/text-quote.svg?raw";
-import calculatorSvg from "lucide-static/icons/calculator.svg?raw";
-import fileSvg from "lucide-static/icons/file.svg?raw";
-import imageSvg from "lucide-static/icons/image.svg?raw";
-import plusSvg from "lucide-static/icons/plus.svg?raw";
-import noteSvg from "lucide-static/icons/sticky-note.svg?raw";
-import pinSvg from "lucide-static/icons/pin.svg?raw";
-import pinOffSvg from "lucide-static/icons/pin-off.svg?raw";
-import archiveSvg from "lucide-static/icons/archive.svg?raw";
-import archiveRestoreSvg from "lucide-static/icons/archive-restore.svg?raw";
-import gitPullRequestSvg from "lucide-static/icons/git-pull-request.svg?raw";
-import circleDotSvg from "lucide-static/icons/circle-dot.svg?raw";
-import bookMarkedSvg from "lucide-static/icons/book-marked.svg?raw";
-import pencilSvg from "lucide-static/icons/pencil.svg?raw";
-import externalLinkSvg from "lucide-static/icons/external-link.svg?raw";
-import checkSvg from "lucide-static/icons/check.svg?raw";
-import closeSvg from "lucide-static/icons/x.svg?raw";
-import infoSvg from "lucide-static/icons/info.svg?raw";
-import playSvg from "lucide-static/icons/play.svg?raw";
-import timerSvg from "lucide-static/icons/timer.svg?raw";
-import pauseSvg from "lucide-static/icons/pause.svg?raw";
-import restartSvg from "lucide-static/icons/rotate-ccw.svg?raw";
-import bookSvg from "lucide-static/icons/book-open.svg?raw";
-import keyboardSvg from "lucide-static/icons/keyboard.svg?raw";
-import paletteSvg from "lucide-static/icons/palette.svg?raw";
-import listSvg from "lucide-static/icons/list.svg?raw";
-import toggleLeftSvg from "lucide-static/icons/toggle-left.svg?raw";
-import toggleRightSvg from "lucide-static/icons/toggle-right.svg?raw";
-import typeSvg from "lucide-static/icons/type.svg?raw";
-import clipboardPasteSvg from "lucide-static/icons/clipboard-paste.svg?raw";
-import listXSvg from "lucide-static/icons/list-x.svg?raw";
-import circleCheckSvg from "lucide-static/icons/circle-check.svg?raw";
-import circleSvg from "lucide-static/icons/circle.svg?raw";
-import circleXSvg from "lucide-static/icons/circle-x.svg?raw";
-import octagonXSvg from "lucide-static/icons/octagon-x.svg?raw";
-import arrowRightSvg from "lucide-static/icons/arrow-right.svg?raw";
-import linkSvg from "lucide-static/icons/link.svg?raw";
-import pipetteSvg from "lucide-static/icons/pipette.svg?raw";
-import screenshotSvg from "lucide-static/icons/fullscreen.svg?raw";
-import nextTrackSvg from "lucide-static/icons/skip-forward.svg?raw";
-import previousTrackSvg from "lucide-static/icons/skip-back.svg?raw";
-import volumeUpSvg from "lucide-static/icons/volume-2.svg?raw";
-import volumeDownSvg from "lucide-static/icons/volume-1.svg?raw";
-import volumeMuteSvg from "lucide-static/icons/volume-x.svg?raw";
+import windowSvg from "@coolicons/svg/fill/round/window.svg?raw";
+import shieldSvg from "@coolicons/svg/fill/round/shield.svg?raw";
+import folderSvg from "@coolicons/svg/fill/round/folder.svg?raw";
+import copySvg from "@coolicons/svg/fill/round/copy.svg?raw";
+import globeSvg from "@coolicons/svg/fill/round/globe.svg?raw";
+import textSvg from "@coolicons/svg/fill/round/text-align-left.svg?raw";
+import settingsSvg from "@coolicons/svg/fill/round/settings.svg?raw";
+import clipboardSvg from "@coolicons/svg/fill/round/clipboard.svg?raw";
+import searchSvg from "@coolicons/svg/fill/round/search.svg?raw";
+import powerSvg from "@coolicons/svg/fill/round/power.svg?raw";
+import moonSvg from "@coolicons/svg/fill/round/moon.svg?raw";
+import sunSvg from "@coolicons/svg/fill/round/sun.svg?raw";
+import lockSvg from "@coolicons/svg/fill/round/lock.svg?raw";
+import trashSvg from "@coolicons/svg/fill/round/trash.svg?raw";
+import refreshSvg from "@coolicons/svg/fill/round/reload-alt.svg?raw";
+import smileSvg from "@coolicons/svg/fill/round/face-smile.svg?raw";
+import quoteSvg from "@coolicons/svg/fill/round/quote-right.svg?raw";
+import calculatorSvg from "@coolicons/svg/fill/round/calculator.svg?raw";
+import fileSvg from "@coolicons/svg/fill/round/file.svg?raw";
+import imageSvg from "@coolicons/svg/fill/round/image.svg?raw";
+import plusSvg from "@coolicons/svg/fill/round/plus.svg?raw";
+import noteSvg from "@coolicons/svg/fill/round/note.svg?raw";
+import pinSvg from "@coolicons/svg/fill/round/pin.svg?raw";
+import pinOffSvg from "@coolicons/svg/fill/round/pin-off.svg?raw";
+import archiveSvg from "@coolicons/svg/fill/round/archive.svg?raw";
+import archiveRestoreSvg from "@coolicons/svg/fill/round/archive-restore.svg?raw";
+import gitPullRequestSvg from "@coolicons/svg/fill/round/git-pull-request.svg?raw";
+import circleDotSvg from "@coolicons/svg/fill/round/circle-dot.svg?raw";
+import bookMarkedSvg from "@coolicons/svg/fill/round/notebook.svg?raw";
+import pencilSvg from "@coolicons/svg/fill/round/pencil.svg?raw";
+import externalLinkSvg from "@coolicons/svg/fill/round/external-link.svg?raw";
+import checkSvg from "@coolicons/svg/fill/round/check.svg?raw";
+import closeSvg from "@coolicons/svg/fill/round/close.svg?raw";
+import infoSvg from "@coolicons/svg/fill/round/circle-info.svg?raw";
+import playSvg from "@coolicons/svg/fill/round/play.svg?raw";
+import timerSvg from "@coolicons/svg/fill/round/timer.svg?raw";
+import pauseSvg from "@coolicons/svg/fill/round/pause.svg?raw";
+import restartSvg from "@coolicons/svg/fill/round/undo.svg?raw";
+import bookSvg from "@coolicons/svg/fill/round/book.svg?raw";
+import keyboardSvg from "@coolicons/svg/fill/round/keyboard.svg?raw";
+import paletteSvg from "@coolicons/svg/fill/round/palette.svg?raw";
+import listSvg from "@coolicons/svg/fill/round/list-unordered.svg?raw";
+import toggleLeftSvg from "@coolicons/svg/fill/round/toggle-left.svg?raw";
+import toggleRightSvg from "@coolicons/svg/fill/round/toggle-right.svg?raw";
+import typeSvg from "@coolicons/svg/fill/round/text.svg?raw";
+import clipboardPasteSvg from "@coolicons/svg/fill/round/paste.svg?raw";
+import listXSvg from "@coolicons/svg/fill/round/list-minus.svg?raw";
+import circleCheckSvg from "@coolicons/svg/fill/round/circle-check.svg?raw";
+import circleXSvg from "@coolicons/svg/fill/round/circle-close.svg?raw";
+import octagonXSvg from "@coolicons/svg/fill/round/octagon-close.svg?raw";
+import arrowRightSvg from "@coolicons/svg/fill/round/arrow-right.svg?raw";
+import linkSvg from "@coolicons/svg/fill/round/link.svg?raw";
+import pipetteSvg from "@coolicons/svg/fill/round/eyedropper.svg?raw";
+import screenshotSvg from "@coolicons/svg/fill/round/fullscreen.svg?raw";
+import playPauseSvg from "@coolicons/svg/fill/round/play-pause.svg?raw";
+import nextTrackSvg from "@coolicons/svg/fill/round/skip-forward.svg?raw";
+import previousTrackSvg from "@coolicons/svg/fill/round/skip-back.svg?raw";
+import volumeUpSvg from "@coolicons/svg/fill/round/volume-high.svg?raw";
+import volumeDownSvg from "@coolicons/svg/fill/round/volume-low.svg?raw";
+import volumeMuteSvg from "@coolicons/svg/fill/round/volume-close.svg?raw";
+import circleSvg from "@coolicons/svg/line/round/circle.svg?raw";
 import type { Symbol } from "./bindings/Symbol";
 import { WINDOW_SYMBOLS } from "./windowSymbols";
-
-const CIRCLE_CHECK_FILLED = `<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd"><path d="M12 1a11 11 0 1 0 0 22a11 11 0 0 0 0-22ZM8.293 12.707 11 15.414l4.707-4.707a1 1 0 0 0-1.414-1.414L11 12.586l-1.293-1.293a1 1 0 0 0-1.414 1.414Z"/></svg>`;
-
-const PLAY_PAUSE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5v13a1 1 0 0 0 1.5.86l8.5-6.5a1 1 0 0 0 0-1.72l-8.5-6.5A1 1 0 0 0 3 5.5Z"/><path d="M17 5v14"/><path d="M21 5v14"/></svg>`;
 
 export const SYMBOLS: Record<Symbol, string> = {
   window: windowSvg,
@@ -104,7 +101,7 @@ export const SYMBOLS: Record<Symbol, string> = {
   circleX: circleXSvg,
   circle: circleSvg,
   circleCheck: circleCheckSvg,
-  circleCheckFilled: CIRCLE_CHECK_FILLED,
+  circleCheckFilled: circleCheckSvg,
   octagonX: octagonXSvg,
   arrowRight: arrowRightSvg,
   link: linkSvg,
@@ -122,7 +119,7 @@ export const SYMBOLS: Record<Symbol, string> = {
   bookMarked: bookMarkedSvg,
   pipette: pipetteSvg,
   screenshot: screenshotSvg,
-  playPause: PLAY_PAUSE,
+  playPause: playPauseSvg,
   nextTrack: nextTrackSvg,
   previousTrack: previousTrackSvg,
   volumeUp: volumeUpSvg,

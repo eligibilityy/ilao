@@ -3,7 +3,7 @@ import type { ArgumentField } from "./bindings/ArgumentField";
 import type { Arguments } from "./bindings/Arguments";
 import type { Input } from "./bindings/Input";
 import { mouseTarget } from "./mouse";
-import chevronSvg from "lucide-static/icons/chevron-down.svg?raw";
+import chevronSvg from "@coolicons/svg/fill/round/chevron-down.svg?raw";
 
 interface BoxProps {
   field: ArgumentField;
