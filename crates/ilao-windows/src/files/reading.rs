@@ -4,7 +4,7 @@ use std::{
         Condvar, Mutex,
         atomic::{AtomicBool, Ordering},
     },
-    time::UNIX_EPOCH,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use ilao_plugin_host::FileScope;
@@ -25,14 +25,17 @@ impl Covered {
         holding.max_by_key(|top| top.len()).map(String::as_str)
     }
 
-    fn is_top(&self, path: &str) -> bool {
+    pub fn is_top(&self, path: &str) -> bool {
         self.tops.iter().any(|top| top.eq_ignore_ascii_case(path))
     }
 }
 
+pub fn seconds(at: SystemTime) -> u32 {
+    at.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs() as u32)
+}
+
 pub fn changed_at(about: &std::fs::Metadata) -> u32 {
-    let since = about.modified().ok().and_then(|at| at.duration_since(UNIX_EPOCH).ok());
-    since.map_or(0, |since| since.as_secs() as u32)
+    about.modified().map_or(0, seconds)
 }
 
 pub fn is_hidden(about: &std::fs::Metadata) -> bool {

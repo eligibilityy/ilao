@@ -27,7 +27,8 @@ pub fn places(scope: &FileScope) -> Vec<Place> {
     let home = std::env::var("USERPROFILE").ok();
     tops.extend(home.filter(|home| !tops.iter().any(|top| is_inside(home, top))));
     for folder in scope.also() {
-        if !tops.iter().any(|top| top.eq_ignore_ascii_case(folder)) {
+        let usual = FileScope::default();
+        if !tops.iter().any(|top| is_inside(folder, top)) || usual.skips(folder) {
             tops.push(folder.clone());
         }
     }
@@ -90,6 +91,16 @@ mod tests {
         assert!(!paths.contains(&drive.as_str()), "{paths:?}");
         assert!(paths.iter().filter(|path| **path == home).count() == 1, "{paths:?}");
         assert!(places.iter().all(|place| place.watched), "{places:?}");
+    }
+
+    #[test]
+    fn an_added_folder_that_is_covered_anyway_is_not_covered_twice() {
+        let home = std::env::var("USERPROFILE").unwrap();
+
+        let places = places(&FileScope::new(&format!(r"{home}\Documents\Work; {home}\AppData\Notes"), ""));
+
+        let has = |path: String| places.iter().any(|place| place.path == path);
+        assert!(!has(format!(r"{home}\Documents\Work")) && has(format!(r"{home}\AppData\Notes")), "{places:?}");
     }
 
     #[test]

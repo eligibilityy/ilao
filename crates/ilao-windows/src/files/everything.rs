@@ -2,7 +2,7 @@ use std::{
     cell::RefCell,
     collections::HashMap,
     sync::Once,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use ilao_plugin_host::{FileScope, Fit, FoundFile, Words, best_first};
@@ -20,7 +20,7 @@ use windows::{
     core::{PCWSTR, w},
 };
 
-use super::reading::is_hidden;
+use super::reading::{is_hidden, seconds};
 
 const EVERYTHING_WINDOW: PCWSTR = w!("EVERYTHING_TASKBAR_NOTIFICATION");
 const COPYDATA_QUERY2W: usize = 18;
@@ -89,7 +89,7 @@ pub fn recently_changed(window: isize, scope: &FileScope, limit: usize) -> Optio
     for within in places(scope) {
         files.extend(files_in(&ask(window, &format!("file: {within}"), MOST_ASKED_FOR)?));
     }
-    let now = std::time::UNIX_EPOCH.elapsed().map_or(u32::MAX, |since| since.as_secs() as u32);
+    let now = seconds(SystemTime::now());
     files.retain(|file| file.changed <= now && !scope.skips(&file.path));
     files.sort_by(|a, b| b.changed.cmp(&a.changed).then_with(|| a.path.cmp(&b.path)));
     files.dedup();
@@ -107,7 +107,8 @@ fn places(scope: &FileScope) -> Vec<String> {
 }
 
 fn starting_words(words: &Words) -> String {
-    let starts = words.each().iter().map(|word| format!(r#"regex:"(^|[^\p{{L}}\p{{N}}]){}""#, in_regex(word)));
+    let starting = words.each().iter().filter(|word| word.starts_with(char::is_alphanumeric));
+    let starts = starting.map(|word| format!(r#"regex:"(^|[^\p{{L}}\p{{N}}]){}""#, in_regex(word)));
     starts.collect::<Vec<_>>().join(" ")
 }
 
@@ -263,6 +264,7 @@ mod tests {
     fn what_is_typed_is_never_taken_as_a_search_operator() {
         assert_eq!(in_regex("a.b|c"), r"a\.b\|c");
         assert!(starting_words(&Words::typed("a+").unwrap()).ends_with(r#"a\+""#));
+        assert_eq!(starting_words(&Words::typed(".pdf").unwrap()), "");
     }
 
     #[test]

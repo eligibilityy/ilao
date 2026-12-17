@@ -35,7 +35,7 @@ use std::{
 };
 
 pub use form::{Field, Form};
-pub use frecency::Frecency;
+pub use frecency::{DecayingScore, Frecency};
 pub use passwords::{Password, Passwords};
 use protocol::{
     ActionSpec, FieldValue, Plugin, PluginFailure, QueryId, Ranking, Request, ResultSpec, RunId, SettingValues,

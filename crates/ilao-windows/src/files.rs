@@ -22,6 +22,7 @@ use windows::{
 };
 
 const LOOK_FOR_EVERYTHING_EVERY: Duration = Duration::from_secs(10);
+const TRY_EVERYTHING_AGAIN_AFTER: Duration = Duration::from_secs(10 * 60);
 const WAIT_FOR_EVERYTHING: Duration = Duration::from_secs(20);
 
 type FindPlaces = dyn Fn(&FileScope) -> Vec<Place> + Send;
@@ -36,16 +37,20 @@ struct Source {
     scope: Option<FileScope>,
     own: Option<OwnIndex>,
     started: Instant,
-    unanswering: Option<isize>,
+    unanswering: Option<(isize, Instant)>,
 }
 
 impl Source {
-    fn everything(&mut self, searching: bool) -> Option<isize> {
+    fn gave_up_on(&self, window: isize) -> bool {
+        self.unanswering.is_some_and(|(silent, at)| silent == window && at.elapsed() < TRY_EVERYTHING_AGAIN_AFTER)
+    }
+
+    fn choose(&mut self, searching: bool) -> Option<isize> {
         let Some(scope) = &self.scope else {
             self.own = None;
             return None;
         };
-        let window = (self.parts.everything)().filter(|window| self.unanswering != Some(*window));
+        let window = (self.parts.everything)().filter(|window| !self.gave_up_on(*window));
         if window.is_some() {
             self.own = None;
         } else if self.own.is_none() && (searching || self.started.elapsed() >= WAIT_FOR_EVERYTHING) {
@@ -59,13 +64,13 @@ impl Source {
         ask: impl Fn(isize, &FileScope) -> Option<Vec<FoundFile>>,
         own: impl Fn(&OwnIndex) -> Found,
     ) -> Found {
-        if let Some(window) = self.everything(true) {
+        if let Some(window) = self.choose(true) {
             match ask(window, self.scope.as_ref().expect("Everything is only asked while files are covered")) {
                 Some(files) => return Found { files, still_reading: false },
                 None => {
-                    log::warn!("Everything didn't answer, so ilao reads the files itself until it's started again");
-                    self.unanswering = Some(window);
-                    self.everything(true);
+                    log::warn!("Everything didn't answer, so ilao reads the files itself for now");
+                    self.unanswering = Some((window, Instant::now()));
+                    self.choose(true);
                 }
             }
         }
@@ -94,7 +99,7 @@ impl PcFiles {
             .name("looking for Everything".into())
             .spawn(move || {
                 while stopped.recv_timeout(LOOK_FOR_EVERYTHING_EVERY) == Err(RecvTimeoutError::Timeout) {
-                    theirs.lock().unwrap().everything(false);
+                    theirs.lock().unwrap().choose(false);
                 }
             })
             .expect("the thread that looks for Everything starts");
@@ -130,7 +135,7 @@ impl FileIndex for PcFiles {
         let mut source = self.source.lock().unwrap();
         let had_own = source.own.take().is_some();
         source.scope = scope;
-        source.everything(had_own);
+        source.choose(had_own);
     }
 }
 
@@ -176,7 +181,7 @@ mod tests {
     }
 
     fn look(files: &PcFiles) {
-        files.source.lock().unwrap().everything(false);
+        files.source.lock().unwrap().choose(false);
     }
 
     #[test]

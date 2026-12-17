@@ -1,25 +1,18 @@
-use std::{path::PathBuf, time::Duration};
+use std::path::PathBuf;
 
-use ilao_core::Timestamp;
+use ilao_core::{DecayingScore, Timestamp};
 use serde::{Deserialize, Serialize};
 
-use crate::storage::Store;
+use crate::{files::name_of, storage::Store};
 
 const KEY: &str = "opened";
 const MOST_KEPT: usize = 200;
-const HALF_LIFE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Opened {
     path: String,
-    score: f64,
-    at: Timestamp,
-}
-
-impl Opened {
-    fn score_at(&self, now: Timestamp) -> f64 {
-        self.score * 0.5_f64.powf(now.since(self.at).as_secs_f64() / HALF_LIFE.as_secs_f64())
-    }
+    #[serde(flatten)]
+    score: DecayingScore,
 }
 
 pub struct OpenedFiles {
@@ -35,9 +28,9 @@ impl OpenedFiles {
     }
 
     pub fn opened(&mut self, path: String, now: Timestamp) {
-        let score = self.score(&path, now) + 1.0;
+        let score = DecayingScore::picked(self.score(&path, now), now);
         self.newest_first.retain(|opened| opened.path != path);
-        self.newest_first.insert(0, Opened { path, score, at: now });
+        self.newest_first.insert(0, Opened { path, score });
         self.newest_first.truncate(MOST_KEPT);
         let json = serde_json::to_string(&self.newest_first).expect("opened files serialize");
         if let Err(e) = self.store.set(KEY.into(), &json) {
@@ -46,7 +39,7 @@ impl OpenedFiles {
     }
 
     pub fn score(&self, path: &str, now: Timestamp) -> f64 {
-        self.newest_first.iter().find(|opened| opened.path == path).map_or(0.0, |opened| opened.score_at(now))
+        self.newest_first.iter().find(|opened| opened.path == path).map_or(0.0, |opened| opened.score.score_at(now))
     }
 
     pub fn newest_first(&self, limit: usize) -> Vec<String> {
@@ -54,7 +47,6 @@ impl OpenedFiles {
     }
 
     pub fn with_name(&self, fits: impl Fn(&str) -> bool) -> Vec<String> {
-        let name = |path: &str| path.rsplit('\\').next().unwrap_or_default().to_lowercase();
-        self.newest_first.iter().filter(|o| fits(&name(&o.path))).map(|o| o.path.clone()).collect()
+        self.newest_first.iter().filter(|o| fits(&name_of(&o.path).to_lowercase())).map(|o| o.path.clone()).collect()
     }
 }

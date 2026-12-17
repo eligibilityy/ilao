@@ -49,6 +49,16 @@ fn key(path: &str) -> u64 {
     hasher.finish()
 }
 
+impl Entry {
+    fn is_folder(&self) -> bool {
+        self.name_and_kind & FOLDER != 0
+    }
+
+    fn is_gone(&self) -> bool {
+        self.parent == GONE
+    }
+}
+
 impl Index {
     pub fn add_top(&mut self, path: &str) -> Folder {
         let searched_as = path.rsplit_once('\\').map_or("", |(_, name)| name);
@@ -84,34 +94,40 @@ impl Index {
 
     pub fn folder(&self, path: &str) -> Option<Folder> {
         let id = *self.folders.get(&key(path))?;
-        (self.entries[id as usize].parent != GONE).then(|| Folder { path: path.into(), id })
+        (!self.entries[id as usize].is_gone()).then(|| Folder { path: path.into(), id })
     }
 
     pub fn folder_paths(&self) -> Vec<String> {
         let entries = self.entries.iter().enumerate();
-        let folders = entries.filter(|(_, e)| e.name_and_kind & FOLDER != 0 && e.parent != GONE);
+        let folders = entries.filter(|(_, e)| e.is_folder() && !e.is_gone());
         folders.map(|(id, _)| self.path(id as u32)).collect()
     }
 
-    pub fn update(&mut self, read: Vec<(Folder, Vec<Item>)>) -> Vec<Folder> {
+    pub fn update(&mut self, read: Vec<(Folder, Vec<Item>)>, arrived: &HashSet<String>) -> Vec<Folder> {
+        let replaced: HashSet<u32> = arrived.iter().filter_map(|path| Some(self.folder(path)?.id)).collect();
         let wanted: HashSet<u32> = read.iter().map(|(folder, _)| folder.id).collect();
         let mut before: HashMap<(u32, String, bool), u32> = HashMap::new();
         for (id, entry) in self.entries.iter().enumerate().filter(|(_, e)| wanted.contains(&e.parent)) {
-            let (name, folder) = (self.name(id as u32).to_string(), entry.name_and_kind & FOLDER != 0);
+            let (name, folder) = (self.name(id as u32).to_string(), entry.is_folder());
             before.insert((entry.parent, name, folder), id as u32);
         }
         let mut added = vec![];
         for (folder, items) in read {
             let mut new = vec![];
             for item in items {
-                match before.remove(&(folder.id, item.name.clone(), item.folder)) {
-                    Some(id) => self.entries[id as usize].changed = item.changed,
+                let same = (folder.id, item.name.clone(), item.folder);
+                match before.get(&same).copied().filter(|id| !replaced.contains(id)) {
+                    Some(id) => {
+                        before.remove(&same);
+                        self.entries[id as usize].changed = item.changed;
+                    }
                     None => new.push(item),
                 }
             }
             added.push((folder, new));
         }
         self.forget(before.into_values());
+        added.retain(|(folder, _)| !self.entries[folder.id as usize].is_gone());
         added.into_iter().flat_map(|(folder, new)| self.add(&folder, &new)).collect()
     }
 
@@ -125,10 +141,10 @@ impl Index {
         self.gone = 0;
         for id in 0..self.entries.len() {
             let parent = self.entries[id].parent;
-            if parent != TOP && parent != GONE && self.entries[parent as usize].parent == GONE {
+            if parent != TOP && parent != GONE && self.entries[parent as usize].is_gone() {
                 self.entries[id].parent = GONE;
             }
-            self.gone += usize::from(self.entries[id].parent == GONE);
+            self.gone += usize::from(self.entries[id].is_gone());
         }
     }
 
@@ -137,12 +153,12 @@ impl Index {
         if wasteful {
             let mut packed = Self::default();
             let mut moved: HashMap<u32, Folder> = HashMap::new();
-            for (id, entry) in self.entries.iter().enumerate().filter(|(_, e)| e.parent != GONE) {
+            for (id, entry) in self.entries.iter().enumerate().filter(|(_, e)| !e.is_gone()) {
                 let id = id as u32;
                 let added = match moved.get(&entry.parent) {
                     None => Some(packed.add_top(self.name(id))),
                     Some(parent) => {
-                        let folder = entry.name_and_kind & FOLDER != 0;
+                        let folder = entry.is_folder();
                         packed.add(parent, &[Item { name: self.name(id).into(), folder, changed: entry.changed }]).pop()
                     }
                 };
@@ -196,7 +212,7 @@ impl Index {
             let name = self.lowercase(id);
             at = self.entries[id].lowercase as usize + name.len() + 1;
             let entry = &self.entries[id];
-            if entry.parent != GONE
+            if !entry.is_gone()
                 && let Some(fit) = words.fit(name)
             {
                 fits.push((fit, Reverse(entry.changed), id as u32));
@@ -213,7 +229,7 @@ impl Index {
 
     pub fn recently_changed(&self, limit: usize, now: u32) -> Vec<FoundFile> {
         let entries = self.entries.iter().enumerate();
-        let files = entries.filter(|(_, e)| e.parent != GONE && e.name_and_kind & FOLDER == 0 && e.changed <= now);
+        let files = entries.filter(|(_, e)| !e.is_gone() && !e.is_folder() && e.changed <= now);
         let newest = first(files.map(|(id, e)| (Reverse(e.changed), id as u32)).collect(), limit);
         self.files(newest.into_iter().map(|(_, id)| id))
     }
@@ -273,7 +289,7 @@ mod tests {
         let mut index = disk();
         let work = index.folder(r"d:\work").unwrap();
 
-        let new = index.update(vec![(work, vec![file("my report.txt", 9), folder("report-3")])]);
+        let new = index.update(vec![(work, vec![file("my report.txt", 9), folder("report-3")])], &HashSet::new());
 
         assert_eq!(new.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), [r"d:\work\report-3"]);
         assert_eq!(found(&index, "report").len(), 3);
@@ -285,7 +301,7 @@ mod tests {
         let mut index = disk();
         let top = index.folder("D:").unwrap();
 
-        index.update(vec![(top, vec![file("Report.txt", 1)])]);
+        index.update(vec![(top, vec![file("Report.txt", 1)])], &HashSet::new());
 
         assert_eq!(found(&index, "report"), [r"D:\Report.txt"]);
         assert!(index.folder(r"D:\Work").is_none());
@@ -297,9 +313,9 @@ mod tests {
         let top = index.folder("D:").unwrap();
         let many: Vec<Item> = (0..20_000).map(|n| file(&format!("old-{n}"), 0)).collect();
         let left = vec![file("Report.txt", 1), folder("Work")];
-        index.update(vec![(top, left.iter().cloned().chain(many).collect())]);
+        index.update(vec![(top, left.iter().cloned().chain(many).collect())], &HashSet::new());
         let top = index.folder("D:").unwrap();
-        index.update(vec![(top, left)]);
+        index.update(vec![(top, left)], &HashSet::new());
 
         index.pack();
 

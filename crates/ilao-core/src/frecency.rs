@@ -25,7 +25,7 @@ pub(crate) struct Seen {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-struct DecayingScore {
+pub struct DecayingScore {
     score: f64,
     at: Timestamp,
 }
@@ -43,7 +43,11 @@ const QUERIES_KEPT: usize = 5;
 const SEARCHES_KEPT: usize = 50;
 
 impl DecayingScore {
-    fn score_at(&self, now: Timestamp) -> f64 {
+    pub fn picked(score_before: f64, now: Timestamp) -> Self {
+        Self { score: score_before + 1.0, at: now }
+    }
+
+    pub fn score_at(&self, now: Timestamp) -> f64 {
         let age = now.since(self.at);
         self.score * 0.5_f64.powf(age.as_secs_f64() / HALF_LIFE.as_secs_f64())
     }
@@ -51,9 +55,9 @@ impl DecayingScore {
 
 impl Frecency {
     pub(crate) fn pick(&mut self, id: &str, query: &str, now: Timestamp) {
-        let score = self.score(id, now) + 1.0;
+        let score = DecayingScore::picked(self.score(id, now), now);
         self.scores.retain(|_, p| p.score_at(now) >= FORGET_BELOW);
-        self.scores.insert(id.to_owned(), DecayingScore { score, at: now });
+        self.scores.insert(id.to_owned(), score);
         self.seen.retain(|id, _| self.scores.contains_key(id));
         self.queries.retain(|id, _| self.scores.contains_key(id));
         let query = normalized(query);

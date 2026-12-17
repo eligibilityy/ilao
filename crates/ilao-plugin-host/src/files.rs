@@ -12,8 +12,12 @@ pub struct FoundFile {
 
 impl FoundFile {
     pub fn name(&self) -> &str {
-        self.path.rsplit('\\').next().unwrap_or_default()
+        name_of(&self.path)
     }
+}
+
+pub fn name_of(path: &str) -> &str {
+    path.rsplit('\\').next().unwrap_or_default()
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

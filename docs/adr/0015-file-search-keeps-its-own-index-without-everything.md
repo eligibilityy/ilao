@@ -13,4 +13,6 @@ File Search used to need Everything, so a new user had to install another app fi
 
 - File Search doesn't cover the whole PC without Everything. The user can add folders in Settings.
 - Both sources share the skipped folders, the matching and the order, so results are alike with and without Everything.
+- Besides "settings changed" (ADR-0007), the core now tells a Plugin when it's turned on or off, because a disabled File Search must stop reading files. TypeScript Plugins aren't told, since none needs it yet.
+- Windows doesn't report changes reliably on USB and network drives, and watching one would keep it from being ejected. ilao reads those again when the user searches, at most once a minute.
 - Right after ilao starts, results can be incomplete, and Search Files says so.

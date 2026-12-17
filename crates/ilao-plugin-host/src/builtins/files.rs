@@ -42,9 +42,16 @@ pub struct FileSearchPlugin {
     in_root_search: bool,
 }
 
+#[derive(Clone)]
+struct Typed {
+    query: QueryId,
+    text: String,
+    at: Timestamp,
+}
+
 enum Ask {
-    View(QueryId, String, Timestamp),
-    Root(QueryId, String, Timestamp),
+    View(Typed),
+    Root(Typed),
     Closed,
     Opened(String, Timestamp),
     Scope(FileScope),
@@ -68,7 +75,7 @@ struct Searcher {
     deliver: Deliver,
     scope: FileScope,
     on: Option<bool>,
-    view: Option<(QueryId, String, Timestamp)>,
+    view: Option<Typed>,
     still_reading: bool,
 }
 
@@ -98,11 +105,11 @@ impl Searcher {
         let (mut view_asked, mut root) = (false, None);
         for ask in asks {
             match ask {
-                Ask::View(query, text, at) => {
-                    self.view = Some((query, text, at));
+                Ask::View(typed) => {
+                    self.view = Some(typed);
                     view_asked = true;
                 }
-                Ask::Root(query, text, at) => root = Some((query, text, at)),
+                Ask::Root(typed) => root = Some(typed),
                 Ask::Closed => {
                     self.view = None;
                     view_asked = false;
@@ -118,7 +125,7 @@ impl Searcher {
         if self.covers() != covered {
             self.index.cover(self.covers());
         }
-        if let Some((query, text, at)) = root {
+        if let Some(Typed { query, text, at }) = root {
             let found = self.search(&text, ROOT_SEARCH_LIMIT, at);
             let last = |file| ResultSpec { ranking: Ranking::Last, ..file_result(file) };
             let results = found.files.into_iter().map(last).collect();
@@ -157,7 +164,7 @@ impl Searcher {
     }
 
     fn show_view(&mut self) {
-        let Some((query, text, at)) = self.view.clone() else { return };
+        let Some(Typed { query, text, at }) = self.view.clone() else { return };
         let list = if Words::typed(&text).is_none() { self.recent() } else { self.found(&text, at) };
         (self.deliver)(Input::ViewResults { plugin: ID.into(), query, list });
     }
@@ -177,7 +184,7 @@ impl Searcher {
         let opened = self.index.look_up(&self.opened.newest_first(OPENED_LIMIT));
         let Found { mut files, still_reading } = self.index.recently_changed(LIMIT);
         self.still_reading = still_reading;
-        files.retain(|file| !opened.contains(file));
+        files.retain(|file| !opened.iter().any(|shown| shown.path == file.path));
         let mut results = titled("Opened", opened);
         results.extend(titled(if still_reading { SO_FAR } else { "Recently Changed" }, files));
         results.truncate(LIMIT);
@@ -255,12 +262,12 @@ impl Plugin for FileSearchPlugin {
         if !self.in_root_search || text.chars().count() < ROOT_SEARCH_FROM {
             return RootSearchAnswer::Now(vec![]);
         }
-        let _ = self.asks.send(Ask::Root(query.id, text.into(), query.at));
+        let _ = self.asks.send(Ask::Root(Typed { query: query.id, text: text.into(), at: query.at }));
         RootSearchAnswer::Later
     }
 
     fn view_results(&mut self, query: &ViewQuery) -> ViewAnswer {
-        let _ = self.asks.send(Ask::View(query.id, query.text.clone(), query.at));
+        let _ = self.asks.send(Ask::View(Typed { query: query.id, text: query.text.clone(), at: query.at }));
         ViewAnswer::Later
     }
 

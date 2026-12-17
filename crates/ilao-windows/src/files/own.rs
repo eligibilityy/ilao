@@ -1,18 +1,19 @@
 use std::{
     collections::HashSet,
+    path::Path,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
         mpsc::{Receiver, Sender, channel},
     },
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime},
 };
 
 use ilao_plugin_host::{FileScope, Found, Words};
 
 use super::{
     index::Index,
-    reading::{Covered, items_in, read},
+    reading::{Covered, items_in, read, seconds},
     watching::{Heard, Watch},
 };
 
@@ -29,48 +30,65 @@ pub struct Place {
 #[derive(Default)]
 struct Shared {
     index: Mutex<Index>,
-    changed: Mutex<HashSet<String>>,
+    changes: Mutex<Changes>,
     read_once: AtomicBool,
     stop: AtomicBool,
 }
 
-enum Note {
+#[derive(Default)]
+struct Changes {
+    folders: HashSet<String>,
+    arrived: HashSet<String>,
+}
+
+enum Wake {
     Changed,
     Missed(String),
+    Unwatched(String),
     Searched,
     Stop,
 }
 
 pub struct OwnIndex {
     shared: Arc<Shared>,
-    notes: Sender<Note>,
+    covered: Arc<Covered>,
+    wakes: Sender<Wake>,
 }
 
 impl OwnIndex {
     pub fn start(places: Vec<Place>, scope: FileScope) -> Self {
-        let (notes, inbox) = channel();
+        let (wakes, inbox) = channel();
         let shared = Arc::new(Shared::default());
         let covered = Arc::new(Covered { tops: places.iter().map(|place| place.path.clone()).collect(), scope });
-        let keeper =
-            Keeper { shared: shared.clone(), covered, places, notes: notes.clone(), last_read: Instant::now() };
+        let keeper = Keeper {
+            shared: shared.clone(),
+            covered: covered.clone(),
+            places,
+            wakes: wakes.clone(),
+            last_read: Instant::now(),
+        };
         std::thread::Builder::new()
             .name("keeping files".into())
             .spawn(move || keeper.keep(&inbox))
             .expect("the thread that keeps files starts");
-        Self { shared, notes }
+        Self { shared, covered, wakes }
     }
 
     pub fn search(&self, words: &Words, limit: usize) -> Found {
-        let _ = self.notes.send(Note::Searched);
+        let _ = self.wakes.send(Wake::Searched);
         let still_reading = self.still_reading();
-        Found { files: self.shared.index.lock().unwrap().search(words, limit), still_reading }
+        let mut files = self.shared.index.lock().unwrap().search(words, limit);
+        files.retain(|file| !self.covered.is_top(&file.path) || Path::new(&file.path).exists());
+        Found { files, still_reading }
     }
 
     pub fn recently_changed(&self, limit: usize) -> Found {
-        let _ = self.notes.send(Note::Searched);
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(u32::MAX, |since| since.as_secs() as u32);
+        let _ = self.wakes.send(Wake::Searched);
         let still_reading = self.still_reading();
-        Found { files: self.shared.index.lock().unwrap().recently_changed(limit, now), still_reading }
+        Found {
+            files: self.shared.index.lock().unwrap().recently_changed(limit, seconds(SystemTime::now())),
+            still_reading,
+        }
     }
 
     fn still_reading(&self) -> bool {
@@ -81,7 +99,7 @@ impl OwnIndex {
 impl Drop for OwnIndex {
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::Release);
-        let _ = self.notes.send(Note::Stop);
+        let _ = self.wakes.send(Wake::Stop);
     }
 }
 
@@ -89,12 +107,12 @@ struct Keeper {
     shared: Arc<Shared>,
     covered: Arc<Covered>,
     places: Vec<Place>,
-    notes: Sender<Note>,
+    wakes: Sender<Wake>,
     last_read: Instant,
 }
 
 impl Keeper {
-    fn keep(mut self, inbox: &Receiver<Note>) {
+    fn keep(mut self, inbox: &Receiver<Wake>) {
         let watched: Vec<String> = self.watched().map(String::from).collect();
         let mut watches = vec![];
         for top in watched {
@@ -102,8 +120,7 @@ impl Keeper {
                 Ok(watch) => watches.push(watch),
                 Err(e) => {
                     log::warn!("could not watch {top}, so it's read again now and then: {e}");
-                    let inside = |place: &&mut Place| ilao_plugin_host::is_inside(&place.path, &top);
-                    self.places.iter_mut().filter(inside).for_each(|place| place.watched = false);
+                    self.stop_relying_on_notices(&top);
                 }
             }
         }
@@ -115,18 +132,27 @@ impl Keeper {
         self.shared.index.lock().unwrap().pack();
         self.shared.read_once.store(true, Ordering::Release);
         self.last_read = Instant::now();
-        while let Ok(note) = inbox.recv() {
+        while let Ok(wake) = inbox.recv() {
             if self.shared.stop.load(Ordering::Acquire) {
                 return;
             }
-            match note {
-                Note::Changed => {
+            match wake {
+                Wake::Changed => {
                     std::thread::sleep(GATHER_FOR);
-                    let changed = std::mem::take(&mut *self.shared.changed.lock().unwrap());
-                    self.read_again(changed.into_iter().collect());
+                    let changes = std::mem::take(&mut *self.shared.changes.lock().unwrap());
+                    self.read_again(changes.folders.into_iter().collect(), &changes.arrived);
                 }
-                Note::Missed(top) => self.read_everything_in(&top),
-                Note::Searched if self.last_read.elapsed() >= READ_UNWATCHED_AFTER => {
+                Wake::Missed(top) => self.read_everything_in(&top),
+                Wake::Unwatched(top) => {
+                    self.stop_relying_on_notices(&top);
+                    self.read_everything_in(&top);
+                }
+                Wake::Searched if self.last_read.elapsed() >= READ_UNWATCHED_AFTER => {
+                    let gone: Vec<String> =
+                        self.watched().filter(|top| !Path::new(top).exists()).map(String::from).collect();
+                    for top in gone {
+                        self.stop_relying_on_notices(&top);
+                    }
                     let unwatched: Vec<String> =
                         self.places.iter().filter(|place| !place.watched).map(|place| place.path.clone()).collect();
                     for top in unwatched {
@@ -134,10 +160,15 @@ impl Keeper {
                     }
                     self.last_read = Instant::now();
                 }
-                Note::Searched => {}
-                Note::Stop => return,
+                Wake::Searched => {}
+                Wake::Stop => return,
             }
         }
+    }
+
+    fn stop_relying_on_notices(&mut self, top: &str) {
+        let inside = |place: &&mut Place| ilao_plugin_host::is_inside(&place.path, top);
+        self.places.iter_mut().filter(inside).for_each(|place| place.watched = false);
     }
 
     fn watched(&self) -> impl Iterator<Item = &str> {
@@ -150,29 +181,38 @@ impl Keeper {
     }
 
     fn watch(&self, top: &str) -> std::io::Result<Watch> {
-        let (shared, covered, notes, watched) =
-            (self.shared.clone(), self.covered.clone(), self.notes.clone(), top.to_string());
-        let heard = move |heard: Heard| match heard {
+        let (shared, covered, wakes, watched) =
+            (self.shared.clone(), self.covered.clone(), self.wakes.clone(), top.to_string());
+        let on_heard = move |heard: Heard| match heard {
             Heard::Missed => {
-                let _ = notes.send(Note::Missed(watched.clone()));
+                let _ = wakes.send(Wake::Missed(watched.clone()));
             }
-            Heard::Changed(path) => {
+            Heard::Ended => {
+                let _ = wakes.send(Wake::Unwatched(watched.clone()));
+            }
+            Heard::Changed(path) | Heard::Arrived(path) => {
                 let Some((folder, _)) = path.rsplit_once('\\') else { return };
                 if covered.scope.skips(path) || covered.top_of(folder).is_none() {
                     return;
                 }
-                let mut changed = shared.changed.lock().unwrap();
-                let first = changed.is_empty();
-                changed.insert(folder.to_string());
+                let mut changes = shared.changes.lock().unwrap();
+                let first = changes.folders.is_empty();
+                changes.folders.insert(folder.to_string());
+                if covered.is_top(path) {
+                    changes.folders.insert(path.to_string());
+                }
+                if matches!(heard, Heard::Arrived(_)) {
+                    changes.arrived.insert(path.to_string());
+                }
                 if first {
-                    let _ = notes.send(Note::Changed);
+                    let _ = wakes.send(Wake::Changed);
                 }
             }
         };
-        Watch::over(top, heard)
+        Watch::over(top, on_heard)
     }
 
-    fn read_again(&self, mut folders: Vec<String>) {
+    fn read_again(&self, mut folders: Vec<String>, arrived: &HashSet<String>) {
         folders.sort_by_key(String::len);
         for some in folders.chunks(FOLDERS_AT_ONCE) {
             if self.shared.stop.load(Ordering::Acquire) {
@@ -183,7 +223,7 @@ impl Keeper {
             for path in known {
                 match items_in(path, &self.covered) {
                     Some(items) => read_now.push((path, items)),
-                    None if self.covered.tops.contains(path) => read_now.push((path, vec![])),
+                    None if self.covered.is_top(path) => read_now.push((path, vec![])),
                     None => {}
                 }
             }
@@ -191,7 +231,7 @@ impl Keeper {
                 let mut index = self.shared.index.lock().unwrap();
                 let still_known: Vec<_> =
                     read_now.into_iter().filter_map(|(path, items)| Some((index.folder(path)?, items))).collect();
-                index.update(still_known)
+                index.update(still_known, arrived)
             };
             read(new, &self.shared.index, &self.covered, &self.shared.stop);
         }
@@ -200,7 +240,8 @@ impl Keeper {
 
     fn read_everything_in(&self, top: &str) {
         let folders = self.shared.index.lock().unwrap().folder_paths();
-        self.read_again(folders.into_iter().filter(|path| ilao_plugin_host::is_inside(path, top)).collect());
+        let inside = folders.into_iter().filter(|path| ilao_plugin_host::is_inside(path, top)).collect();
+        self.read_again(inside, &HashSet::new());
     }
 }
 
@@ -327,6 +368,35 @@ mod tests {
         soon(&index, "report-1", &["report-1.txt", "report-1.txt"]);
         fs::rename(disk.at("theirs"), elsewhere.at("work")).unwrap();
         soon(&index, "report-1", &["report-1.txt"]);
+    }
+
+    #[test]
+    fn a_folder_swapped_for_another_shows_the_new_contents() {
+        let disk = Disk::new("swaps");
+        disk.save(r"next\report-next.txt");
+        let index = disk.index();
+
+        fs::rename(disk.at("work"), disk.at("old")).unwrap();
+        fs::rename(disk.at("next"), disk.at("work")).unwrap();
+        fs::remove_dir_all(disk.at("old")).unwrap();
+
+        soon(&index, "report", &["report-next.txt", "report.txt"]);
+        let moved = index.search(&Words::typed("report-next").unwrap(), 1).files.remove(0);
+        assert_eq!(moved.path, disk.at(r"work\report-next.txt").display().to_string());
+    }
+
+    #[test]
+    fn an_added_folder_inside_a_skipped_one_goes_and_comes_back() {
+        let disk = Disk::new("added-moves");
+        let index = disk.index_with(&format!(r"{}\node_modules", disk.top()), "");
+        soon(&index, "junk", &["report-junk.txt"]);
+
+        fs::rename(disk.at("node_modules"), disk.at("target")).unwrap();
+        soon(&index, "junk", &[]);
+        assert_eq!(names(&index, "node_modules"), Vec::<String>::new());
+
+        fs::rename(disk.at("target"), disk.at("node_modules")).unwrap();
+        soon(&index, "junk", &["report-junk.txt"]);
     }
 
     #[test]
