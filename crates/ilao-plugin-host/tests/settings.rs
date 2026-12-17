@@ -279,7 +279,7 @@ fn a_plugins_page_has_its_own_switch_then_its_commands_with_keyword_hotkey_and_s
     );
     let notes = settings(&launcher).notes;
     assert_eq!(notes[0].label, "Permissions");
-    assert_eq!(notes[0].text, "Read the clipboard, Copy to the clipboard, Paste into apps");
+    assert_eq!(notes[0].text, "Read the clipboard, Copy to the clipboard, Paste into apps, Open files and links");
 }
 
 #[test]

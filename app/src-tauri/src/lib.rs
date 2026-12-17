@@ -751,8 +751,8 @@ pub fn run() {
                 plugins_folder,
             });
             let watcher_app = app.handle().clone();
-            clipboard_watcher::watch(move |copied| {
-                dispatch_on_main_thread(&watcher_app, Input::ClipboardChanged { copied, excluded: false });
+            clipboard_watcher::watch(move |copied, from| {
+                dispatch_on_main_thread(&watcher_app, Input::ClipboardChanged { copied, from, excluded: false });
             });
             let woken = app.handle().clone();
             power::on_wake(move || {

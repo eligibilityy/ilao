@@ -492,7 +492,7 @@ const item = (
 
 ### Detail pane
 
-Sometimes a title isn't enough to tell Items apart. Turn on `isShowingDetail` and give each Item a `List.Item.Detail`, and ilao shows it next to the list. It takes the same `markdown` and `metadata` as a [`Detail`](#details). There's less room for the list this way, so subtitles and Accessories are hidden.
+Sometimes a title isn't enough to tell Items apart. Turn on `isShowingDetail` and give each Item a `List.Item.Detail`, and ilao shows it next to the list. It takes the same `markdown` and `metadata` as a [`Detail`](#details). An entry of the `metadata` can have an `icon`, shown before its text. There's less room for the list this way, so subtitles and Accessories are hidden.
 
 ```tsx
 function Snippets() {

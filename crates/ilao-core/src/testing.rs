@@ -1,8 +1,8 @@
 use std::{sync::mpsc::Receiver, time::Duration};
 
 use crate::{
-    Appearance, Color, Copied, Effect, Frecency, Input, Key, Launcher, Password, Passwords, Reload, ScreenModel,
-    Settings, Shortcut, Target, Timer, Timestamp,
+    Appearance, Color, Copied, CopiedFrom, Effect, Frecency, Input, Key, Launcher, Password, Passwords, Reload,
+    ScreenModel, Settings, Shortcut, Target, Timer, Timestamp,
     protocol::{FieldValue, Plugin, QueryId, Request, ResultSpec, RunId},
 };
 
@@ -106,11 +106,16 @@ impl Harness {
     }
 
     pub fn copied(&mut self, copied: Copied) {
-        self.send(Input::ClipboardChanged { copied, excluded: false });
+        self.send(Input::ClipboardChanged { copied, from: None, excluded: false });
     }
 
     pub fn copied_excluded(&mut self, copied: Copied) {
-        self.send(Input::ClipboardChanged { copied, excluded: true });
+        self.send(Input::ClipboardChanged { copied, from: None, excluded: true });
+    }
+
+    pub fn copied_from(&mut self, app: &str, copied: Copied) {
+        let from = CopiedFrom { app: app.into(), exe: format!(r"C:\Apps\{app}.exe") };
+        self.send(Input::ClipboardChanged { copied, from: Some(from), excluded: false });
     }
 
     pub fn reading(&self) -> Option<u32> {

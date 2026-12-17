@@ -32,7 +32,7 @@ pub trait Plugin: Send {
 
     fn close_view(&mut self, _still_open: usize) {}
 
-    fn clipboard_changed(&mut self, _copied: &Copied, _at: Timestamp) {}
+    fn clipboard_changed(&mut self, _copied: &Copied, _from: Option<&CopiedFrom>, _at: Timestamp) {}
 
     fn settings_changed(&mut self, _values: &SettingValues) {}
 
@@ -54,6 +54,12 @@ pub enum Copied {
     Text { text: String },
     Image { png: Vec<u8>, width: u32, height: u32 },
     Files { paths: Vec<String> },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CopiedFrom {
+    pub app: String,
+    pub exe: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

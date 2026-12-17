@@ -3,6 +3,7 @@ import { Marked, type Tokens } from "marked";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import type { Detail } from "./bindings/Detail";
 import type { Input } from "./bindings/Input";
+import { IconView } from "./IconView";
 import { keyInput } from "./keys";
 
 function escape(text: string): string {
@@ -136,7 +137,10 @@ function DetailContent({ detail, send }: { detail: Detail | null; send: Send }) 
           {detail.metadata.map((entry, i) => (
             <div key={i} className="metadata-entry">
               <dt>{entry.label}</dt>
-              <dd>{entry.text}</dd>
+              <dd>
+                {entry.icon && <IconView icon={entry.icon} onlyIfFound />}
+                {entry.text}
+              </dd>
             </div>
           ))}
         </dl>

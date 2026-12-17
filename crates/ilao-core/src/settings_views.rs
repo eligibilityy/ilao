@@ -448,10 +448,10 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
     let mut notes = vec![];
     if !manifest.permissions.is_empty() {
         let permissions: Vec<&str> = manifest.permissions.iter().map(|p| permission_title(*p)).collect();
-        notes.push(MetadataEntry { label: "Permissions".into(), text: permissions.join(", ") });
+        notes.push(MetadataEntry::new("Permissions", &permissions.join(", ")));
     }
     if manifest.root_search {
-        notes.push(MetadataEntry { label: "Root Search".into(), text: "Adds Results".into() });
+        notes.push(MetadataEntry::new("Root Search", "Adds Results"));
     }
     Category {
         id: category_id,

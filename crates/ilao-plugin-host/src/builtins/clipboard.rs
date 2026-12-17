@@ -6,14 +6,17 @@ use std::{
 };
 
 use ilao_core::{
-    ClipboardContent, Copied, Detail, Icon, Input, Layout, MetadataEntry, Shortcut, Symbol, Timestamp,
+    ClipboardContent, Color, Copied, CopiedFrom, Detail, Icon, Input, Layout, MetadataEntry, Shortcut, Symbol,
+    Timestamp,
     protocol::{
-        ActionRun, ActionSpec, Answer, CommandRun, CommandSpec, Confirmation, Manifest, Permission, Plugin, Request,
-        ResultSpec, SettingKind, SettingSpec, SettingValue, SettingValues, ViewAnswer, ViewQuery, ViewSpec,
+        ActionRun, ActionSpec, Answer, CommandRun, CommandSpec, Confirmation, DropdownItemSpec, DropdownSpec, Manifest,
+        Permission, Plugin, Request, ResultSpec, SettingKind, SettingSpec, SettingValue, SettingValues, ViewAnswer,
+        ViewQuery, ViewSpec,
     },
 };
 use serde::{Deserialize, Serialize};
 
+use super::colors::{Format, written_color};
 use crate::{storage::Store, typescript::Deliver};
 
 pub const ID: &str = "clipboard-history";
@@ -26,10 +29,16 @@ const COPY: &str = "copy";
 const DELETE: &str = "delete";
 const NOTHING_KEPT: &str = "nothing-kept";
 const CLEAR: &str = "clear";
+const OPEN: &str = "open";
+const REVEAL: &str = "reveal";
+const COPY_AS: &str = "copy-as-";
+const ALL_TYPES: &str = "all";
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const DEFAULT_RETENTION_DAYS: f64 = 30.0;
 const MOST_RETENTION_DAYS: f64 = 3650.0;
 const LONGEST_TITLE: usize = 200;
+const LONGEST_LINK: usize = 4096;
+const LONGEST_EMAIL: usize = 254;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -44,8 +53,95 @@ enum Stored {
 struct Entry {
     id: u64,
     copied_at: Timestamp,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    from: Option<CopiedFrom>,
     #[serde(flatten)]
     stored: Stored,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Kind {
+    Text,
+    Link { address: String },
+    Email { address: String },
+    Color(Color),
+    Image,
+    Files,
+}
+
+const TYPES: [(&str, &str); 6] = [
+    ("text", "Text"),
+    ("link", "Links"),
+    ("email", "Emails"),
+    ("color", "Colors"),
+    ("image", "Images"),
+    ("files", "Files"),
+];
+
+impl Kind {
+    fn of(stored: &Stored) -> Self {
+        let text = match stored {
+            Stored::Text { text } => text.trim(),
+            Stored::Image { .. } => return Kind::Image,
+            Stored::Files { .. } => return Kind::Files,
+        };
+        if let Some(address) = link(text) {
+            Kind::Link { address }
+        } else if let Some(address) = email(text) {
+            Kind::Email { address }
+        } else {
+            written_color(text).map_or(Kind::Text, Kind::Color)
+        }
+    }
+
+    fn id(&self) -> &'static str {
+        match self {
+            Kind::Text => "text",
+            Kind::Link { .. } => "link",
+            Kind::Email { .. } => "email",
+            Kind::Color(_) => "color",
+            Kind::Image => "image",
+            Kind::Files => "files",
+        }
+    }
+}
+
+fn link(text: &str) -> Option<String> {
+    if text.len() > LONGEST_LINK || text.contains(char::is_whitespace) {
+        return None;
+    }
+    let lower = text.to_ascii_lowercase();
+    if lower.starts_with("www.") {
+        return (!site_of(text).is_empty() && site_of(text).contains('.')).then(|| format!("https://{text}"));
+    }
+    let is_web = lower.starts_with("https://") || lower.starts_with("http://");
+    (is_web && !site_of(text).is_empty()).then(|| text.to_string())
+}
+
+fn site_of(address: &str) -> &str {
+    let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = host.rsplit('@').next().unwrap_or_default();
+    host.get(..4).filter(|www| www.eq_ignore_ascii_case("www.")).map_or(host, |www| &host[www.len()..])
+}
+
+fn email(text: &str) -> Option<String> {
+    let address = text.get(..7).filter(|s| s.eq_ignore_ascii_case("mailto:")).map_or(text, |s| &text[s.len()..]);
+    let (name, domain) = address.split_once('@')?;
+    let in_name = |c: char| c.is_ascii_alphanumeric() || "._%+-'".contains(c);
+    let labels: Vec<&str> = domain.split('.').collect();
+    let in_label = |c: char| c.is_ascii_alphanumeric() || c == '-';
+    let ending = labels.last()?;
+    let like_a_2x_image = matches!(labels[0], "1x" | "2x" | "3x" | "4x");
+    let fits = address.len() <= LONGEST_EMAIL
+        && !name.is_empty()
+        && name.chars().all(in_name)
+        && labels.len() > 1
+        && labels.iter().all(|label| !label.is_empty() && label.chars().all(in_label))
+        && ending.len() > 1
+        && ending.chars().all(|c| c.is_ascii_alphabetic())
+        && !like_a_2x_image;
+    fits.then(|| address.to_string())
 }
 
 pub struct ClipboardHistoryPlugin {
@@ -57,6 +153,7 @@ pub struct ClipboardHistoryPlugin {
     paused: bool,
     deliver: Deliver,
     open_view: Option<ViewQuery>,
+    shown_type: Option<String>,
 }
 
 const RETENTION_DAYS: &str = "retentionDays";
@@ -97,7 +194,8 @@ impl ClipboardHistoryPlugin {
         let entries: Vec<Entry> = store.get(KEY).and_then(|json| serde_json::from_str(&json).ok()).unwrap_or_default();
         let next_id = entries.iter().map(|e| e.id + 1).max().unwrap_or(0);
         let paused = store.get(PAUSED_KEY).is_some_and(|json| json == "true");
-        let mut plugin = Self { entries, next_id, store, folder, retention, paused, deliver, open_view: None };
+        let mut plugin =
+            Self { entries, next_id, store, folder, retention, paused, deliver, open_view: None, shown_type: None };
         let images = plugin.image_path("");
         plugin.entries.retain(|e| match &e.stored {
             Stored::Image { file, .. } => images.join(file).exists(),
@@ -152,18 +250,37 @@ impl ClipboardHistoryPlugin {
                 true => ("Clipboard History is paused", "Run Resume Clipboard History to keep what you copy"),
                 false => ("Nothing copied yet", "What you copy shows up here"),
             };
-            return ViewSpec::searched(vec![ResultSpec {
-                subtitle: subtitle.into(),
-                ..ResultSpec::new(NOTHING_KEPT, title)
-            }]);
+            let nothing = ResultSpec { subtitle: subtitle.into(), ..ResultSpec::new(NOTHING_KEPT, title) };
+            return ViewSpec { dropdown: Some(self.types()), ..ViewSpec::searched(vec![nothing]) };
         }
         let results = self
             .entries
             .iter()
-            .filter(|e| words.is_empty() || matches(&e.stored, &words))
-            .map(|e| self.result(e))
+            .filter(|e| words.is_empty() || matches(e, &words))
+            .map(|e| (e, Kind::of(&e.stored)))
+            .filter(|(_, kind)| self.shown_type.as_deref().is_none_or(|shown| shown == kind.id()))
+            .map(|(e, kind)| self.result(e, &kind))
             .collect();
-        ViewSpec { results, layout: Layout::List { detail_pane: true }, ..ViewSpec::default() }
+        let shown = TYPES.iter().find(|(id, _)| Some(*id) == self.shown_type.as_deref());
+        let empty = shown
+            .filter(|_| words.is_empty())
+            .map(|(_, title)| ResultSpec::new(NOTHING_KEPT, &format!("No {} copied", title.to_lowercase())));
+        ViewSpec {
+            results,
+            layout: Layout::List { detail_pane: true },
+            dropdown: Some(self.types()),
+            empty,
+            ..ViewSpec::default()
+        }
+    }
+
+    fn types(&self) -> DropdownSpec {
+        let item =
+            |(value, title): (&str, &str)| DropdownItemSpec { value: value.into(), title: title.into(), section: None };
+        DropdownSpec {
+            items: std::iter::once((ALL_TYPES, "All Types")).chain(TYPES).map(item).collect(),
+            value: self.shown_type.clone().unwrap_or_else(|| ALL_TYPES.into()),
+        }
     }
 
     fn refresh_open_view(&self) {
@@ -180,16 +297,46 @@ impl ClipboardHistoryPlugin {
         }
     }
 
-    fn result(&self, entry: &Entry) -> ResultSpec {
-        let (title, icon, detail) = match &entry.stored {
-            Stored::Text { text } => (
-                title_of(text),
-                Icon::symbol(Symbol::Text),
-                Detail {
-                    markdown: as_code(text),
-                    metadata: vec![meta("Type", "Text"), meta("Characters", &text.chars().count().to_string())],
-                },
-            ),
+    fn type_request(&self, entry: &Entry, action: &str) -> Option<Request> {
+        let kind = Kind::of(&entry.stored);
+        if let (Kind::Color(color), Some(format)) = (&kind, action.strip_prefix(COPY_AS)) {
+            return Some(Request::CopyToClipboard { text: Format::from_id(format)?.write(color) });
+        }
+        let first = match &entry.stored {
+            Stored::Files { paths } => paths.first().cloned(),
+            Stored::Image { file, .. } => Some(self.image_path(file).display().to_string()),
+            Stored::Text { .. } => None,
+        };
+        match (action, kind) {
+            (OPEN, Kind::Link { address }) => Some(Request::Open { target: address }),
+            (OPEN, Kind::Email { address }) => Some(Request::Open { target: format!("mailto:{address}") }),
+            (OPEN, _) => Some(Request::Open { target: first? }),
+            (REVEAL, _) => Some(Request::ShowInExplorer { path: first? }),
+            _ => None,
+        }
+    }
+
+    fn result(&self, entry: &Entry, kind: &Kind) -> ResultSpec {
+        let (title, icon, mut detail) = match &entry.stored {
+            Stored::Text { text } => {
+                let (icon, metadata) = match kind {
+                    Kind::Link { address } => {
+                        (Icon::symbol(Symbol::Link), vec![meta("Type", "Link"), meta("Site", site_of(address))])
+                    }
+                    Kind::Email { .. } => (Icon::symbol(Symbol::Mail), vec![meta("Type", "Email")]),
+                    Kind::Color(color) => {
+                        let icon = Icon::Color { color: color.clone() };
+                        let mut metadata = vec![MetadataEntry { icon: Some(icon.clone()), ..meta("Type", "Color") }];
+                        metadata.extend(Format::ALL.map(|f| meta(&f.id().to_uppercase(), &f.write(color))));
+                        (icon, metadata)
+                    }
+                    _ => {
+                        let characters = text.chars().count().to_string();
+                        (Icon::symbol(Symbol::Text), vec![meta("Type", "Text"), meta("Characters", &characters)])
+                    }
+                };
+                (title_of(text), icon, Detail { markdown: as_code(text), metadata })
+            }
             Stored::Image { file, width, height } => {
                 let file = self.image_path(file);
                 let path = file.display().to_string();
@@ -213,28 +360,31 @@ impl ClipboardHistoryPlugin {
                 },
             ),
         };
-        ResultSpec {
-            icon: Some(icon),
-            actions: vec![
-                ActionSpec::new(PASTE, "Paste").with_icon(Symbol::ClipboardPaste),
-                ActionSpec::new(COPY, "Copy to Clipboard").with_icon(Symbol::Copy),
-                ActionSpec::new(DELETE, "Delete from History")
-                    .with_icon(Symbol::Trash)
-                    .with_shortcut(Shortcut::ctrl_shift("X"))
-                    .in_group(1)
-                    .destructive(),
-                ActionSpec {
-                    confirm: Some(Confirmation {
-                        title: "Clear Clipboard History?".into(),
-                        message: Some("Everything you've copied is removed from the history.".into()),
-                        confirm_title: "Clear".into(),
-                    }),
-                    ..ActionSpec::new(CLEAR, "Clear History").with_icon(Symbol::ListX).in_group(1).destructive()
-                },
-            ],
-            detail: Some(detail),
-            ..ResultSpec::new(&entry.id.to_string(), &title)
+        if let Some(from) = &entry.from {
+            let icon = Some(Icon::File { path: from.exe.clone() });
+            detail.metadata.insert(0, MetadataEntry { icon, ..meta("Source", &from.app) });
         }
+        let mut actions = vec![
+            ActionSpec::new(PASTE, "Paste").with_icon(Symbol::ClipboardPaste),
+            ActionSpec::new(COPY, "Copy to Clipboard").with_icon(Symbol::Copy),
+        ];
+        actions.extend(type_actions(&entry.stored, kind).into_iter().map(|action| action.in_group(1)));
+        actions.extend([
+            ActionSpec::new(DELETE, "Delete from History")
+                .with_icon(Symbol::Trash)
+                .with_shortcut(Shortcut::ctrl_shift("X"))
+                .in_group(2)
+                .destructive(),
+            ActionSpec {
+                confirm: Some(Confirmation {
+                    title: "Clear Clipboard History?".into(),
+                    message: Some("Everything you've copied is removed from the history.".into()),
+                    confirm_title: "Clear".into(),
+                }),
+                ..ActionSpec::new(CLEAR, "Clear History").with_icon(Symbol::ListX).in_group(2).destructive()
+            },
+        ]);
+        ResultSpec { icon: Some(icon), actions, detail: Some(detail), ..ResultSpec::new(&entry.id.to_string(), &title) }
     }
 }
 
@@ -253,7 +403,12 @@ impl Plugin for ClipboardHistoryPlugin {
                 )
                 .described("Stops or starts keeping what you copy."),
             ],
-            permissions: vec![Permission::ClipboardRead, Permission::ClipboardWrite, Permission::Paste],
+            permissions: vec![
+                Permission::ClipboardRead,
+                Permission::ClipboardWrite,
+                Permission::Paste,
+                Permission::Open,
+            ],
             settings: vec![SettingSpec {
                 id: RETENTION_DAYS.into(),
                 title: "Keep Copies For (Days)".into(),
@@ -278,7 +433,7 @@ impl Plugin for ClipboardHistoryPlugin {
         Answer::Now(vec![])
     }
 
-    fn clipboard_changed(&mut self, copied: &Copied, at: Timestamp) {
+    fn clipboard_changed(&mut self, copied: &Copied, from: Option<&CopiedFrom>, at: Timestamp) {
         self.forget_older_than_retention(at);
         if self.paused {
             return;
@@ -288,6 +443,7 @@ impl Plugin for ClipboardHistoryPlugin {
         {
             let mut entry = self.entries.remove(index);
             entry.copied_at = at;
+            entry.from = from.cloned().or(entry.from);
             self.entries.insert(0, entry);
             self.save();
             self.refresh_open_view();
@@ -310,8 +466,9 @@ impl Plugin for ClipboardHistoryPlugin {
             }
         };
         self.next_id += 1;
-        self.entries.retain(|e| e.stored != stored);
-        self.entries.insert(0, Entry { id, copied_at: at, stored });
+        let before = self.entries.iter().position(|e| e.stored == stored).map(|at| self.entries.remove(at));
+        let from = from.cloned().or_else(|| before.and_then(|e| e.from));
+        self.entries.insert(0, Entry { id, copied_at: at, from, stored });
         self.save();
         self.refresh_open_view();
     }
@@ -328,13 +485,24 @@ impl Plugin for ClipboardHistoryPlugin {
         ViewAnswer::Now(self.view(&query.text))
     }
 
+    fn dropdown_changed(&mut self, value: &str) {
+        self.shown_type = (value != ALL_TYPES).then(|| value.to_string());
+        self.refresh_open_view();
+    }
+
     fn close_view(&mut self, _still_open: usize) {
         self.open_view = None;
+        self.shown_type = None;
     }
 
     fn run_action(&mut self, run: &ActionRun) -> Answer {
         let selected = self.entries.iter().find(|e| e.id.to_string() == run.result_id);
         let content = selected.map(|e| self.content(&e.stored));
+        if let Some(entry) = selected
+            && let Some(request) = self.type_request(entry, &run.action_id)
+        {
+            return Answer::Now(vec![request]);
+        }
         Answer::Now(match (run.action_id.as_str(), content) {
             (PASTE, Some(content)) => vec![Request::PasteContent { content }],
             (COPY, Some(content)) => vec![Request::CopyContent { content }],
@@ -353,13 +521,38 @@ impl Plugin for ClipboardHistoryPlugin {
     }
 }
 
-fn matches(stored: &Stored, words: &[String]) -> bool {
-    let haystack = match stored {
+fn type_actions(stored: &Stored, kind: &Kind) -> Vec<ActionSpec> {
+    let open =
+        |title: &str, symbol: Symbol| ActionSpec::new(OPEN, title).with_icon(symbol).with_shortcut(Shortcut::ctrl("O"));
+    match (kind, stored) {
+        (Kind::Link { .. }, _) => vec![open("Open in Browser", Symbol::Globe)],
+        (Kind::Email { .. }, _) => vec![open("Write Email", Symbol::Mail)],
+        (Kind::Color(color), Stored::Text { text }) => {
+            let others = Format::ALL.into_iter().filter(|f| !f.write(color).eq_ignore_ascii_case(text.trim()));
+            let copy_as = |f: Format| {
+                ActionSpec::new(&format!("{COPY_AS}{}", f.id()), &format!("Copy as {}", f.id().to_uppercase()))
+                    .with_icon(Symbol::Copy)
+            };
+            others.map(copy_as).collect()
+        }
+        (Kind::Image, _) => vec![open("Open", Symbol::ExternalLink)],
+        (_, Stored::Files { paths }) => {
+            let alone = (paths.len() == 1).then(|| open("Open", Symbol::ExternalLink));
+            let reveal = ActionSpec::new(REVEAL, "Reveal in Explorer").with_icon(Symbol::Folder);
+            alone.into_iter().chain([reveal]).collect()
+        }
+        _ => vec![],
+    }
+}
+
+fn matches(entry: &Entry, words: &[String]) -> bool {
+    let content = match &entry.stored {
         Stored::Text { text } => text.to_lowercase(),
         Stored::Files { paths } => paths.join("\n").to_lowercase(),
-        Stored::Image { .. } => return false,
+        Stored::Image { .. } => String::new(),
     };
-    words.iter().all(|w| haystack.contains(w.as_str()))
+    let app = entry.from.as_ref().map(|from| from.app.to_lowercase()).unwrap_or_default();
+    words.iter().all(|w| content.contains(w.as_str()) || app.contains(w.as_str()))
 }
 
 fn title_of(text: &str) -> String {
@@ -392,5 +585,5 @@ pub(super) fn file_size(bytes: u64) -> String {
 }
 
 pub(super) fn meta(label: &str, text: &str) -> MetadataEntry {
-    MetadataEntry { label: label.into(), text: text.into() }
+    MetadataEntry::new(label, text)
 }

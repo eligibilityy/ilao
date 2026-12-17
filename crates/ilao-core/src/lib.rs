@@ -42,8 +42,8 @@ use protocol::{
     ViewSpec,
 };
 pub use protocol::{
-    ActionStyle, AppFolder, ClipboardContent, Confirmation, Conversion, Copied, Quantity, Rect, SystemAction,
-    WindowChange,
+    ActionStyle, AppFolder, ClipboardContent, Confirmation, Conversion, Copied, CopiedFrom, Quantity, Rect,
+    SystemAction, WindowChange,
 };
 pub use reload::Reload;
 use serde::{Deserialize, Serialize};
@@ -114,6 +114,7 @@ pub enum Input {
     #[serde(skip)]
     ClipboardChanged {
         copied: Copied,
+        from: Option<CopiedFrom>,
         excluded: bool,
     },
     LaunchedAgain,
@@ -696,6 +697,16 @@ pub struct Detail {
 pub struct MetadataEntry {
     pub label: String,
     pub text: String,
+    /// Shown before the text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub icon: Option<Icon>,
+}
+
+impl MetadataEntry {
+    pub fn new(label: &str, text: &str) -> Self {
+        Self { label: label.into(), text: text.into(), icon: None }
+    }
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -890,6 +901,7 @@ pub enum Symbol {
     ArrowDown,
     Star,
     StarOff,
+    Mail,
     Link,
     Timer,
     Pause,
@@ -1206,12 +1218,12 @@ impl Launcher {
             Input::TrayQuit => vec![Effect::Quit],
             Input::TraySettings => self.open_settings(),
             Input::ClipboardChanged { excluded: true, .. } => vec![],
-            Input::ClipboardChanged { copied, .. } => {
+            Input::ClipboardChanged { copied, from, .. } => {
                 for plugin in 0..self.plugins.len() {
                     let manifest = self.plugins[plugin].manifest();
                     let reads = manifest.permissions.contains(&protocol::Permission::ClipboardRead);
                     if reads && self.settings.enabled(&manifest.id) {
-                        self.plugins[plugin].clipboard_changed(&copied, self.now);
+                        self.plugins[plugin].clipboard_changed(&copied, from.as_ref(), self.now);
                     }
                 }
                 vec![]

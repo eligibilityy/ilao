@@ -22,7 +22,7 @@ fn opened(keyword: &str) -> Harness {
 }
 
 fn detail(markdown: &str, label: &str, text: &str) -> Option<Detail> {
-    let metadata = vec![MetadataEntry { label: label.into(), text: text.into() }];
+    let metadata = vec![MetadataEntry::new(label, text)];
     Some(Detail { markdown: markdown.into(), metadata })
 }
 

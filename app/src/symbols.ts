@@ -53,6 +53,7 @@ import arrowUpSvg from "@coolicons/svg/fill/round/arrow-up.svg?raw";
 import arrowDownSvg from "@coolicons/svg/fill/round/arrow-down.svg?raw";
 import starSvg from "@coolicons/svg/fill/round/star.svg?raw";
 import starOffSvg from "@coolicons/svg/fill/round/star-off.svg?raw";
+import mailSvg from "@coolicons/svg/fill/round/mail.svg?raw";
 import linkSvg from "@coolicons/svg/fill/round/link.svg?raw";
 import pipetteSvg from "@coolicons/svg/fill/round/eyedropper.svg?raw";
 import screenshotSvg from "@coolicons/svg/fill/round/fullscreen.svg?raw";
@@ -112,6 +113,7 @@ export const SYMBOLS: Record<Symbol, string> = {
   arrowDown: arrowDownSvg,
   star: starSvg,
   starOff: starOffSvg,
+  mail: mailSvg,
   link: linkSvg,
   timer: timerSvg,
   pause: pauseSvg,

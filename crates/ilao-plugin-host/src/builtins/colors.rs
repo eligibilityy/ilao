@@ -26,16 +26,16 @@ const REMOVE: &str = "remove";
 const REMOVE_ALL: &str = "remove-all";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Format {
+pub(super) enum Format {
     Hex,
     Rgb,
     Hsl,
 }
 
 impl Format {
-    const ALL: [Format; 3] = [Format::Hex, Format::Rgb, Format::Hsl];
+    pub(super) const ALL: [Format; 3] = [Format::Hex, Format::Rgb, Format::Hsl];
 
-    fn id(self) -> &'static str {
+    pub(super) fn id(self) -> &'static str {
         match self {
             Format::Hex => "hex",
             Format::Rgb => "rgb",
@@ -43,11 +43,11 @@ impl Format {
         }
     }
 
-    fn from_id(id: &str) -> Option<Self> {
+    pub(super) fn from_id(id: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|format| format.id() == id)
     }
 
-    fn write(self, color: &Color) -> String {
+    pub(super) fn write(self, color: &Color) -> String {
         let [r, g, b] = color.rgb();
         match self {
             Format::Hex => format!("#{r:02X}{g:02X}{b:02X}"),
@@ -77,6 +77,39 @@ fn hsl(rgb: [u8; 3]) -> [u32; 3] {
     };
     let hue = (sixths * 60.0).rem_euclid(360.0).round() as u32 % 360;
     [hue, percent(spread / (1.0 - (sum - 1.0).abs())), percent(sum / 2.0)]
+}
+
+pub(super) fn written_color(text: &str) -> Option<Color> {
+    if let Ok(color) = text.parse::<Color>() {
+        let like_an_issue_number = text.len() == 4 && text[1..].chars().all(|c| c.is_ascii_digit());
+        return (!like_an_issue_number).then_some(color);
+    }
+    let text = text.to_ascii_lowercase();
+    let (format, parts) = text.strip_suffix(')')?.split_once('(')?;
+    let parts: Vec<&str> = parts.split([',', ' ']).filter(|part| !part.is_empty()).collect();
+    let [first, second, third] = parts[..] else { return None };
+    let within = |part: &str, most: f64| part.parse::<f64>().ok().filter(|n| (0.0..=most).contains(n));
+    match format {
+        "rgb" => {
+            let part = |part: &str| part.parse::<u8>().ok();
+            Some(Color::from_rgb([part(first)?, part(second)?, part(third)?]))
+        }
+        "hsl" => {
+            let percent = |part: &str| Some(within(part.strip_suffix('%')?, 100.0)? / 100.0);
+            let hue = within(first.trim_end_matches("deg"), 360.0)?;
+            Some(Color::from_rgb(rgb_of_hsl(hue, percent(second)?, percent(third)?)))
+        }
+        _ => None,
+    }
+}
+
+fn rgb_of_hsl(hue: f64, saturation: f64, lightness: f64) -> [u8; 3] {
+    let reach = saturation * lightness.min(1.0 - lightness);
+    [0.0, 8.0, 4.0].map(|offset| {
+        let at = (offset + hue / 30.0) % 12.0;
+        let part = lightness - reach * (at - 3.0).min(9.0 - at).clamp(-1.0, 1.0);
+        (part * 255.0).round() as u8
+    })
 }
 
 pub struct ColorPickerPlugin {
