@@ -28,7 +28,7 @@ use windows::{
             WindowsAndMessaging::SW_SHOWNORMAL,
         },
     },
-    core::{HSTRING, Interface, PCWSTR, PWSTR, w},
+    core::{HRESULT, HSTRING, Interface, PCWSTR, PWSTR, w},
 };
 
 mod shortcuts;
@@ -386,6 +386,10 @@ fn is_real_app(name: &str, id: &str) -> bool {
     !(uninstaller || document || web_link)
 }
 
+const NOT_READY_YET: HRESULT = HRESULT(0x8000_000A_u32 as i32);
+const ICON_TRIES: u32 = 20;
+const ICON_WAIT: Duration = Duration::from_millis(25);
+
 fn icon_png(id: &str, size: i32) -> Option<Vec<u8>> {
     let (size, flags) = match id.starts_with(THUMBNAIL) {
         true => (THUMBNAIL_PIXELS, SIIGBF_THUMBNAILONLY),
@@ -395,7 +399,15 @@ fn icon_png(id: &str, size: i32) -> Option<Vec<u8>> {
     unsafe {
         let item: IShellItem = SHCreateItemFromParsingName(&shell_path(id), None).ok()?;
         let factory: IShellItemImageFactory = item.cast().ok()?;
-        let bitmap = factory.GetImage(SIZE { cx: size, cy: size }, flags).ok()?;
+        let mut bitmap = factory.GetImage(SIZE { cx: size, cy: size }, flags);
+        for _ in 0..ICON_TRIES {
+            if !bitmap.as_ref().is_err_and(|e| e.code() == NOT_READY_YET) {
+                break;
+            }
+            std::thread::sleep(ICON_WAIT);
+            bitmap = factory.GetImage(SIZE { cx: size, cy: size }, flags);
+        }
+        let bitmap = bitmap.ok()?;
         let pixels = bgra_pixels(bitmap);
         let _ = DeleteObject(bitmap.into());
         let (width, height, pixels) = pixels?;
@@ -525,6 +537,15 @@ mod tests {
         let info = decoder.read_info().unwrap().info().clone();
         assert_eq!(info.width, THUMBNAIL_PIXELS as u32);
         assert!(info.height < info.width, "a wide wallpaper stays wide: {}x{}", info.width, info.height);
+    }
+
+    #[test]
+    fn a_programs_icon_loads_from_its_path_and_a_missing_program_has_none() {
+        let icon = |id: &str| with_com(|| Ok(icon_png(id, 32))).unwrap();
+        let png = icon(r"file:C:\Windows\System32\notepad.exe").expect("an icon");
+
+        assert!(png.starts_with(b"\x89PNG"));
+        assert_eq!(icon(r"file:C:\Apps\long-gone.exe"), None);
     }
 
     #[test]
