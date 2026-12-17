@@ -57,19 +57,6 @@ impl Picture<'_> {
     pub(super) fn bounds(&self) -> Area {
         Area { left: 0, top: 0, right: self.width, bottom: self.height }
     }
-
-    fn blend(&mut self, x: i32, y: i32, color: [u8; 3], cover: f64) {
-        if cover <= 0.0 {
-            return;
-        }
-        let at = (y * self.width + x) as usize;
-        let under = rgb_of(self.pixels[at]);
-        let cover = cover.min(1.0);
-        let [r, g, b] = std::array::from_fn(|part| {
-            (f64::from(under[part]) * (1.0 - cover) + f64::from(color[part]) * cover).round() as u32
-        });
-        self.pixels[at] = r << 16 | g << 8 | b;
-    }
 }
 
 pub(super) fn rgb_of(pixel: u32) -> [u8; 3] {
@@ -82,6 +69,169 @@ pub(super) fn pixel_at(still: &[u32], bounds: Area, x: i32, y: i32) -> Option<[u
     inside.then(|| rgb_of(still[(y * bounds.right + x) as usize]))
 }
 
+#[derive(Clone, Copy)]
+struct Mix {
+    under: f64,
+    shown: f64,
+    added: [f64; 3],
+}
+
+impl Mix {
+    const NOTHING: Mix = Mix { under: 1.0, shown: 0.0, added: [0.0; 3] };
+
+    fn fade(&mut self, cover: f64) -> f64 {
+        let cover = cover.clamp(0.0, 1.0);
+        self.under *= 1.0 - cover;
+        self.shown *= 1.0 - cover;
+        self.added = self.added.map(|part| part * (1.0 - cover));
+        cover
+    }
+
+    fn blend(&mut self, color: [u8; 3], cover: f64) {
+        let cover = self.fade(cover);
+        self.added = std::array::from_fn(|part| self.added[part] + f64::from(color[part]) * cover);
+    }
+
+    fn blend_shown(&mut self, cover: f64) {
+        self.shown += self.fade(cover);
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Dot {
+    under: u32,
+    shown: u32,
+    added: [u32; 3],
+    cell: usize,
+}
+
+const ONE: f64 = 65536.0;
+
+impl Dot {
+    fn new(mix: Mix, cell: usize) -> Self {
+        let part = |part: f64| (part * ONE).round() as u32;
+        Self { under: part(mix.under), shown: part(mix.shown), added: mix.added.map(part), cell }
+    }
+
+    fn over(&self, under: u32, shown: [u8; 3]) -> u32 {
+        let under = rgb_of(under);
+        let part = |i: usize| {
+            let sum = u32::from(under[i]) * self.under + u32::from(shown[i]) * self.shown + self.added[i];
+            ((sum + (1 << 15)) >> 16).min(255)
+        };
+        part(0) << 16 | part(1) << 8 | part(2)
+    }
+}
+
+struct Stencil {
+    area: Area,
+    dots: Vec<Dot>,
+}
+
+impl Stencil {
+    fn new(area: Area, dot: impl Fn(i32, i32) -> Dot) -> Self {
+        let dots = (area.top..area.bottom).flat_map(|y| (area.left..area.right).map(move |x| (x, y)));
+        Self { area, dots: dots.map(|(x, y)| dot(x, y)).collect() }
+    }
+
+    fn draw(&self, left: i32, top: i32, cells: &[[u8; 3]], onto: &mut Picture) {
+        let Area { left: from_x, top: from_y, right, bottom } = self.area;
+        let all = Area { left: from_x + left, top: from_y + top, right: right + left, bottom: bottom + top };
+        let seen = all.within(onto.bounds());
+        if seen.left >= seen.right {
+            return;
+        }
+        let wide = (seen.right - seen.left) as usize;
+        for y in seen.top..seen.bottom {
+            let first = ((y - all.top) * (all.right - all.left) + seen.left - all.left) as usize;
+            let onto_first = (y * onto.width + seen.left) as usize;
+            let row = &mut onto.pixels[onto_first..onto_first + wide];
+            for (pixel, dot) in row.iter_mut().zip(&self.dots[first..first + wide]) {
+                *pixel = dot.over(*pixel, cells[dot.cell]);
+            }
+        }
+    }
+}
+
+pub(super) struct Look {
+    scale: f64,
+    cell: i32,
+    label: (i32, i32),
+    lens_stencil: Stencil,
+    label_stencil: Stencil,
+}
+
+impl Look {
+    pub(super) fn new(scale: f64) -> Self {
+        let cell = (CELL * scale).round() as i32;
+        let label = ((LABEL_WIDTH * scale).round() as i32, (LABEL_HEIGHT * scale).round() as i32);
+        let radius = f64::from(CELLS * cell) / 2.0;
+        let lens_area = Area { left: 0, top: 0, right: 1, bottom: 1 }.grown(radius + (RING + SHADOW) * scale);
+        let label_area = Area { left: 0, top: 0, right: label.0, bottom: label.1 }.grown(SHADOW * scale);
+        Self {
+            scale,
+            cell,
+            label,
+            lens_stencil: Stencil::new(lens_area, |across, down| lens_dot(scale, cell, across, down)),
+            label_stencil: Stencil::new(label_area, |x, y| label_dot(scale, label, x, y)),
+        }
+    }
+
+    pub(super) fn scale(&self) -> f64 {
+        self.scale
+    }
+}
+
+fn lens_dot(scale: f64, cell: i32, across: i32, down: i32) -> Dot {
+    let mut mix = Mix::NOTHING;
+    let from_center = f64::from(across).hypot(f64::from(down));
+    let (radius, ring) = (f64::from(CELLS * cell) / 2.0, RING * scale);
+    let outside = from_center - radius - ring;
+    mix.blend(BLACK, shadow(outside, SHADOW * scale));
+    mix.blend(BLACK, 0.35 * inside(outside - scale));
+    mix.blend(WHITE, inside(outside));
+
+    let half = CELLS * cell / 2;
+    let (column, row) = ((across + half).div_euclid(cell), (down + half).div_euclid(cell));
+    let (over, under) = ((across + half).rem_euclid(cell), (down + half).rem_euclid(cell));
+    let lens = inside(from_center - radius);
+    mix.blend_shown(lens);
+    if over == 0 || under == 0 {
+        mix.blend(BLACK, 0.12 * lens);
+    }
+    let line = scale.round().max(1.0) as i32;
+    let first = CELLS / 2 * cell - half;
+    let beyond = |at: i32| (first - at).max(at - (first + cell - 1));
+    let edge = beyond(across).max(beyond(down));
+    if (1..=line).contains(&edge) {
+        mix.blend(WHITE, 1.0);
+    } else if (line + 1..=line * 2).contains(&edge) {
+        mix.blend(BLACK, 0.55);
+    }
+    let (column, row) = (column.clamp(0, CELLS - 1), row.clamp(0, CELLS - 1));
+    Dot::new(mix, (row * CELLS + column) as usize)
+}
+
+fn label_dot(scale: f64, (width, height): (i32, i32), x: i32, y: i32) -> Dot {
+    let mut mix = Mix::NOTHING;
+    let (middle_x, middle_y) = (f64::from(width) / 2.0, f64::from(height) / 2.0);
+    let (px, py) = (f64::from(x) + 0.5, f64::from(y) + 0.5);
+    let corner = LABEL_CORNER * scale;
+    let beyond_x = ((px - middle_x).abs() - middle_x + corner).max(0.0);
+    let beyond_y = ((py - middle_y).abs() - middle_y + corner).max(0.0);
+    let outside = beyond_x.hypot(beyond_y) - corner;
+    mix.blend(BLACK, shadow(outside, SHADOW * scale));
+    mix.blend(LABEL, inside(outside));
+
+    let swatch_x = (LABEL_PADDING + SWATCH / 2.0) * scale;
+    let from_swatch = (px - swatch_x).hypot(py - middle_y) - SWATCH / 2.0 * scale;
+    mix.blend(WHITE, 0.5 * inside(from_swatch - scale));
+    mix.blend_shown(inside(from_swatch));
+    Dot::new(mix, MIDDLE)
+}
+
+const MIDDLE: usize = (CELLS * CELLS / 2) as usize;
+
 pub(super) struct Magnifier {
     x: i32,
     y: i32,
@@ -91,24 +241,24 @@ pub(super) struct Magnifier {
 }
 
 impl Magnifier {
-    pub(super) fn at(x: i32, y: i32, scale: f64, monitor: Area) -> Self {
-        let cell = (CELL * scale).round() as i32;
+    pub(super) fn at(x: i32, y: i32, look: &Look, monitor: Area) -> Self {
+        let (scale, cell, (width, height)) = (look.scale, look.cell, look.label);
         let away = (f64::from(CELLS * cell) / 2.0 + (RING + GAP) * scale).round() as i32;
-        let (width, height) = ((LABEL_WIDTH * scale).round() as i32, (LABEL_HEIGHT * scale).round() as i32);
         let fits_below = y + away + height <= monitor.bottom;
         let top = if fits_below { y + away } else { y - away - height };
         let left = (x - width / 2).min(monitor.right - width).max(monitor.left);
         Self { x, y, scale, cell, label: Area { left, top, right: left + width, bottom: top + height } }
     }
 
-    fn radius(&self) -> f64 {
-        f64::from(CELLS * self.cell) / 2.0
+    pub(super) fn is_at(&self, x: i32, y: i32) -> bool {
+        (self.x, self.y) == (x, y)
     }
 
     pub(super) fn covers(&self) -> Area {
         let here = Area { left: self.x, top: self.y, right: self.x + 1, bottom: self.y + 1 };
         let shadow = SHADOW * self.scale;
-        here.grown(self.radius() + RING * self.scale + shadow).around(self.label.grown(shadow))
+        let radius = f64::from(CELLS * self.cell) / 2.0;
+        here.grown(radius + RING * self.scale + shadow).around(self.label.grown(shadow))
     }
 
     pub(super) fn text(&self) -> Area {
@@ -116,64 +266,14 @@ impl Magnifier {
         Area { left: self.label.left + indent.round() as i32, ..self.label }
     }
 
-    pub(super) fn draw(&self, still: &[u32], onto: &mut Picture) {
+    pub(super) fn draw(&self, look: &Look, still: &[u32], onto: &mut Picture) {
         let all = onto.bounds();
-        let covers = self.covers().within(all);
-        for y in covers.top..covers.bottom {
-            for x in covers.left..covers.right {
-                self.draw_lens(still, all, onto, x, y);
-                self.draw_label(still, all, onto, x, y);
-            }
-        }
-    }
-
-    fn draw_lens(&self, still: &[u32], all: Area, onto: &mut Picture, x: i32, y: i32) {
-        let (across, down) = (x - self.x, y - self.y);
-        let from_center = f64::from(across).hypot(f64::from(down));
-        let (radius, ring) = (self.radius(), RING * self.scale);
-        let outside = from_center - radius - ring;
-        onto.blend(x, y, BLACK, shadow(outside, SHADOW * self.scale));
-        onto.blend(x, y, BLACK, 0.35 * inside(outside - self.scale));
-        onto.blend(x, y, WHITE, inside(outside));
-
-        let half = CELLS * self.cell / 2;
-        let (column, row) = ((across + half).div_euclid(self.cell), (down + half).div_euclid(self.cell));
-        let (over, under) = ((across + half).rem_euclid(self.cell), (down + half).rem_euclid(self.cell));
-        let (column, row) = (column - CELLS / 2, row - CELLS / 2);
-        let shown = pixel_at(still, all, self.x + column, self.y + row).unwrap_or(OFF_SCREEN);
-        let lens = inside(from_center - radius);
-        onto.blend(x, y, shown, lens);
-        if over == 0 || under == 0 {
-            onto.blend(x, y, BLACK, 0.12 * lens);
-        }
-        let line = self.scale.round().max(1.0) as i32;
-        let first = CELLS / 2 * self.cell - half;
-        let beyond = |at: i32| (first - at).max(at - (first + self.cell - 1));
-        let edge = beyond(across).max(beyond(down));
-        if (1..=line).contains(&edge) {
-            onto.blend(x, y, WHITE, 1.0);
-        } else if (line + 1..=line * 2).contains(&edge) {
-            onto.blend(x, y, BLACK, 0.55);
-        }
-    }
-
-    fn draw_label(&self, still: &[u32], all: Area, onto: &mut Picture, x: i32, y: i32) {
-        let scale = self.scale;
-        let Area { left, top, right, bottom } = self.label;
-        let (middle_x, middle_y) = (f64::from(left + right) / 2.0, f64::from(top + bottom) / 2.0);
-        let (px, py) = (f64::from(x) + 0.5, f64::from(y) + 0.5);
-        let corner = LABEL_CORNER * scale;
-        let beyond_x = ((px - middle_x).abs() - f64::from(right - left) / 2.0 + corner).max(0.0);
-        let beyond_y = ((py - middle_y).abs() - f64::from(bottom - top) / 2.0 + corner).max(0.0);
-        let outside = beyond_x.hypot(beyond_y) - corner;
-        onto.blend(x, y, BLACK, shadow(outside, SHADOW * scale));
-        onto.blend(x, y, LABEL, inside(outside));
-
-        let swatch_x = f64::from(left) + (LABEL_PADDING + SWATCH / 2.0) * scale;
-        let from_swatch = (px - swatch_x).hypot(py - middle_y) - SWATCH / 2.0 * scale;
-        let picked = pixel_at(still, all, self.x, self.y).unwrap_or(OFF_SCREEN);
-        onto.blend(x, y, WHITE, 0.5 * inside(from_swatch - scale));
-        onto.blend(x, y, picked, inside(from_swatch));
+        let cells: [[u8; 3]; (CELLS * CELLS) as usize] = std::array::from_fn(|i| {
+            let (column, row) = (i as i32 % CELLS - CELLS / 2, i as i32 / CELLS - CELLS / 2);
+            pixel_at(still, all, self.x + column, self.y + row).unwrap_or(OFF_SCREEN)
+        });
+        look.lens_stencil.draw(self.x, self.y, &cells, onto);
+        look.label_stencil.draw(self.label.left, self.label.top, &cells, onto);
     }
 }
 
@@ -198,7 +298,8 @@ mod tests {
     fn drawn(at: (i32, i32), still: &[u32]) -> Vec<u32> {
         let mut pixels = still.to_vec();
         let mut picture = Picture { width: SIDE, height: SIDE, pixels: &mut pixels };
-        Magnifier::at(at.0, at.1, 1.0, SCREEN).draw(still, &mut picture);
+        let look = Look::new(1.0);
+        Magnifier::at(at.0, at.1, &look, SCREEN).draw(&look, still, &mut picture);
         pixels
     }
 
@@ -233,7 +334,7 @@ mod tests {
     fn nothing_changes_away_from_the_magnifier() {
         let still = still_with_a_green_pixel_at(0, 0);
         let pixels = drawn((200, 150), &still);
-        let covers = Magnifier::at(200, 150, 1.0, SCREEN).covers();
+        let covers = Magnifier::at(200, 150, &Look::new(1.0), SCREEN).covers();
 
         for (i, (now, before)) in pixels.iter().zip(&still).enumerate() {
             let (x, y) = (i as i32 % SIDE, i as i32 / SIDE);
@@ -252,8 +353,8 @@ mod tests {
 
     #[test]
     fn the_label_stays_on_the_monitor() {
-        let below = Magnifier::at(200, 150, 1.0, SCREEN);
-        let above = Magnifier::at(SIDE - 1, SIDE - 1, 1.0, SCREEN);
+        let below = Magnifier::at(200, 150, &Look::new(1.0), SCREEN);
+        let above = Magnifier::at(SIDE - 1, SIDE - 1, &Look::new(1.0), SCREEN);
 
         assert!(below.text().top > 150 && above.text().bottom < SIDE - 1);
         assert!(above.text().right <= SIDE);

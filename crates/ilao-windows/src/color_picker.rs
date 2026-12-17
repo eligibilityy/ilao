@@ -3,7 +3,7 @@ mod magnifier;
 use std::{cell::RefCell, sync::Once};
 
 use ilao_core::Color;
-use magnifier::{Area, Magnifier, Picture, pixel_at};
+use magnifier::{Area, Look, Magnifier, Picture, pixel_at};
 use windows::{
     Win32::{
         Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
@@ -62,6 +62,7 @@ struct Picker {
     screens: Area,
     still: Bitmap,
     drawn: Bitmap,
+    look: Look,
     magnifier: Option<Magnifier>,
     pressed: bool,
     picked: Option<Color>,
@@ -205,13 +206,16 @@ unsafe extern "system" fn handle(window: HWND, message: u32, wparam: WPARAM, lpa
     // SAFETY: plain Win32 calls on this thread's own window.
     unsafe {
         match message {
-            WM_PAINT => paint(window),
+            WM_PAINT => {
+                follow_mouse(window);
+                paint(window);
+            }
             WM_ERASEBKGND => return LRESULT(1),
             WM_SETCURSOR => {
                 SetCursor(None);
                 return LRESULT(1);
             }
-            WM_MOUSEMOVE => follow_mouse(window),
+            WM_MOUSEMOVE => draw_soon(window),
             WM_LBUTTONDOWN => {
                 set_pressed(true);
             }
@@ -262,12 +266,21 @@ fn pick_at(at: POINT) {
     unsafe { PostQuitMessage(0) };
 }
 
+fn draw_soon(window: HWND) {
+    let covered = PICKER.with_borrow(|picker| picker.as_ref()?.magnifier.as_ref().map(Magnifier::covers));
+    draw_again(window, covered.unwrap_or(Area { left: 0, top: 0, right: 1, bottom: 1 }));
+}
+
 fn follow_mouse(window: HWND) {
     let changed = PICKER.with_borrow_mut(|picker| picker.as_mut()?.move_to(mouse()));
-    if let Some(Area { left, top, right, bottom }) = changed {
-        // SAFETY: plain Win32 call on this thread's own window.
-        let _ = unsafe { InvalidateRect(Some(window), Some(&RECT { left, top, right, bottom }), false) };
+    for part in changed.into_iter().flatten() {
+        draw_again(window, part);
     }
+}
+
+fn draw_again(window: HWND, Area { left, top, right, bottom }: Area) {
+    // SAFETY: plain Win32 call on this thread's own window.
+    let _ = unsafe { InvalidateRect(Some(window), Some(&RECT { left, top, right, bottom }), false) };
 }
 
 fn paint(window: HWND) {
@@ -306,7 +319,7 @@ impl Picker {
             copied?;
             drawn.copy_from(still.dc, whole, 0, 0)?;
             let screens = Area { left, top, right: left + width, bottom: top + height };
-            Ok(Self { screens, still, drawn, magnifier: None, pressed: false, picked: None })
+            Ok(Self { screens, still, drawn, look: Look::new(1.0), magnifier: None, pressed: false, picked: None })
         }
     }
 
@@ -315,24 +328,27 @@ impl Picker {
         pixel_at(self.still.pixels(), self.still.whole(), x, y).map(Color::from_rgb)
     }
 
-    fn move_to(&mut self, at: POINT) -> Option<Area> {
+    fn move_to(&mut self, at: POINT) -> Option<[Area; 2]> {
         let color = self.color_at(at)?;
-        let (monitor, scale) = monitor_at(at)?;
         let (left, top) = (self.screens.left, self.screens.top);
+        if self.magnifier.as_ref().is_some_and(|now| now.is_at(at.x - left, at.y - top)) {
+            return None;
+        }
+        let (monitor, scale) = monitor_at(at)?;
+        if self.look.scale() != scale {
+            self.look = Look::new(scale);
+        }
         let on_still =
             |b: Area| Area { left: b.left - left, top: b.top - top, right: b.right - left, bottom: b.bottom - top };
-        let now = Magnifier::at(at.x - left, at.y - top, scale, on_still(monitor));
+        let now = Magnifier::at(at.x - left, at.y - top, &self.look, on_still(monitor));
         let whole = self.still.whole();
-        let mut changed = now.covers().within(whole);
-        if let Some(before) = &self.magnifier {
-            let covered = before.covers().within(whole);
-            let _ = self.drawn.copy_from(self.still.dc, covered, covered.left, covered.top);
-            changed = changed.around(covered);
-        }
-        now.draw(self.still.pixels(), &mut self.drawn.picture());
+        let covers = now.covers().within(whole);
+        let covered = self.magnifier.as_ref().map_or(covers, |before| before.covers().within(whole));
+        let _ = self.drawn.copy_from(self.still.dc, covered, covered.left, covered.top);
+        now.draw(&self.look, self.still.pixels(), &mut self.drawn.picture());
         write(self.drawn.dc, &String::from(color).to_uppercase(), now.text(), scale);
         self.magnifier = Some(now);
-        Some(changed)
+        Some([covered, covers])
     }
 }
 
@@ -393,4 +409,40 @@ pub(crate) fn bmp_of(text: &str) -> Vec<u8> {
     }
     file.extend(pixels);
     file
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn picker() -> Picker {
+        let (still, drawn) = (Bitmap::new(600, 400).unwrap(), Bitmap::new(600, 400).unwrap());
+        let screens = still.whole();
+        let mut picker =
+            Picker { screens, still, drawn, look: Look::new(1.0), magnifier: None, pressed: false, picked: None };
+        for (i, pixel) in picker.still.picture().pixels.iter_mut().enumerate() {
+            *pixel = (i as u32).wrapping_mul(2_654_435_761) & 0x00ff_ffff;
+        }
+        picker.drawn.copy_from(picker.still.dc, screens, 0, 0).unwrap();
+        picker
+    }
+
+    #[test]
+    fn moving_the_magnifier_leaves_nothing_behind() {
+        let (mut moved, mut fresh) = (picker(), picker());
+        for (x, y) in [(100, 100), (103, 101), (599, 399), (0, 0), (300, 200)] {
+            moved.move_to(POINT { x, y });
+        }
+        fresh.move_to(POINT { x: 300, y: 200 });
+
+        assert!(moved.drawn.pixels() == fresh.drawn.pixels());
+    }
+
+    #[test]
+    fn a_mouse_that_stays_put_draws_nothing_again() {
+        let mut picker = picker();
+
+        assert!(picker.move_to(POINT { x: 100, y: 100 }).is_some());
+        assert!(picker.move_to(POINT { x: 100, y: 100 }).is_none());
+    }
 }
