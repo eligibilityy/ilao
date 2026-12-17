@@ -35,6 +35,8 @@ export function IconView({ icon, tile = false }: { icon: Icon | null; tile?: boo
           </svg>
         </span>
       );
+    case "color":
+      return <span className="icon tile color" style={{ background: icon.color }} />;
     case "letter":
       return (
         <span className="icon tile letter" style={{ background: icon.color, color: inkOn(icon.color) }}>

@@ -1,11 +1,11 @@
 use std::{
     ffi::c_void,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
 use ilao_core::{Rect, WindowChange};
-use ilao_plugin_host::{ClipboardBusy, Desktop, OpenWindow};
+use ilao_plugin_host::{ClipboardBusy, Desktop, NoText, OpenWindow};
 use windows::{
     Win32::{
         Foundation::{CloseHandle, ERROR_SUCCESS, HWND, LPARAM, RECT, WPARAM},
@@ -36,7 +36,7 @@ use windows::{
     core::{HSTRING, PCWSTR, PWSTR, w},
 };
 
-use crate::{appearance, clipboard};
+use crate::{appearance, clipboard, pictures};
 
 const PERSONALIZE: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 const FRAME_HOST: &str = "applicationframehost.exe";
@@ -95,6 +95,14 @@ impl Desktop for WindowsDesktop {
 
     fn clipboard_text(&self) -> Result<Option<String>, ClipboardBusy> {
         clipboard::current_text()
+    }
+
+    fn screenshots_folder(&self) -> Option<PathBuf> {
+        pictures::screenshots_folder()
+    }
+
+    fn text_in_picture(&self, picture: &Path) -> Result<String, NoText> {
+        pictures::text_in(picture)
     }
 }
 

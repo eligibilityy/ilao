@@ -69,6 +69,11 @@ pub fn load_plugins(
     plugins.push(Box::new(FileSearchPlugin::new(files, deliver.clone())));
     let clipboard_folder = folders.data.as_ref().map(|data| data.join(builtins::clipboard::ID));
     plugins.push(Box::new(builtins::clipboard::ClipboardHistoryPlugin::new(clipboard_folder, deliver.clone())));
+    let colors_folder = folders.data.as_ref().map(|data| data.join(builtins::colors::ID));
+    plugins.push(Box::new(builtins::colors::ColorPickerPlugin::new(colors_folder)));
+    let texts_folder = folders.cache.as_ref().map(|cache| cache.join(builtins::screenshots::ID));
+    let screenshots = builtins::screenshots::ScreenshotsPlugin::new(desktop.clone(), texts_folder, deliver.clone());
+    plugins.push(Box::new(screenshots));
     plugins.extend(desktop_plugins(desktop.clone()));
     plugins.retain(|p| !replaced(&p.manifest().id));
     let builtin = BUILTIN_TYPESCRIPT.iter().map(|(manifest, source)| {
@@ -237,7 +242,7 @@ fn with_images_in(mut manifest: Manifest, folder: &Path) -> Result<Manifest, Str
                 *path = folder.join(path.as_str()).display().to_string();
             }
             Icon::Symbol { .. } | Icon::Emoji { .. } | Icon::Brand { .. } => {}
-            Icon::App { .. } | Icon::File { .. } | Icon::Letter { .. } => {
+            Icon::App { .. } | Icon::File { .. } | Icon::Color { .. } | Icon::Letter { .. } => {
                 return Err("its icons can be a symbol, an emoji, a brand, or an image in its own folder.".into());
             }
         }
@@ -306,6 +311,13 @@ pub struct OpenWindow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClipboardBusy;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoText {
+    Unreadable,
+    NotOnThisPc,
+    NoReader,
+}
+
 pub trait Desktop: Send + Sync {
     fn windows(&self) -> Vec<OpenWindow>;
     fn window_before_launcher(&self) -> Option<u64>;
@@ -314,4 +326,6 @@ pub trait Desktop: Send + Sync {
     fn dark_mode(&self) -> bool;
     fn currency(&self) -> Option<String>;
     fn clipboard_text(&self) -> Result<Option<String>, ClipboardBusy>;
+    fn screenshots_folder(&self) -> Option<PathBuf>;
+    fn text_in_picture(&self, picture: &Path) -> Result<String, NoText>;
 }

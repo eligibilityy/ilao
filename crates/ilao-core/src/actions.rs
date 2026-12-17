@@ -455,7 +455,7 @@ impl Launcher {
         Some(self.finishing_in_background.remove(at))
     }
 
-    fn carry_out_in_background(&mut self, title: &str, requests: Vec<Request>) -> Vec<Effect> {
+    pub(crate) fn carry_out_in_background(&mut self, title: &str, requests: Vec<Request>) -> Vec<Effect> {
         let mut effects = vec![];
         let mut hud = None;
         for request in requests {
@@ -471,6 +471,7 @@ impl Launcher {
                 Request::Open { target } => effects.push(Effect::Open { target }),
                 Request::ShowInExplorer { path } => effects.push(Effect::ShowInExplorer { path }),
                 Request::System { action } => effects.push(Effect::System { action }),
+                Request::SetVolume { level } => effects.push(Effect::SetVolume { level }),
                 _ => {}
             }
         }
@@ -613,6 +614,10 @@ impl Launcher {
                     effects.extend(self.hide(true));
                     effects.push(Effect::System { action });
                 }
+                Request::SetVolume { level } => {
+                    effects.extend(self.hide_once(true));
+                    effects.push(Effect::SetVolume { level });
+                }
                 Request::PushView { id } => effects.extend(self.push_view_of(result.source.plugin(), id)),
                 Request::PopView => effects.extend(self.pop_view_of(result.source.plugin())),
                 Request::ChangeSetting(change) => effects.extend(self.change_setting(change)),
@@ -653,6 +658,10 @@ impl Launcher {
                 Request::SetDarkMode { dark } => {
                     effects.extend(self.hide_once(true));
                     effects.push(Effect::SetDarkMode { dark });
+                }
+                Request::PickColor => {
+                    effects.extend(self.hide_once(true));
+                    effects.extend(self.pick_color(result.source.plugin()));
                 }
                 request @ (Request::Alarm { .. } | Request::Remind { .. }) => {
                     effects.extend(self.timed(result.source.plugin(), request));

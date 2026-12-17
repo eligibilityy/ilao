@@ -51,10 +51,19 @@ import circleXSvg from "lucide-static/icons/circle-x.svg?raw";
 import octagonXSvg from "lucide-static/icons/octagon-x.svg?raw";
 import arrowRightSvg from "lucide-static/icons/arrow-right.svg?raw";
 import linkSvg from "lucide-static/icons/link.svg?raw";
+import pipetteSvg from "lucide-static/icons/pipette.svg?raw";
+import screenshotSvg from "lucide-static/icons/fullscreen.svg?raw";
+import nextTrackSvg from "lucide-static/icons/skip-forward.svg?raw";
+import previousTrackSvg from "lucide-static/icons/skip-back.svg?raw";
+import volumeUpSvg from "lucide-static/icons/volume-2.svg?raw";
+import volumeDownSvg from "lucide-static/icons/volume-1.svg?raw";
+import volumeMuteSvg from "lucide-static/icons/volume-x.svg?raw";
 import type { Symbol } from "./bindings/Symbol";
 import { WINDOW_SYMBOLS } from "./windowSymbols";
 
 const CIRCLE_CHECK_FILLED = `<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd"><path d="M12 1a11 11 0 1 0 0 22a11 11 0 0 0 0-22ZM8.293 12.707 11 15.414l4.707-4.707a1 1 0 0 0-1.414-1.414L11 12.586l-1.293-1.293a1 1 0 0 0-1.414 1.414Z"/></svg>`;
+
+const PLAY_PAUSE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5v13a1 1 0 0 0 1.5.86l8.5-6.5a1 1 0 0 0 0-1.72l-8.5-6.5A1 1 0 0 0 3 5.5Z"/><path d="M17 5v14"/><path d="M21 5v14"/></svg>`;
 
 export const SYMBOLS: Record<Symbol, string> = {
   window: windowSvg,
@@ -111,5 +120,13 @@ export const SYMBOLS: Record<Symbol, string> = {
   gitPullRequest: gitPullRequestSvg,
   circleDot: circleDotSvg,
   bookMarked: bookMarkedSvg,
+  pipette: pipetteSvg,
+  screenshot: screenshotSvg,
+  playPause: PLAY_PAUSE,
+  nextTrack: nextTrackSvg,
+  previousTrack: previousTrackSvg,
+  volumeUp: volumeUpSvg,
+  volumeDown: volumeDownSvg,
+  volumeMute: volumeMuteSvg,
   ...WINDOW_SYMBOLS,
 };

@@ -266,7 +266,7 @@ Some parts of the API only work if you list a Permission for them in the Manifes
 | `clipboard-write` | `copy`, `Action.CopyToClipboard`                                |
 | `clipboard-read`  | `readClipboard`                                                 |
 | `paste`           | `paste`, `Action.Paste`                                         |
-| `system`          | `system`                                                        |
+| `system`          | `system`, `setVolume`                                           |
 | `selected-text`   | `selectedText`                                                  |
 | `run-process`     | Nothing yet.                                                    |
 
@@ -793,6 +793,7 @@ const note: Icon = { type: "symbol", symbol: "note", color: "#b7791f" };
 | `file`   | The icon Windows shows for the file at `path`.     | No                                  |
 | `app`    | The icon of an app, by its `id` in the Start menu. | No                                  |
 | `letter` | A `letter` on a tile with a `color`.               | No                                  |
+| `color`  | A plain tile of `color`.                           | No                                  |
 
 Your editor will suggest the symbols as you type, or you can look at the `Symbol` type. Symbols are drawn in white on a coloured tile. The tile uses the symbol's `color`, or the Plugin's if it has none. Add `tile: false` if you want just the symbol in that colour, which works well for things like done and not done.
 
@@ -972,14 +973,15 @@ Like `fetch`, `showToast` doesn't work while the Plugin is loading.
 
 ## The clipboard, files and Windows
 
-| Function               |                                                                                                        |
-| ---------------------- | ------------------------------------------------------------------------------------------------------ |
-| `copy(text)`           | Copies text and shows "Copied to Clipboard". If you want a different message, call `hud` as well.      |
-| `paste(text)`          | Pastes into the app the user came from.                                                                |
-| `readClipboard()`      | Returns the text on the clipboard.                                                                     |
-| `open(target)`         | Opens a file, a folder or any address Windows knows how to open.                                       |
-| `showInExplorer(path)` | Opens the folder a file is in, with the file selected.                                                 |
-| `system(action)`       | Does `lock`, `sleep`, `restart`, `shut-down`, `sign-out` or `empty-recycle-bin`. It doesn't ask first. |
+| Function               |                                                                                                                                                                                                 |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `copy(text)`           | Copies text and shows "Copied to Clipboard". If you want a different message, call `hud` as well.                                                                                               |
+| `paste(text)`          | Pastes into the app the user came from.                                                                                                                                                         |
+| `readClipboard()`      | Returns the text on the clipboard.                                                                                                                                                              |
+| `open(target)`         | Opens a file, a folder or any address Windows knows how to open.                                                                                                                                |
+| `showInExplorer(path)` | Opens the folder a file is in, with the file selected.                                                                                                                                          |
+| `system(action)`       | Does `lock`, `sleep`, `restart`, `shut-down`, `sign-out`, `empty-recycle-bin`, `play-pause`, `next-track`, `previous-track`, `volume-up`, `volume-down` or `toggle-mute`. It doesn't ask first. |
+| `setVolume(level)`     | Sets the PC's volume, from 0 to 100, and unmutes it unless it's 0.                                                                                                                              |
 
 All of these close the launcher except `readClipboard`. They also wait until your code has finished, so if you call `copy` and then `readClipboard`, you'll still get the old text.
 

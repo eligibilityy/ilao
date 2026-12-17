@@ -69,6 +69,13 @@
         "@ilao/api": "workspace:*",
       },
     },
+    "plugins/media": {
+      "name": "@ilao/plugin-media",
+      "version": "0.1.0",
+      "dependencies": {
+        "@ilao/api": "workspace:*",
+      },
+    },
     "plugins/notes": {
       "name": "@ilao/plugin-notes",
       "version": "0.1.0",
@@ -229,6 +236,8 @@
     "@ilao/plugin-emoji": ["@ilao/plugin-emoji@workspace:plugins/emoji"],
 
     "@ilao/plugin-github": ["@ilao/plugin-github@workspace:plugins/github"],
+
+    "@ilao/plugin-media": ["@ilao/plugin-media@workspace:plugins/media"],
 
     "@ilao/plugin-notes": ["@ilao/plugin-notes@workspace:plugins/notes"],
 

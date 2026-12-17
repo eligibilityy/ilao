@@ -1170,6 +1170,18 @@ fn install_api(
             Ok(())
         })?,
     )?;
+    let (volume_asked, may_set_volume) = (asked.clone(), needs(Permission::System, permissions));
+    api.set(
+        "setVolume",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>, level: f64| -> rquickjs::Result<()> {
+            may_set_volume(&ctx)?;
+            if !(0.0..=100.0).contains(&level) {
+                return Err(Exception::throw_message(&ctx, &format!("a volume goes from 0 to 100, not {level}")));
+            }
+            volume_asked.requests.borrow_mut().push(Request::SetVolume { level: level.round() as u8 });
+            Ok(())
+        })?,
+    )?;
     let (pushing, popping, opening) = (asked.clone(), asked.clone(), asked.clone());
     let push = move |id: u32| pushing.requests.borrow_mut().push(Request::PushView { id });
     api.set("pushView", Function::new(ctx.clone(), push)?)?;

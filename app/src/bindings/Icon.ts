@@ -7,4 +7,4 @@ export type Icon = { "type": "app", id: string, } | { "type": "file", path: stri
  * `false` draws the symbol itself in `color` instead of white on a tile of it, for one that shows a state,
  * such as done. Without a `color` it takes the Theme's secondary text colour.
  */
-tile?: boolean, } | { "type": "emoji", emoji: string, } | { "type": "brand", path: string, color: Color, } | { "type": "letter", letter: string, color: Color, };
+tile?: boolean, } | { "type": "emoji", emoji: string, } | { "type": "brand", path: string, color: Color, } | { "type": "color", color: Color, } | { "type": "letter", letter: string, color: Color, };

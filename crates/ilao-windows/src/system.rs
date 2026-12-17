@@ -14,10 +14,18 @@ use windows::{
             },
             Threading::{GetCurrentProcess, OpenProcessToken},
         },
-        UI::Shell::{SHERB_NOCONFIRMATION, SHEmptyRecycleBinW},
+        UI::{
+            Input::KeyboardAndMouse::{
+                VIRTUAL_KEY, VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK, VK_VOLUME_DOWN,
+                VK_VOLUME_MUTE, VK_VOLUME_UP,
+            },
+            Shell::{SHERB_NOCONFIRMATION, SHEmptyRecycleBinW},
+        },
     },
     core::PCWSTR,
 };
+
+use crate::keys;
 
 pub fn run(action: SystemAction) {
     std::thread::spawn(move || {
@@ -43,8 +51,19 @@ fn carry_out(action: SystemAction) -> windows::core::Result<()> {
                 let _ = SHEmptyRecycleBinW(None, PCWSTR::null(), SHERB_NOCONFIRMATION);
                 Ok(())
             }
+            SystemAction::PlayPause => press(VK_MEDIA_PLAY_PAUSE),
+            SystemAction::NextTrack => press(VK_MEDIA_NEXT_TRACK),
+            SystemAction::PreviousTrack => press(VK_MEDIA_PREV_TRACK),
+            SystemAction::VolumeUp => press(VK_VOLUME_UP),
+            SystemAction::VolumeDown => press(VK_VOLUME_DOWN),
+            SystemAction::ToggleMute => press(VK_VOLUME_MUTE),
         }
     }
+}
+
+fn press(key: VIRTUAL_KEY) -> windows::core::Result<()> {
+    keys::press(key);
+    Ok(())
 }
 
 unsafe fn exit_windows(flags: EXIT_WINDOWS_FLAGS) -> windows::core::Result<()> {

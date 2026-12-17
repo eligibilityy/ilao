@@ -10,6 +10,7 @@ declare const __ilao: {
   showToast(toast: string): number;
   changeToast(id: number, toast: string, news: boolean): void;
   system(action: string): void;
+  setVolume(level: number): void;
   pushView(id: number): void;
   popView(): void;
   storageGet(key: string): string | undefined;

@@ -152,6 +152,27 @@ function emojiPage(): Page {
   };
 }
 
+const PICKED_COLORS = [
+  "#E07F44",
+  "#0091FF",
+  "#30A46C",
+  "#8E4EC6",
+  "#F5A524",
+  "#E5484D",
+  "#12A594",
+  "#D6409F",
+  "#1B1B1F",
+];
+
+function pickedColorsPage(): Page {
+  const all: Item[] = PICKED_COLORS.map((color) => ({
+    row: row(`color:${color}`, color, { type: "color", color }),
+    verb: "Copy to Clipboard",
+    done: done(`Copied ${color}`),
+  }));
+  return { title: "Picked Colors", columns: 5, list: (query) => ({ items: search(all, query), sections: [] }) };
+}
+
 function textPage(title: string, verb: string, entries: [string, string, Symbol][]): Page {
   const all: Item[] = entries.map(([text, note, icon]) => ({
     row: row(`${title}:${text}`, text, symbol(icon), { accessories: [{ type: "text", text: note }] }),
@@ -196,6 +217,12 @@ function command(
     done: then.done ?? done(title),
     ...then,
   };
+}
+
+function volumeSet(text: string): Toast {
+  const level = text.trim().match(/^(-?\d+(?:\.\d+)?)\s*%?$/)?.[1];
+  if (level === undefined) return { title: "Type a volume from 0 to 100", message: "", kind: "problem" };
+  return done(`Volume ${Math.round(Math.min(Math.max(Number(level), 0), 100))}%`);
 }
 
 function app(title: string, color: string): Item {
@@ -271,6 +298,15 @@ const REMIND: Item = {
   asks: [{ id: "title", title: "What to do" }],
   run: () => show(done("Reminder added", typed?.values.title.trim())),
 };
+const COLORS = command("colors", "Picked Colors", symbol("palette", "#f76b15"), "Color Picker", {
+  opens: pickedColorsPage,
+});
+const PLAY = command("play", "Play or Pause", symbol("playPause", "#d6409f"), "Media", { done: done("Play or Pause") });
+const VOLUME: Item = {
+  ...command("volume", "Set Volume", symbol("volumeUp", "#d6409f"), "Media"),
+  asks: [{ id: "level", title: "0 to 100" }],
+  run: () => show(volumeSet(typed?.values.level ?? "")),
+};
 const LOCK = command("lock", "Lock Screen", symbol("lock", "#6b6b70"), "System", {
   done: done("Locked", "(not really, it’s a demo)"),
 });
@@ -311,6 +347,9 @@ const COMMANDS = [
   RIGHT,
   MAXIMIZE,
   CENTER,
+  COLORS,
+  PLAY,
+  VOLUME,
   LOCK,
   SLEEP,
   THEMES,

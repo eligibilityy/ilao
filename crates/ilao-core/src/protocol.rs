@@ -36,6 +36,10 @@ pub trait Plugin: Send {
 
     fn settings_changed(&mut self, _values: &SettingValues) {}
 
+    fn color_picked(&mut self, _color: &Color) -> Vec<Request> {
+        vec![]
+    }
+
     fn alarm(&mut self, _id: &str, _at: Timestamp) -> Vec<Request> {
         vec![]
     }
@@ -419,6 +423,12 @@ pub enum SystemAction {
     ShutDown,
     SignOut,
     EmptyRecycleBin,
+    PlayPause,
+    NextTrack,
+    PreviousTrack,
+    VolumeUp,
+    VolumeDown,
+    ToggleMute,
 }
 
 impl ActionSpec {
@@ -488,6 +498,7 @@ pub enum Request {
     SetQuery { text: String },
     Paste { text: String },
     System { action: SystemAction },
+    SetVolume { level: u8 },
     PasteContent { content: ClipboardContent },
     CopyContent { content: ClipboardContent },
     PushView { id: u32 },
@@ -503,6 +514,7 @@ pub enum Request {
     Window { window: u64, change: WindowChange },
     EndProcess { process: u32 },
     SetDarkMode { dark: bool },
+    PickColor,
     Alarm { id: String, at: Timestamp },
     Remind { title: String, message: String },
     Refresh,

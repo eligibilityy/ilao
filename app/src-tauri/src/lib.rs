@@ -29,7 +29,7 @@ use ilao_plugin_host::{Folders, Loaded, Reloader, load_plugins, typescript::Deli
 use ilao_windows::{
     appearance,
     apps::{self, IconLoader, WindowsAppCatalog},
-    clipboard, clipboard_watcher,
+    clipboard, clipboard_watcher, color_picker,
     desktop::{self, WindowsDesktop},
     dialog, files, focus,
     keys::{BesidesAlt, held_besides_alt},
@@ -37,7 +37,7 @@ use ilao_windows::{
     placement::{Area, Down, Monitor, Shape, on_display_change, primary_monitor},
     power, selected_text,
     startup::StartAtLogin,
-    system,
+    system, volume,
     window::{
         animations_on, disable_alt_menu, draw_no_frame, place, set_cloaked, show_on_top_without_focus, show_only,
     },
@@ -168,6 +168,7 @@ fn apply(app: &AppHandle, effect: Effect) {
             });
         }
         Effect::System { action } => system::run(action),
+        Effect::SetVolume { level } => volume::set(level),
         Effect::SaveFrecency(frecency) => shell.frecency_saver.save(frecency),
         Effect::CopyToClipboard { text } => {
             if let Err(e) = clipboard::copy_text(ours, &text) {
@@ -284,6 +285,10 @@ fn apply(app: &AppHandle, effect: Effect) {
         Effect::EndProcess { process } => desktop::end_process(process),
         Effect::SetDarkMode { dark } => {
             std::thread::spawn(move || desktop::set_dark_mode(dark));
+        }
+        Effect::PickColor => {
+            let app = app.clone();
+            color_picker::pick(move |color| dispatch_on_main_thread(&app, Input::ColorPicked(color)));
         }
         Effect::SetupFinished => setup_file::done(&shell.app_data),
         Effect::Quit => {

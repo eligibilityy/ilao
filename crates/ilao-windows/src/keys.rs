@@ -24,7 +24,15 @@ pub(crate) fn held(keys: &[VIRTUAL_KEY]) -> bool {
 }
 
 pub(crate) fn press_with_ctrl(letter: VIRTUAL_KEY) {
-    let key = |vk: VIRTUAL_KEY, up: bool| INPUT {
+    send(&[(VK_CONTROL, false), (letter, false), (letter, true), (VK_CONTROL, true)]);
+}
+
+pub(crate) fn press(key: VIRTUAL_KEY) {
+    send(&[(key, false), (key, true)]);
+}
+
+fn send(keys: &[(VIRTUAL_KEY, bool)]) {
+    let key = |&(vk, up): &(VIRTUAL_KEY, bool)| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
@@ -34,7 +42,7 @@ pub(crate) fn press_with_ctrl(letter: VIRTUAL_KEY) {
             },
         },
     };
-    let inputs = [key(VK_CONTROL, false), key(letter, false), key(letter, true), key(VK_CONTROL, true)];
+    let inputs: Vec<INPUT> = keys.iter().map(key).collect();
     // SAFETY: plain Win32 call with a correctly sized array of keyboard inputs.
     let sent = unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
     if sent as usize != inputs.len() {

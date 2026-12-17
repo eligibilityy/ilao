@@ -375,7 +375,7 @@ fn as_code(text: &str) -> String {
     format!("{fence}\n{text}\n{fence}")
 }
 
-fn file_size(bytes: u64) -> String {
+pub(super) fn file_size(bytes: u64) -> String {
     const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
     let mut size = bytes as f64;
     let mut unit = 0;
@@ -389,6 +389,6 @@ fn file_size(bytes: u64) -> String {
     }
 }
 
-fn meta(label: &str, text: &str) -> MetadataEntry {
+pub(super) fn meta(label: &str, text: &str) -> MetadataEntry {
     MetadataEntry { label: label.into(), text: text.into() }
 }

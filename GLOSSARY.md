@@ -112,6 +112,10 @@ _Avoid_: Document, memo
 A saved piece of text the user finds in the launcher and pastes into the app they were using.
 _Avoid_: Template, text expansion, macro
 
+**Picked Color**:
+A colour the user took from a pixel on the screen with "Pick Color". The last 100 are kept to copy or paste again.
+_Avoid_: Swatch, sample, palette (a **Theme** has colours of its own)
+
 **HUD**:
 A small message that floats near the bottom of the screen for a moment after the launcher hides, or when an **Action** finishes in the background, saying what was done or went wrong, such as "Copied to Clipboard". A **Toast** that turns into its outcome after the launcher has closed becomes one.
 _Avoid_: Toast (that is shown inside the launcher), notification, popup

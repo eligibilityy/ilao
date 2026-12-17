@@ -513,6 +513,10 @@ input::placeholder {
 .icon.tile.brand svg {
   transform: scale(0.56);
 }
+.icon.color {
+  box-sizing: border-box;
+  border: 1px solid var(--sl-border);
+}
 .icon.brand:not(.tile) {
   box-sizing: border-box;
   padding: 2px;
@@ -1099,6 +1103,11 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+.cell-content .icon.color {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
 }
 .cell-content .icon.image {
   width: 100%;

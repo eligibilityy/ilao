@@ -431,6 +431,23 @@
           ]
         },
         {
+          "description": "A plain tile of `color`, for a Result that is a colour itself.",
+          "type": "object",
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/Color"
+            },
+            "type": {
+              "type": "string",
+              "const": "color"
+            }
+          },
+          "required": [
+            "type",
+            "color"
+          ]
+        },
+        {
           "description": "A letter on a tile of `color`, for a Plugin with no icon of its own.",
           "type": "object",
           "properties": {
@@ -706,7 +723,15 @@
         "windowAlmostMaximize",
         "windowCenter",
         "windowRestore",
-        "windowNextDisplay"
+        "windowNextDisplay",
+        "pipette",
+        "screenshot",
+        "playPause",
+        "nextTrack",
+        "previousTrack",
+        "volumeUp",
+        "volumeDown",
+        "volumeMute"
       ]
     }
   }

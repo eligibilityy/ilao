@@ -1,8 +1,8 @@
 use std::{sync::mpsc::Receiver, time::Duration};
 
 use crate::{
-    Appearance, Copied, Effect, Frecency, Input, Key, Launcher, Password, Passwords, Reload, ScreenModel, Settings,
-    Shortcut, Target, Timer, Timestamp,
+    Appearance, Color, Copied, Effect, Frecency, Input, Key, Launcher, Password, Passwords, Reload, ScreenModel,
+    Settings, Shortcut, Target, Timer, Timestamp,
     protocol::{FieldValue, Plugin, QueryId, Request, ResultSpec, RunId},
 };
 
@@ -127,6 +127,10 @@ impl Harness {
 
     pub fn selected_text_read(&mut self, id: u32, text: Option<&str>) {
         self.send(Input::SelectedTextRead { id, text: text.map(String::from) });
+    }
+
+    pub fn color_picked(&mut self, color: Option<Color>) {
+        self.send(Input::ColorPicked(color));
     }
 
     pub fn hotkey(&mut self) {

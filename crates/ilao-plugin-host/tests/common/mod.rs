@@ -1,15 +1,16 @@
 #![allow(dead_code)]
 
 use std::{
+    collections::BTreeMap,
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, mpsc},
 };
 
 use ilao_core::{Key, protocol::Plugin, testing::Harness};
 use ilao_plugin_host::{
     App, AppCatalog, ClipboardBusy, Desktop, FileIndex, Folders, FoundFile, HttpRequest, HttpResponse,
-    IndexUnavailable, Loaded, Network, OpenWindow, Rect, builtin_plugins, load_plugins, rust_plugins,
+    IndexUnavailable, Loaded, Network, NoText, OpenWindow, Rect, builtin_plugins, load_plugins, rust_plugins,
     typescript::Deliver,
 };
 
@@ -69,6 +70,10 @@ pub struct DesktopState {
     pub dark: bool,
     pub clipboard: Option<String>,
     pub clipboard_busy: bool,
+    pub screenshots_folder: Option<PathBuf>,
+    pub pictures: BTreeMap<PathBuf, Result<String, NoText>>,
+    pub read: Vec<PathBuf>,
+    held_picture: Option<PathBuf>,
 }
 
 impl FakeDesktop {
@@ -89,6 +94,14 @@ impl FakeDesktop {
 
     pub fn state(&self) -> std::sync::MutexGuard<'_, DesktopState> {
         self.0.lock().unwrap()
+    }
+
+    pub fn hold_picture(&self, picture: &Path) {
+        self.state().held_picture = Some(picture.into());
+    }
+
+    pub fn release_pictures(&self) {
+        self.state().held_picture = None;
     }
 
     pub fn shared(&self) -> Arc<dyn Desktop> {
@@ -123,6 +136,18 @@ impl Desktop for FakeDesktop {
 
     fn clipboard_text(&self) -> Result<Option<String>, ClipboardBusy> {
         if self.state().clipboard_busy { Err(ClipboardBusy) } else { Ok(self.state().clipboard.clone()) }
+    }
+
+    fn screenshots_folder(&self) -> Option<PathBuf> {
+        self.state().screenshots_folder.clone()
+    }
+
+    fn text_in_picture(&self, picture: &Path) -> Result<String, NoText> {
+        self.state().read.push(picture.into());
+        while self.state().held_picture.as_deref() == Some(picture) {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        self.state().pictures.get(picture).cloned().unwrap_or(Err(NoText::Unreadable))
     }
 }
 

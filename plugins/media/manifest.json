@@ -1,0 +1,50 @@
+{
+  "$schema": "../../crates/ilao-core/plugins/manifest.schema.json",
+  "id": "media",
+  "name": "Media",
+  "apiVersion": 1,
+  "description": "Controls what's playing and how loud it is.",
+  "icon": { "type": "symbol", "symbol": "playPause" },
+  "color": "#d6409f",
+  "commands": [
+    { "id": "play-pause", "title": "Play or Pause", "description": "Plays or pauses music or a video." },
+    {
+      "id": "next-track",
+      "title": "Next Track",
+      "description": "Skips to the next track.",
+      "icon": { "type": "symbol", "symbol": "nextTrack" }
+    },
+    {
+      "id": "previous-track",
+      "title": "Previous Track",
+      "description": "Goes back to the previous track.",
+      "icon": { "type": "symbol", "symbol": "previousTrack" }
+    },
+    {
+      "id": "volume-up",
+      "title": "Volume Up",
+      "description": "Makes your PC a little louder.",
+      "icon": { "type": "symbol", "symbol": "volumeUp" }
+    },
+    {
+      "id": "volume-down",
+      "title": "Volume Down",
+      "description": "Makes your PC a little quieter.",
+      "icon": { "type": "symbol", "symbol": "volumeDown" }
+    },
+    {
+      "id": "toggle-mute",
+      "title": "Mute or Unmute",
+      "description": "Turns your PC's sound off or on.",
+      "icon": { "type": "symbol", "symbol": "volumeMute" }
+    },
+    {
+      "id": "set-volume",
+      "title": "Set Volume",
+      "description": "Sets the volume to a level from 0 to 100.",
+      "icon": { "type": "symbol", "symbol": "volumeUp" },
+      "arguments": [{ "id": "level", "title": "0 to 100", "required": true }]
+    }
+  ],
+  "permissions": ["system"]
+}

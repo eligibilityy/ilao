@@ -1,6 +1,7 @@
 mod actions;
 mod alarms;
 mod arguments;
+mod color_picking;
 mod command_hotkeys;
 mod dropdown;
 mod favorites;
@@ -106,6 +107,9 @@ pub enum Input {
         id: u32,
         text: Option<String>,
     },
+    /// The colour the user picked, as an `Effect::PickColor` asked. None when they cancelled.
+    #[serde(skip)]
+    ColorPicked(Option<Color>),
     #[serde(skip)]
     ClipboardChanged {
         copied: Copied,
@@ -333,6 +337,9 @@ pub enum Effect {
     System {
         action: SystemAction,
     },
+    SetVolume {
+        level: u8,
+    },
     PasteContent {
         content: ClipboardContent,
     },
@@ -408,6 +415,8 @@ pub enum Effect {
     SetDarkMode {
         dark: bool,
     },
+    /// Answered with an `Input::ColorPicked`.
+    PickColor,
     /// The setup was finished or skipped, so it isn't shown at the next start.
     SetupFinished,
 }
@@ -759,6 +768,10 @@ pub enum Icon {
         path: String,
         color: Color,
     },
+    /// A plain tile of `color`, for a Result that is a colour itself.
+    Color {
+        color: Color,
+    },
     /// A letter on a tile of `color`, for a Plugin with no icon of its own.
     Letter {
         letter: String,
@@ -778,6 +791,22 @@ impl Icon {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Color(String);
+
+impl Color {
+    pub fn from_rgb([r, g, b]: [u8; 3]) -> Self {
+        Color(format!("#{r:02x}{g:02x}{b:02x}"))
+    }
+
+    pub fn rgb(&self) -> [u8; 3] {
+        let digits = self.0.trim_start_matches('#');
+        let each = digits.len() / 3;
+        std::array::from_fn(|part| {
+            let digits = &digits[part * each..(part + 1) * each];
+            let value = u8::from_str_radix(digits, 16).expect("a Color holds hex digits");
+            if each == 1 { value * 17 } else { value }
+        })
+    }
+}
 
 impl std::str::FromStr for Color {
     type Err = String;
@@ -874,6 +903,14 @@ pub enum Symbol {
     WindowCenter,
     WindowRestore,
     WindowNextDisplay,
+    Pipette,
+    Screenshot,
+    PlayPause,
+    NextTrack,
+    PreviousTrack,
+    VolumeUp,
+    VolumeDown,
+    VolumeMute,
 }
 
 impl ScreenModel {
@@ -919,6 +956,7 @@ pub struct Launcher {
     arguments: Option<arguments::TypedArguments>,
     reading: Option<selected_text::Reading>,
     next_reading: u32,
+    picking_color: Option<String>,
     hidden_at: Option<Timestamp>,
     windows_appearance: Appearance,
     theme_files: BTreeMap<String, String>,
@@ -981,6 +1019,7 @@ impl Launcher {
             arguments: None,
             reading: None,
             next_reading: 0,
+            picking_color: None,
             hidden_at: None,
             windows_appearance: Appearance::Dark,
             theme_files: BTreeMap::new(),
@@ -1152,6 +1191,7 @@ impl Launcher {
             Input::FocusLost if self.visible => self.hide(true),
             Input::FocusLost => vec![],
             Input::SelectedTextRead { id, text } => self.selected_text_read(id, text),
+            Input::ColorPicked(color) => self.color_picked(color),
             Input::TrayQuit => vec![Effect::Quit],
             Input::TraySettings => self.open_settings(),
             Input::ClipboardChanged { excluded: true, .. } => vec![],

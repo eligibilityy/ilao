@@ -133,6 +133,11 @@ export function system(action: SystemAction): void {
   __ilao.system(action);
 }
 
+/** Needs the `system` Permission. Hides the launcher, then sets the PC's volume, from 0 to 100, and unmutes it unless it's 0. */
+export function setVolume(level: number): void {
+  __ilao.setVolume(level);
+}
+
 /**
  * This Plugin's settings, as declared in its Manifest: what the user set in Settings, or each
  * one's default. Read them when they're needed, since the user may change them at any time.
