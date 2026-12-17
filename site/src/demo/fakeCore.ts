@@ -503,7 +503,7 @@ function actionsFor(item: Item): { row: ActionRow; group: number; run: () => voi
       row: {
         id: "favorite",
         title: "Add to Favorites",
-        icon: symbol("plus"),
+        icon: symbol("star"),
         shortcut: keys("F", { ctrl: true, shift: true }),
         style: "normal",
       },

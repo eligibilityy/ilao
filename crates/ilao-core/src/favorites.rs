@@ -93,21 +93,25 @@ impl Launcher {
             return result;
         }
         let toggle = if self.frecency.favorites().contains(&result.row.id) {
-            ActionSpec::new(REMOVE, "Remove from Favorites").with_icon(Symbol::CircleX)
+            ActionSpec::new(REMOVE, "Remove from Favorites").with_icon(Symbol::StarOff)
         } else {
-            ActionSpec::new(ADD, "Add to Favorites").with_icon(Symbol::Plus)
+            ActionSpec::new(ADD, "Add to Favorites").with_icon(Symbol::Star)
         };
         result.actions.push(launchers(toggle.with_shortcut(Shortcut::ctrl_shift("F"))));
         let shown = self.shown_favorites();
         if let Some(at) = shown.iter().position(|id| *id == result.row.id) {
             if at > 0 {
                 result.actions.push(launchers(
-                    ActionSpec::new(MOVE_UP, "Move Up").with_shortcut(Shortcut::ctrl_shift("ArrowUp")),
+                    ActionSpec::new(MOVE_UP, "Move Up")
+                        .with_icon(Symbol::ArrowUp)
+                        .with_shortcut(Shortcut::ctrl_shift("ArrowUp")),
                 ));
             }
             if at + 1 < shown.len() {
                 result.actions.push(launchers(
-                    ActionSpec::new(MOVE_DOWN, "Move Down").with_shortcut(Shortcut::ctrl_shift("ArrowDown")),
+                    ActionSpec::new(MOVE_DOWN, "Move Down")
+                        .with_icon(Symbol::ArrowDown)
+                        .with_shortcut(Shortcut::ctrl_shift("ArrowDown")),
                 ));
             }
         }

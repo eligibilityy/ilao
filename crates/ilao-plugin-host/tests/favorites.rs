@@ -6,7 +6,7 @@ use common::{
     FakeCatalog, FakeDesktop, FakeFiles, NoFiles, START_MENU, launcher_with, launcher_with_builtins, plugin_inbox,
     wait_until,
 };
-use ilao_core::{Effect, KEEP_PLACE_FOR, Key, Shortcut, Toast, protocol::FieldValue, testing::Harness};
+use ilao_core::{Effect, Icon, KEEP_PLACE_FOR, Key, Shortcut, Symbol, Toast, protocol::FieldValue, testing::Harness};
 use ilao_plugin_host::builtin_plugins;
 
 fn sections(launcher: &Harness) -> Vec<(String, Vec<String>)> {
@@ -207,6 +207,20 @@ fn ctrl_shift_down_and_up_move_a_favorite_and_the_selection_follows() {
     launcher.press_shortcut(Shortcut::ctrl_shift("ArrowUp"));
     reopened(&mut launcher);
     assert_eq!(section(&launcher, "Favorites"), ["Notepad", "Paint", "Calculator"]);
+}
+
+#[test]
+fn every_action_on_a_favorite_has_an_icon() {
+    let mut launcher = three_favorites();
+    launcher.press(Key::Down);
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+
+    let actions = launcher.screen().action_panel.expect("the Action Panel is open").actions;
+    let icon = |title: &str| actions.iter().find(|a| a.title == title).and_then(|a| a.icon.clone());
+    assert_eq!(icon("Move Up"), Some(Icon::symbol(Symbol::ArrowUp)));
+    assert_eq!(icon("Move Down"), Some(Icon::symbol(Symbol::ArrowDown)));
+    assert_eq!(icon("Remove from Favorites"), Some(Icon::symbol(Symbol::StarOff)));
+    assert!(actions.iter().all(|a| a.icon.is_some()), "{actions:?}");
 }
 
 #[test]

@@ -49,6 +49,10 @@ import circleCheckSvg from "@coolicons/svg/fill/round/circle-check.svg?raw";
 import circleXSvg from "@coolicons/svg/fill/round/circle-close.svg?raw";
 import octagonXSvg from "@coolicons/svg/fill/round/octagon-close.svg?raw";
 import arrowRightSvg from "@coolicons/svg/fill/round/arrow-right.svg?raw";
+import arrowUpSvg from "@coolicons/svg/fill/round/arrow-up.svg?raw";
+import arrowDownSvg from "@coolicons/svg/fill/round/arrow-down.svg?raw";
+import starSvg from "@coolicons/svg/fill/round/star.svg?raw";
+import starOffSvg from "@coolicons/svg/fill/round/star-off.svg?raw";
 import linkSvg from "@coolicons/svg/fill/round/link.svg?raw";
 import pipetteSvg from "@coolicons/svg/fill/round/eyedropper.svg?raw";
 import screenshotSvg from "@coolicons/svg/fill/round/fullscreen.svg?raw";
@@ -104,6 +108,10 @@ export const SYMBOLS: Record<Symbol, string> = {
   circleCheckFilled: circleCheckSvg,
   octagonX: octagonXSvg,
   arrowRight: arrowRightSvg,
+  arrowUp: arrowUpSvg,
+  arrowDown: arrowDownSvg,
+  star: starSvg,
+  starOff: starOffSvg,
   link: linkSvg,
   timer: timerSvg,
   pause: pauseSvg,
