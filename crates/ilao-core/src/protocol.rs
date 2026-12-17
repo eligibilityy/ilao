@@ -36,6 +36,8 @@ pub trait Plugin: Send {
 
     fn settings_changed(&mut self, _values: &SettingValues) {}
 
+    fn turned_on(&mut self, _on: bool) {}
+
     fn color_picked(&mut self, _color: &Color) -> Vec<Request> {
         vec![]
     }

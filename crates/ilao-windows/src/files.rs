@@ -1,179 +1,137 @@
+mod everything;
+mod index;
+mod own;
+mod places;
+mod reading;
+mod watching;
+
 use std::{
-    cell::RefCell,
-    sync::Once,
+    sync::{
+        Arc, Mutex,
+        mpsc::{RecvTimeoutError, Sender, channel},
+    },
     time::{Duration, Instant},
 };
 
-use ilao_plugin_host::{FileIndex, FoundFile, IndexUnavailable};
+use ilao_plugin_host::{FileIndex, FileScope, Found, FoundFile, Words};
+use own::{OwnIndex, Place};
+use reading::{changed_at, is_hidden};
 use windows::{
-    Win32::{
-        Foundation::{HWND, LPARAM, LRESULT, WPARAM},
-        System::{DataExchange::COPYDATASTRUCT, LibraryLoader::GetModuleHandleW},
-        UI::{
-            Shell::{OAIF_ALLOW_REGISTRATION, OAIF_EXEC, OPENASINFO, SHOpenWithDialog},
-            WindowsAndMessaging::{
-                CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FindWindowW, HWND_MESSAGE, MSG,
-                MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, QS_ALLINPUT, RegisterClassW, SMTO_ABORTIFHUNG,
-                SMTO_NORMAL, SendMessageTimeoutW, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COPYDATA,
-                WNDCLASSW,
-            },
-        },
-    },
-    core::{HSTRING, PCWSTR, w},
+    Win32::UI::Shell::{OAIF_ALLOW_REGISTRATION, OAIF_EXEC, OPENASINFO, SHOpenWithDialog},
+    core::{HSTRING, PCWSTR},
 };
 
-const EVERYTHING_WINDOW: PCWSTR = w!("EVERYTHING_TASKBAR_NOTIFICATION");
-const COPYDATA_QUERY2W: usize = 18;
-const REQUEST_FULL_PATH_AND_NAME: u32 = 0x4;
-const SORT_DATE_MODIFIED_DESCENDING: u32 = 14;
-const REPLY: usize = 0x5350_4c54;
-const REPLY_WINDOW: PCWSTR = w!("IlaoEverythingReply");
-const WAIT_FOR_REPLY: Duration = Duration::from_secs(2);
+const LOOK_FOR_EVERYTHING_EVERY: Duration = Duration::from_secs(10);
+const WAIT_FOR_EVERYTHING: Duration = Duration::from_secs(20);
 
-const SKIPPED: &[&str] =
-    &[r"!C:\Windows\", r"!\AppData\", r"!\$Recycle.Bin\", r"!\node_modules\", r"!\.git\", r"!\target\"];
+type FindPlaces = dyn Fn(&FileScope) -> Vec<Place> + Send;
 
-thread_local! {
-    static REPLIED: RefCell<Option<Vec<u8>>> = const { RefCell::new(None) };
+struct Parts {
+    everything: Box<dyn Fn() -> Option<isize> + Send>,
+    places: Box<FindPlaces>,
 }
 
-pub struct Everything;
-
-impl FileIndex for Everything {
-    fn search(&self, query: &str, limit: usize) -> Result<Vec<FoundFile>, IndexUnavailable> {
-        let reply = ask_everything(&everything_search(query), limit)?;
-        Ok(reply
-            .map(|reply| read_paths(&reply))
-            .unwrap_or_default()
-            .into_iter()
-            .map(|path| FoundFile { path })
-            .collect())
-    }
+struct Source {
+    parts: Parts,
+    scope: Option<FileScope>,
+    own: Option<OwnIndex>,
+    started: Instant,
+    unanswering: Option<isize>,
 }
 
-fn everything_search(query: &str) -> String {
-    let close = if query.matches('"').count() % 2 == 1 { "\"" } else { "" };
-    format!("<{query}{close}> {}", SKIPPED.join(" "))
-}
-
-fn ask_everything(search: &str, limit: usize) -> Result<Option<Vec<u8>>, IndexUnavailable> {
-    // SAFETY: the reply window lives on this thread for the whole exchange and is destroyed
-    // before returning. Everything reads the query only during SendMessageW, while `query`
-    // and `data` are alive.
-    unsafe {
-        let everything = FindWindowW(EVERYTHING_WINDOW, PCWSTR::null()).map_err(|_| IndexUnavailable)?;
-        let reply_window = reply_window().ok_or(IndexUnavailable)?;
-        let mut query: Vec<u8> = vec![];
-        for field in [
-            reply_window.0 as usize as u32,
-            REPLY as u32,
-            0,
-            0,
-            limit as u32,
-            REQUEST_FULL_PATH_AND_NAME,
-            SORT_DATE_MODIFIED_DESCENDING,
-        ] {
-            query.extend(field.to_le_bytes());
+impl Source {
+    fn everything(&mut self, searching: bool) -> Option<isize> {
+        let Some(scope) = &self.scope else {
+            self.own = None;
+            return None;
+        };
+        let window = (self.parts.everything)().filter(|window| self.unanswering != Some(*window));
+        if window.is_some() {
+            self.own = None;
+        } else if self.own.is_none() && (searching || self.started.elapsed() >= WAIT_FOR_EVERYTHING) {
+            self.own = Some(OwnIndex::start((self.parts.places)(scope), scope.clone()));
         }
-        query.extend(search.encode_utf16().chain([0]).flat_map(u16::to_le_bytes));
-        let data =
-            COPYDATASTRUCT { dwData: COPYDATA_QUERY2W, cbData: query.len() as u32, lpData: query.as_mut_ptr().cast() };
-        REPLIED.with_borrow_mut(|replied| *replied = None);
-        let mut accepted = 0;
-        let sent = SendMessageTimeoutW(
-            everything,
-            WM_COPYDATA,
-            WPARAM(reply_window.0 as usize),
-            LPARAM(&data as *const COPYDATASTRUCT as isize),
-            SMTO_NORMAL | SMTO_ABORTIFHUNG,
-            WAIT_FOR_REPLY.as_millis() as u32,
-            Some(&mut accepted),
-        );
-        let reply = if sent.0 != 0 && accepted != 0 { Ok(wait_for_reply()) } else { Err(IndexUnavailable) };
-        let _ = DestroyWindow(reply_window);
-        reply
+        window
     }
-}
 
-unsafe fn reply_window() -> Option<HWND> {
-    static REGISTER: Once = Once::new();
-    // SAFETY: the class is registered once with a procedure that outlives every window.
-    unsafe {
-        let instance = GetModuleHandleW(None).ok()?;
-        REGISTER.call_once(|| {
-            let class = WNDCLASSW {
-                lpfnWndProc: Some(receive_reply),
-                hInstance: instance.into(),
-                lpszClassName: REPLY_WINDOW,
-                ..Default::default()
-            };
-            RegisterClassW(&class);
-        });
-        CreateWindowExW(
-            WINDOW_EX_STYLE(0),
-            REPLY_WINDOW,
-            PCWSTR::null(),
-            WINDOW_STYLE(0),
-            0,
-            0,
-            0,
-            0,
-            Some(HWND_MESSAGE),
-            None,
-            Some(instance.into()),
-            None,
-        )
-        .ok()
-    }
-}
-
-unsafe fn wait_for_reply() -> Option<Vec<u8>> {
-    let started = Instant::now();
-    loop {
-        // SAFETY: an ordinary message loop on the thread that owns the reply window.
-        unsafe {
-            let mut msg = MSG::default();
-            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
-                let _ = TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
-            if let Some(reply) = REPLIED.with_borrow_mut(Option::take) {
-                return Some(reply);
-            }
-            let left = WAIT_FOR_REPLY.checked_sub(started.elapsed())?;
-            MsgWaitForMultipleObjects(None, false, left.as_millis() as u32, QS_ALLINPUT);
-        }
-    }
-}
-
-unsafe extern "system" fn receive_reply(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    // SAFETY: for WM_COPYDATA, `lparam` points to a COPYDATASTRUCT that is valid during this
-    // call only, so its bytes are copied out.
-    unsafe {
-        if msg == WM_COPYDATA {
-            let data = &*(lparam.0 as *const COPYDATASTRUCT);
-            if data.dwData == REPLY {
-                let bytes = std::slice::from_raw_parts(data.lpData as *const u8, data.cbData as usize).to_vec();
-                REPLIED.with_borrow_mut(|replied| *replied = Some(bytes));
-                return LRESULT(1);
+    fn find(
+        &mut self,
+        ask: impl Fn(isize, &FileScope) -> Option<Vec<FoundFile>>,
+        own: impl Fn(&OwnIndex) -> Found,
+    ) -> Found {
+        if let Some(window) = self.everything(true) {
+            match ask(window, self.scope.as_ref().expect("Everything is only asked while files are covered")) {
+                Some(files) => return Found { files, still_reading: false },
+                None => {
+                    log::warn!("Everything didn't answer, so ilao reads the files itself until it's started again");
+                    self.unanswering = Some(window);
+                    self.everything(true);
+                }
             }
         }
-        DefWindowProcW(hwnd, msg, wparam, lparam)
+        self.own.as_ref().map(own).unwrap_or_default()
     }
 }
 
-fn read_paths(reply: &[u8]) -> Vec<String> {
-    let u32_at = |at: usize| reply.get(at..at + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap()));
-    let Some(count) = u32_at(4) else { return vec![] };
-    (0..count as usize)
-        .filter_map(|item| {
-            let data = u32_at(20 + item * 8 + 4)? as usize;
-            let len = u32_at(data)? as usize;
-            let units = reply.get(data + 4..data + 4 + len * 2)?;
-            let units: Vec<u16> = units.as_chunks::<2>().0.iter().map(|&u| u16::from_le_bytes(u)).collect();
-            Some(String::from_utf16_lossy(&units))
-        })
-        .collect()
+pub struct PcFiles {
+    source: Arc<Mutex<Source>>,
+    _running: Sender<()>,
+}
+
+impl Default for PcFiles {
+    fn default() -> Self {
+        Self::with(Parts { everything: Box::new(everything::window), places: Box::new(places::places) })
+    }
+}
+
+impl PcFiles {
+    fn with(parts: Parts) -> Self {
+        let source = Source { parts, scope: None, own: None, started: Instant::now(), unanswering: None };
+        let source = Arc::new(Mutex::new(source));
+        let (running, stopped) = channel();
+        let theirs = source.clone();
+        std::thread::Builder::new()
+            .name("looking for Everything".into())
+            .spawn(move || {
+                while stopped.recv_timeout(LOOK_FOR_EVERYTHING_EVERY) == Err(RecvTimeoutError::Timeout) {
+                    theirs.lock().unwrap().everything(false);
+                }
+            })
+            .expect("the thread that looks for Everything starts");
+        Self { source, _running: running }
+    }
+}
+
+impl FileIndex for PcFiles {
+    fn search(&mut self, words: &Words, limit: usize) -> Found {
+        self.source
+            .lock()
+            .unwrap()
+            .find(|window, scope| everything::search(window, words, scope, limit), |own| own.search(words, limit))
+    }
+
+    fn recently_changed(&mut self, limit: usize) -> Found {
+        self.source
+            .lock()
+            .unwrap()
+            .find(|window, scope| everything::recently_changed(window, scope, limit), |own| own.recently_changed(limit))
+    }
+
+    fn look_up(&mut self, paths: &[String]) -> Vec<FoundFile> {
+        let scope = self.source.lock().unwrap().scope.clone().unwrap_or_default();
+        let file = |path: &String| {
+            let about = std::fs::metadata(path).ok().filter(|about| !is_hidden(about) && !scope.skips(path))?;
+            Some(FoundFile { path: path.clone(), changed: changed_at(&about) })
+        };
+        paths.iter().filter_map(file).collect()
+    }
+
+    fn cover(&mut self, scope: Option<FileScope>) {
+        let mut source = self.source.lock().unwrap();
+        let had_own = source.own.take().is_some();
+        source.scope = scope;
+        source.everything(had_own);
+    }
 }
 
 pub fn open_with(path: String, failed: impl FnOnce() + Send + 'static) {
@@ -198,31 +156,87 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn the_persons_text_cannot_swallow_the_exclusions() {
-        assert!(everything_search(r#""report"#).starts_with(r#"<"report"> !C:\Windows\"#));
-        assert!(everything_search("foo |").starts_with("<foo |> !"));
+    fn files_of(test: &str, everything: Arc<Mutex<Option<isize>>>) -> (PcFiles, std::path::PathBuf) {
+        let folder = std::env::temp_dir().join(format!("ilao-pc-files-{test}-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("report.txt"), "x").unwrap();
+        let parts = Parts {
+            everything: Box::new(move || *everything.lock().unwrap()),
+            places: Box::new(|scope| {
+                scope.also().iter().map(|path| Place { path: path.clone(), watched: true }).collect()
+            }),
+        };
+        let mut files = PcFiles::with(parts);
+        files.cover(Some(FileScope::new(&folder.display().to_string(), "")));
+        (files, folder)
+    }
+
+    fn has_own(files: &PcFiles) -> bool {
+        files.source.lock().unwrap().own.is_some()
+    }
+
+    fn look(files: &PcFiles) {
+        files.source.lock().unwrap().everything(false);
     }
 
     #[test]
-    fn everything_finds_a_new_file_and_skips_node_modules() {
-        if Everything.search("ilao", 1).is_err() {
-            eprintln!("skipped: Everything isn't running");
-            return;
+    fn ilao_waits_for_everything_at_first_but_not_once_something_is_searched() {
+        let (mut files, folder) = files_of("waits", Arc::default());
+        look(&files);
+        assert!(!has_own(&files));
+
+        let words = Words::typed("report").unwrap();
+        let started = Instant::now();
+        while files.search(&words, 5).files.is_empty() {
+            assert!(started.elapsed() < Duration::from_secs(5));
         }
-        let name = format!("ilao-adapter-test-{}", std::process::id());
-        let folder = std::path::PathBuf::from(std::env::var("USERPROFILE").unwrap()).join(&name);
-        let hidden = folder.join("node_modules");
-        fs::create_dir_all(&hidden).unwrap();
-        fs::write(folder.join(format!("{name}.txt")), "found").unwrap();
-        fs::write(hidden.join(format!("{name}-hidden.txt")), "skipped").unwrap();
-        std::thread::sleep(Duration::from_secs(2));
 
-        let found = Everything.search(&name, 50);
-        let _ = fs::remove_dir_all(&folder);
+        assert!(has_own(&files));
+        let _ = fs::remove_dir_all(folder);
+    }
 
-        let paths: Vec<String> = found.unwrap().into_iter().map(|f| f.path).collect();
-        assert!(paths.iter().any(|p| p.ends_with(&format!("{name}.txt"))), "{paths:?}");
-        assert!(!paths.iter().any(|p| p.contains("node_modules")), "{paths:?}");
+    #[test]
+    fn ilaos_own_index_goes_when_everything_comes_and_returns_when_it_goes() {
+        let everything = Arc::new(Mutex::new(None));
+        let (mut files, folder) = files_of("switches", everything.clone());
+        files.source.lock().unwrap().started = Instant::now() - WAIT_FOR_EVERYTHING;
+        look(&files);
+        assert!(has_own(&files));
+
+        *everything.lock().unwrap() = Some(1);
+        look(&files);
+        assert!(!has_own(&files));
+
+        *everything.lock().unwrap() = None;
+        look(&files);
+        assert!(has_own(&files));
+
+        files.cover(None);
+        assert!(!has_own(&files));
+        assert_eq!(files.search(&Words::typed("report").unwrap(), 5), Found::default());
+        let _ = fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn when_everything_does_not_answer_ilao_reads_the_files_itself() {
+        let (mut files, folder) = files_of("unanswering", Arc::new(Mutex::new(Some(1))));
+
+        assert!(files.search(&Words::typed("report").unwrap(), 5).still_reading || has_own(&files));
+
+        assert!(has_own(&files));
+        look(&files);
+        assert!(has_own(&files));
+        let _ = fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn only_files_that_are_still_there_and_covered_are_looked_up() {
+        let (mut files, folder) = files_of("looks-up", Arc::default());
+        let path = |name: &str| folder.join(name).display().to_string();
+
+        let found = files.look_up(&[path("report.txt"), path("gone.txt"), path(r"node_modules\a.js")]);
+
+        assert_eq!(found.iter().map(|f| f.path.clone()).collect::<Vec<_>>(), [path("report.txt")]);
+        let _ = fs::remove_dir_all(folder);
     }
 }

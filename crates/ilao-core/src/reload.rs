@@ -23,6 +23,7 @@ impl Launcher {
                     None => self.plugins.push(plugin),
                 }
                 self.delivered_settings.remove(&id);
+                self.told_on.remove(&id);
                 let mut effects = self.send_plugin_settings();
                 if let Some(index) = self.plugin_index(&id) {
                     self.reopen_view_of(index);

@@ -1869,6 +1869,7 @@ dependencies = [
  "ilao-core",
  "ilao-plugin-host",
  "log",
+ "memchr",
  "png",
  "windows 0.101.0",
 ]

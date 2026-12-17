@@ -24,7 +24,7 @@ Download the installer from the [latest release](https://github.com/eligibilityy
 > [!IMPORTANT]
 > The installer isn't signed, so Windows may say that it doesn't know the publisher. Click **More info**, then **Run anyway**.
 
-In order for File Search to work, you need to have [Everything](https://www.voidtools.com/) downloaded. It's a free app that keeps a list of the files on your PC. Install it and leave it running.
+File Search looks in your home folder and on your other built-in drives. You can add folders or leave some out in Settings. If you have [Everything](https://www.voidtools.com/) running, ilao uses it and finds files on the rest of your PC too.
 
 ## Built-in Plugins
 
@@ -38,7 +38,7 @@ In order for File Search to work, you need to have [Everything](https://www.void
 | Color Picker                      | Pick a color from your screen, and find the ones you picked before                                      |
 | Define (`define`)                 | Look up what an English word means                                                                      |
 | Emoji & Symbols (`e`)             | Find an emoji or symbol by name and paste it                                                            |
-| File Search (`f`)                 | Find files by name                                                                                      |
+| File Search (`f`)                 | Find files and folders by name                                                                          |
 | GitHub (`prs`, `issues`, `repos`) | See your pull requests, issues and repositories. It needs a GitHub token                                |
 | Media                             | Play, pause, skip tracks and change the volume                                                          |
 | Notes (`notes`)                   | Write notes and search them                                                                             |
@@ -72,6 +72,8 @@ ilao has no accounts and doesn't track you. What you type, copy and save stays o
 - Bangs open your browser and sends your search to the website you chose.
 
 Screenshots reads the text in your screenshots with Windows' own text recognition, without sending them anywhere. It keeps that text in ilao's cache folder.
+
+File Search keeps the names of your files in memory while ilao runs. On disk, it only keeps a list of the files you opened with ilao.
 
 If you add other Plugins, they can only use the internet if their Manifest asks for the `network` Permission.
 

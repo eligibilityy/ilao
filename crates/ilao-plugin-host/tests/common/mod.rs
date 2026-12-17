@@ -9,9 +9,9 @@ use std::{
 
 use ilao_core::{Key, protocol::Plugin, testing::Harness};
 use ilao_plugin_host::{
-    App, AppCatalog, ClipboardBusy, Desktop, FileIndex, Folders, FoundFile, HttpRequest, HttpResponse,
-    IndexUnavailable, Loaded, Network, NoText, OpenWindow, Rect, builtin_plugins, load_plugins, rust_plugins,
-    typescript::Deliver,
+    App, AppCatalog, ClipboardBusy, Desktop, FileIndex, FileScope, Folders, Found, FoundFile, HttpRequest,
+    HttpResponse, Loaded, Network, NoText, OpenWindow, Rect, Words, best_first, builtin_plugins, load_plugins,
+    rust_plugins, typescript::Deliver,
 };
 
 #[derive(Clone, Default)]
@@ -53,8 +53,69 @@ impl AppCatalog for FakeCatalog {
 pub struct NoFiles;
 
 impl FileIndex for NoFiles {
-    fn search(&self, _query: &str, _limit: usize) -> Result<Vec<FoundFile>, IndexUnavailable> {
-        Err(IndexUnavailable)
+    fn search(&mut self, _words: &Words, _limit: usize) -> Found {
+        Found::default()
+    }
+
+    fn recently_changed(&mut self, _limit: usize) -> Found {
+        Found::default()
+    }
+
+    fn look_up(&mut self, _paths: &[String]) -> Vec<FoundFile> {
+        vec![]
+    }
+
+    fn cover(&mut self, _scope: Option<FileScope>) {}
+}
+
+#[derive(Clone, Default)]
+pub struct FakeFiles(Arc<Mutex<Disk>>);
+
+#[derive(Default)]
+pub struct Disk {
+    pub files: Vec<FoundFile>,
+    pub still_reading: bool,
+    pub covered: Vec<Option<FileScope>>,
+}
+
+impl FakeFiles {
+    pub fn with(newest_first: &[&str]) -> Self {
+        let disk = Self::default();
+        let oldest_first = newest_first.iter().rev().enumerate();
+        disk.disk().files =
+            oldest_first.map(|(i, path)| FoundFile { path: path.to_string(), changed: i as u32 }).collect();
+        disk
+    }
+
+    pub fn disk(&self) -> std::sync::MutexGuard<'_, Disk> {
+        self.0.lock().unwrap()
+    }
+
+    fn found(&self, files: Vec<FoundFile>) -> Found {
+        Found { files, still_reading: self.disk().still_reading }
+    }
+}
+
+impl FileIndex for FakeFiles {
+    fn search(&mut self, words: &Words, limit: usize) -> Found {
+        let files = self.disk().files.clone();
+        self.found(best_first(files, words, limit))
+    }
+
+    fn recently_changed(&mut self, limit: usize) -> Found {
+        let mut files = self.disk().files.clone();
+        files.sort_by_key(|file| std::cmp::Reverse(file.changed));
+        files.truncate(limit);
+        self.found(files)
+    }
+
+    fn look_up(&mut self, paths: &[String]) -> Vec<FoundFile> {
+        let files = self.disk().files.clone();
+        paths.iter().filter_map(|path| files.iter().find(|file| file.path == *path).cloned()).collect()
+    }
+
+    fn cover(&mut self, scope: Option<FileScope>) {
+        self.disk().covered.push(scope);
     }
 }
 

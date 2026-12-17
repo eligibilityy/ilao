@@ -720,7 +720,7 @@ pub fn run() {
             let ours = vec![hwnd_of(&main_window(app.handle())), hwnd_of(&hud_window(app.handle()))];
             let Loaded { plugins, problems, reloader } = load_plugins(
                 Box::new(catalog),
-                Box::new(files::Everything),
+                Box::new(files::PcFiles::default()),
                 Arc::new(WindowsDesktop::new(ours, previous_app.clone())),
                 Arc::new(ilao_plugin_host::Web::default()),
                 &folders,

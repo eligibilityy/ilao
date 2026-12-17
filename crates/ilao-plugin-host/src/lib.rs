@@ -1,9 +1,11 @@
 mod builtins;
+mod files;
 mod network;
 mod outbox;
 mod storage;
 
 pub use builtins::{calculator::CalculatorPlugin, files::FileSearchPlugin};
+pub use files::{FileIndex, FileScope, Fit, Found, FoundFile, Words, best_first, is_inside};
 pub use network::{GIVE_UP_AFTER, HttpRequest, HttpResponse, Network, Offline, Web};
 pub mod typescript;
 
@@ -66,7 +68,8 @@ pub fn load_plugins(
     let calculator =
         CalculatorPlugin::with_currency(network.clone(), calculator_folder, desktop.currency(), deliver.clone());
     let mut plugins = rust_plugins_with(catalog, calculator);
-    plugins.push(Box::new(FileSearchPlugin::new(files, deliver.clone())));
+    let files_folder = folders.data.as_ref().map(|data| data.join(builtins::files::ID));
+    plugins.push(Box::new(FileSearchPlugin::new(files, files_folder, deliver.clone())));
     let clipboard_folder = folders.data.as_ref().map(|data| data.join(builtins::clipboard::ID));
     plugins.push(Box::new(builtins::clipboard::ClipboardHistoryPlugin::new(clipboard_folder, deliver.clone())));
     let colors_folder = folders.data.as_ref().map(|data| data.join(builtins::colors::ID));
@@ -274,18 +277,6 @@ pub fn desktop_plugins(desktop: Arc<dyn Desktop>) -> Vec<Box<dyn Plugin>> {
         Box::new(builtins::windows::QuitAppsPlugin { desktop: desktop.clone() }),
         Box::new(builtins::windows::AppearancePlugin { desktop }),
     ]
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct FoundFile {
-    pub path: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct IndexUnavailable;
-
-pub trait FileIndex: Send {
-    fn search(&self, query: &str, limit: usize) -> Result<Vec<FoundFile>, IndexUnavailable>;
 }
 
 #[derive(Debug, Clone, PartialEq)]

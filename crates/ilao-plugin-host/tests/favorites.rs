@@ -3,7 +3,8 @@ mod common;
 use std::time::Duration;
 
 use common::{
-    FakeCatalog, FakeDesktop, NoFiles, START_MENU, launcher_with, launcher_with_builtins, plugin_inbox, wait_until,
+    FakeCatalog, FakeDesktop, FakeFiles, NoFiles, START_MENU, launcher_with, launcher_with_builtins, plugin_inbox,
+    wait_until,
 };
 use ilao_core::{Effect, KEEP_PLACE_FOR, Key, Shortcut, Toast, protocol::FieldValue, testing::Harness};
 use ilao_plugin_host::builtin_plugins;
@@ -254,25 +255,12 @@ fn a_favorite_app_that_is_uninstalled_is_hidden_until_it_returns() {
     assert_eq!(section(&launcher, "Favorites"), ["Paint"]);
 }
 
-struct OneReport;
-
-impl ilao_plugin_host::FileIndex for OneReport {
-    fn search(
-        &self,
-        query: &str,
-        _limit: usize,
-    ) -> Result<Vec<ilao_plugin_host::FoundFile>, ilao_plugin_host::IndexUnavailable> {
-        let path = r"C:\Users\Eli\Documents\report.docx";
-        let found = path.to_lowercase().contains(&query.to_lowercase());
-        Ok(found.then(|| ilao_plugin_host::FoundFile { path: path.into() }).into_iter().collect())
-    }
-}
-
 #[test]
 fn a_favorite_file_shows_in_the_favorites_section() {
     let (deliver, received) = plugin_inbox();
     let mut plugins = ilao_plugin_host::rust_plugins(Box::new(FakeCatalog::with(APPS)));
-    plugins.push(Box::new(ilao_plugin_host::FileSearchPlugin::new(Box::new(OneReport), deliver)));
+    let files = Box::new(FakeFiles::with(&[r"C:\Users\Eli\Documents\report.docx"]));
+    plugins.push(Box::new(ilao_plugin_host::FileSearchPlugin::new(files, None, deliver)));
     let mut launcher = Harness::new(plugins).receiving_from(received);
     launcher.hotkey();
     launcher.type_over("report");

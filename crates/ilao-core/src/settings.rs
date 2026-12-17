@@ -480,6 +480,10 @@ impl Launcher {
         let mut problems = vec![];
         for plugin in 0..self.plugins.len() {
             let manifest = self.plugins[plugin].manifest();
+            let on = self.settings.enabled(&manifest.id);
+            if self.told_on.insert(manifest.id.clone(), on) != Some(on) {
+                self.plugins[plugin].turned_on(on);
+            }
             if manifest.settings.is_empty() {
                 continue;
             }
