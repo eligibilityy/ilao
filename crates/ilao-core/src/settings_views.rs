@@ -62,7 +62,7 @@ const CREDITS: &[(&str, &str, &str)] = &[
     ("fend", "Calculator", "https://github.com/printfn/fend"),
     ("Frankfurter", "Exchange rates", "https://frankfurter.dev"),
     ("Commit Mono", "Monospaced text, by Eigil Nikolajsen", "https://commitmono.com"),
-    ("Lucide", "Icons", "https://lucide.dev"),
+    ("coolicons", "Icons, by Kryston Schwarze", "https://coolicons.cool"),
 ];
 
 impl SettingsPlugin {
@@ -448,10 +448,10 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
     let mut notes = vec![];
     if !manifest.permissions.is_empty() {
         let permissions: Vec<&str> = manifest.permissions.iter().map(|p| permission_title(*p)).collect();
-        notes.push(MetadataEntry { label: "Permissions".into(), text: permissions.join(", ") });
+        notes.push(MetadataEntry::new("Permissions", &permissions.join(", ")));
     }
     if manifest.root_search {
-        notes.push(MetadataEntry { label: "Root Search".into(), text: "Adds Results".into() });
+        notes.push(MetadataEntry::new("Root Search", "Adds Results"));
     }
     Category {
         id: category_id,
@@ -587,6 +587,7 @@ fn permission_title(permission: Permission) -> &'static str {
         Permission::Open => "Open files and links",
         Permission::RunProcess => "Run programs",
         Permission::System => "Lock, sleep, restart and shut down",
+        Permission::SelectedText => "Read the text you selected in another app",
     }
 }
 

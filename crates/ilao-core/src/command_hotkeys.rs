@@ -1,10 +1,14 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 use crate::{
-    Effect, Input, Launcher, PRIMARY, Toast,
+    Effect, Input, Launcher, PRIMARY, RootResult, Toast,
     form::FormState,
-    protocol::{CommandMode, FieldValue},
-    settings::normalize_hotkey,
+    protocol::{CommandMode, CommandSpec, FieldValue},
+    selected_text::Starting,
+    settings::{SettingChange, normalize_hotkey},
 };
 
 #[derive(Debug, Default)]
@@ -20,7 +24,7 @@ type Clashes = BTreeMap<(String, String), Option<String>>;
 #[derive(Debug)]
 struct Asked {
     command: String,
-    in_settings_view: bool,
+    by_user: bool,
 }
 
 impl CommandHotkeys {
@@ -34,6 +38,31 @@ impl CommandHotkeys {
 }
 
 impl Launcher {
+    pub(crate) fn hotkey_of(&self, command: &str) -> Option<&str> {
+        self.settings.hotkeys.get(command).map(String::as_str)
+    }
+
+    pub(crate) fn working_hotkey_of(&self, command: &str) -> Option<&str> {
+        let registered = &self.command_hotkeys.registered;
+        registered.iter().find(|(_, theirs)| *theirs == command).map(|(hotkey, _)| hotkey.as_str())
+    }
+
+    pub(crate) fn remove_command_hotkey(&mut self, result: &RootResult) -> Vec<Effect> {
+        let command = result.row.id.clone();
+        let mut effects = self.change_setting(SettingChange::CommandHotkey { command, hotkey: None });
+        effects.extend(self.show_command_hotkeys());
+        self.toast = Some(Toast::done("Hotkey removed", &result.row.title));
+        effects
+    }
+
+    pub(crate) fn show_command_hotkeys(&mut self) -> Vec<Effect> {
+        if self.in_command_view() || !self.visible {
+            return vec![];
+        }
+        self.reselect = self.results.get(self.selected).map(|r| r.row.id.clone());
+        self.search()
+    }
+
     fn wanted_command_hotkeys(&self) -> BTreeMap<String, String> {
         self.command_hotkeys_and_clashes().0
     }
@@ -96,7 +125,7 @@ impl Launcher {
             if let Some(registered) = hotkeys.registered.get_mut(&hotkey) {
                 *registered = command;
             } else if !hotkeys.asked.contains_key(&hotkey) && !hotkeys.refused.contains(&hotkey) {
-                hotkeys.asked.insert(hotkey.clone(), Asked { command, in_settings_view: false });
+                hotkeys.asked.insert(hotkey.clone(), Asked { command, by_user: false });
                 effects.push(Effect::RegisterCommandHotkey { hotkey });
             }
         }
@@ -114,7 +143,7 @@ impl Launcher {
             return self.save_changed_settings(settings);
         }
         self.command_hotkeys.refused.remove(&hotkey);
-        self.command_hotkeys.asked.insert(hotkey.clone(), Asked { command, in_settings_view: true });
+        self.command_hotkeys.asked.insert(hotkey.clone(), Asked { command, by_user: true });
         vec![Effect::RegisterCommandHotkey { hotkey }]
     }
 
@@ -122,23 +151,27 @@ impl Launcher {
         let Some(asked) = self.command_hotkeys.asked.remove(&hotkey) else {
             return vec![Effect::UnregisterCommandHotkey { hotkey }];
         };
-        if !asked.in_settings_view && self.wanted_command_hotkeys().get(&hotkey) != Some(&asked.command) {
+        if !asked.by_user && self.wanted_command_hotkeys().get(&hotkey) != Some(&asked.command) {
             return vec![Effect::UnregisterCommandHotkey { hotkey }];
         }
         self.command_hotkeys.registered.insert(hotkey.clone(), asked.command.clone());
-        if !asked.in_settings_view {
+        if !asked.by_user {
             return vec![];
         }
         let mut settings = self.settings.clone();
-        settings.hotkeys.insert(asked.command, hotkey);
-        self.save_changed_settings(settings)
+        settings.hotkeys.insert(asked.command, hotkey.clone());
+        let mut effects = self.save_changed_settings(settings);
+        effects.extend(self.show_command_hotkeys());
+        self.recorded_hotkey_set(&hotkey);
+        effects
     }
 
     pub(crate) fn command_hotkey_unavailable(&mut self, hotkey: String) -> Vec<Effect> {
         let asked = self.command_hotkeys.asked.remove(&hotkey);
         self.command_hotkeys.refused.insert(hotkey.clone());
         match asked {
-            Some(Asked { in_settings_view: true, .. }) => {
+            Some(Asked { by_user: true, .. }) if self.recorded_hotkey_refused(&hotkey) => vec![],
+            Some(Asked { by_user: true, .. }) => {
                 self.toast = Some(Toast::problem(&format!("{hotkey} is taken"), "Another app uses it."));
                 vec![]
             }
@@ -160,6 +193,9 @@ impl Launcher {
             _ => None,
         };
         let recording = self.shown_form().and_then(FormState::recording);
+        if let Some(hotkey) = pressed.filter(|_| self.visible && self.panel_records()) {
+            return Input::FieldChanged { field: "hotkey".into(), value: FieldValue::Text(hotkey.into()) };
+        }
         match (pressed, recording) {
             (Some(hotkey), Some(field)) if self.visible && self.action_panel.is_none() => {
                 Input::FieldChanged { field: field.id.clone(), value: FieldValue::Text(hotkey.into()) }
@@ -204,6 +240,19 @@ impl Launcher {
         if let Some(effects) = self.ask_before_losing_form() {
             return effects;
         }
+        if command.selected_text {
+            let command = Box::new(command);
+            return vec![self.read_selected_text(Starting::ViewByHotkey { plugin, command })];
+        }
+        self.show_command_by_hotkey(plugin, command, None)
+    }
+
+    pub(crate) fn show_command_by_hotkey(
+        &mut self,
+        plugin: usize,
+        command: CommandSpec,
+        selected_text: Option<Arc<str>>,
+    ) -> Vec<Effect> {
         self.action_panel = None;
         self.confirming = None;
         self.abandon_run();
@@ -213,7 +262,7 @@ impl Launcher {
             self.visible = true;
             effects.push(Effect::Show);
         }
-        effects.extend(self.open_view(plugin, command, None, String::new(), String::new(), None));
+        effects.extend(self.open_view_with_selected_text(plugin, command, selected_text, String::new()));
         effects
     }
 }

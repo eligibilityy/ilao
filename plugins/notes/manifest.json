@@ -19,9 +19,10 @@
       "title": "New Note",
       "description": "Writes a Note down.",
       "mode": "view",
-      "icon": { "type": "symbol", "symbol": "plus" }
+      "icon": { "type": "symbol", "symbol": "plus" },
+      "selectedText": true
     }
   ],
   "fallbacks": [{ "id": "save-as-note", "title": "Save as Note \"{query}\"" }],
-  "permissions": ["clipboard-write"]
+  "permissions": ["clipboard-write", "selected-text"]
 }

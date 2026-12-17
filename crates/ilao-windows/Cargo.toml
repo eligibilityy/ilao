@@ -10,15 +10,25 @@ repository.workspace = true
 [dependencies]
 
 [target.'cfg(windows)'.dependencies]
+memchr = "2"
 png = "0.18"
 log.workspace = true
 ilao-core.workspace = true
 ilao-plugin-host.workspace = true
 windows = { version = "0.101", features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Globalization",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Storage",
+    "Storage_Streams",
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Globalization",
     "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
     "Win32_Security",
     "Win32_Security_Cryptography",
     "Win32_Storage_EnhancedStorage",
@@ -26,6 +36,8 @@ windows = { version = "0.101", features = [
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_DataExchange",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
     "Win32_System_LibraryLoader",
     "Win32_System_Memory",
     "Win32_System_Power",
@@ -34,6 +46,8 @@ windows = { version = "0.101", features = [
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_System_Variant",
+    "Win32_System_WindowsProgramming",
+    "Win32_UI_Accessibility",
     "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",

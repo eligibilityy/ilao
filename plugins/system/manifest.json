@@ -49,7 +49,8 @@
         "title": "Empty the Recycle Bin?",
         "message": "Its files will be deleted for good.",
         "confirmTitle": "Empty Recycle Bin"
-      }
+      },
+      "style": "destructive"
     }
   ],
   "permissions": ["system"]

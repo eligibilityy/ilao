@@ -4,7 +4,7 @@ import type { Form } from "./bindings/Form";
 import type { Input } from "./bindings/Input";
 import { HotkeyRecorder, Keys } from "./HotkeyRecorder";
 import { formKeyInput } from "./keys";
-import chevronSvg from "lucide-static/icons/chevron-down.svg?raw";
+import chevronSvg from "@coolicons/svg/fill/round/chevron-down.svg?raw";
 
 type Send = (input: Input) => void;
 

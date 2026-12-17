@@ -13,6 +13,12 @@
       "description": "Lists every Bang, to add your own or change one.",
       "mode": "view",
       "keyword": "bangs"
+    },
+    {
+      "id": "search-selected-text",
+      "title": "Search Google for Selected Text",
+      "description": "Searches Google for the text you selected in another app.",
+      "selectedText": true
     }],
   "fallbacks": [
     {
@@ -25,5 +31,5 @@
       }
     }
   ],
-  "permissions": ["open", "clipboard-write"]
+  "permissions": ["open", "clipboard-write", "selected-text"]
 }

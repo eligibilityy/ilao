@@ -1,9 +1,11 @@
 mod builtins;
+mod files;
 mod network;
 mod outbox;
 mod storage;
 
 pub use builtins::{calculator::CalculatorPlugin, files::FileSearchPlugin};
+pub use files::{FileIndex, FileScope, Fit, Found, FoundFile, Words, best_first, is_inside};
 pub use network::{GIVE_UP_AFTER, HttpRequest, HttpResponse, Network, Offline, Web};
 pub mod typescript;
 
@@ -66,9 +68,15 @@ pub fn load_plugins(
     let calculator =
         CalculatorPlugin::with_currency(network.clone(), calculator_folder, desktop.currency(), deliver.clone());
     let mut plugins = rust_plugins_with(catalog, calculator);
-    plugins.push(Box::new(FileSearchPlugin::new(files, deliver.clone())));
+    let files_folder = folders.data.as_ref().map(|data| data.join(builtins::files::ID));
+    plugins.push(Box::new(FileSearchPlugin::new(files, files_folder, deliver.clone())));
     let clipboard_folder = folders.data.as_ref().map(|data| data.join(builtins::clipboard::ID));
     plugins.push(Box::new(builtins::clipboard::ClipboardHistoryPlugin::new(clipboard_folder, deliver.clone())));
+    let colors_folder = folders.data.as_ref().map(|data| data.join(builtins::colors::ID));
+    plugins.push(Box::new(builtins::colors::ColorPickerPlugin::new(colors_folder)));
+    let texts_folder = folders.cache.as_ref().map(|cache| cache.join(builtins::screenshots::ID));
+    let screenshots = builtins::screenshots::ScreenshotsPlugin::new(desktop.clone(), texts_folder, deliver.clone());
+    plugins.push(Box::new(screenshots));
     plugins.extend(desktop_plugins(desktop.clone()));
     plugins.retain(|p| !replaced(&p.manifest().id));
     let builtin = BUILTIN_TYPESCRIPT.iter().map(|(manifest, source)| {
@@ -184,6 +192,9 @@ impl PluginFiles {
                 ),
             ));
         }
+        if let Some(problem) = manifest.problem() {
+            return Err((id, format!("{name}: {problem}")));
+        }
         let manifest = with_images_in(manifest, folder).map_err(|e| (id.clone(), format!("{name}: {e}")))?;
         let source = self.source.map_err(|e| (id, format!("{name}: {e}")))?;
         Ok((manifest, source))
@@ -234,7 +245,7 @@ fn with_images_in(mut manifest: Manifest, folder: &Path) -> Result<Manifest, Str
                 *path = folder.join(path.as_str()).display().to_string();
             }
             Icon::Symbol { .. } | Icon::Emoji { .. } | Icon::Brand { .. } => {}
-            Icon::App { .. } | Icon::File { .. } | Icon::Letter { .. } => {
+            Icon::App { .. } | Icon::File { .. } | Icon::Color { .. } | Icon::Letter { .. } => {
                 return Err("its icons can be a symbol, an emoji, a brand, or an image in its own folder.".into());
             }
         }
@@ -269,18 +280,6 @@ pub fn desktop_plugins(desktop: Arc<dyn Desktop>) -> Vec<Box<dyn Plugin>> {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct FoundFile {
-    pub path: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct IndexUnavailable;
-
-pub trait FileIndex: Send {
-    fn search(&self, query: &str, limit: usize) -> Result<Vec<FoundFile>, IndexUnavailable>;
-}
-
-#[derive(Debug, Clone, PartialEq)]
 pub struct App {
     pub id: String,
     pub name: String,
@@ -303,6 +302,13 @@ pub struct OpenWindow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClipboardBusy;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoText {
+    Unreadable,
+    NotNow,
+    NoReader,
+}
+
 pub trait Desktop: Send + Sync {
     fn windows(&self) -> Vec<OpenWindow>;
     fn window_before_launcher(&self) -> Option<u64>;
@@ -311,4 +317,6 @@ pub trait Desktop: Send + Sync {
     fn dark_mode(&self) -> bool;
     fn currency(&self) -> Option<String>;
     fn clipboard_text(&self) -> Result<Option<String>, ClipboardBusy>;
+    fn screenshots_folder(&self) -> Option<PathBuf>;
+    fn text_in_picture(&self, picture: &Path) -> Result<String, NoText>;
 }

@@ -582,7 +582,7 @@ impl Launcher {
         result.source = Source::ViewResult { plugin, result_id: control.into() };
         result.actions = vec![ActionSpec::new(action, action)];
         match self.plugins[plugin].run_action(&run) {
-            Answer::Now(requests) => self.carry_out(result, requests),
+            Answer::Now(requests) => self.carry_out(result, requests, None),
             Answer::Later => vec![],
         }
     }

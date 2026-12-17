@@ -62,6 +62,9 @@ fn actions(app: &App) -> Vec<ActionSpec> {
         ActionSpec::new(OPEN_FILE_LOCATION, "Open File Location")
             .with_icon(Symbol::Folder)
             .with_shortcut(Shortcut::ctrl_shift("L")),
-        ActionSpec::new(COPY_PATH, "Copy Path").with_icon(Symbol::Copy).with_shortcut(Shortcut::ctrl_shift("C")),
+        ActionSpec::new(COPY_PATH, "Copy Path")
+            .with_icon(Symbol::Copy)
+            .with_shortcut(Shortcut::ctrl_shift("C"))
+            .in_group(1),
     ]
 }

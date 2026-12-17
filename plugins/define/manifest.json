@@ -12,9 +12,10 @@
       "title": "Define Word",
       "description": "Shows a word's meanings, with examples.",
       "mode": "view",
-      "keyword": "define"
+      "keyword": "define",
+      "selectedText": true
     }
   ],
   "fallbacks": [{ "id": "define", "title": "Define \"{query}\"", "singleWord": true }],
-  "permissions": ["network", "clipboard-write", "open"]
+  "permissions": ["network", "clipboard-write", "open", "selected-text"]
 }

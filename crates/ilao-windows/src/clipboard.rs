@@ -12,18 +12,20 @@ use windows::{
         Graphics::Gdi::{BI_RGB, BITMAPINFOHEADER},
         System::{
             DataExchange::{
-                CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardOwner, IsClipboardFormatAvailable,
-                OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
+                CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardOwner,
+                IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
             },
             Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock},
         },
         UI::{
             Shell::DROPFILES,
-            WindowsAndMessaging::{IsWindow, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_NULL},
+            WindowsAndMessaging::{GetWindowThreadProcessId, IsWindow, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_NULL},
         },
     },
     core::{PCWSTR, w},
 };
+
+use crate::selected_text;
 
 pub(crate) const CF_UNICODETEXT: u32 = 13;
 pub(crate) const CF_DIB: u32 = 8;
@@ -57,8 +59,77 @@ pub fn current_text() -> Result<Option<String>, ClipboardBusy> {
         return Err(ClipboardBusy);
     }
     let clipboard = OpenedClipboard::open(None, READ_WITHIN).map_err(|_| ClipboardBusy)?;
-    let text = if clipboard.excluded() { None } else { clipboard.text() };
+    let text = if clipboard.excluded() && !selected_text::marked_only_by_us() { None } else { clipboard.text() };
     Ok(text.filter(|text| !text.is_empty()))
+}
+
+const KEEP_FROM_MONITORS: PCWSTR = w!("ExcludeClipboardContentFromMonitorProcessing");
+const KEEP_OUT_OF_HISTORY: PCWSTR = w!("CanIncludeInClipboardHistory");
+
+pub(crate) struct Saved {
+    formats: Vec<(u32, Vec<u8>)>,
+    excluded: bool,
+}
+
+impl Saved {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.formats.is_empty()
+    }
+
+    pub(crate) fn excluded(&self) -> bool {
+        self.excluded
+    }
+}
+
+pub(crate) fn save() -> Option<Saved> {
+    if !owner_answers() {
+        return None;
+    }
+    let clipboard = OpenedClipboard::open(None, READ_WITHIN).ok()?;
+    let offered = clipboard.formats();
+    let memory = offered.iter().filter(|&&format| !holds_a_handle(format));
+    let formats: Vec<_> =
+        memory.filter_map(|&format| Some((format, clipboard.with_bytes(format, <[u8]>::to_vec)?))).collect();
+    (offered.is_empty() || !formats.is_empty())
+        .then(|| Saved { formats, excluded: clipboard.excluded() && !selected_text::marked_only_by_us() })
+}
+
+pub(crate) fn put_back(ours: isize, saved: Saved) -> windows::core::Result<()> {
+    let mut formats = saved.formats;
+    if !formats.is_empty() {
+        let mut mark = |name: PCWSTR| {
+            // SAFETY: plain Win32 call with a static string.
+            let mark = unsafe { RegisterClipboardFormatW(name) };
+            formats.retain(|(format, _)| *format != mark);
+            formats.push((mark, vec![0; 4]));
+        };
+        mark(KEEP_OUT_OF_HISTORY);
+        if saved.excluded {
+            mark(KEEP_FROM_MONITORS);
+        }
+    }
+    put_within(ours, formats, READ_WITHIN)
+}
+
+fn holds_a_handle(format: u32) -> bool {
+    const BITMAP: u32 = 2;
+    const METAFILE: u32 = 3;
+    const PALETTE: u32 = 9;
+    const ENHANCED_METAFILE: u32 = 14;
+    const OWNER_DRAWN_AND_DISPLAY: std::ops::RangeInclusive<u32> = 0x80..=0x8e;
+    const PRIVATE_AND_GDI: std::ops::Range<u32> = 0x200..0x400;
+    matches!(format, BITMAP | METAFILE | PALETTE | ENHANCED_METAFILE)
+        || OWNER_DRAWN_AND_DISPLAY.contains(&format)
+        || PRIVATE_AND_GDI.contains(&format)
+}
+
+pub(crate) fn owner_process() -> Option<u32> {
+    // SAFETY: plain Win32 calls; a stale window handle leaves the process at 0.
+    unsafe {
+        let mut process = 0;
+        GetWindowThreadProcessId(GetClipboardOwner().ok()?, Some(&mut process));
+        (process != 0).then_some(process)
+    }
 }
 
 fn owner_answers() -> bool {
@@ -94,14 +165,20 @@ impl OpenedClipboard {
         }
     }
 
+    fn formats(&self) -> Vec<u32> {
+        // SAFETY: the clipboard is open. The list ends at 0.
+        let next = |&format: &u32| unsafe { EnumClipboardFormats(format) };
+        std::iter::successors(Some(0), |format| Some(next(format)).filter(|&format| format != 0)).skip(1).collect()
+    }
+
     pub(crate) fn excluded(&self) -> bool {
         // SAFETY: plain Win32 calls on the open clipboard, with static strings.
         unsafe {
             let marked = |name: PCWSTR| IsClipboardFormatAvailable(RegisterClipboardFormatW(name)).is_ok();
-            if marked(w!("ExcludeClipboardContentFromMonitorProcessing")) || marked(w!("Clipboard Viewer Ignore")) {
+            if marked(KEEP_FROM_MONITORS) || marked(w!("Clipboard Viewer Ignore")) {
                 return true;
             }
-            let history = RegisterClipboardFormatW(w!("CanIncludeInClipboardHistory"));
+            let history = RegisterClipboardFormatW(KEEP_OUT_OF_HISTORY);
             self.with_bytes(history, |bytes| bytes.get(..4) == Some(&[0, 0, 0, 0])).unwrap_or(false)
         }
     }
@@ -139,6 +216,10 @@ impl Drop for OpenedClipboard {
 }
 
 fn put(ours: isize, formats: Vec<(u32, Vec<u8>)>) -> windows::core::Result<()> {
+    put_within(ours, formats, WRITE_WITHIN)
+}
+
+fn put_within(ours: isize, formats: Vec<(u32, Vec<u8>)>, within: Duration) -> windows::core::Result<()> {
     let mut blocks = vec![];
     for (format, bytes) in formats {
         match block(&bytes) {
@@ -149,7 +230,7 @@ fn put(ours: isize, formats: Vec<(u32, Vec<u8>)>) -> windows::core::Result<()> {
             }
         }
     }
-    let clipboard = match OpenedClipboard::open(Some(HWND(ours as *mut _)), WRITE_WITHIN) {
+    let clipboard = match OpenedClipboard::open(Some(HWND(ours as *mut _)), within) {
         Ok(clipboard) => clipboard,
         Err(e) => {
             free(&blocks);

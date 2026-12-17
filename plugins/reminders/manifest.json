@@ -13,6 +13,13 @@
       "description": "Lists your Reminders, to tick one off or add your own.",
       "mode": "view",
       "keyword": "rem"
+    },
+    {
+      "id": "add-reminder",
+      "title": "Add Reminder",
+      "description": "Adds a Reminder without opening the list.",
+      "icon": { "type": "symbol", "symbol": "plus" },
+      "arguments": [{ "id": "title", "title": "What to do", "required": true }]
     }
   ],
   "fallbacks": [

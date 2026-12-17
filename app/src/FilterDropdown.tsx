@@ -6,8 +6,8 @@ import { Keys } from "./ActionPanel";
 import { FilterInput } from "./FilterInput";
 import { mouseTarget } from "./mouse";
 import { SectionHeading } from "./SectionHeading";
-import checkSvg from "lucide-static/icons/check.svg?raw";
-import chevronSvg from "lucide-static/icons/chevron-down.svg?raw";
+import checkSvg from "@coolicons/svg/fill/round/check.svg?raw";
+import chevronSvg from "@coolicons/svg/fill/round/chevron-down.svg?raw";
 
 export function DropdownButton({ dropdown, send }: { dropdown: Dropdown; send: (input: Input) => void }) {
   const open = dropdown.list !== null;
@@ -91,6 +91,7 @@ export function DropdownPanel({
         className="dropdown-filter"
         placeholder="Search options..."
         type="dropdownFilterChanged"
+        list={options}
         send={send}
       />
       <div ref={options} className="actions" role="listbox">

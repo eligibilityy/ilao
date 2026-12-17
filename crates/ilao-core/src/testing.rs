@@ -1,8 +1,8 @@
 use std::{sync::mpsc::Receiver, time::Duration};
 
 use crate::{
-    Appearance, Copied, Effect, Frecency, Input, Key, Launcher, Password, Passwords, Reload, ScreenModel, Settings,
-    Shortcut, Target, Timer, Timestamp,
+    Appearance, Color, Copied, CopiedFrom, Effect, Frecency, Input, Key, Launcher, Password, Passwords, Reload,
+    ScreenModel, Settings, Shortcut, Target, Timer, Timestamp,
     protocol::{FieldValue, Plugin, QueryId, Request, ResultSpec, RunId},
 };
 
@@ -106,11 +106,36 @@ impl Harness {
     }
 
     pub fn copied(&mut self, copied: Copied) {
-        self.send(Input::ClipboardChanged { copied, excluded: false });
+        self.send(Input::ClipboardChanged { copied, from: None, excluded: false });
     }
 
     pub fn copied_excluded(&mut self, copied: Copied) {
-        self.send(Input::ClipboardChanged { copied, excluded: true });
+        self.send(Input::ClipboardChanged { copied, from: None, excluded: true });
+    }
+
+    pub fn copied_from(&mut self, app: &str, copied: Copied) {
+        let from = CopiedFrom { app: app.into(), exe: format!(r"C:\Apps\{app}.exe") };
+        self.send(Input::ClipboardChanged { copied, from: Some(from), excluded: false });
+    }
+
+    pub fn reading(&self) -> Option<u32> {
+        self.effects.iter().rev().find_map(|e| match e {
+            Effect::ReadSelectedText { id } => Some(*id),
+            _ => None,
+        })
+    }
+
+    pub fn selected_text(&mut self, text: Option<&str>) {
+        let id = self.reading().expect("the launcher asked for the Selected Text");
+        self.selected_text_read(id, text);
+    }
+
+    pub fn selected_text_read(&mut self, id: u32, text: Option<&str>) {
+        self.send(Input::SelectedTextRead { id, text: text.map(String::from) });
+    }
+
+    pub fn color_picked(&mut self, color: Option<Color>) {
+        self.send(Input::ColorPicked(color));
     }
 
     pub fn hotkey(&mut self) {
@@ -150,6 +175,18 @@ impl Harness {
 
     pub fn press(&mut self, key: Key) {
         self.send(Input::Key(key));
+    }
+
+    pub fn hold(&mut self, key: Key) {
+        self.send(Input::KeyRepeated(key));
+    }
+
+    pub fn page_down(&mut self, rows: usize) {
+        self.send(Input::Page { down: true, rows });
+    }
+
+    pub fn page_up(&mut self, rows: usize) {
+        self.send(Input::Page { down: false, rows });
     }
 
     pub fn press_shortcut(&mut self, shortcut: Shortcut) {

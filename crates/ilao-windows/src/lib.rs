@@ -9,6 +9,8 @@ pub mod clipboard_watcher;
 #[cfg(windows)]
 pub mod clock;
 #[cfg(windows)]
+pub mod color_picker;
+#[cfg(windows)]
 pub mod desktop;
 #[cfg(windows)]
 pub mod dialog;
@@ -23,14 +25,20 @@ pub mod notify;
 #[cfg(windows)]
 pub mod paste;
 #[cfg(windows)]
+pub mod pictures;
+#[cfg(windows)]
 pub mod placement;
 #[cfg(windows)]
 pub mod power;
 #[cfg(windows)]
 pub mod secrets;
 #[cfg(windows)]
+pub mod selected_text;
+#[cfg(windows)]
 pub mod startup;
 #[cfg(windows)]
 pub mod system;
+#[cfg(windows)]
+pub mod volume;
 #[cfg(windows)]
 pub mod window;

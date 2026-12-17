@@ -1,7 +1,9 @@
 mod common;
 
 use common::{FakeCatalog, START_MENU, plugin_inbox};
-use ilao_core::{Detail, Effect, Icon, Key, Layout, MetadataEntry, Shortcut, protocol::Manifest, testing::Harness};
+use ilao_core::{
+    ActionStyle, Detail, Effect, Icon, Key, Layout, MetadataEntry, Shortcut, protocol::Manifest, testing::Harness,
+};
 use ilao_plugin_host::{rust_plugins, typescript::TypeScriptPlugin};
 
 const MANIFEST: &str = include_str!("plugins/gallery/manifest.json");
@@ -20,7 +22,7 @@ fn opened(keyword: &str) -> Harness {
 }
 
 fn detail(markdown: &str, label: &str, text: &str) -> Option<Detail> {
-    let metadata = vec![MetadataEntry { label: label.into(), text: text.into() }];
+    let metadata = vec![MetadataEntry::new(label, text)];
     Some(Detail { markdown: markdown.into(), metadata })
 }
 
@@ -152,4 +154,72 @@ fn a_link_behind_the_action_panel_only_closes_the_panel() {
 
     assert!(launcher.screen().action_panel.is_none());
     assert_eq!(opened_links(&launcher), [""; 0]);
+}
+
+fn slow_starts_panel() -> Harness {
+    let mut launcher = opened("issues");
+    launcher.type_text("slow");
+    assert_eq!(selected_title(&launcher), "Slow start");
+    launcher.press_shortcut(Shortcut::ctrl("K"));
+    launcher
+}
+
+fn groups(launcher: &Harness) -> Vec<(String, Vec<String>)> {
+    let panel = launcher.screen().action_panel.expect("the Action Panel is open");
+    let ends = panel.sections.iter().skip(1).map(|s| s.start).chain([panel.actions.len()]);
+    let titles = |from: usize, to: usize| panel.actions[from..to].iter().map(|a| a.title.clone()).collect();
+    panel.sections.iter().zip(ends).map(|(s, end)| (s.title.clone(), titles(s.start, end))).collect()
+}
+
+fn group(title: &str, actions: &[&str]) -> (String, Vec<String>) {
+    (title.into(), actions.iter().map(|a| a.to_string()).collect())
+}
+
+#[test]
+fn the_action_panel_keeps_a_plugins_groups_and_puts_the_launchers_own_last() {
+    let launcher = slow_starts_panel();
+
+    assert_eq!(
+        groups(&launcher),
+        [
+            group("", &["Open", "Edit"]),
+            group("Copy", &["Copy Link", "Copy Title"]),
+            group("", &["Delete"]),
+            group("", &["Settings"]),
+        ]
+    );
+    let panel = launcher.screen().action_panel.unwrap();
+    let red: Vec<&str> =
+        panel.actions.iter().filter(|a| a.style == ActionStyle::Destructive).map(|a| a.title.as_str()).collect();
+    assert_eq!(red, ["Delete"]);
+}
+
+#[test]
+fn filtering_the_action_panel_drops_groups_without_matches() {
+    let mut launcher = slow_starts_panel();
+
+    launcher.type_text("title");
+    assert_eq!(groups(&launcher), [group("Copy", &["Copy Title"])]);
+
+    launcher.press(Key::Enter);
+    launcher.wait_for_answer();
+    assert!(launcher.effects().iter().any(|e| format!("{e:?}").contains("\"title\"")), "{:?}", launcher.effects());
+}
+
+#[test]
+fn ctrl_down_and_up_jump_between_the_groups_of_the_action_panel() {
+    let mut launcher = slow_starts_panel();
+    let mut jump = |key: &str| {
+        launcher.press_shortcut(Shortcut::ctrl(key));
+        launcher.screen().action_panel.unwrap().selected
+    };
+
+    assert_eq!(jump("ArrowDown"), Some(2));
+    assert_eq!(jump("ArrowDown"), Some(4));
+    assert_eq!(jump("ArrowDown"), Some(5));
+    assert_eq!(jump("ArrowDown"), Some(5));
+    assert_eq!(jump("ArrowUp"), Some(4));
+    assert_eq!(jump("ArrowUp"), Some(2));
+    assert_eq!(jump("ArrowUp"), Some(0));
+    assert_eq!(selected_title(&launcher), "Slow start");
 }

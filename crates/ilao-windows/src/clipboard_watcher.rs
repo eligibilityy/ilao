@@ -1,6 +1,6 @@
 use std::{cell::RefCell, thread};
 
-use ilao_core::Copied;
+use ilao_core::{Copied, CopiedFrom};
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, WPARAM},
@@ -20,15 +20,18 @@ use windows::{
     core::{PCWSTR, w},
 };
 
-use crate::clipboard::{CF_DIB, CF_HDROP, OpenedClipboard, READ_WITHIN};
+use crate::{
+    clipboard::{CF_DIB, CF_HDROP, OpenedClipboard, READ_WITHIN, owner_process},
+    desktop, selected_text,
+};
 
-type OnCopy = Box<dyn Fn(Copied)>;
+type OnCopy = Box<dyn Fn(Copied, Option<CopiedFrom>)>;
 
 thread_local! {
     static ON_COPY: RefCell<Option<OnCopy>> = const { RefCell::new(None) };
 }
 
-pub fn watch(on_copy: impl Fn(Copied) + Send + 'static) {
+pub fn watch(on_copy: impl Fn(Copied, Option<CopiedFrom>) + Send + 'static) {
     thread::Builder::new()
         .name("clipboard watcher".into())
         .spawn(move || {
@@ -77,10 +80,13 @@ fn listen() -> windows::core::Result<()> {
 
 unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if message == WM_CLIPBOARDUPDATE {
-        if let Some(copied) = read(window) {
+        if !selected_text::changed_the_clipboard()
+            && let Some(copied) = read(window)
+        {
+            let from = source();
             ON_COPY.with(|slot| {
                 if let Some(on_copy) = slot.borrow().as_ref() {
-                    on_copy(copied);
+                    on_copy(copied, from);
                 }
             });
         }
@@ -88,6 +94,13 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
     }
     // SAFETY: the default handling for every other message.
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
+}
+
+fn source() -> Option<CopiedFrom> {
+    match owner_process() {
+        Some(process) if process == std::process::id() => None,
+        owner => owner.and_then(desktop::app_of).or_else(desktop::app_in_front),
+    }
 }
 
 fn read(window: HWND) -> Option<Copied> {
@@ -175,7 +188,7 @@ mod tests {
     #[ignore = "replaces what's on your clipboard; run with --ignored"]
     fn reports_copied_text() {
         let (seen, copies) = mpsc::channel();
-        watch(move |copied| {
+        watch(move |copied, _| {
             let _ = seen.send(copied);
         });
         thread::sleep(Duration::from_millis(200));

@@ -303,3 +303,12 @@ fn a_command_shows_the_setup_again() {
     assert_eq!(step(&launcher), SetupStep::Welcome);
     assert!(launcher.screen().visible);
 }
+
+#[test]
+fn shift_esc_is_esc_during_the_setup() {
+    let mut launcher = at(SetupStep::Hotkey);
+
+    launcher.press_shortcut(Shortcut::shift("Escape"));
+
+    assert_eq!(step(&launcher), SetupStep::Welcome);
+}

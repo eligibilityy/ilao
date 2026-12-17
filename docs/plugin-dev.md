@@ -51,7 +51,7 @@ Next is `package.json`, which brings in the API and the dev command:
   "version": "0.1.0",
   "type": "module",
   "scripts": { "dev": "ilao-dev" },
-  "dependencies": { "@ilao/api": "^0.1.0" },
+  "dependencies": { "@ilao/api": "^0.2.0" },
   "devDependencies": { "typescript": "^6.0.3" }
 }
 ```
@@ -193,6 +193,7 @@ function ReadingList() {
               {addLink}
               <Action
                 title="Remove Link"
+                style="destructive"
                 icon={{ type: "symbol", symbol: "trash" }}
                 shortcut={{ ctrl: true, shift: true, alt: false, key: "X" }}
                 confirm={{
@@ -266,7 +267,8 @@ Some parts of the API only work if you list a Permission for them in the Manifes
 | `clipboard-write` | `copy`, `Action.CopyToClipboard`                                |
 | `clipboard-read`  | `readClipboard`                                                 |
 | `paste`           | `paste`, `Action.Paste`                                         |
-| `system`          | `system`                                                        |
+| `system`          | `system`, `setVolume`                                           |
+| `selected-text`   | `selectedText`                                                  |
 | `run-process`     | Nothing yet.                                                    |
 
 ## Commands
@@ -279,19 +281,23 @@ You list your Commands in the Manifest:
   {
     "id": "clear-notes",
     "title": "Delete All Notes",
-    "confirm": { "title": "Delete all notes?", "message": "They can't be brought back.", "confirmTitle": "Delete" }
+    "confirm": { "title": "Delete all notes?", "message": "They can't be brought back.", "confirmTitle": "Delete" },
+    "style": "destructive"
   }
 ]
 ```
 
-| Field         |                                                                                                                                      |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`, `title` | Every Command needs both.                                                                                                            |
-| `description` | A short sentence about the Command, shown in Settings.                                                                               |
-| `mode`        | Use `"view"` if the Command opens a View. The default is `"no-view"`, which runs a function.                                         |
-| `keyword`     | A shortcut for opening a `view` Command. The user types it and a space, and whatever they type next goes into the View's search box. |
-| `icon`        | If you leave it out, the Command gets the Plugin's icon.                                                                             |
-| `confirm`     | Asks the user before a `no-view` Command runs. Give it a `title`, a `confirmTitle` for the button and, if you like, a `message`.     |
+| Field          |                                                                                                                                                                                         |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`, `title`  | Every Command needs both.                                                                                                                                                               |
+| `description`  | A short sentence about the Command, shown in Settings.                                                                                                                                  |
+| `mode`         | Use `"view"` if the Command opens a View. The default is `"no-view"`, which runs a function.                                                                                            |
+| `keyword`      | A shortcut for a `view` Command, or one with [Arguments](#arguments). The user types it and a space, and whatever they type next goes into the View's search box or the first Argument. |
+| `icon`         | If you leave it out, the Command gets the Plugin's icon.                                                                                                                                |
+| `arguments`    | Boxes the user fills in before a `no-view` Command runs. See [Arguments](#arguments).                                                                                                   |
+| `selectedText` | Set it to `true` if the Command uses the text the user selected in another app. See [Selected Text](#selected-text).                                                                    |
+| `confirm`      | Asks the user before a `no-view` Command runs. Give it a `title`, a `confirmTitle` for the button and, if you like, a `message`.                                                        |
+| `style`        | `destructive` if the Command deletes or loses something, which draws its `confirm` button in red.                                                                                       |
 
 Then you write the code for each one. A `view` Command is a component that returns a `List`, `Grid`, `Detail` or `Form`. A `no-view` Command is a plain function, and it can be `async`.
 
@@ -312,6 +318,66 @@ export default definePlugin({
 
 People can find your Commands by typing the Plugin's `name`, so you don't have to repeat it in every title. "My Issues" is enough. It doesn't have to be "GitHub Issues".
 
+### Arguments
+
+A `no-view` Command can ask for up to three things before it runs. When it's selected in Root Search, a box for each one shows beside the search text, and Tab moves between them.
+
+```json
+"commands": [
+  {
+    "id": "set-volume",
+    "title": "Set Volume",
+    "keyword": "vol",
+    "arguments": [
+      { "id": "level", "title": "Level", "required": true },
+      {
+        "id": "device",
+        "title": "Device",
+        "kind": {
+          "type": "dropdown",
+          "options": [
+            { "value": "speakers", "title": "Speakers" },
+            { "value": "headphones", "title": "Headphones" }
+          ]
+        }
+      }
+    ]
+  }
+]
+```
+
+An Argument is a text box unless you give it a `kind`. The `title` shows in the box until it's filled in. The Command doesn't run while a `required` one is empty. Instead, ilao takes the user to that box.
+
+Your function gets what was typed as its second value, by `id`. Everything is a string, and an optional Argument that was left empty is `undefined`.
+
+```tsx
+async function setVolume(query: string, { level, device }: ArgumentValues) {
+  hud(`Volume set to ${level} on ${device ?? "every device"}`);
+}
+```
+
+With a keyword, the user can type `vol 40` and press Enter. If the user gives the Command a Hotkey, ilao opens at the first required Argument, or runs the Command right away when none is required. A Fallback Command with the same `id` puts the typed text in the first Argument.
+
+### Selected Text
+
+A Command can use the text the user has selected in the app they were in. Set `selectedText` on the Command and list the `selected-text` Permission:
+
+```json
+"commands": [{ "id": "count-words", "title": "Count Words", "selectedText": true }],
+"permissions": ["selected-text"]
+```
+
+ilao reads the text just before your Command starts, so `selectedText()` has it right away. It works in a View too.
+
+```tsx
+function countWords() {
+  const text = selectedText();
+  hud(text ? `${text.trim().split(/\s+/).length} words` : "No text selected");
+}
+```
+
+It returns `undefined` when nothing is selected, when ilao can't read the app, and always for password boxes. It also does when the user typed text for the Command with a keyword or a Fallback Command, because what they typed wins. The text is as it was when the Command started, and the next Command that uses Selected Text replaces it. So call `selectedText()` first, before any `await`.
+
 ### Fallback Commands
 
 Fallback Commands show up at the bottom of Root Search, whatever the user types. They're good for things like "Save as Note", where the typed text is what you want to work with. ilao puts that text where you write `{query}` in the `title`.
@@ -322,7 +388,7 @@ Fallback Commands show up at the bottom of Root Search, whatever the user types.
 
 You can give a Fallback Command an `icon`. If it only makes sense for one word, like looking up a definition, add `"singleWord": true`.
 
-When the `id` matches one of your `view` Commands, ilao opens that View with the text already in the search box. Otherwise it calls the function with that `id` in `definePlugin` and passes it the text. You don't have to list that function under `commands` in the Manifest. If you don't, it only shows up as a fallback.
+When the `id` matches one of your `view` Commands, ilao opens that View with the text already in the search box. Otherwise it calls the function with that `id` in `definePlugin` and passes it the text, which also fills the first Argument if the Command has any. That Argument has to be a text box. You don't have to list that function under `commands` in the Manifest. If you don't, it only shows up as a fallback.
 
 ## Lists
 
@@ -403,7 +469,7 @@ function Notes() {
 }
 ```
 
-You can change what's in the search box with `setQuery(text)`. For example, you could clear it after the user adds something.
+To open the View with something already in the search box, pass it as `defaultSearchText`. Text the user typed for the Command wins over it. Later, you can change what's in the search box with `setQuery(text)`. For example, you could clear it after the user adds something.
 
 ### Accessories
 
@@ -426,7 +492,7 @@ const item = (
 
 ### Detail pane
 
-Sometimes a title isn't enough to tell Items apart. Turn on `isShowingDetail` and give each Item a `List.Item.Detail`, and ilao shows it next to the list. It takes the same `markdown` and `metadata` as a [`Detail`](#details). There's less room for the list this way, so subtitles and Accessories are hidden.
+Sometimes a title isn't enough to tell Items apart. Turn on `isShowingDetail` and give each Item a `List.Item.Detail`, and ilao shows it next to the list. It takes the same `markdown` and `metadata` as a [`Detail`](#details). An entry of the `metadata` can have an `icon`, shown before its text. There's less room for the list this way, so subtitles and Accessories are hidden.
 
 ```tsx
 function Snippets() {
@@ -640,6 +706,7 @@ const actions = (
     <Action.Open title="Open Log" target="C:\logs\today.txt" />
     <Action
       title="Delete Log"
+      style="destructive"
       icon={{ type: "symbol", symbol: "trash" }}
       shortcut={{ ctrl: true, shift: true, alt: false, key: "X" }}
       confirm={{
@@ -653,7 +720,34 @@ const actions = (
 );
 ```
 
-An `Action` needs a `title` and an `onAction`, which can be `async`. You can also give it a `shortcut`, and a `confirm` if it does something that can't be undone. Please give it an `icon` too, since every Action in ilao has one.
+An `Action` needs a `title` and an `onAction`, which can be `async`. You can also give it a `shortcut`, and a `confirm` if it does something that can't be undone. Please give it an `icon` too, since every Action in ilao has one. Without one there's a gap where the icon would be.
+
+Add `style="destructive"` if the Action deletes or loses something (the default is `normal`). That draws it in red, in the Theme's `danger` colour, and the button in its `confirm` question too. It doesn't ask anything by itself, so add a `confirm` as well if there's no way back.
+
+When there are more than a few Actions, group them with `ActionPanel.Section`. ilao draws a line between the groups:
+
+```tsx
+const grouped = (
+  <ActionPanel>
+    <ActionPanel.Section>
+      <Action.OpenInBrowser url="https://example.com" />
+    </ActionPanel.Section>
+    <ActionPanel.Section>
+      <Action.CopyToClipboard title="Copy Link" content="https://example.com" />
+    </ActionPanel.Section>
+    <ActionPanel.Section>
+      <Action
+        title="Delete Link"
+        style="destructive"
+        icon={{ type: "symbol", symbol: "trash" }}
+        onAction={() => storage.remove("link")}
+      />
+    </ActionPanel.Section>
+  </ActionPanel>
+);
+```
+
+ilao's own Plugins put the main Actions first, then copying, then things like pinning and archiving, and what deletes last. A section can have a `title`, but most are clear without one. The first two Actions still run with Enter and Ctrl+Enter, whichever sections they're in. ilao's own Actions, such as Add to Favorites, always come last in a group of their own.
 
 For common jobs you can use one of these. They all come with a title and an icon, except `Action.Push`, which needs a title from you.
 
@@ -666,7 +760,7 @@ For common jobs you can use one of these. They all come with a title and an icon
 | `Action.Push`            | Opens another View, which you pass as `target`.                                                              |
 | `Action.SubmitForm`      | Gives you a Form's values in `onSubmit`.                                                                     |
 
-There's no point in giving the first Action a shortcut, since Enter already runs it and ilao ignores any other. ilao also keeps Ctrl+K, Ctrl+P, Ctrl+, and the usual text editing shortcuts for itself.
+There's no point in giving the first Action a shortcut, since Enter already runs it and ilao ignores any other. ilao also keeps Ctrl+K, Ctrl+P, Ctrl+, and Shift+Esc, and the usual text editing shortcuts for itself, as well as Ctrl and Alt with the up and down arrows.
 
 An Action keeps going even if the user leaves the View or closes the launcher. By then they may be doing something else, so it can no longer paste or call `push`, `pop`, `setQuery` or `openSettings`.
 
@@ -730,6 +824,7 @@ const note: Icon = { type: "symbol", symbol: "note", color: "#b7791f" };
 | `file`   | The icon Windows shows for the file at `path`.     | No                                  |
 | `app`    | The icon of an app, by its `id` in the Start menu. | No                                  |
 | `letter` | A `letter` on a tile with a `color`.               | No                                  |
+| `color`  | A plain tile of `color`.                           | No                                  |
 
 Your editor will suggest the symbols as you type, or you can look at the `Symbol` type. Symbols are drawn in white on a coloured tile. The tile uses the symbol's `color`, or the Plugin's if it has none. Add `tile: false` if you want just the symbol in that colour, which works well for things like done and not done.
 
@@ -909,14 +1004,15 @@ Like `fetch`, `showToast` doesn't work while the Plugin is loading.
 
 ## The clipboard, files and Windows
 
-| Function               |                                                                                                        |
-| ---------------------- | ------------------------------------------------------------------------------------------------------ |
-| `copy(text)`           | Copies text and shows "Copied to Clipboard". If you want a different message, call `hud` as well.      |
-| `paste(text)`          | Pastes into the app the user came from.                                                                |
-| `readClipboard()`      | Returns the text on the clipboard.                                                                     |
-| `open(target)`         | Opens a file, a folder or any address Windows knows how to open.                                       |
-| `showInExplorer(path)` | Opens the folder a file is in, with the file selected.                                                 |
-| `system(action)`       | Does `lock`, `sleep`, `restart`, `shut-down`, `sign-out` or `empty-recycle-bin`. It doesn't ask first. |
+| Function               |                                                                                                                                                                                                 |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `copy(text)`           | Copies text and shows "Copied to Clipboard". If you want a different message, call `hud` as well.                                                                                               |
+| `paste(text)`          | Pastes into the app the user came from.                                                                                                                                                         |
+| `readClipboard()`      | Returns the text on the clipboard.                                                                                                                                                              |
+| `open(target)`         | Opens a file, a folder or any address Windows knows how to open.                                                                                                                                |
+| `showInExplorer(path)` | Opens the folder a file is in, with the file selected.                                                                                                                                          |
+| `system(action)`       | Does `lock`, `sleep`, `restart`, `shut-down`, `sign-out`, `empty-recycle-bin`, `play-pause`, `next-track`, `previous-track`, `volume-up`, `volume-down` or `toggle-mute`. It doesn't ask first. |
+| `setVolume(level)`     | Sets the PC's volume, from 0 to 100, and unmutes it unless it's 0. Any other number throws an error.                                                                                            |
 
 All of these close the launcher except `readClipboard`. They also wait until your code has finished, so if you call `copy` and then `readClipboard`, you'll still get the old text.
 
@@ -950,20 +1046,18 @@ const PAGES = [
 export default definePlugin({
   rootSearch(query) {
     if (query.trim() === "") return [];
-    return PAGES.map(
-      (page): ResultSpec => ({
-        id: page.uri,
-        title: page.title,
-        searchTerms: page.searchTerms,
-        actions: [
-          {
-            id: "open",
-            title: "Open",
-            icon: { type: "symbol", symbol: "externalLink" },
-          },
-        ],
-      }),
-    );
+    return PAGES.map((page): ResultSpec => ({
+      id: page.uri,
+      title: page.title,
+      searchTerms: page.searchTerms,
+      actions: [
+        {
+          id: "open",
+          title: "Open",
+          icon: { type: "symbol", symbol: "externalLink" },
+        },
+      ],
+    }));
   },
   runAction(resultId, actionId) {
     if (actionId === "open") open(`ms-settings:${resultId}`);
@@ -971,15 +1065,15 @@ export default definePlugin({
 });
 ```
 
-| Field                                              |                                                                                                                                                                                           |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                                               | Keep it the same every time, because ilao uses it to remember what the user picks.                                                                                                        |
-| `title`, `subtitle`, `icon`, `accessories`, `done` | The same as for a `List.Item`.                                                                                                                                                            |
-| `actions`                                          | Each one needs an `id` and a `title`, and can have an `icon`, a `shortcut` and a `confirm`.                                                                                               |
-| `searchTerms`                                      | Other words people might type to find it.                                                                                                                                                 |
-| `ranking`                                          | With `"byTitle"`, the default, ilao does the matching and ranking. Use `"fromQuery"` if you've matched it yourself and want it at the top, or `"last"` to put it below the other Results. |
-| `completion`                                       | What Tab fills in.                                                                                                                                                                        |
-| `answer`, `conversion`                             | Show the Result as a large card.                                                                                                                                                          |
+| Field                                              |                                                                                                                                                                                                |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                               | Keep it the same every time, because ilao uses it to remember what the user picks.                                                                                                             |
+| `title`, `subtitle`, `icon`, `accessories`, `done` | The same as for a `List.Item`.                                                                                                                                                                 |
+| `actions`                                          | Each one needs an `id` and a `title`, and can have an `icon`, a `shortcut`, a `confirm` and a `style`. Neighbours with the same `group` number are one group, and `groupTitle` is its heading. |
+| `searchTerms`                                      | Other words people might type to find it.                                                                                                                                                      |
+| `ranking`                                          | With `"byTitle"`, the default, ilao does the matching and ranking. Use `"fromQuery"` if you've matched it yourself and want it at the top, or `"last"` to put it below the other Results.      |
+| `completion`                                       | What Tab fills in.                                                                                                                                                                             |
+| `answer`, `conversion`                             | Show the Result as a large card.                                                                                                                                                               |
 
 `rootSearch` runs on every key the user presses, and once when the search box is empty, so keep it fast. Anything that takes longer than 8 ms is added below the selected row, so that the list doesn't jump around.
 

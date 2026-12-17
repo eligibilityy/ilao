@@ -242,3 +242,27 @@ fn a_bang_of_your_own_keeps_the_globe_even_when_it_reuses_a_built_in_name() {
     let globe = Icon::Symbol { symbol: Symbol::Globe, color: Some("#0b7285".parse().unwrap()), tile: None };
     assert_eq!(launcher.screen().root_search().results[0].icon, Some(globe));
 }
+
+fn search_selected(selected: Option<&str>) -> Harness {
+    let mut launcher = launcher_with_builtins();
+    launcher.hotkey();
+    launcher.type_text("Search Google for Selected Text");
+    launcher.settle();
+    launcher.press(Key::Enter);
+    launcher.selected_text(selected);
+    launcher.settle();
+    launcher
+}
+
+#[test]
+fn the_selected_text_is_searched_on_google() {
+    let launcher = search_selected(Some(" rust & tauri\n"));
+    assert_eq!(opened(&launcher), ["https://www.google.com/search?q=rust%20%26%20tauri"]);
+}
+
+#[test]
+fn with_nothing_selected_there_is_no_search() {
+    let launcher = search_selected(None);
+    assert_eq!(opened(&launcher), [""; 0]);
+    assert!(launcher.effects().contains(&Effect::hud("No text selected")));
+}

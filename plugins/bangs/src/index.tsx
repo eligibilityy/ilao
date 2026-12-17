@@ -5,8 +5,10 @@ import {
   List,
   copy,
   definePlugin,
+  hud,
   open,
   pop,
+  selectedText,
   setQuery,
   storage,
   useState,
@@ -149,6 +151,12 @@ function suggestions(typed: string): ResultSpec[] {
 
 const GOOGLE = BANGS.find((b) => b.bang === "g")!;
 
+function searchSelectedText() {
+  const selected = selectedText()?.trim();
+  if (selected) open(url(GOOGLE, selected));
+  else hud("No text selected");
+}
+
 function search(typed: string, query: string): ResultSpec[] {
   const bang = allBangs().find((b) => b.bang === typed.toLowerCase());
   if (!bang) return [{ id: "unknown", title: `No Bang !${typed}`, ranking: "fromQuery" }];
@@ -239,16 +247,21 @@ function ManageBangs() {
           icon={iconOf(bang)}
           actions={
             <ActionPanel>
-              <Action.Push title="Edit Bang" icon={{ type: "symbol", symbol: "pencil" }} target={<BangForm editing={bang} onSave={saveOne(bang)} />} />
-              <Action title="Copy URL" icon={{ type: "symbol", symbol: "link" }} onAction={() => copy(bang.search)} />
-              {add}
-              <Action
-                title="Remove Bang"
-                icon={{ type: "symbol", symbol: "trash" }}
-                shortcut={REMOVE}
-                confirm={{ title: `Remove !${bang.bang}?`, confirmTitle: "Remove" }}
-                onAction={() => save(custom.filter((c) => c.bang !== bang.bang))}
-              />
+              <ActionPanel.Section>
+                <Action.Push title="Edit Bang" icon={{ type: "symbol", symbol: "pencil" }} target={<BangForm editing={bang} onSave={saveOne(bang)} />} />
+                <Action title="Copy URL" icon={{ type: "symbol", symbol: "link" }} onAction={() => copy(bang.search)} />
+              </ActionPanel.Section>
+              <ActionPanel.Section>{add}</ActionPanel.Section>
+              <ActionPanel.Section>
+                <Action
+                  title="Remove Bang"
+                  style="destructive"
+                  icon={{ type: "symbol", symbol: "trash" }}
+                  shortcut={REMOVE}
+                  confirm={{ title: `Remove !${bang.bang}?`, confirmTitle: "Remove" }}
+                  onAction={() => save(custom.filter((c) => c.bang !== bang.bang))}
+                />
+              </ActionPanel.Section>
             </ActionPanel>
           }
         />
@@ -261,9 +274,11 @@ function ManageBangs() {
           icon={iconOf(bang)}
           actions={
             <ActionPanel>
-              <Action title="Open Site" icon={{ type: "symbol", symbol: "globe" }} onAction={() => open(bang.home)} />
-              <Action title="Copy URL" icon={{ type: "symbol", symbol: "link" }} onAction={() => copy(bang.search)} />
-              {add}
+              <ActionPanel.Section>
+                <Action title="Open Site" icon={{ type: "symbol", symbol: "globe" }} onAction={() => open(bang.home)} />
+                <Action title="Copy URL" icon={{ type: "symbol", symbol: "link" }} onAction={() => copy(bang.search)} />
+              </ActionPanel.Section>
+              <ActionPanel.Section>{add}</ActionPanel.Section>
             </ActionPanel>
           }
         />
@@ -286,6 +301,7 @@ export default definePlugin({
 
   commands: {
     "search-google": (query) => open(url(GOOGLE, query)),
+    "search-selected-text": searchSelectedText,
     "manage-bangs": ManageBangs,
   },
 });

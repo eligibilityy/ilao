@@ -2,6 +2,7 @@ import {
   type Accessory,
   Action,
   ActionPanel,
+  type ArgumentValues,
   Form,
   type FormValues,
   type Icon,
@@ -138,6 +139,7 @@ function Reminders() {
   const clearDone = finished > 0 && (
     <Action
       title="Clear Done Reminders"
+      style="destructive"
       icon={{ type: "symbol", symbol: "trash" }}
       shortcut={{ ctrl: true, shift: true, alt: false, key: "D" }}
       confirm={{
@@ -165,31 +167,36 @@ function Reminders() {
           accessories={accessories(reminder)}
           actions={
             <ActionPanel>
-              <Action
-                title={isDone(reminder) ? "Bring Back" : "Mark as Done"}
-                icon={{ type: "symbol", symbol: isDone(reminder) ? "restart" : "circleCheck" }}
-                onAction={() => tick(reminder)}
-              />
-              <Action.Push
-                title="Edit Reminder"
-                icon={{ type: "symbol", symbol: "pencil" }}
-                shortcut={{ ctrl: true, shift: false, alt: false, key: "E" }}
-                target={
-                  <ReminderForm
-                    reminder={reminder}
-                    onSave={(details) => update((all) => changed(all, reminder.id, details))}
-                  />
-                }
-              />
-              {addWithDetails}
-              <Action
-                title="Delete Reminder"
-                icon={{ type: "symbol", symbol: "trash" }}
-                shortcut={{ ctrl: true, shift: true, alt: false, key: "X" }}
-                confirm={{ title: `Delete "${reminder.title}"?`, confirmTitle: "Delete" }}
-                onAction={() => update((all) => all.filter((r) => r.id !== reminder.id))}
-              />
-              {clearDone}
+              <ActionPanel.Section>
+                <Action
+                  title={isDone(reminder) ? "Bring Back" : "Mark as Done"}
+                  icon={{ type: "symbol", symbol: isDone(reminder) ? "restart" : "circleCheck" }}
+                  onAction={() => tick(reminder)}
+                />
+                <Action.Push
+                  title="Edit Reminder"
+                  icon={{ type: "symbol", symbol: "pencil" }}
+                  shortcut={{ ctrl: true, shift: false, alt: false, key: "E" }}
+                  target={
+                    <ReminderForm
+                      reminder={reminder}
+                      onSave={(details) => update((all) => changed(all, reminder.id, details))}
+                    />
+                  }
+                />
+                {addWithDetails}
+              </ActionPanel.Section>
+              <ActionPanel.Section>
+                <Action
+                  title="Delete Reminder"
+                  style="destructive"
+                  icon={{ type: "symbol", symbol: "trash" }}
+                  shortcut={{ ctrl: true, shift: true, alt: false, key: "X" }}
+                  confirm={{ title: `Delete "${reminder.title}"?`, confirmTitle: "Delete" }}
+                  onAction={() => update((all) => all.filter((r) => r.id !== reminder.id))}
+                />
+                {clearDone}
+              </ActionPanel.Section>
             </ActionPanel>
           }
         />
@@ -213,9 +220,11 @@ function Reminders() {
             icon={PLUS}
             actions={
               <ActionPanel>
-                <Action title="Add Reminder" icon={PLUS} onAction={() => add({ title: typed })} />
-                {addWithDetails}
-                {clearDone}
+                <ActionPanel.Section>
+                  <Action title="Add Reminder" icon={PLUS} onAction={() => add({ title: typed })} />
+                  {addWithDetails}
+                </ActionPanel.Section>
+                <ActionPanel.Section>{clearDone}</ActionPanel.Section>
               </ActionPanel>
             }
           />
@@ -226,8 +235,8 @@ function Reminders() {
   );
 }
 
-function addReminder(query: string) {
-  const title = query.trim();
+function addReminder(_query: string, typed: ArgumentValues) {
+  const title = typed.title?.trim();
   if (!title) return;
   save(added(loadUnexpired(), { title }));
   hud(`Reminder added: ${title}`);

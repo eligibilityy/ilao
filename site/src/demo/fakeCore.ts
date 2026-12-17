@@ -1,6 +1,8 @@
 import type { ActionRow } from "../../../app/src/bindings/ActionRow";
+import type { Arguments } from "../../../app/src/bindings/Arguments";
 import type { Icon } from "../../../app/src/bindings/Icon";
 import type { Input } from "../../../app/src/bindings/Input";
+import type { Key } from "../../../app/src/bindings/Key";
 import type { ResultRow } from "../../../app/src/bindings/ResultRow";
 import type { ScreenModel } from "../../../app/src/bindings/ScreenModel";
 import type { Section } from "../../../app/src/bindings/Section";
@@ -13,7 +15,16 @@ import light from "../../../crates/ilao-core/themes/light.json";
 import { calculate, convert } from "./calculate";
 import { emit } from "./tauri-event";
 
-type Item = { row: ResultRow; plugin?: string; verb: string; done: Toast; opens?: () => Page; run?: () => void };
+type Item = {
+  row: ResultRow;
+  plugin?: string;
+  verb: string;
+  done: Toast;
+  asks?: { id: string; title: string }[];
+  opens?: () => Page;
+  run?: () => void;
+};
+type Typed = { row: string; values: Record<string, string>; focused: number | null; refused: boolean };
 type Listing = { items: Item[]; sections: Section[] };
 type Page = { title: string | null; columns?: number; list: (query: string) => Listing };
 type Panel = { filter: string; selected: number };
@@ -141,6 +152,27 @@ function emojiPage(): Page {
   };
 }
 
+const PICKED_COLORS = [
+  "#E07F44",
+  "#0091FF",
+  "#30A46C",
+  "#8E4EC6",
+  "#F5A524",
+  "#E5484D",
+  "#12A594",
+  "#D6409F",
+  "#1B1B1F",
+];
+
+function pickedColorsPage(): Page {
+  const all: Item[] = PICKED_COLORS.map((color) => ({
+    row: row(`color:${color}`, color, { type: "color", color }),
+    verb: "Copy to Clipboard",
+    done: done(`Copied ${color}`),
+  }));
+  return { title: "Picked Colors", columns: 5, list: (query) => ({ items: search(all, query), sections: [] }) };
+}
+
 function textPage(title: string, verb: string, entries: [string, string, Symbol][]): Page {
   const all: Item[] = entries.map(([text, note, icon]) => ({
     row: row(`${title}:${text}`, text, symbol(icon), { accessories: [{ type: "text", text: note }] }),
@@ -185,6 +217,12 @@ function command(
     done: then.done ?? done(title),
     ...then,
   };
+}
+
+function volumeSet(text: string): Toast {
+  const level = text.trim().match(/^(-?\d+(?:\.\d+)?)\s*%?$/)?.[1];
+  if (level === undefined) return { title: "Type a volume from 0 to 100", message: "", kind: "problem" };
+  return done(`Volume ${Math.round(Math.min(Math.max(Number(level), 0), 100))}%`);
 }
 
 function app(title: string, color: string): Item {
@@ -255,6 +293,20 @@ const TIMER = command(
   { done: done("Start Timer", "Try “timer 5m tea”") },
   "timer",
 );
+const REMIND: Item = {
+  ...command("remind", "Add Reminder", symbol("plus", "#30a46c"), "Reminders"),
+  asks: [{ id: "title", title: "What to do" }],
+  run: () => show(done("Reminder added", typed?.values.title.trim())),
+};
+const COLORS = command("colors", "Picked Colors", symbol("palette", "#f76b15"), "Color Picker", {
+  opens: pickedColorsPage,
+});
+const PLAY = command("play", "Play or Pause", symbol("playPause", "#d6409f"), "Media", { done: done("Play or Pause") });
+const VOLUME: Item = {
+  ...command("volume", "Set Volume", symbol("volumeUp", "#d6409f"), "Media"),
+  asks: [{ id: "level", title: "0 to 100" }],
+  run: () => show(volumeSet(typed?.values.level ?? "")),
+};
 const LOCK = command("lock", "Lock Screen", symbol("lock", "#6b6b70"), "System", {
   done: done("Locked", "(not really, it’s a demo)"),
 });
@@ -290,10 +342,14 @@ const COMMANDS = [
   DEFINE,
   SWITCH,
   TIMER,
+  REMIND,
   LEFT,
   RIGHT,
   MAXIMIZE,
   CENTER,
+  COLORS,
+  PLAY,
+  VOLUME,
   LOCK,
   SLEEP,
   THEMES,
@@ -416,31 +472,51 @@ let query = "";
 let revision = 0;
 let selected = 0;
 let panel: Panel | null = null;
+let typed: Typed | null = null;
 let toast: Toast | null = null;
 let toastTimer = 0;
+let searches: string[] = [];
+let recalled = -1;
 
 const page = () => stack[stack.length - 1];
 const listing = () => page().list(query);
 
-function actionsFor(item: Item): { row: ActionRow; run: () => void }[] {
-  const all = [
-    { row: { id: "primary", title: item.verb, icon: item.row.icon, shortcut: ENTER }, run: () => activate(item) },
+function actionsFor(item: Item): { row: ActionRow; group: number; run: () => void }[] {
+  const all: ReturnType<typeof actionsFor> = [
+    {
+      row: { id: "primary", title: item.verb, icon: item.row.icon, shortcut: ENTER, style: "normal" },
+      group: 0,
+      run: () => activate(item),
+    },
+    {
+      row: {
+        id: "copy",
+        title: "Copy Name",
+        icon: symbol("copy"),
+        shortcut: keys("C", { ctrl: true, shift: true }),
+        style: "normal",
+      },
+      group: 1,
+      run: () => show(done("Copied", item.row.title)),
+    },
     {
       row: {
         id: "favorite",
         title: "Add to Favorites",
-        icon: symbol("plus"),
+        icon: symbol("star"),
         shortcut: keys("F", { ctrl: true, shift: true }),
+        style: "normal",
       },
+      group: 2,
       run: () => show(done("Added to Favorites", item.row.title)),
-    },
-    {
-      row: { id: "copy", title: "Copy Name", icon: symbol("copy"), shortcut: keys("C", { ctrl: true, shift: true }) },
-      run: () => show(done("Copied", item.row.title)),
     },
   ];
   const filter = panel?.filter.toLowerCase() ?? "";
   return all.filter((a) => a.row.title.toLowerCase().includes(filter));
+}
+
+function actionSections(actions: ReturnType<typeof actionsFor>): Section[] {
+  return actions.flatMap((a, start) => (a.group === actions[start - 1]?.group ? [] : [{ title: "", start }]));
 }
 
 function show(next: Toast) {
@@ -453,20 +529,72 @@ function show(next: Toast) {
 }
 
 function setQuery(text: string) {
+  typed = null;
+  recalled = -1;
   query = text;
   revision++;
   selected = 0;
 }
 
+function firstMissing(item: Item): number {
+  return item.asks?.findIndex((box) => !typed?.values[box.id]?.trim()) ?? -1;
+}
+
+function followArguments() {
+  const item = stack.length === 1 ? selectedItem() : undefined;
+  if (!item?.asks) typed = null;
+  else if (typed?.row !== item.row.id) typed = { row: item.row.id, values: {}, focused: null, refused: false };
+}
+
+function argumentsOf(item: Item | undefined): Arguments | null {
+  if (!item?.asks || !typed) return null;
+  const missing = typed.refused ? firstMissing(item) : -1;
+  const { values, focused } = typed;
+  const fields = item.asks.map((box, i) => ({
+    ...box,
+    required: true,
+    value: values[box.id] ?? "",
+    chosen: null,
+    missing: missing === i,
+  }));
+  return { fields, focused, choosing: null };
+}
+
+function argumentKey(key: Key): boolean {
+  const item = selectedItem();
+  if (panel || !typed || !item?.asks) return false;
+  const { focused } = typed;
+  if (key === "tab") {
+    const next = focused === null ? 0 : focused + 1;
+    typed.focused = next < item.asks.length ? next : null;
+    return true;
+  }
+  if (focused === null) return false;
+  if (key === "up" && selected === 0) return true;
+  const leaves = key === "escape" || (key === "backspace" && focused === 0 && !typed.values[item.asks[0].id]);
+  if (leaves) typed.focused = null;
+  return leaves;
+}
+
 function activate(item: Item) {
   panel = null;
+  const missing = firstMissing(item);
+  if (typed && missing >= 0) {
+    typed = { ...typed, focused: missing, refused: true };
+    return;
+  }
+  const searched = query.trim();
+  if (stack.length === 1 && searched) {
+    searches = [searched, ...searches.filter((text) => text.toLowerCase() !== searched.toLowerCase())].slice(0, 50);
+    recalled = -1;
+  }
   if (item.opens) {
     stack.push(item.opens());
     setQuery("");
     return;
   }
-  item.run?.();
   show(item.done);
+  item.run?.();
   stack = [ROOT];
   setQuery("");
 }
@@ -479,6 +607,7 @@ export function screen(): ScreenModel {
   const { items, sections } = listing();
   selected = Math.max(0, Math.min(selected, items.length - 1));
   const current = items[selected];
+  followArguments();
   const top = page();
   const list = {
     query,
@@ -499,6 +628,7 @@ export function screen(): ScreenModel {
     detail: null,
     form: null,
     settings: null,
+    arguments: argumentsOf(current),
   };
   const view: View = top.title ? { type: "command", title: top.title, ...list } : { type: "rootSearch", ...list };
   const actions = panel && current ? actionsFor(current) : [];
@@ -508,11 +638,18 @@ export function screen(): ScreenModel {
     view,
     actionPanel:
       panel && current
-        ? { filter: panel.filter, actions: actions.map((a) => a.row), selected: actions.length ? panel.selected : null }
+        ? {
+            filter: panel.filter,
+            actions: actions.map((a) => a.row),
+            sections: actionSections(actions),
+            selected: actions.length ? panel.selected : null,
+            recording: null,
+          }
         : null,
     actionPanelShortcut: ACTIONS,
     toast,
     confirmation: null,
+    confirmationStyle: "normal",
     onlyConfirmation: false,
     wide: false,
     setup: null,
@@ -527,6 +664,51 @@ function move(by: number) {
     return;
   }
   selected = Math.max(0, Math.min(selected + by, listing().items.length - 1));
+}
+
+function jumped(sections: Section[], from: number, count: number, down: boolean): number {
+  const starts = sections.length ? sections.map((s) => s.start) : [0];
+  const to = down ? starts.find((s) => s > from) : starts.findLast((s) => s < from);
+  return Math.max(0, to ?? (down ? count - 1 : 0));
+}
+
+function jump(down: boolean) {
+  const { items, sections } = listing();
+  if (panel) {
+    const actions = selectedItem() ? actionsFor(selectedItem()!) : [];
+    panel.selected = jumped(actionSections(actions), panel.selected, actions.length, down);
+    return;
+  }
+  selected = jumped(sections, selected, items.length, down);
+}
+
+function movePage(down: boolean, rows: number) {
+  const columns = panel ? 1 : (page().columns ?? 1);
+  const count = panel ? 0 : listing().items.length;
+  const inColumn = down
+    ? Math.floor((count - 1) / columns) - Math.floor(selected / columns)
+    : Math.floor(selected / columns);
+  const by = (columns > 1 ? Math.min(rows, inColumn) : rows) * columns;
+  move(down ? by : -by);
+}
+
+function toRootSearch() {
+  const wasOpen = panel !== null;
+  panel = null;
+  if (stack.length > 1) {
+    stack = [ROOT];
+    setQuery("");
+  } else if (!wasOpen && query) setQuery("");
+}
+
+function searchAgain(): boolean {
+  if (stack.length > 1 || selected > 0) return false;
+  const at = searches.findIndex((text, i) => i > recalled && text.toLowerCase() !== query.trim().toLowerCase());
+  if (at >= 0) {
+    setQuery(searches[at]);
+    recalled = at;
+  }
+  return true;
 }
 
 function runAction(index: number) {
@@ -554,16 +736,29 @@ function respond(input: Input): boolean {
     case "queryChanged":
       query = input.value;
       selected = 0;
+      recalled = -1;
+      if (typed) typed.focused = null;
+      return true;
+    case "fieldChanged":
+      if (typed) {
+        typed.values[input.value.field] = String(input.value.value);
+        typed.refused = false;
+      }
       return true;
     case "actionFilterChanged":
       if (panel) panel = { filter: input.value, selected: 0 };
       return true;
+    case "keyRepeated":
+      if (input.value === "up" && !panel && stack.length === 1 && selected === 0) return false;
+      return respond({ type: "key", value: input.value });
     case "key":
+      if (argumentKey(input.value)) return true;
       switch (input.value) {
         case "down":
           move(panel ? 1 : columns);
           return true;
         case "up":
+          if (!panel && searchAgain()) return true;
           move(panel ? -1 : -columns);
           return true;
         case "right":
@@ -583,8 +778,25 @@ function respond(input: Input): boolean {
         default:
           return false;
       }
+    case "page":
+      movePage(input.value.down, input.value.rows);
+      return true;
     case "shortcut": {
       const s = input.value;
+      if (s.shift && !s.ctrl && !s.alt && s.key === "Escape") {
+        toRootSearch();
+        return true;
+      }
+      if (s.ctrl && !s.shift && !s.alt && (s.key === "ArrowUp" || s.key === "ArrowDown")) {
+        jump(s.key === "ArrowDown");
+        return true;
+      }
+      if (s.shift && !s.ctrl && !s.alt && s.key === "Tab" && typed && !panel) {
+        const count = selectedItem()?.asks?.length ?? 0;
+        const before = typed.focused === null ? count - 1 : typed.focused - 1;
+        typed.focused = before < 0 ? null : before;
+        return true;
+      }
       if (s.ctrl && !s.shift && !s.alt && s.key === "K") {
         togglePanel();
         return true;
@@ -622,6 +834,10 @@ function clicked(target: Target): boolean {
   switch (target.type) {
     case "result":
       selected = target.index;
+      return true;
+    case "searchBox":
+    case "argument":
+      if (typed) typed.focused = target.type === "argument" ? target.index : null;
       return true;
     case "primaryAction":
       if (selectedItem()) activate(selectedItem()!);

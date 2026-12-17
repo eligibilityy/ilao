@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, time::Duration};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use serde::{Deserialize, Serialize};
 
@@ -32,9 +32,15 @@ pub trait Plugin: Send {
 
     fn close_view(&mut self, _still_open: usize) {}
 
-    fn clipboard_changed(&mut self, _copied: &Copied, _at: Timestamp) {}
+    fn clipboard_changed(&mut self, _copied: &Copied, _from: Option<&CopiedFrom>, _at: Timestamp) {}
 
     fn settings_changed(&mut self, _values: &SettingValues) {}
+
+    fn turned_on(&mut self, _on: bool) {}
+
+    fn color_picked(&mut self, _color: &Color) -> Vec<Request> {
+        vec![]
+    }
 
     fn alarm(&mut self, _id: &str, _at: Timestamp) -> Vec<Request> {
         vec![]
@@ -48,6 +54,12 @@ pub enum Copied {
     Text { text: String },
     Image { png: Vec<u8>, width: u32, height: u32 },
     Files { paths: Vec<String> },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CopiedFrom {
+    pub app: String,
+    pub exe: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,6 +76,7 @@ pub struct ViewQuery {
     pub text: String,
     pub at: Timestamp,
     pub pushed: Vec<u32>,
+    pub selected_text: Option<Arc<str>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -96,6 +109,10 @@ pub struct ViewSpec {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub placeholder: Option<String>,
+    /// Put in the search box as the View opens, unless something was typed. The Results already answer it.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub search_text: Option<String>,
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub dropdown: Option<DropdownSpec>,
@@ -223,6 +240,8 @@ pub struct CommandRun {
     pub id: RunId,
     pub command_id: String,
     pub query: String,
+    pub arguments: BTreeMap<String, String>,
+    pub selected_text: Option<Arc<str>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -374,8 +393,8 @@ pub struct ActionSpec {
     #[cfg_attr(test, ts(optional))]
     pub icon: Option<Icon>,
     /// Ignored on the first Action; the second runs with it as well as with Ctrl+Enter. The
-    /// launcher keeps Ctrl+K, Ctrl+P and the text-editing chords (Ctrl with A, C, V, X, Y, Z,
-    /// Backspace, Delete, arrows, Home, End, and Ctrl+Shift+Z) for itself.
+    /// launcher keeps Ctrl+K, Ctrl+P, Shift+Esc, Alt+Up, Alt+Down and the text-editing chords (Ctrl with A,
+    /// C, V, X, Y, Z, Backspace, Delete, arrows, Home, End, and Ctrl+Shift+Z) for itself.
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub shortcut: Option<Shortcut>,
@@ -383,9 +402,37 @@ pub struct ActionSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub confirm: Option<Confirmation>,
+    #[serde(default, skip_serializing_if = "ActionStyle::is_normal")]
+    #[cfg_attr(test, ts(as = "Option<ActionStyle>", optional))]
+    pub style: ActionStyle,
+    /// Neighbouring Actions with the same number are one group in the Action Panel, with a line between groups.
+    #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<u32>", optional))]
+    pub group: u32,
+    /// Shown above the group. Give it to every Action of the group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub group_title: Option<String>,
     #[serde(skip)]
     #[doc(hidden)]
     pub launchers_own: bool,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ActionStyle {
+    #[default]
+    Normal,
+    /// Drawn in the Theme's `danger` color, for what deletes or loses something. It doesn't ask first by itself.
+    Destructive,
+}
+
+impl ActionStyle {
+    fn is_normal(&self) -> bool {
+        *self == Self::Normal
+    }
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
@@ -412,11 +459,35 @@ pub enum SystemAction {
     ShutDown,
     SignOut,
     EmptyRecycleBin,
+    PlayPause,
+    NextTrack,
+    PreviousTrack,
+    VolumeUp,
+    VolumeDown,
+    ToggleMute,
 }
 
 impl ActionSpec {
     pub fn new(id: &str, title: &str) -> Self {
-        Self { id: id.into(), title: title.into(), icon: None, shortcut: None, confirm: None, launchers_own: false }
+        Self {
+            id: id.into(),
+            title: title.into(),
+            icon: None,
+            shortcut: None,
+            confirm: None,
+            style: ActionStyle::Normal,
+            group: 0,
+            group_title: None,
+            launchers_own: false,
+        }
+    }
+
+    pub fn in_group(self, group: u32) -> Self {
+        Self { group, ..self }
+    }
+
+    pub fn destructive(self) -> Self {
+        Self { style: ActionStyle::Destructive, ..self }
     }
 
     pub fn with_icon(self, symbol: Symbol) -> Self {
@@ -481,6 +552,7 @@ pub enum Request {
     SetQuery { text: String },
     Paste { text: String },
     System { action: SystemAction },
+    SetVolume { level: u8 },
     PasteContent { content: ClipboardContent },
     CopyContent { content: ClipboardContent },
     PushView { id: u32 },
@@ -496,6 +568,7 @@ pub enum Request {
     Window { window: u64, change: WindowChange },
     EndProcess { process: u32 },
     SetDarkMode { dark: bool },
+    PickColor,
     Alarm { id: String, at: Timestamp },
     Remind { title: String, message: String },
     Refresh,
@@ -575,6 +648,22 @@ pub struct Manifest {
 }
 
 impl Manifest {
+    pub fn problem(&self) -> Option<String> {
+        let may_read = self.permissions.contains(&Permission::SelectedText);
+        let refused = self.commands.iter().find(|c| c.selected_text && !may_read).map(|c| {
+            let name = Permission::SelectedText.name();
+            format!("{} uses Selected Text, so the Plugin needs the \"{name}\" Permission.", c.title)
+        });
+        let begins_with_a_choice = |c: &&CommandSpec| c.arguments.first().is_some_and(|a| a.kind != ArgumentKind::Text);
+        let unfillable = |c: &&CommandSpec| begins_with_a_choice(c) && self.fallbacks.iter().any(|f| f.id == c.id);
+        let text_first = |c: &CommandSpec| {
+            format!("{} is also a Fallback Command, so its first argument must be a text box.", c.title)
+        };
+        refused
+            .or_else(|| self.commands.iter().find_map(CommandSpec::problem))
+            .or_else(|| self.commands.iter().find(unfillable).map(text_first))
+    }
+
     pub fn described(self, description: &str) -> Self {
         Self { description: Some(description.into()), ..self }
     }
@@ -693,8 +782,73 @@ pub struct CommandSpec {
     #[cfg_attr(test, ts(optional))]
     pub confirm: Option<Confirmation>,
     #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<ActionStyle>", optional))]
+    pub style: ActionStyle,
+    #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub icon: Option<Icon>,
+    /// Boxes beside the search text that the user fills in before a no-view Command runs. At most three.
+    #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<Vec<ArgumentSpec>>", optional))]
+    pub arguments: Vec<ArgumentSpec>,
+    /// Reads the text selected in the app the user was in before the Command starts, for `selectedText()` to return.
+    /// Needs the `selected-text` Permission.
+    #[serde(default, rename = "selectedText")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub selected_text: bool,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArgumentSpec {
+    /// The name the Command's function gets its value by.
+    pub id: String,
+    /// Shown in the box until something is typed, such as "Level".
+    pub title: String,
+    /// Text when left out.
+    #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<ArgumentKind>", optional))]
+    pub kind: ArgumentKind,
+    /// The Command doesn't run until it's filled in.
+    #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub required: bool,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub enum ArgumentKind {
+    #[default]
+    Text,
+    Dropdown {
+        options: Vec<DropdownOption>,
+    },
+}
+
+const MOST_ARGUMENTS: usize = 3;
+
+impl CommandSpec {
+    fn problem(&self) -> Option<String> {
+        let (title, arguments) = (&self.title, &self.arguments);
+        if !arguments.is_empty() && self.mode == CommandMode::View {
+            return Some(format!("{title} opens a View, so it can't have arguments."));
+        }
+        if arguments.len() > MOST_ARGUMENTS {
+            return Some(format!("{title} can have at most {MOST_ARGUMENTS} arguments."));
+        }
+        arguments.iter().enumerate().find_map(|(at, argument)| {
+            let id = &argument.id;
+            if arguments[..at].iter().any(|a| a.id == *id) {
+                return Some(format!("{title} has two arguments with the id \"{id}\"."));
+            }
+            let empty = matches!(&argument.kind, ArgumentKind::Dropdown { options } if options.is_empty());
+            empty.then(|| format!("{title}'s argument \"{id}\" has no options."))
+        })
+    }
 }
 
 impl CommandSpec {
@@ -706,7 +860,10 @@ impl CommandSpec {
             mode: CommandMode::NoView,
             keyword: None,
             confirm: None,
+            style: ActionStyle::Normal,
             icon: None,
+            arguments: vec![],
+            selected_text: false,
         }
     }
 
@@ -762,6 +919,7 @@ pub enum Permission {
     Open,
     RunProcess,
     System,
+    SelectedText,
 }
 
 impl Permission {
@@ -774,6 +932,7 @@ impl Permission {
             Permission::Open => "open",
             Permission::RunProcess => "run-process",
             Permission::System => "system",
+            Permission::SelectedText => "selected-text",
         }
     }
 }

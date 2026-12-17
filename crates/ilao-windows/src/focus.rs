@@ -1,11 +1,16 @@
+use std::time::Duration;
+
 use windows::Win32::{
     Foundation::HWND,
     Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
+    UI::Input::KeyboardAndMouse::{INPUT, INPUT_MOUSE, SendInput},
     UI::WindowsAndMessaging::{
         GW_HWNDNEXT, GWL_EXSTYLE, GetForegroundWindow, GetTopWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW,
         IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow, WS_EX_TOOLWINDOW,
     },
 };
+
+pub(crate) const WAIT_FOR_FOCUS: Duration = Duration::from_millis(500);
 
 pub fn foreground() -> isize {
     unsafe { GetForegroundWindow() }.0 as isize
@@ -32,6 +37,20 @@ pub fn take_focus(ours: isize) {
     unsafe {
         let _ = SetForegroundWindow(hwnd(ours));
     }
+}
+
+pub(crate) fn give_focus_to(app: isize) {
+    // SAFETY: plain Win32 call; a stale handle just makes it fail.
+    unsafe {
+        let _ = SetForegroundWindow(hwnd(app));
+    }
+}
+
+pub(crate) fn take_focus_back(ours: isize) {
+    let nothing = INPUT { r#type: INPUT_MOUSE, ..Default::default() };
+    // SAFETY: plain Win32 call with a correctly sized input.
+    unsafe { SendInput(&[nothing], size_of::<INPUT>() as i32) };
+    take_focus(ours);
 }
 
 pub fn next_app_window(ours: isize) -> Option<isize> {

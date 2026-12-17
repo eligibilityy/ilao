@@ -1,8 +1,9 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, ops::Range, sync::Arc};
 
 use crate::{
     CommandView, Effect, Form, Key, Launcher, Layout, PRIMARY, RootResult, Section, Source, Timer, Toast, View,
     actions::{BUSY_AFTER, Confirming},
+    arguments::TypedArguments,
     dropdown::ViewDropdown,
     form::FormState,
     protocol::{
@@ -31,6 +32,7 @@ pub(crate) struct OpenView {
     pub(crate) form: Option<FormState>,
     pub(crate) settings: Option<SettingsState>,
     pub(crate) asking: Option<Asking>,
+    selected_text: Option<Arc<str>>,
     pushed: Option<u32>,
     answered: Option<QueryId>,
     typed: Option<QueryId>,
@@ -58,6 +60,7 @@ impl OpenView {
             form: None,
             settings: None,
             asking: None,
+            selected_text: None,
             pushed: None,
             answered: None,
             typed: None,
@@ -92,6 +95,7 @@ pub(crate) struct LoadingBar {
 struct Beneath {
     query: String,
     selected_id: Option<String>,
+    arguments: Option<TypedArguments>,
 }
 
 impl Launcher {
@@ -109,17 +113,26 @@ impl Launcher {
             return None;
         }
         let (word, rest) = text.split_once(' ')?;
-        let (plugin, command) = (0..self.plugins.len()).find_map(|plugin| {
-            let command = self.manifest_of(plugin).commands.into_iter().find(|c| {
-                c.mode == CommandMode::View && c.keyword.as_deref().is_some_and(|k| k.eq_ignore_ascii_case(word))
-            })?;
-            Some((plugin, command))
-        })?;
+        let Some((plugin, command)) = self.command_by_keyword(word, |c| c.mode == CommandMode::View) else {
+            return self.jump_by_keyword(word, rest.trim_start());
+        };
         if let Some(effects) = self.ask_before_keyword(plugin, &command, text) {
             return Some(effects);
         }
         let keyword = Some(word.to_string());
         Some(self.open_view(plugin, command, keyword, rest.trim_start().to_string(), String::new(), None))
+    }
+
+    pub(crate) fn command_by_keyword(
+        &self,
+        word: &str,
+        may_open: impl Fn(&CommandSpec) -> bool,
+    ) -> Option<(usize, CommandSpec)> {
+        let has_keyword = |c: &CommandSpec| c.keyword.as_deref().is_some_and(|k| k.eq_ignore_ascii_case(word));
+        (0..self.plugins.len()).find_map(|plugin| {
+            let mut commands = self.manifest_of(plugin).commands.into_iter();
+            commands.find(|c| has_keyword(c) && may_open(c)).map(|command| (plugin, command))
+        })
     }
 
     pub(crate) fn without_keyword(&self, text: String) -> (String, bool) {
@@ -147,6 +160,17 @@ impl Launcher {
         self.put_on_top(view, query)
     }
 
+    pub(crate) fn open_view_with_selected_text(
+        &mut self,
+        plugin: usize,
+        command: CommandSpec,
+        selected_text: Option<Arc<str>>,
+        beneath_query: String,
+    ) -> Vec<Effect> {
+        let view = OpenView { selected_text, ..OpenView::new(plugin, command, self.beneath(beneath_query)) };
+        self.put_on_top(view, String::new())
+    }
+
     pub(crate) fn open_asking(
         &mut self,
         plugin: usize,
@@ -154,13 +178,14 @@ impl Launcher {
         asking: Asking,
         beneath_query: String,
     ) -> Vec<Effect> {
-        let view = OpenView { asking: Some(asking), ..OpenView::new(plugin, command, self.beneath(beneath_query)) };
+        let beneath = Beneath { arguments: self.arguments.take(), ..self.beneath(beneath_query) };
+        let view = OpenView { asking: Some(asking), ..OpenView::new(plugin, command, beneath) };
         self.put_on_top(view, String::new())
     }
 
     fn beneath(&self, query: String) -> Beneath {
         let selected = || self.results.get(self.selected).map(|r| r.row.id.clone());
-        Beneath { query, selected_id: self.reselect.clone().or_else(selected) }
+        Beneath { query, selected_id: self.reselect.clone().or_else(selected), arguments: None }
     }
 
     fn put_on_top(&mut self, view: OpenView, query: String) -> Vec<Effect> {
@@ -190,9 +215,42 @@ impl Launcher {
             self.selected = self.results.iter().position(|r| Some(r.row.id.as_str()) == id).unwrap_or(0);
         } else {
             self.reselect = view.beneath.selected_id;
+            self.arguments = view.beneath.arguments;
         }
         let mut effects = self.search();
         if view.asking.is_some_and(|a| a.hides_after) && self.visible {
+            effects.extend(self.hide(true));
+        }
+        effects
+    }
+
+    pub(crate) fn leave_for_root_search(&mut self) -> Vec<Effect> {
+        let panel_was_open = self.action_panel.take().is_some();
+        self.close_dropdown();
+        if !self.in_command_view() {
+            return if panel_was_open { vec![] } else { self.hide(true) };
+        }
+        if self.has_unsaved_form() {
+            self.confirming = Some(Confirming::Discard { to_root_search: true });
+            return vec![];
+        }
+        self.back_to_root_search()
+    }
+
+    pub(crate) fn back_to_root_search(&mut self) -> Vec<Effect> {
+        let hides_after = self.views.iter().any(|v| v.asking.as_ref().is_some_and(|a| a.hides_after));
+        self.abandon_run();
+        self.stop_asking_to_discard();
+        let Some(first) = self.views.first_mut() else { return vec![] };
+        let query = std::mem::take(&mut first.beneath.query);
+        let selected_id = first.beneath.selected_id.take();
+        self.leave_command_views();
+        self.query = query;
+        self.query_revision = self.query_revision.wrapping_add(1);
+        self.selected = 0;
+        self.reselect = selected_id;
+        let mut effects = self.search();
+        if hides_after && self.visible {
             effects.extend(self.hide(true));
         }
         effects
@@ -206,7 +264,7 @@ impl Launcher {
     pub(crate) fn leave_view(&mut self) -> Vec<Effect> {
         let top = self.views.last().filter(|v| v.asking.is_none());
         if top.and_then(|v| v.form.as_ref()).is_some_and(FormState::has_unsaved) {
-            self.confirming = Some(Confirming::Discard);
+            self.confirming = Some(Confirming::Discard { to_root_search: false });
             return vec![];
         }
         self.go_back()
@@ -218,12 +276,12 @@ impl Launcher {
         }
         let effects = if self.visible { vec![] } else { self.show() };
         self.action_panel = None;
-        self.confirming = Some(Confirming::Discard);
+        self.confirming = Some(Confirming::Discard { to_root_search: false });
         Some(effects)
     }
 
     fn stop_asking_to_discard(&mut self) {
-        self.confirming.take_if(|c| matches!(c, Confirming::Discard));
+        self.confirming.take_if(|c| matches!(c, Confirming::Discard { .. }));
     }
 
     pub(crate) fn submitting_form(&mut self, being_submitted: bool) {
@@ -281,11 +339,12 @@ impl Launcher {
             self.show_view_list();
             return vec![];
         }
-        let (plugin, command_id) = (view.plugin, view.command_id.clone());
+        let (plugin, command_id, selected_text) = (view.plugin, view.command_id.clone(), view.selected_text.clone());
         let id = QueryId(self.next_query);
         self.next_query = self.next_query.wrapping_add(1);
         self.view_query = Some(id);
-        let query = ViewQuery { id, command_id, text: self.query.clone(), at: self.now, pushed: self.pushed() };
+        let (text, pushed) = (self.query.clone(), self.pushed());
+        let query = ViewQuery { id, command_id, text, at: self.now, pushed, selected_text };
         if let ViewAnswer::Now(list) = self.plugins[plugin].view_results(&query) {
             self.view_list_arrived(id, list);
         }
@@ -382,6 +441,11 @@ impl Launcher {
         let again = (view.answered == Some(query) || std::mem::take(&mut view.returned_to)) && !view.stays_on_top;
         let (selected_index, selected_id) = (self.selected, self.results.get(self.selected).map(|r| r.row.id.clone()));
         let selected_id = selected_id.filter(|_| again);
+        let search_text = list.search_text.filter(|_| view.answered.is_none() && self.query.is_empty());
+        if let Some(text) = search_text {
+            self.query = text;
+            self.query_revision = self.query_revision.wrapping_add(1);
+        }
         view.answered = Some(query);
         view.filtering = list.filtering;
         view.loading = list.loading.unwrap_or(false);
@@ -571,14 +635,26 @@ impl Launcher {
         };
     }
 
-    fn in_next_grid_row(&self, columns: usize, key: Key) -> usize {
+    pub(crate) fn page_in_grid(&mut self, columns: usize, key: Key, rows: usize) {
+        for _ in 0..rows {
+            let in_last_row = self.grid_row(columns, self.selected).end >= self.results.len();
+            if key == Key::Down && in_last_row {
+                return;
+            }
+            self.selected = self.in_next_grid_row(columns, key);
+        }
+    }
+
+    fn grid_row(&self, columns: usize, at: usize) -> Range<usize> {
         let sections = section_of_each(&self.results);
-        let row_of = |at: usize| {
-            let start = sections.partition_point(|&s| s < sections[at]);
-            let end = sections.partition_point(|&s| s <= sections[at]);
-            let first = at - (at - start) % columns;
-            first..(first + columns).min(end)
-        };
+        let start = sections.partition_point(|&s| s < sections[at]);
+        let end = sections.partition_point(|&s| s <= sections[at]);
+        let first = at - (at - start) % columns;
+        first..(first + columns).min(end)
+    }
+
+    fn in_next_grid_row(&self, columns: usize, key: Key) -> usize {
+        let row_of = |at: usize| self.grid_row(columns, at);
         if self.results.is_empty() {
             return 0;
         }

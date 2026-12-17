@@ -21,7 +21,11 @@ empty?: ResultSpec,
 /**
  * Shown in the search box until something is typed. Left out, it is the View's title.
  */
-placeholder?: string, dropdown?: DropdownSpec, 
+placeholder?: string, 
+/**
+ * Put in the search box as the View opens, unless something was typed. The Results already answer it.
+ */
+searchText?: string, dropdown?: DropdownSpec, 
 /**
  * Replaces the Command's title above the View, such as "Create Snippet" for a Form.
  */

@@ -7,6 +7,7 @@ import type { SettingsScreen } from "./bindings/SettingsScreen";
 import type { SidebarItem } from "./bindings/SidebarItem";
 import { HotkeyRecorder, Keys } from "./HotkeyRecorder";
 import { IconView } from "./IconView";
+import { escapeInput } from "./keys";
 import { mouseTarget } from "./mouse";
 import { ThemePreview } from "./ThemePreview";
 import logo from "../src-tauri/icons/ilao.svg";
@@ -305,7 +306,7 @@ function Editor({ field, send }: { field: Field; send: Send }) {
     e.stopPropagation();
     if (e.key === "Enter" || e.key === "Escape") {
       e.preventDefault();
-      send({ type: "key", value: e.key === "Enter" ? "enter" : "escape" });
+      send(e.key === "Enter" ? { type: "key", value: "enter" } : escapeInput(e));
     } else if (e.key === "Tab") {
       e.preventDefault();
     }

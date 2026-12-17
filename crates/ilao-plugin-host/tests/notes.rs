@@ -238,6 +238,8 @@ fn a_new_note_from_root_search_is_saved_and_hides_the_launcher() {
     launcher.hotkey();
     search(&mut launcher, "new note");
     enter(&mut launcher);
+    launcher.selected_text(None);
+    launcher.settle();
 
     write(&mut launcher, "Quick one");
     assert!(said(&launcher, "Note saved"), "{:?}", launcher.effects());
@@ -246,6 +248,19 @@ fn a_new_note_from_root_search_is_saved_and_hides_the_launcher() {
     launcher.hotkey();
     open(&mut launcher);
     assert_eq!(launcher.titles(), ["Quick one"]);
+}
+
+#[test]
+fn a_new_note_starts_with_the_selected_text_and_saves_nothing_by_itself() {
+    let mut launcher = launcher_with_builtins();
+    launcher.hotkey();
+    search(&mut launcher, "new note");
+    enter(&mut launcher);
+    launcher.selected_text(Some("Ada's number\n555 0100"));
+    wait_until(&mut launcher, in_form);
+
+    assert_eq!(written(&launcher), Some(FieldValue::text("Ada's number\n555 0100")));
+    assert!(!said(&launcher, "Note saved"));
 }
 
 #[test]

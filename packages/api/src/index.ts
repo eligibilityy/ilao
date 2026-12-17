@@ -10,6 +10,7 @@ export { showToast } from "./toasts";
 export type { Toast, ToastStyle } from "./toasts";
 
 export type { ActionSpec } from "./bindings/ActionSpec";
+export type { ActionStyle } from "./bindings/ActionStyle";
 export type { Ranking } from "./bindings/Ranking";
 export type { Manifest } from "./bindings/Manifest";
 export type { CommandSpec } from "./bindings/CommandSpec";
@@ -34,6 +35,7 @@ export {
   useState,
 } from "./views";
 export type {
+  ActionPanelSectionProps,
   ActionProps,
   CheckboxProps,
   DetailProps,
@@ -58,9 +60,15 @@ export interface Signal {
   readonly aborted: boolean;
 }
 
+/** What the user typed or chose, by the Argument's `id`. An optional one left empty is undefined. */
+export type ArgumentValues = Record<string, string | undefined>;
+
 export interface PluginDefinition {
   /** A Command whose Manifest mode is "view" is a component that renders its View. */
-  commands?: Record<string, (query: string) => void | Promise<void> | Node>;
+  commands?: Record<
+    string,
+    (query: string, typed: ArgumentValues) => void | Promise<void> | Node
+  >;
   rootSearch?: (
     query: string,
     options: { signal: Signal },
@@ -96,6 +104,15 @@ export function readClipboard(): string | undefined {
   return __ilao.readClipboard();
 }
 
+/**
+ * Needs the `selected-text` Permission, and `"selectedText": true` on the Command. The text that was selected in
+ * the app the user was in when the Command started, or `undefined` if there was none or the user typed text for the
+ * Command instead.
+ */
+export function selectedText(): string | undefined {
+  return __ilao.selectedText();
+}
+
 export function setQuery(text: string): void {
   __ilao.setQuery(text);
 }
@@ -116,6 +133,11 @@ export function hud(message: string): void {
 /** Needs the `system` Permission. Hides the launcher, then locks, sleeps, restarts and so on. */
 export function system(action: SystemAction): void {
   __ilao.system(action);
+}
+
+/** Needs the `system` Permission. Hides the launcher, then sets the PC's volume, from 0 to 100, and unmutes it unless it's 0. Any other number throws an error. */
+export function setVolume(level: number): void {
+  __ilao.setVolume(level);
 }
 
 /**

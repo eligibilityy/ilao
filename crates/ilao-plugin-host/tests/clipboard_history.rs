@@ -3,7 +3,7 @@ mod common;
 use std::{fs, path::PathBuf, time::Duration};
 
 use common::{FakeCatalog, FakeDesktop, NoFiles, START_MENU, launcher_with_builtins, plugin_inbox, wait_until};
-use ilao_core::{ClipboardContent, Copied, Effect, Key, Shortcut, testing::Harness};
+use ilao_core::{ClipboardContent, Copied, Effect, Icon, Key, Shortcut, testing::Harness};
 use ilao_plugin_host::{Folders, load_plugins};
 
 fn text(text: &str) -> Copied {
@@ -436,4 +436,145 @@ fn searching_an_empty_history_finds_nothing() {
     open_history(&mut launcher, "hello");
 
     assert!(launcher.titles().is_empty());
+}
+
+fn shows_type(launcher: &Harness) -> String {
+    let metadata = launcher.screen().list().detail.clone().expect("a detail pane").metadata;
+    metadata.into_iter().find(|m| m.label == "Type").expect("a type").text
+}
+
+fn type_of(copied: &str) -> String {
+    let mut launcher = launcher_with_builtins();
+    launcher.copied(text(copied));
+    open_history(&mut launcher, "");
+    shows_type(&launcher)
+}
+
+fn choose_type(launcher: &mut Harness, title: &str) {
+    launcher.press_shortcut(Shortcut::ctrl("P"));
+    launcher.type_text(title);
+    launcher.press(Key::Enter);
+    launcher.settle();
+}
+
+#[test]
+fn copied_text_is_told_apart_as_links_emails_and_colors() {
+    let types = [
+        ("https://github.com/rust-lang/rust?tab=readme", "Link"),
+        (" www.example.com/a ", "Link"),
+        ("see https://example.com", "Text"),
+        ("https://", "Text"),
+        ("ada.lovelace+work@example.co.uk", "Email"),
+        ("mailto:ada@example.com", "Email"),
+        ("icon@2x.png", "Text"),
+        ("ada@localhost", "Text"),
+        ("#3e63dd", "Color"),
+        ("#FFF", "Color"),
+        ("rgb(62, 99, 221)", "Color"),
+        ("hsl(226 70% 55%)", "Color"),
+        ("#123", "Text"),
+        ("rgb(300, 0, 0)", "Text"),
+        ("naïve – ☕", "Text"),
+    ];
+    for (copied, expected) in types {
+        assert_eq!(type_of(copied), expected, "{copied}");
+    }
+}
+
+#[test]
+fn the_dropdown_shows_one_type_until_the_view_is_left() {
+    let mut launcher = launcher_with_builtins();
+    for copied in ["plain", "https://example.com", "ada@example.com", "#3e63dd"] {
+        launcher.copied(text(copied));
+    }
+    launcher.copied(image());
+    launcher.copied(files());
+    open_history(&mut launcher, "");
+    assert_eq!(launcher.titles().len(), 6);
+
+    for (title, shown) in [
+        ("Text", "plain"),
+        ("Links", "https://example.com"),
+        ("Emails", "ada@example.com"),
+        ("Colors", "#3e63dd"),
+        ("Images", "Image (2 × 1)"),
+        ("Files", "report.pdf, notes.txt"),
+    ] {
+        choose_type(&mut launcher, title);
+        assert_eq!(launcher.titles(), [shown]);
+    }
+
+    launcher.press(Key::Escape);
+    launcher.type_over("clip ");
+    assert_eq!(launcher.titles().len(), 6);
+}
+
+#[test]
+fn a_type_with_no_copies_says_so() {
+    let mut launcher = launcher_with_builtins();
+    launcher.copied(text("plain"));
+    open_history(&mut launcher, "");
+
+    choose_type(&mut launcher, "Links");
+
+    assert!(launcher.titles().is_empty());
+    assert_eq!(launcher.screen().list().empty.clone().expect("an Empty View").title, "No links copied");
+}
+
+#[test]
+fn each_type_has_actions_of_its_own() {
+    let open = |copied: Copied| {
+        let mut launcher = launcher_with_builtins();
+        launcher.copied(copied);
+        open_history(&mut launcher, "");
+        launcher.press_shortcut(Shortcut::ctrl("O"));
+        launcher.effects().iter().find_map(|e| match e {
+            Effect::Open { target } => Some(target.clone()),
+            _ => None,
+        })
+    };
+    assert_eq!(open(text("www.example.com")).as_deref(), Some("https://www.example.com"));
+    assert_eq!(open(text("ada@example.com")).as_deref(), Some("mailto:ada@example.com"));
+    assert_eq!(open(text("plain")), None);
+    assert!(open(image()).is_some_and(|path| path.ends_with(".png")));
+    assert_eq!(open(files()), None, "two files don't open at once");
+    assert_eq!(open(Copied::Files { paths: vec![r"C:\a.txt".into()] }).as_deref(), Some(r"C:\a.txt"));
+
+    let mut launcher = launcher_with_builtins();
+    launcher.copied(text("#3e63dd"));
+    open_history(&mut launcher, "");
+    run_from_action_panel(&mut launcher, "Copy as RGB");
+    assert!(launcher.effects().contains(&Effect::CopyToClipboard { text: "rgb(62, 99, 221)".into() }));
+}
+
+#[test]
+fn a_copy_shows_the_app_it_came_from_and_is_found_by_it() {
+    let data = AppData::new("source");
+    let mut launcher = data.start();
+    launcher.copied_from("Notepad", text("from notepad, dear"));
+    launcher.copied_from("Paint", image());
+    launcher.copied(text("from notepad, dear"));
+    drop(launcher);
+
+    let mut launcher = data.start();
+    open_history(&mut launcher, "paint");
+    assert_eq!(launcher.titles(), ["Image (2 × 1)"]);
+
+    launcher.type_over("dear");
+    let source = launcher.screen().list().detail.clone().expect("a detail pane").metadata[0].clone();
+    assert_eq!((source.label.as_str(), source.text.as_str()), ("Source", "Notepad"), "copying again in ilao keeps it");
+    assert_eq!(source.icon, Some(Icon::File { path: r"C:\Apps\Notepad.exe".into() }));
+}
+
+#[test]
+fn a_history_from_before_sources_and_types_still_loads() {
+    let data = AppData::new("older");
+    let mut launcher = data.start();
+    launcher.copied(text("https://example.com"));
+    drop(launcher);
+    assert!(!data.everything_stored().contains("from"), "{}", data.everything_stored());
+
+    let mut launcher = data.start();
+    open_history(&mut launcher, "");
+    assert_eq!(shows_type(&launcher), "Link");
 }

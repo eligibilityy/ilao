@@ -1,5 +1,7 @@
 mod actions;
 mod alarms;
+mod arguments;
+mod color_picking;
 mod command_hotkeys;
 mod dropdown;
 mod favorites;
@@ -7,12 +9,14 @@ mod form;
 mod frecency;
 mod icons;
 mod mouse;
+mod navigation;
 mod passwords;
 pub mod protocol;
 mod ranking;
 mod reload;
 mod required_settings;
 mod search;
+mod selected_text;
 pub mod settings;
 mod settings_pages;
 mod settings_views;
@@ -31,14 +35,15 @@ use std::{
 };
 
 pub use form::{Field, Form};
-pub use frecency::Frecency;
+pub use frecency::{DecayingScore, Frecency};
 pub use passwords::{Password, Passwords};
 use protocol::{
     ActionSpec, FieldValue, Plugin, PluginFailure, QueryId, Ranking, Request, ResultSpec, RunId, SettingValues,
     ViewSpec,
 };
 pub use protocol::{
-    AppFolder, ClipboardContent, Confirmation, Conversion, Copied, Quantity, Rect, SystemAction, WindowChange,
+    ActionStyle, AppFolder, ClipboardContent, Confirmation, Conversion, Copied, CopiedFrom, Quantity, Rect,
+    SystemAction, WindowChange,
 };
 pub use reload::Reload;
 use serde::{Deserialize, Serialize};
@@ -73,7 +78,14 @@ pub enum Input {
     Hotkey,
     QueryChanged(String),
     Key(Key),
+    /// A key sent again because it's held down.
+    KeyRepeated(Key),
     Shortcut(Shortcut),
+    /// Move the selection by a page, where `rows` is how many rows fit in what is scrolled.
+    Page {
+        down: bool,
+        rows: usize,
+    },
     ActionFilterChanged(String),
     DropdownFilterChanged(String),
     FieldChanged {
@@ -92,8 +104,17 @@ pub enum Input {
     #[serde(skip)]
     TraySettings,
     #[serde(skip)]
+    SelectedTextRead {
+        id: u32,
+        text: Option<String>,
+    },
+    /// The colour the user picked, as an `Effect::PickColor` asked. None when they cancelled.
+    #[serde(skip)]
+    ColorPicked(Option<Color>),
+    #[serde(skip)]
     ClipboardChanged {
         copied: Copied,
+        from: Option<CopiedFrom>,
         excluded: bool,
     },
     LaunchedAgain,
@@ -221,6 +242,8 @@ pub enum Target {
     Dropdown,
     DropdownOption(usize),
     Elsewhere,
+    SearchBox,
+    Argument(usize),
     Confirm,
     Cancel,
     Field(usize),
@@ -250,6 +273,8 @@ pub enum Key {
     Right,
     Tab,
     Space,
+    /// Pressed in an Argument's box that has nothing to delete.
+    Backspace,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -314,11 +339,17 @@ pub enum Effect {
     System {
         action: SystemAction,
     },
+    SetVolume {
+        level: u8,
+    },
     PasteContent {
         content: ClipboardContent,
     },
     CopyContent {
         content: ClipboardContent,
+    },
+    ReadSelectedText {
+        id: u32,
     },
     Suspend,
     Quit,
@@ -386,6 +417,8 @@ pub enum Effect {
     SetDarkMode {
         dark: bool,
     },
+    /// Answered with an `Input::ColorPicked`.
+    PickColor,
     /// The setup was finished or skipped, so it isn't shown at the next start.
     SetupFinished,
 }
@@ -407,6 +440,7 @@ pub struct ScreenModel {
     pub action_panel_shortcut: Shortcut,
     pub toast: Option<Toast>,
     pub confirmation: Option<Confirmation>,
+    pub confirmation_style: ActionStyle,
     /// Only `confirmation` shows, without the search box or Results behind it, in a window shrunk to it.
     pub only_confirmation: bool,
     /// Settings is open, in a window larger than the launcher's.
@@ -479,7 +513,19 @@ impl Toast {
 pub struct ActionPanel {
     pub filter: String,
     pub actions: Vec<ActionRow>,
+    /// The groups, each from the Action at its `start`, split by a line. One without a title has an empty one.
+    pub sections: Vec<Section>,
     pub selected: Option<usize>,
+    /// Shown in place of `actions` while a Command's Hotkey is recorded, which comes back as a change to the field
+    /// "hotkey".
+    pub recording: Option<HotkeyRecording>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct HotkeyRecording {
+    pub hotkey: Option<String>,
+    pub error: Option<String>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -489,6 +535,7 @@ pub struct ActionRow {
     pub title: String,
     pub icon: Option<Icon>,
     pub shortcut: Option<Shortcut>,
+    pub style: ActionStyle,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -530,6 +577,31 @@ pub struct ListView {
     pub detail: Option<Detail>,
     pub form: Option<Form>,
     pub settings: Option<SettingsScreen>,
+    /// The boxes beside the search text for the selected Command's Arguments, each changed as a field with its id.
+    pub arguments: Option<Arguments>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Arguments {
+    pub fields: Vec<ArgumentField>,
+    /// The box with the keyboard focus. The search box has it when there is none.
+    pub focused: Option<usize>,
+    /// The focused dropdown's options, while they are listed.
+    pub choosing: Option<DropdownList>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ArgumentField {
+    pub id: String,
+    pub title: String,
+    pub required: bool,
+    pub value: String,
+    /// For a dropdown, the title of its choice, empty until one is made.
+    pub chosen: Option<String>,
+    /// It has to be filled in before the Command can run, and the user tried to.
+    pub missing: bool,
 }
 
 /// What a View shows when it has no Results.
@@ -625,6 +697,16 @@ pub struct Detail {
 pub struct MetadataEntry {
     pub label: String,
     pub text: String,
+    /// Shown before the text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub icon: Option<Icon>,
+}
+
+impl MetadataEntry {
+    pub fn new(label: &str, text: &str) -> Self {
+        Self { label: label.into(), text: text.into(), icon: None }
+    }
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -702,6 +784,10 @@ pub enum Icon {
         path: String,
         color: Color,
     },
+    /// A plain tile of `color`, for a Result that is a colour itself.
+    Color {
+        color: Color,
+    },
     /// A letter on a tile of `color`, for a Plugin with no icon of its own.
     Letter {
         letter: String,
@@ -721,6 +807,22 @@ impl Icon {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Color(String);
+
+impl Color {
+    pub fn from_rgb([r, g, b]: [u8; 3]) -> Self {
+        Color(format!("#{r:02x}{g:02x}{b:02x}"))
+    }
+
+    pub fn rgb(&self) -> [u8; 3] {
+        let digits = self.0.trim_start_matches('#');
+        let each = digits.len() / 3;
+        std::array::from_fn(|part| {
+            let digits = &digits[part * each..(part + 1) * each];
+            let value = u8::from_str_radix(digits, 16).expect("a Color holds hex digits");
+            if each == 1 { value * 17 } else { value }
+        })
+    }
+}
 
 impl std::str::FromStr for Color {
     type Err = String;
@@ -795,6 +897,11 @@ pub enum Symbol {
     CircleCheckFilled,
     OctagonX,
     ArrowRight,
+    ArrowUp,
+    ArrowDown,
+    Star,
+    StarOff,
+    Mail,
     Link,
     Timer,
     Pause,
@@ -817,6 +924,14 @@ pub enum Symbol {
     WindowCenter,
     WindowRestore,
     WindowNextDisplay,
+    Pipette,
+    Screenshot,
+    PlayPause,
+    NextTrack,
+    PreviousTrack,
+    VolumeUp,
+    VolumeDown,
+    VolumeMute,
 }
 
 impl ScreenModel {
@@ -858,6 +973,11 @@ pub struct Launcher {
     confirming: Option<actions::Confirming>,
     opened: Vec<actions::Opened>,
     reselect: Option<String>,
+    earlier_search: Option<usize>,
+    arguments: Option<arguments::TypedArguments>,
+    reading: Option<selected_text::Reading>,
+    next_reading: u32,
+    picking_color: Option<String>,
     hidden_at: Option<Timestamp>,
     windows_appearance: Appearance,
     theme_files: BTreeMap<String, String>,
@@ -876,6 +996,7 @@ pub struct Launcher {
     plugin_settings_problems: Vec<String>,
     unread_saves: Vec<String>,
     delivered_settings: BTreeMap<String, SettingValues>,
+    told_on: BTreeMap<String, bool>,
     hotkey: settings::HotkeyState,
     command_hotkeys: command_hotkeys::CommandHotkeys,
     start_at_login: StartAtLogin,
@@ -916,6 +1037,11 @@ impl Launcher {
             confirming: None,
             opened: vec![],
             reselect: None,
+            earlier_search: None,
+            arguments: None,
+            reading: None,
+            next_reading: 0,
+            picking_color: None,
             hidden_at: None,
             windows_appearance: Appearance::Dark,
             theme_files: BTreeMap::new(),
@@ -934,6 +1060,7 @@ impl Launcher {
             plugin_settings_problems: vec![],
             unread_saves: vec![],
             delivered_settings: BTreeMap::new(),
+            told_on: BTreeMap::new(),
             hotkey: settings::HotkeyState::default(),
             command_hotkeys: command_hotkeys::CommandHotkeys::default(),
             start_at_login: StartAtLogin::NotInstalled,
@@ -949,6 +1076,7 @@ impl Launcher {
 
     pub fn handle(&mut self, input: Input, now: Timestamp) -> Vec<Effect> {
         let mut effects = self.take_in(input, now);
+        self.follow_arguments();
         self.follow_practice();
         effects.extend(self.follow_loading());
         if self.window_look.is_some() {
@@ -958,8 +1086,19 @@ impl Launcher {
     }
 
     fn take_in(&mut self, input: Input, now: Timestamp) -> Vec<Effect> {
+        let input = match input {
+            Input::KeyRepeated(Key::Up) if self.at_top_of_root_search() && !self.in_argument() => return vec![],
+            Input::KeyRepeated(key) => Input::Key(key),
+            input => input,
+        };
         self.now = now;
-        if let Input::Key(_) | Input::Shortcut(_) = input {
+        if self.reading.is_some() && input == Input::Key(Key::Enter) {
+            return vec![];
+        }
+        if input.is_key() || input.is_click() || input.is_typing() {
+            self.reading = None;
+        }
+        if input.is_key() {
             self.stop_waiting();
         }
         let mut click_spent = false;
@@ -978,11 +1117,20 @@ impl Launcher {
         if let Some(effects) = self.answer_confirmation(&input) {
             return effects;
         }
+        if let Input::Key(key) = &input
+            && self.action_panel.is_none()
+            && !self.dropdown_open()
+            && self.argument_key(*key)
+        {
+            return vec![];
+        }
         match self.recorded(input) {
             Input::Hotkey if self.choosing_files => vec![],
             Input::Hotkey if self.visible => self.hide(true),
             Input::Hotkey => self.show(),
             Input::QueryChanged(text) => {
+                self.earlier_search = None;
+                self.focus_argument(None);
                 self.action_panel = None;
                 self.close_dropdown();
                 self.abandon_run();
@@ -1019,6 +1167,11 @@ impl Launcher {
                 self.filter_options(text);
                 vec![]
             }
+            Input::FieldChanged { value, .. } if self.panel_records() => self.record_in_panel(value),
+            Input::FieldChanged { field, value: FieldValue::Text(value) } if !self.in_command_view() => {
+                self.change_argument(&field, value);
+                vec![]
+            }
             Input::FieldChanged { field, value } => {
                 if let Some(effects) = self.settings_field_changed(&field, value.clone()) {
                     return effects;
@@ -1047,23 +1200,30 @@ impl Launcher {
                 Some(completion) => self.set_query(completion),
                 None => vec![],
             },
+            Input::Key(Key::Up) if self.at_top_of_root_search() => self.search_again(),
             Input::Key(key @ (Key::Up | Key::Down | Key::Left | Key::Right)) => {
                 self.move_selection(key);
                 vec![]
             }
-            Input::Key(Key::Space) => vec![],
+            Input::Page { down, rows } => {
+                self.page(down, rows);
+                vec![]
+            }
+            Input::Key(Key::Space | Key::Backspace) | Input::KeyRepeated(_) => vec![],
             Input::FocusLost if self.choosing_files => vec![],
             Input::FocusLost if self.visible => self.hide(true),
             Input::FocusLost => vec![],
+            Input::SelectedTextRead { id, text } => self.selected_text_read(id, text),
+            Input::ColorPicked(color) => self.color_picked(color),
             Input::TrayQuit => vec![Effect::Quit],
             Input::TraySettings => self.open_settings(),
             Input::ClipboardChanged { excluded: true, .. } => vec![],
-            Input::ClipboardChanged { copied, .. } => {
+            Input::ClipboardChanged { copied, from, .. } => {
                 for plugin in 0..self.plugins.len() {
                     let manifest = self.plugins[plugin].manifest();
                     let reads = manifest.permissions.contains(&protocol::Permission::ClipboardRead);
                     if reads && self.settings.enabled(&manifest.id) {
-                        self.plugins[plugin].clipboard_changed(&copied, self.now);
+                        self.plugins[plugin].clipboard_changed(&copied, from.as_ref(), self.now);
                     }
                 }
                 vec![]
@@ -1147,6 +1307,7 @@ impl Launcher {
         let hidden_for = self.hidden_at.filter(|_| !self.visible).map(|at| self.now.since(at));
         let moved_on = hidden_for.is_some_and(|hidden_for| hidden_for >= KEEP_PLACE_FOR) && !self.has_unsaved_form();
         self.visible = true;
+        self.reading = None;
         let mut effects = vec![Effect::Show];
         if moved_on {
             self.leave_command_views();
@@ -1162,6 +1323,8 @@ impl Launcher {
         self.visible = false;
         self.hidden_at = Some(self.now);
         self.choosing_files = false;
+        self.earlier_search = None;
+        self.arguments = None;
         self.action_panel = None;
         self.close_dropdown();
         self.confirming = None;
@@ -1231,6 +1394,7 @@ impl Launcher {
             action_panel_shortcut: actions::action_panel_shortcut(),
             toast: self.shown_toast(),
             confirmation: self.confirmation_screen(),
+            confirmation_style: self.confirmation_style(),
             only_confirmation: self.asking_alone(),
             wide: self.in_settings(),
             setup: self.setup_screen(),
@@ -1276,6 +1440,7 @@ impl Launcher {
             detail,
             form: self.form_screen(),
             settings,
+            arguments: self.arguments_screen(),
         }
     }
 
@@ -1323,17 +1488,31 @@ impl Launcher {
         self.reselect = None;
     }
 
-    fn set_query(&mut self, query: String) -> Vec<Effect> {
+    fn replace_query(&mut self, query: String) {
+        self.earlier_search = None;
         self.query = query;
         self.query_revision = self.query_revision.wrapping_add(1);
         self.select_top();
+    }
+
+    fn set_query(&mut self, query: String) -> Vec<Effect> {
+        self.replace_query(query);
+        self.arguments = None;
         self.search()
+    }
+
+    fn set_query_at(&mut self, query: String, row: String) -> Vec<Effect> {
+        self.replace_query(query);
+        self.reselect = Some(row);
+        let effects = self.search();
+        self.stop_waiting();
+        effects
     }
 }
 
 impl Input {
     fn is_key(&self) -> bool {
-        matches!(self, Input::Key(_) | Input::Shortcut(_))
+        matches!(self, Input::Key(_) | Input::Shortcut(_) | Input::Page { .. })
     }
 
     fn is_typing(&self) -> bool {
@@ -1375,6 +1554,7 @@ struct RootResult {
     detail: Option<Detail>,
     search_terms: Vec<String>,
     section: Option<String>,
+    arguments: BTreeMap<String, String>,
 }
 
 const PRIMARY: usize = 0;

@@ -80,7 +80,7 @@ enum Job {
     Cancel(QueryId),
     Command(CommandRun),
     Action(ActionRun),
-    View { query: QueryId, command_id: String, text: String, pushed: Vec<u32> },
+    View(ViewQuery),
     DropdownChanged(String),
     CloseView { still_open: usize },
     Settings(String),
@@ -198,8 +198,7 @@ impl Plugin for TypeScriptPlugin {
     }
 
     fn view_results(&mut self, query: &ViewQuery) -> ViewAnswer {
-        let (command_id, text) = (query.command_id.clone(), query.text.clone());
-        self.send(Job::View { query: query.id, command_id, text, pushed: query.pushed.clone() });
+        self.send(Job::View(query.clone()));
         ViewAnswer::Later
     }
 
@@ -240,6 +239,7 @@ struct Stores {
     storage: Rc<RefCell<Store>>,
     cache: Rc<RefCell<Store>>,
     settings: Rc<RefCell<String>>,
+    selected_text: Rc<RefCell<Option<Arc<str>>>>,
 }
 
 struct OpenView {
@@ -375,6 +375,7 @@ impl Worker {
             storage: open(options.data_folder, "storage.json"),
             cache: open(options.cache_folder, "cache.json"),
             settings: Rc::new(RefCell::new(settings)),
+            selected_text: Rc::default(),
         };
         let answered = move |id, answer| {
             let _ = jobs.send(Job::Fetched { id, answer });
@@ -492,10 +493,15 @@ impl Worker {
                     }
                 }
                 Job::Command(run) => {
-                    self.begin(TaskKind::Run { run: run.id, in_view: false }, |_, definition| {
+                    self.keep_selected_text(&run.command_id, run.selected_text.clone());
+                    self.begin(TaskKind::Run { run: run.id, in_view: false }, |ctx, definition| {
                         let commands: Object = definition.get("commands")?;
                         let command: Function = commands.get(run.command_id.as_str())?;
-                        command.call((run.query,))
+                        let arguments = Object::new(ctx.clone())?;
+                        for (name, value) in run.arguments {
+                            arguments.set(name, value)?;
+                        }
+                        command.call((run.query, arguments))
                     });
                 }
                 Job::Action(run) if run.in_view && self.view.is_none() => {
@@ -514,10 +520,10 @@ impl Worker {
                         run_action.call((run.result_id, run.action_id))
                     });
                 }
-                Job::View { query, command_id, text, pushed } => {
-                    let replaced = self.backlog.iter().any(|j| matches!(j, Job::View { .. } | Job::CloseView { .. }));
+                Job::View(query) => {
+                    let replaced = self.backlog.iter().any(|j| matches!(j, Job::View(_) | Job::CloseView { .. }));
                     if !replaced {
-                        self.draw_view(query, command_id, text, pushed);
+                        self.draw_view(query);
                     }
                 }
                 Job::DropdownChanged(value) => self.dropdown_changed(value),
@@ -566,8 +572,18 @@ impl Worker {
         }
     }
 
-    fn draw_view(&mut self, query: QueryId, command_id: String, text: String, pushed: Vec<u32>) {
+    fn keep_selected_text(&mut self, command_id: &str, text: Option<Arc<str>>) {
+        if self.manifest.commands.iter().any(|c| c.id == command_id && c.selected_text) {
+            *self.stores.selected_text.borrow_mut() = text;
+        }
+    }
+
+    fn draw_view(&mut self, query: ViewQuery) {
+        let ViewQuery { id: query, command_id, text, pushed, selected_text, .. } = query;
         let opening = self.view.as_ref().is_none_or(|v| v.command_id != command_id);
+        if opening {
+            self.keep_selected_text(&command_id, selected_text);
+        }
         self.view = Some(OpenView { command_id: command_id.clone(), query, drawn: None, requests_running: false });
         let turn = self.turn(Owner::View { level: None }, true, |_, definition| {
             if opening {
@@ -1119,6 +1135,15 @@ fn install_api(
             text.map_err(|ClipboardBusy| Exception::throw_message(&ctx, "the clipboard is busy with another app"))
         })?,
     )?;
+    let (selected_text, may_read_selected) =
+        (stores.selected_text.clone(), needs(Permission::SelectedText, permissions));
+    api.set(
+        "selectedText",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>| -> rquickjs::Result<Option<String>> {
+            may_read_selected(&ctx)?;
+            Ok(selected_text.borrow().as_deref().map(String::from))
+        })?,
+    )?;
     let (showing, changing) = (asked.clone(), asked.clone());
     api.set(
         "showToast",
@@ -1142,6 +1167,18 @@ fn install_api(
             let action = serde_json::from_value(serde_json::Value::String(name.clone()))
                 .map_err(|_| Exception::throw_message(&ctx, &format!("no such system action: {name}")))?;
             system_asked.requests.borrow_mut().push(Request::System { action });
+            Ok(())
+        })?,
+    )?;
+    let (volume_asked, may_set_volume) = (asked.clone(), needs(Permission::System, permissions));
+    api.set(
+        "setVolume",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>, level: f64| -> rquickjs::Result<()> {
+            may_set_volume(&ctx)?;
+            if !(0.0..=100.0).contains(&level) {
+                return Err(Exception::throw_message(&ctx, &format!("a volume goes from 0 to 100, not {level}")));
+            }
+            volume_asked.requests.borrow_mut().push(Request::SetVolume { level: level.round() as u8 });
             Ok(())
         })?,
     )?;

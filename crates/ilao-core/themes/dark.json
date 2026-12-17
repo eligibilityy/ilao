@@ -11,6 +11,7 @@
     "text": "#f2f2f2",
     "textSecondary": "#9a9a9a",
     "accent": "#5b8def",
+    "danger": "#ec5a5e",
     "selection": "#303034",
     "border": "#2e2e32",
     "keyCap": "#2f2f33",

@@ -52,7 +52,7 @@ impl Launcher {
             Some(password) => passwords.insert(setting.clone(), password.clone()),
             None => passwords.remove(&setting),
         };
-        let mut effects = self.send_plugin_settings();
+        let mut effects = self.bring_plugins_up_to_date();
         self.settings_changed();
         effects.push(Effect::SavePassword { plugin, setting, password });
         effects

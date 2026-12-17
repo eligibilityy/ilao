@@ -1,16 +1,17 @@
 #![allow(dead_code)]
 
 use std::{
+    collections::BTreeMap,
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, mpsc},
 };
 
 use ilao_core::{Key, protocol::Plugin, testing::Harness};
 use ilao_plugin_host::{
-    App, AppCatalog, ClipboardBusy, Desktop, FileIndex, Folders, FoundFile, HttpRequest, HttpResponse,
-    IndexUnavailable, Loaded, Network, OpenWindow, Rect, builtin_plugins, load_plugins, rust_plugins,
-    typescript::Deliver,
+    App, AppCatalog, ClipboardBusy, Desktop, FileIndex, FileScope, Folders, Found, FoundFile, HttpRequest,
+    HttpResponse, Loaded, Network, NoText, OpenWindow, Rect, Words, best_first, builtin_plugins, load_plugins,
+    rust_plugins, typescript::Deliver,
 };
 
 #[derive(Clone, Default)]
@@ -52,8 +53,69 @@ impl AppCatalog for FakeCatalog {
 pub struct NoFiles;
 
 impl FileIndex for NoFiles {
-    fn search(&self, _query: &str, _limit: usize) -> Result<Vec<FoundFile>, IndexUnavailable> {
-        Err(IndexUnavailable)
+    fn search(&mut self, _words: &Words, _limit: usize) -> Found {
+        Found::default()
+    }
+
+    fn recently_changed(&mut self, _limit: usize) -> Found {
+        Found::default()
+    }
+
+    fn look_up(&mut self, _paths: &[String]) -> Vec<FoundFile> {
+        vec![]
+    }
+
+    fn cover(&mut self, _scope: Option<FileScope>) {}
+}
+
+#[derive(Clone, Default)]
+pub struct FakeFiles(Arc<Mutex<Disk>>);
+
+#[derive(Default)]
+pub struct Disk {
+    pub files: Vec<FoundFile>,
+    pub still_reading: bool,
+    pub covered: Vec<Option<FileScope>>,
+}
+
+impl FakeFiles {
+    pub fn with(newest_first: &[&str]) -> Self {
+        let disk = Self::default();
+        let oldest_first = newest_first.iter().rev().enumerate();
+        disk.disk().files =
+            oldest_first.map(|(i, path)| FoundFile { path: path.to_string(), changed: i as u32 }).collect();
+        disk
+    }
+
+    pub fn disk(&self) -> std::sync::MutexGuard<'_, Disk> {
+        self.0.lock().unwrap()
+    }
+
+    fn found(&self, files: Vec<FoundFile>) -> Found {
+        Found { files, still_reading: self.disk().still_reading }
+    }
+}
+
+impl FileIndex for FakeFiles {
+    fn search(&mut self, words: &Words, limit: usize) -> Found {
+        let files = self.disk().files.clone();
+        self.found(best_first(files, words, limit))
+    }
+
+    fn recently_changed(&mut self, limit: usize) -> Found {
+        let mut files = self.disk().files.clone();
+        files.sort_by_key(|file| std::cmp::Reverse(file.changed));
+        files.truncate(limit);
+        self.found(files)
+    }
+
+    fn look_up(&mut self, paths: &[String]) -> Vec<FoundFile> {
+        let files = self.disk().files.clone();
+        paths.iter().filter_map(|path| files.iter().find(|file| file.path == *path).cloned()).collect()
+    }
+
+    fn cover(&mut self, scope: Option<FileScope>) {
+        self.disk().covered.push(scope);
     }
 }
 
@@ -69,6 +131,10 @@ pub struct DesktopState {
     pub dark: bool,
     pub clipboard: Option<String>,
     pub clipboard_busy: bool,
+    pub screenshots_folder: Option<PathBuf>,
+    pub pictures: BTreeMap<PathBuf, Result<String, NoText>>,
+    pub read: Vec<PathBuf>,
+    held_picture: Option<PathBuf>,
 }
 
 impl FakeDesktop {
@@ -89,6 +155,14 @@ impl FakeDesktop {
 
     pub fn state(&self) -> std::sync::MutexGuard<'_, DesktopState> {
         self.0.lock().unwrap()
+    }
+
+    pub fn hold_picture(&self, picture: &Path) {
+        self.state().held_picture = Some(picture.into());
+    }
+
+    pub fn release_pictures(&self) {
+        self.state().held_picture = None;
     }
 
     pub fn shared(&self) -> Arc<dyn Desktop> {
@@ -123,6 +197,18 @@ impl Desktop for FakeDesktop {
 
     fn clipboard_text(&self) -> Result<Option<String>, ClipboardBusy> {
         if self.state().clipboard_busy { Err(ClipboardBusy) } else { Ok(self.state().clipboard.clone()) }
+    }
+
+    fn screenshots_folder(&self) -> Option<PathBuf> {
+        self.state().screenshots_folder.clone()
+    }
+
+    fn text_in_picture(&self, picture: &Path) -> Result<String, NoText> {
+        self.state().read.push(picture.into());
+        while self.state().held_picture.as_deref() == Some(picture) {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        self.state().pictures.get(picture).cloned().unwrap_or(Err(NoText::Unreadable))
     }
 }
 

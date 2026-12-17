@@ -4,22 +4,45 @@ import type { Icon } from "./bindings/Icon";
 import type { Symbol } from "./bindings/Symbol";
 import { SYMBOLS } from "./symbols";
 
-export function IconView({ icon, tile = false }: { icon: Icon | null; tile?: boolean }) {
+export function IconView({
+  icon,
+  tile = false,
+  onlyIfFound = false,
+}: {
+  icon: Icon | null;
+  tile?: boolean;
+  onlyIfFound?: boolean;
+}) {
+  const orElse = (symbol: Symbol) => (onlyIfFound ? null : symbol);
   if (!icon) return <span className="icon none" />;
   switch (icon.type) {
     case "app":
-      return <Picture key={icon.id} id={icon.id} fallback="window" tile={tile} />;
+      return <Picture key={icon.id} id={icon.id} fallback={orElse("window")} tile={tile} />;
     case "file":
-      return <Picture key={icon.path} id={`file:${icon.path}`} fallback="file" tile={tile} />;
+      return <Picture key={icon.path} id={`file:${icon.path}`} fallback={orElse("file")} tile={tile} />;
     case "image":
-      return <Picture key={icon.path} className="icon image" id={`thumb:${icon.path}`} fallback="image" tile={tile} />;
+      return (
+        <Picture
+          key={icon.path}
+          className="icon image"
+          id={`thumb:${icon.path}`}
+          fallback={orElse("image")}
+          tile={tile}
+        />
+      );
     case "symbol": {
       const tiled = tile && icon.tile !== false;
       const bare = tile ? "icon symbol bare" : "icon symbol";
       return (
         <span
           className={tiled ? "icon symbol tile" : bare}
-          style={icon.color ? (tiled ? { background: icon.color } : { color: icon.color }) : undefined}
+          style={
+            icon.color
+              ? tiled
+                ? { background: icon.color, color: inkOn(icon.color) }
+                : { color: icon.color }
+              : undefined
+          }
           dangerouslySetInnerHTML={{ __html: SYMBOLS[icon.symbol] }}
         />
       );
@@ -35,6 +58,8 @@ export function IconView({ icon, tile = false }: { icon: Icon | null; tile?: boo
           </svg>
         </span>
       );
+    case "color":
+      return <span className="icon tile color" style={{ background: icon.color }} />;
     case "letter":
       return (
         <span className="icon tile letter" style={{ background: icon.color, color: inkOn(icon.color) }}>
@@ -53,12 +78,12 @@ function Picture({
   className = "icon",
 }: {
   id: string;
-  fallback: Symbol;
+  fallback: Symbol | null;
   tile: boolean;
   className?: string;
 }) {
   const [missing, setMissing] = useState(false);
-  if (missing) return <IconView icon={{ type: "symbol", symbol: fallback }} tile={tile} />;
+  if (missing) return fallback && <IconView icon={{ type: "symbol", symbol: fallback }} tile={tile} />;
   return (
     <img
       className={className}

@@ -1,7 +1,9 @@
 pub mod apps;
 pub mod calculator;
 pub mod clipboard;
+pub mod colors;
 pub mod files;
 pub mod launcher;
+pub mod screenshots;
 pub mod timers;
 pub mod windows;

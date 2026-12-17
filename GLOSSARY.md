@@ -33,7 +33,7 @@ One row in a list **View**, such as an app, a file or a calculation.
 _Avoid_: Item, entry, hit
 
 **Section**:
-A run of neighbouring **Results** in a **View** under one heading, such as "Open" above the open issues.
+A run of neighbouring **Results** in a **View** under one heading, such as "Open" above the open issues. The **Action Panel** has them too: **Actions** kept together, split from the rest by a line, often without a heading.
 _Avoid_: Group, category
 
 **Empty View**:
@@ -49,7 +49,7 @@ A small piece of information at the right of a **Result**, such as its **Keyword
 _Avoid_: Badge, decoration
 
 **Action**:
-Something the user can do to a **Result**, such as Open, Copy or Reveal in Explorer. A **Result**'s first **Action** is its primary **Action**, run by Enter; its second is its secondary **Action**, run by Ctrl+Enter.
+Something the user can do to a **Result**, such as Open, Copy or Reveal in Explorer. A **Result**'s first **Action** is its primary **Action**, run by Enter; its second is its secondary **Action**, run by Ctrl+Enter. One that deletes or loses something is marked destructive and drawn in the **Theme**'s danger colour.
 _Avoid_: Command (that is a different thing), operation
 
 **Root Search**:
@@ -64,6 +64,10 @@ _Avoid_: Popularity, usage count, history
 A **Result** the user chose to keep at the top of **Root Search** when nothing is typed, in the order they chose. Any **Result** of **Root Search** can be one except a **Fallback Command**, an answer worked out from what was typed, or a **Result** inside a **View**.
 _Avoid_: Pin, star, bookmark
 
+**Earlier Search**:
+What the user typed in **Root Search** before picking something. Up on the top row brings back the newest, then older ones.
+_Avoid_: History, recent search (**Recent** is a list of picks)
+
 **Fallback Command**:
 A **Command** offered at the bottom of **Root Search** that acts on whatever was typed, such as "Search Google for …".
 _Avoid_: Default action, catch-all
@@ -71,6 +75,14 @@ _Avoid_: Default action, catch-all
 **Keyword**:
 A short word typed at the start of **Root Search** that jumps straight to a **Command**, such as `clip` for clipboard history.
 _Avoid_: Alias, trigger, prefix
+
+**Argument**:
+A value the user types or chooses for a **Command** before it runs, such as the 40 in "Set Volume 40". A **Command** that opens a **View** has none: its **View** asks for what it needs.
+_Avoid_: Parameter, input, option
+
+**Selected Text**:
+The text highlighted in the app the user was in before the launcher, read only when a **Command** that uses it runs.
+_Avoid_: Selection (the highlighted **Result** is the selected one), highlighted text
 
 **Hotkey**:
 A key combination that works anywhere in Windows. The launcher has one, which opens **Root Search**, and any **Command** may have its own, which runs it or opens its **View** without going through **Root Search**.
@@ -100,6 +112,10 @@ _Avoid_: Document, memo
 A saved piece of text the user finds in the launcher and pastes into the app they were using.
 _Avoid_: Template, text expansion, macro
 
+**Picked Color**:
+A colour the user took from a pixel on the screen with "Pick Color". The last 100 are kept to copy or paste again.
+_Avoid_: Swatch, sample, palette (a **Theme** has colours of its own)
+
 **HUD**:
 A small message that floats near the bottom of the screen for a moment after the launcher hides, or when an **Action** finishes in the background, saying what was done or went wrong, such as "Copied to Clipboard". A **Toast** that turns into its outcome after the launcher has closed becomes one.
 _Avoid_: Toast (that is shown inside the launcher), notification, popup
@@ -121,7 +137,7 @@ _Avoid_: Schedule, cron
 _Avoid_: Snapping, tiling
 
 **Action Panel**:
-The searchable list of every **Action** available on the selected **Result**.
+The searchable list of every **Action** available on the selected **Result**. A **Command**'s **Hotkey** is recorded there too.
 _Avoid_: Context menu, action menu
 
 **Theme**:

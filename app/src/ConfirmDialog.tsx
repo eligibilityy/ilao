@@ -10,11 +10,13 @@ const ESCAPE = { ctrl: false, shift: false, alt: false, key: "Esc" };
 
 export function ConfirmDialog({
   confirmation,
+  style,
   alone = false,
   focused = alone,
   send,
 }: {
   confirmation: NonNullable<ScreenModel["confirmation"]>;
+  style: ScreenModel["confirmationStyle"];
   alone?: boolean;
   focused?: boolean;
   send: (input: Input) => void;
@@ -49,7 +51,11 @@ export function ConfirmDialog({
         <button className="dialog-button" tabIndex={-1} {...mouseTarget({ type: "cancel" }, send)}>
           Cancel <Keys shortcut={ESCAPE} />
         </button>
-        <button className="dialog-button destructive" tabIndex={-1} {...mouseTarget({ type: "confirm" }, send)}>
+        <button
+          className={style === "destructive" ? "dialog-button primary destructive" : "dialog-button primary"}
+          tabIndex={-1}
+          {...mouseTarget({ type: "confirm" }, send)}
+        >
           {confirmation.confirmTitle} <Keys shortcut={ENTER} />
         </button>
       </div>

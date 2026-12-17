@@ -279,7 +279,7 @@ fn a_plugins_page_has_its_own_switch_then_its_commands_with_keyword_hotkey_and_s
     );
     let notes = settings(&launcher).notes;
     assert_eq!(notes[0].label, "Permissions");
-    assert_eq!(notes[0].text, "Read the clipboard, Copy to the clipboard, Paste into apps");
+    assert_eq!(notes[0].text, "Read the clipboard, Copy to the clipboard, Paste into apps, Open files and links");
 }
 
 #[test]
@@ -729,7 +729,10 @@ fn the_about_page_says_which_build_this_is_and_credits_what_ilao_uses() {
 
     go_to(&mut launcher, "About");
 
-    assert_eq!(launcher.titles(), ["ilao", "Check for Updates Daily", "fend", "Frankfurter", "Commit Mono", "Lucide"]);
+    assert_eq!(
+        launcher.titles(),
+        ["ilao", "Check for Updates Daily", "fend", "Frankfurter", "Commit Mono", "coolicons"]
+    );
     let version = launcher.screen().list().results[0].subtitle.clone();
     assert!(version.starts_with("Version ") && version.ends_with("Development build"), "{version}");
     focus(&mut launcher, "Frankfurter", 0);

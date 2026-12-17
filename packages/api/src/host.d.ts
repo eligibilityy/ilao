@@ -3,12 +3,14 @@ declare const __ilao: {
   showInExplorer(path: string): void;
   copy(text: string): void;
   readClipboard(): string | undefined;
+  selectedText(): string | undefined;
   setQuery(text: string): void;
   paste(text: string): void;
   hud(message: string): void;
   showToast(toast: string): number;
   changeToast(id: number, toast: string, news: boolean): void;
   system(action: string): void;
+  setVolume(level: number): void;
   pushView(id: number): void;
   popView(): void;
   storageGet(key: string): string | undefined;

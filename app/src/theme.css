@@ -106,6 +106,62 @@ input::placeholder {
   flex: 1;
   font-size: 19px;
 }
+.search.beside-arguments {
+  flex: 0 1 auto;
+  field-sizing: content;
+  min-width: 60px;
+}
+.arguments {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: min-content;
+}
+.argument {
+  box-sizing: border-box;
+  flex: 0 1 150px;
+  min-width: 84px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--sl-border);
+  border-radius: 10px;
+  background: var(--sl-surface);
+  color: var(--sl-text);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+  transition: border-color var(--sl-duration-fast) var(--sl-ease-out);
+}
+.argument:focus {
+  border-color: var(--sl-accent);
+}
+.argument.missing {
+  border-color: var(--sl-danger);
+}
+.argument.choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  cursor: default;
+}
+.argument.choice .title {
+  flex: 1;
+  min-width: 0;
+}
+.argument.choice .title.unset,
+.argument.choice .glyph {
+  color: var(--sl-text-secondary);
+}
+.argument.choice .glyph {
+  flex: none;
+  display: flex;
+}
+.argument.choice .glyph svg {
+  width: 14px;
+  height: 14px;
+}
 
 .results {
   flex: 1;
@@ -451,11 +507,15 @@ input::placeholder {
   flex: none;
   width: 100%;
   height: 100%;
-  transform: scale(0.62);
+  transform: scale(0.69);
   stroke-width: 2.25;
 }
 .icon.tile.brand svg {
   transform: scale(0.56);
+}
+.icon.color {
+  box-sizing: border-box;
+  border: 1px solid var(--sl-border);
 }
 .icon.brand:not(.tile) {
   box-sizing: border-box;
@@ -709,7 +769,7 @@ kbd {
   text-overflow: ellipsis;
 }
 .actions {
-  max-height: 240px;
+  max-height: 280px;
   margin: 0;
   padding: 4px;
   list-style: none;
@@ -728,6 +788,19 @@ kbd {
   height: 18px;
   font-size: 14px;
   line-height: 18px;
+}
+.action.destructive {
+  color: var(--sl-danger);
+}
+.actions > .section {
+  margin: 6px 10px 4px;
+}
+.actions > .section:not(:first-child) {
+  margin-top: 4px;
+  border-top: 1px solid color-mix(in srgb, var(--sl-text-secondary) 22%, transparent);
+}
+.actions > h2.section:not(:first-child) {
+  padding-top: 8px;
 }
 .action.none {
   color: var(--sl-text-secondary);
@@ -750,6 +823,33 @@ kbd {
     opacity: 0;
     transform: scale(0.97);
   }
+}
+
+.action-recorder {
+  padding: 8px;
+}
+.action-recorder-keys {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  border-radius: 8px;
+  outline: 2px solid var(--sl-accent);
+  outline-offset: -2px;
+  color: var(--sl-text-secondary);
+  cursor: default;
+}
+.action-recorder-keys .keys {
+  gap: 4px;
+  margin-left: 0;
+}
+.action-recorder-note {
+  margin: 8px 6px 2px;
+  font-size: 12px;
+  color: var(--sl-text-secondary);
+}
+.action-recorder-note.problem {
+  color: var(--sl-danger);
 }
 
 .action-filter,
@@ -965,6 +1065,14 @@ kbd {
   text-align: right;
   overflow-wrap: anywhere;
 }
+.metadata dd .icon {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  border-radius: 4px;
+  vertical-align: -3px;
+}
 
 .grid {
   flex: 1;
@@ -1016,6 +1124,11 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+.cell-content .icon.color {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
 }
 .cell-content .icon.image {
   width: 100%;
@@ -1111,12 +1224,15 @@ kbd {
 .dialog-button:hover {
   background: var(--sl-selection);
 }
-.dialog-button.destructive {
+.dialog-button.primary {
   border-color: transparent;
-  background: var(--sl-danger, #d93f3f);
+  background: color-mix(in srgb, var(--sl-accent) 82%, black);
   color: #fff;
 }
-.dialog-button.destructive kbd {
+.dialog-button.destructive {
+  background: color-mix(in srgb, var(--sl-danger) 82%, black);
+}
+.dialog-button.primary kbd {
   background: rgb(255 255 255 / 0.2);
   color: #fff;
 }
@@ -1165,7 +1281,7 @@ kbd {
   border-color: var(--sl-accent);
 }
 .form-row.invalid .form-input {
-  border-color: var(--sl-danger, #d93f3f);
+  border-color: var(--sl-danger);
 }
 .form-textarea {
   min-height: 96px;
@@ -1255,7 +1371,7 @@ kbd {
 }
 .form-error {
   font-size: 12px;
-  color: var(--sl-danger, #d93f3f);
+  color: var(--sl-danger);
 }
 
 .launcher:has(.settings) .search-bar {
@@ -1467,7 +1583,7 @@ kbd {
 }
 .settings-error {
   font-size: 12px;
-  color: var(--sl-danger, #d93f3f);
+  color: var(--sl-danger);
 }
 .settings-controls {
   flex: none;
@@ -1765,7 +1881,7 @@ kbd {
 }
 .setup-page .setup-error {
   font-size: 12.5px;
-  color: var(--sl-danger, #d93f3f);
+  color: var(--sl-danger);
 }
 .setup-footer {
   flex: none;

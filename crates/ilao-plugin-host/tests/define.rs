@@ -169,6 +169,57 @@ fn a_dictionary_error_is_a_toast_not_a_missing_word() {
     assert_eq!(launcher.screen().toast, Some(Toast::problem("Define failed", "Error: the dictionary answered 503")));
 }
 
+fn open_with_selected(network: &FakeNetwork, selected: Option<&str>) -> Harness {
+    let mut launcher = launcher(network);
+    launcher.type_text("define");
+    launcher.settle();
+    assert_eq!(launcher.titles()[0], "Define Word");
+    launcher.press(Key::Enter);
+    launcher.selected_text(selected);
+    launcher
+}
+
+#[test]
+fn a_selected_word_goes_straight_to_its_meaning() {
+    let network = FakeNetwork::answering(SERENDIPITY, 200, ENTRY);
+    let mut launcher = open_with_selected(&network, Some(" serendipity, "));
+    wait_until(&mut launcher, |l| l.screen().list().layout == Layout::Detail && !markdown(l).is_empty());
+    assert!(markdown(&launcher).contains("## noun"));
+
+    launcher.press(Key::Escape);
+    assert_eq!(launcher.screen().root_search().query, "define");
+    assert_eq!(network.sent_to(), [SERENDIPITY]);
+}
+
+#[test]
+fn more_selected_words_fill_the_search_box() {
+    let network = FakeNetwork::default();
+    let mut launcher = open_with_selected(&network, Some("happy\r\naccident"));
+    wait_until(&mut launcher, |l| l.titles() == [r#"Define "happy accident""#]);
+    assert_eq!(launcher.screen().list().query, "happy accident");
+
+    launcher.type_over("accident");
+    launcher.settle();
+    assert_eq!(launcher.titles(), [r#"Define "accident""#]);
+    assert_eq!(network.sent_to(), [""; 0]);
+}
+
+#[test]
+fn a_selected_word_that_cannot_be_looked_up_says_so() {
+    let network = FakeNetwork::default();
+    network.fail(SERENDIPITY, "there is no network");
+    let mut launcher = open_with_selected(&network, Some("serendipity"));
+    wait_until(&mut launcher, |l| l.screen().toast.is_some());
+    assert_eq!(launcher.screen().toast, Some(Toast::problem("Define failed", "Error: there is no network")));
+}
+
+#[test]
+fn with_nothing_selected_define_word_opens_empty() {
+    let mut launcher = open_with_selected(&FakeNetwork::default(), None);
+    launcher.settle();
+    assert_eq!(launcher.titles(), ["Type a word to define"]);
+}
+
 #[test]
 fn the_define_command_and_its_fallback_are_different_rows() {
     let mut launcher = launcher(&FakeNetwork::default());

@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { DropdownList } from "./bindings/DropdownList";
 import type { ScreenModel } from "./bindings/ScreenModel";
 import type { ToastKind } from "./bindings/ToastKind";
 import { ActionPanel, Keys } from "./ActionPanel";
+import { ArgumentBoxes } from "./ArgumentBoxes";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { FullDetailView, DetailView } from "./DetailView";
 import { DropdownButton, DropdownPanel } from "./FilterDropdown";
@@ -14,11 +15,11 @@ import { Logo } from "./Logo";
 import { ResultList } from "./ResultList";
 import { SettingsView } from "./SettingsView";
 import { Practice, SetupPages } from "./Setup";
-import { keyInput } from "./keys";
+import { keyInput, type KeyMode } from "./keys";
 import { mouseTarget } from "./mouse";
 import { send } from "./send";
 import { applyTheme } from "./theme";
-import backSvg from "lucide-static/icons/arrow-left.svg?raw";
+import backSvg from "@coolicons/svg/fill/round/arrow-left.svg?raw";
 import "./theme.css";
 
 const TOAST_ICONS: Record<ToastKind, string> = { working: "", done: "\uE73E", problem: "\uE7BA" };
@@ -106,10 +107,14 @@ export default function App() {
 
   const panelOpen = screen?.actionPanel != null;
   const editing = screen?.view.settings?.editing ?? false;
-  const dropdownOpen = screen?.view.dropdown?.list != null || screen?.view.form?.choosing != null;
+  const dropdownOpen =
+    screen?.view.dropdown?.list != null ||
+    screen?.view.form?.choosing != null ||
+    screen?.view.arguments?.choosing != null;
+  const focusedArgument = screen?.view.arguments?.focused ?? null;
   useEffect(() => {
     if (!panelOpen && !dropdownOpen && !editing) keyboard.current?.focus();
-  }, [panelOpen, dropdownOpen, editing]);
+  }, [panelOpen, dropdownOpen, editing, focusedArgument, revision]);
 
   const openPanel = useMemo(
     () => (screen?.actionPanel ? { panel: screen.actionPanel, title: currentTitle(screen) } : null),
@@ -117,8 +122,11 @@ export default function App() {
   );
   const panel = useLeaving(openPanel);
   const openOptions = useMemo(() => {
-    const { dropdown, form } = screen?.view ?? {};
+    const { dropdown, form, arguments: typed } = screen?.view ?? {};
     if (form?.choosing) return { list: form.choosing, field: form.fields[form.focused].id };
+    if (typed?.choosing && typed.focused !== null) {
+      return { list: typed.choosing, field: typed.fields[typed.focused].id };
+    }
     return dropdown?.list ? { list: dropdown.list } : null;
   }, [screen]);
   const options = useLeaving<{ list: DropdownList; field?: string }>(openOptions);
@@ -127,7 +135,7 @@ export default function App() {
   if (screen.onlyConfirmation && screen.confirmation) {
     return (
       <main className="launcher alone">
-        <ConfirmDialog confirmation={screen.confirmation} alone send={send} />
+        <ConfirmDialog confirmation={screen.confirmation} style={screen.confirmationStyle} alone send={send} />
       </main>
     );
   }
@@ -147,6 +155,14 @@ export default function App() {
       <span className="toast-message">{screen.toast.message}</span>
     </span>
   );
+  const typed = root.arguments;
+  const mode: KeyMode = settings ? "settings" : typed ? "arguments" : root.layout.type === "grid" ? "grid" : "list";
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    const input = keyInput(e.nativeEvent, mode, settings ? null : list.current);
+    if (!input) return;
+    send(e.repeat && input.type === "key" ? { type: "keyRepeated", value: input.value } : input);
+    e.preventDefault();
+  };
   const { setup } = screen;
   if (setup && ["welcome", "hotkey", "preferences"].includes(setup.step)) {
     return <SetupPages setup={setup} toast={toast} />;
@@ -215,9 +231,9 @@ export default function App() {
         ) : (
           <input
             ref={(input) => {
-              if (input) keyboard.current = input;
+              if (input && focusedArgument === null) keyboard.current = input;
             }}
-            className="search"
+            className={typed ? "search beside-arguments" : "search"}
             placeholder={settings ? "Search settings…" : (root.placeholder ?? title ?? "What do you need?")}
             spellCheck={false}
             autoFocus
@@ -226,13 +242,22 @@ export default function App() {
               setText(e.target.value);
               send({ type: "queryChanged", value: e.target.value });
             }}
-            onKeyDown={(e) => {
-              const mode = settings ? "settings" : root.layout.type === "grid" ? "grid" : "list";
-              const input = keyInput(e.nativeEvent, mode);
-              if (!input) return;
-              send(input);
-              e.preventDefault();
+            onClick={(e) => {
+              if (focusedArgument === null) return;
+              e.stopPropagation();
+              send({ type: "clicked", value: { type: "searchBox" } });
             }}
+            onKeyDown={onKeyDown}
+          />
+        )}
+        {typed && (
+          <ArgumentBoxes
+            key={`${root.selected === null ? "" : root.results[root.selected]?.id}/${root.queryRevision}`}
+            fields={typed.fields}
+            focused={typed.focused}
+            keyboard={keyboard}
+            onKeyDown={onKeyDown}
+            send={send}
           />
         )}
         {root.dropdown && <DropdownButton dropdown={root.dropdown} send={send} />}
@@ -293,7 +318,14 @@ export default function App() {
           send={send}
         />
       )}
-      {screen.confirmation && <ConfirmDialog confirmation={screen.confirmation} focused={form != null} send={send} />}
+      {screen.confirmation && (
+        <ConfirmDialog
+          confirmation={screen.confirmation}
+          style={screen.confirmationStyle}
+          focused={form != null}
+          send={send}
+        />
+      )}
     </main>
   );
 }

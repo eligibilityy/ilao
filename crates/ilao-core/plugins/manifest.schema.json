@@ -94,6 +94,85 @@
     "apiVersion"
   ],
   "$defs": {
+    "ActionStyle": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "normal"
+          ]
+        },
+        {
+          "description": "Drawn in the Theme's `danger` color, for what deletes or loses something. It doesn't ask first by itself.",
+          "type": "string",
+          "const": "destructive"
+        }
+      ]
+    },
+    "ArgumentKind": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "text"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "options": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DropdownOption"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "dropdown"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "options"
+          ]
+        }
+      ]
+    },
+    "ArgumentSpec": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The name the Command's function gets its value by.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Text when left out.",
+          "$ref": "#/$defs/ArgumentKind"
+        },
+        "required": {
+          "description": "The Command doesn't run until it's filled in.",
+          "type": "boolean",
+          "default": false
+        },
+        "title": {
+          "description": "Shown in the box until something is typed, such as \"Level\".",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title"
+      ]
+    },
     "Color": {
       "description": "A colour written `#rgb` or `#rrggbb`.",
       "type": "string"
@@ -108,6 +187,13 @@
     "CommandSpec": {
       "type": "object",
       "properties": {
+        "arguments": {
+          "description": "Boxes beside the search text that the user fills in before a no-view Command runs. At most three.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ArgumentSpec"
+          }
+        },
         "confirm": {
           "description": "Asked before a no-view Command runs, for one that can't be undone.",
           "anyOf": [
@@ -151,6 +237,15 @@
         },
         "mode": {
           "$ref": "#/$defs/CommandMode"
+        },
+        "selectedText": {
+          "description": "Reads the text selected in the app the user was in before the Command starts, for `selectedText()` to return.\nNeeds the `selected-text` Permission.",
+          "type": "boolean",
+          "default": false
+        },
+        "style": {
+          "$ref": "#/$defs/ActionStyle",
+          "default": "normal"
         },
         "title": {
           "type": "string"
@@ -355,6 +450,23 @@
           ]
         },
         {
+          "description": "A plain tile of `color`, for a Result that is a colour itself.",
+          "type": "object",
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/Color"
+            },
+            "type": {
+              "type": "string",
+              "const": "color"
+            }
+          },
+          "required": [
+            "type",
+            "color"
+          ]
+        },
+        {
           "description": "A letter on a tile of `color`, for a Plugin with no icon of its own.",
           "type": "object",
           "properties": {
@@ -386,7 +498,8 @@
         "paste",
         "open",
         "run-process",
-        "system"
+        "system",
+        "selected-text"
       ]
     },
     "SettingKind": {
@@ -608,6 +721,11 @@
         "circleCheckFilled",
         "octagonX",
         "arrowRight",
+        "arrowUp",
+        "arrowDown",
+        "star",
+        "starOff",
+        "mail",
         "link",
         "timer",
         "pause",
@@ -629,7 +747,15 @@
         "windowAlmostMaximize",
         "windowCenter",
         "windowRestore",
-        "windowNextDisplay"
+        "windowNextDisplay",
+        "pipette",
+        "screenshot",
+        "playPause",
+        "nextTrack",
+        "previousTrack",
+        "volumeUp",
+        "volumeDown",
+        "volumeMute"
       ]
     }
   }

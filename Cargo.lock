@@ -1817,7 +1817,7 @@ dependencies = [
 
 [[package]]
 name = "ilao-app"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "ilao-core",
@@ -1839,7 +1839,7 @@ dependencies = [
 
 [[package]]
 name = "ilao-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "jsonschema",
  "nucleo-matcher",
@@ -1851,7 +1851,7 @@ dependencies = [
 
 [[package]]
 name = "ilao-plugin-host"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fend-core",
  "ilao-core",
@@ -1864,11 +1864,12 @@ dependencies = [
 
 [[package]]
 name = "ilao-windows"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ilao-core",
  "ilao-plugin-host",
  "log",
+ "memchr",
  "png",
  "windows 0.101.0",
 ]

@@ -63,8 +63,12 @@ export function IssueDetail({ issue }: { issue: Issue }) {
       ]}
       actions={
         <ActionPanel>
-          <Action.OpenInBrowser url={issue.url} />
-          <CopyLink issue={issue} />
+          <ActionPanel.Section>
+            <Action.OpenInBrowser url={issue.url} />
+          </ActionPanel.Section>
+          <ActionPanel.Section>
+            <CopyLink issue={issue} />
+          </ActionPanel.Section>
         </ActionPanel>
       }
     />
@@ -120,9 +124,13 @@ function Issues({ kind, many, relations }: ListOptions) {
               accessories={accessories(issue)}
               actions={
                 <ActionPanel>
-                  <Action.OpenInBrowser url={issue.url} />
-                  <Action.Push title="Show Text" icon={symbol("text")} target={<IssueDetail issue={issue} />} />
-                  <CopyLink issue={issue} />
+                  <ActionPanel.Section>
+                    <Action.OpenInBrowser url={issue.url} />
+                    <Action.Push title="Show Text" icon={symbol("text")} target={<IssueDetail issue={issue} />} />
+                  </ActionPanel.Section>
+                  <ActionPanel.Section>
+                    <CopyLink issue={issue} />
+                  </ActionPanel.Section>
                 </ActionPanel>
               }
             />

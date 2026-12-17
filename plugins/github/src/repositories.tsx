@@ -39,26 +39,30 @@ export function MyRepositories() {
               accessories={accessories(repository)}
               actions={
                 <ActionPanel>
-                  <Action.OpenInBrowser url={repository.url} />
-                  {repository.hasIssues && (
+                  <ActionPanel.Section>
+                    <Action.OpenInBrowser url={repository.url} />
+                    {repository.hasIssues && (
+                      <Action.OpenInBrowser
+                        title="Open Issues"
+                        icon={symbol("circleDot")}
+                        url={`${repository.url}/issues`}
+                        shortcut={{ ctrl: true, shift: false, alt: false, key: "I" }}
+                      />
+                    )}
                     <Action.OpenInBrowser
-                      title="Open Issues"
-                      icon={symbol("circleDot")}
-                      url={`${repository.url}/issues`}
-                      shortcut={{ ctrl: true, shift: false, alt: false, key: "I" }}
+                      title="Open Pull Requests"
+                      icon={symbol("gitPullRequest")}
+                      url={`${repository.url}/pulls`}
+                      shortcut={{ ctrl: true, shift: true, alt: false, key: "P" }}
                     />
-                  )}
-                  <Action.OpenInBrowser
-                    title="Open Pull Requests"
-                    icon={symbol("gitPullRequest")}
-                    url={`${repository.url}/pulls`}
-                    shortcut={{ ctrl: true, shift: true, alt: false, key: "P" }}
-                  />
-                  <Action.CopyToClipboard
-                    title="Copy Clone Address"
-                    content={repository.cloneUrl}
-                    shortcut={{ ctrl: true, shift: true, alt: false, key: "C" }}
-                  />
+                  </ActionPanel.Section>
+                  <ActionPanel.Section>
+                    <Action.CopyToClipboard
+                      title="Copy Clone Address"
+                      content={repository.cloneUrl}
+                      shortcut={{ ctrl: true, shift: true, alt: false, key: "C" }}
+                    />
+                  </ActionPanel.Section>
                 </ActionPanel>
               }
             />

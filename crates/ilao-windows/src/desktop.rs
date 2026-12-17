@@ -1,11 +1,11 @@
 use std::{
     ffi::c_void,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
-use ilao_core::{Rect, WindowChange};
-use ilao_plugin_host::{ClipboardBusy, Desktop, OpenWindow};
+use ilao_core::{CopiedFrom, Rect, WindowChange};
+use ilao_plugin_host::{ClipboardBusy, Desktop, NoText, OpenWindow};
 use windows::{
     Win32::{
         Foundation::{CloseHandle, ERROR_SUCCESS, HWND, LPARAM, RECT, WPARAM},
@@ -36,10 +36,11 @@ use windows::{
     core::{HSTRING, PCWSTR, PWSTR, w},
 };
 
-use crate::{appearance, clipboard};
+use crate::{appearance, clipboard, focus, pictures};
 
 const PERSONALIZE: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 const FRAME_HOST: &str = "applicationframehost.exe";
+const WEBVIEW: &str = "msedgewebview2.exe";
 
 pub struct WindowsDesktop {
     ours: Vec<isize>,
@@ -95,6 +96,14 @@ impl Desktop for WindowsDesktop {
 
     fn clipboard_text(&self) -> Result<Option<String>, ClipboardBusy> {
         clipboard::current_text()
+    }
+
+    fn screenshots_folder(&self) -> Option<PathBuf> {
+        pictures::screenshots_folder()
+    }
+
+    fn text_in_picture(&self, picture: &Path) -> Result<String, NoText> {
+        pictures::text_in(picture)
     }
 }
 
@@ -241,6 +250,21 @@ fn open_window(raw: isize) -> Option<OpenWindow> {
     };
     let app = exe.as_deref().map(app_name).unwrap_or_else(|| title.clone());
     Some(OpenWindow { id: raw as u64, title, app, exe, process })
+}
+
+pub(crate) fn app_of(process: u32) -> Option<CopiedFrom> {
+    app_at(exe_path(process)?)
+}
+
+fn app_at(exe: String) -> Option<CopiedFrom> {
+    let runs_inside_another_app = [FRAME_HOST, WEBVIEW].iter().any(|host| file_name(&exe).eq_ignore_ascii_case(host));
+    (!runs_inside_another_app).then(|| CopiedFrom { app: app_name(&exe), exe })
+}
+
+pub(crate) fn app_in_front() -> Option<CopiedFrom> {
+    let window = open_window(focus::foreground())?;
+    let exe = window.exe.filter(|_| window.process != Some(std::process::id()))?;
+    Some(CopiedFrom { app: window.app, exe })
 }
 
 fn window_text(h: HWND) -> Option<String> {
@@ -395,6 +419,22 @@ mod tests {
 
         assert!(!areas.is_empty());
         assert!(areas.iter().all(|a| a.width > 0 && a.height > 0), "{areas:?}");
+    }
+
+    #[test]
+    fn a_copy_comes_from_the_app_whose_process_it_is() {
+        let from = app_of(std::process::id()).expect("this process has a program");
+
+        assert_eq!(Path::new(&from.exe), std::env::current_exe().unwrap());
+        assert!(!from.app.is_empty());
+        assert_eq!(app_of(0), None);
+    }
+
+    #[test]
+    fn a_copy_never_comes_from_a_program_that_runs_inside_other_apps() {
+        for exe in [r"C:\Windows\System32\ApplicationFrameHost.exe", r"C:\EdgeWebView\msedgewebview2.exe"] {
+            assert_eq!(app_at(exe.into()), None, "{exe}");
+        }
     }
 
     #[test]

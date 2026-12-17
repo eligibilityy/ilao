@@ -1,4 +1,17 @@
-import { Action, ActionPanel, Detail, List, copy, definePlugin, fetch, open, push, useState } from "@ilao/api";
+import {
+  Action,
+  ActionPanel,
+  Detail,
+  List,
+  copy,
+  definePlugin,
+  fetch,
+  open,
+  push,
+  selectedText,
+  useEffect,
+  useState,
+} from "@ilao/api";
 
 interface Entry {
   word: string;
@@ -7,10 +20,23 @@ interface Entry {
 }
 
 function Define() {
+  const [selected] = useState(() => wordsIn(selectedText() ?? ""));
+  return selected && !selected.includes(" ") ? <SelectedWord word={selected} /> : <Words first={selected} />;
+}
+
+function SelectedWord({ word }: { word: string }) {
+  const [entries, setEntries] = useState<Entry[]>();
+  useEffect(() => {
+    void meaningsOf(word).then(setEntries);
+  }, []);
+  return entries ? <Definition word={word} entries={entries} /> : <Detail title={word} markdown="" isLoading />;
+}
+
+function Words({ first }: { first: string }) {
   const [word, setWord] = useState("");
   const typed = word.trim();
   return (
-    <List onSearchTextChange={setWord}>
+    <List defaultSearchText={first} onSearchTextChange={setWord}>
       {typed ? (
         <List.Item
           id="define"
@@ -29,11 +55,18 @@ function Define() {
   );
 }
 
+function wordsIn(text: string): string {
+  return text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "").replace(/\s+/g, " ");
+}
+
 async function lookUp(word: string) {
+  push(<Definition word={word} entries={await meaningsOf(word)} />);
+}
+
+async function meaningsOf(word: string): Promise<Entry[]> {
   const response = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`);
   if (!response.ok && response.status !== 404) throw new Error(`the dictionary answered ${response.status}`);
-  const entries = response.ok ? await response.json<Entry[]>() : [];
-  push(<Definition word={word} entries={entries} />);
+  return response.ok ? response.json<Entry[]>() : [];
 }
 
 function Definition({ word, entries }: { word: string; entries: Entry[] }) {

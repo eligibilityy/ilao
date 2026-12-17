@@ -1,23 +1,15 @@
 mod common;
 
-use common::{FakeCatalog, FakeDesktop, START_MENU, plugin_inbox, wait_until};
+use common::{FakeCatalog, FakeDesktop, FakeFiles, START_MENU, plugin_inbox, wait_until};
 use ilao_core::{Copied, Key, Layout, Shortcut, Target, View, protocol::FieldValue, testing::Harness};
-use ilao_plugin_host::{FileIndex, FoundFile, IndexUnavailable, builtin_plugins};
-
-struct SomeFiles;
-
-impl FileIndex for SomeFiles {
-    fn search(&self, _query: &str, _limit: usize) -> Result<Vec<FoundFile>, IndexUnavailable> {
-        Ok(vec![FoundFile { path: r"C:\Users\me\report.pdf".into() }])
-    }
-}
+use ilao_plugin_host::builtin_plugins;
 
 fn launcher() -> Harness {
     let (deliver, received) = plugin_inbox();
     let desktop = FakeDesktop::with_windows(&[(11, "Inbox - Mail", "Outlook", 200)]).shared();
     let plugins = builtin_plugins(
         Box::new(FakeCatalog::with(START_MENU)),
-        Box::new(SomeFiles),
+        Box::new(FakeFiles::with(&[r"C:\Users\me\report.pdf"])),
         desktop,
         common::offline(),
         deliver,

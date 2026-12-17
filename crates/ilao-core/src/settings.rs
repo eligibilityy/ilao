@@ -288,7 +288,7 @@ impl Launcher {
 
     fn settings_have_a_problem(&mut self, title: &str, problem: String) -> Vec<Effect> {
         let mut effects = self.follow_hotkey_setting();
-        effects.extend(self.send_plugin_settings());
+        effects.extend(self.bring_plugins_up_to_date());
         if self.settings_problem.as_ref() != Some(&problem) {
             let message = format!("{problem}. ilao keeps its current settings until it's fixed.");
             effects.push(Effect::Notify { title: title.into(), message });
@@ -302,7 +302,7 @@ impl Launcher {
         let mut effects = self.retheme();
         effects.extend(self.follow_hotkey_setting());
         effects.extend(self.follow_command_hotkeys());
-        effects.extend(self.send_plugin_settings());
+        effects.extend(self.bring_plugins_up_to_date());
         self.settings_changed();
         effects.extend(self.follow_asking());
         effects
@@ -400,7 +400,7 @@ impl Launcher {
 
     fn save_settings(&mut self) -> Vec<Effect> {
         self.settings = self.settings_without_passwords();
-        let mut effects = self.send_plugin_settings();
+        let mut effects = self.bring_plugins_up_to_date();
         let text = self.settings.to_file();
         self.unread_saves.push(text.clone());
         if self.unread_saves.len() > MOST_UNREAD_SAVES {
@@ -476,10 +476,14 @@ impl Launcher {
         }
     }
 
-    pub(crate) fn send_plugin_settings(&mut self) -> Vec<Effect> {
+    pub(crate) fn bring_plugins_up_to_date(&mut self) -> Vec<Effect> {
         let mut problems = vec![];
         for plugin in 0..self.plugins.len() {
             let manifest = self.plugins[plugin].manifest();
+            let on = self.settings.enabled(&manifest.id);
+            if self.told_on.insert(manifest.id.clone(), on) != Some(on) {
+                self.plugins[plugin].turned_on(on);
+            }
             if manifest.settings.is_empty() {
                 continue;
             }

@@ -209,6 +209,22 @@ fn the_fallback_command_adds_what_was_typed_and_says_so() {
 }
 
 #[test]
+fn the_add_reminder_command_asks_what_to_do_beside_the_search() {
+    let mut launcher = launcher_with_builtins();
+    launcher.hotkey();
+    launcher.type_text("Add Reminder");
+    launcher.settle();
+    launcher.press(Key::Enter);
+    assert_eq!(huds(&launcher), [] as [String; 0]);
+
+    launcher.fill("title", FieldValue::text(" Water the plants "));
+    launcher.press(Key::Enter);
+    launcher.settle();
+
+    assert_eq!(huds(&launcher), ["Reminder added: Water the plants"]);
+}
+
+#[test]
 fn reminders_are_grouped_by_day_and_sorted_by_date_then_priority() {
     let (_data, launcher) = seeded(
         "grouped",
