@@ -2,7 +2,7 @@
   "name": "@ilao/api",
   "private": true,
   "license": "MIT",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Write Plugins for ilao, a keyboard launcher for Windows.",
   "keywords": [
     "ilao",

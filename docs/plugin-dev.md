@@ -51,7 +51,7 @@ Next is `package.json`, which brings in the API and the dev command:
   "version": "0.1.0",
   "type": "module",
   "scripts": { "dev": "ilao-dev" },
-  "dependencies": { "@ilao/api": "^0.1.0" },
+  "dependencies": { "@ilao/api": "^0.2.0" },
   "devDependencies": { "typescript": "^6.0.3" }
 }
 ```
