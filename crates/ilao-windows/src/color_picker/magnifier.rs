@@ -15,16 +15,16 @@ const BLACK: [u8; 3] = [0, 0, 0];
 const WHITE: [u8; 3] = [255, 255, 255];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Part {
+pub(super) struct Area {
     pub left: i32,
     pub top: i32,
     pub right: i32,
     pub bottom: i32,
 }
 
-impl Part {
-    pub(super) fn around(self, other: Part) -> Part {
-        Part {
+impl Area {
+    pub(super) fn around(self, other: Area) -> Area {
+        Area {
             left: self.left.min(other.left),
             top: self.top.min(other.top),
             right: self.right.max(other.right),
@@ -32,8 +32,8 @@ impl Part {
         }
     }
 
-    pub(super) fn within(self, other: Part) -> Part {
-        Part {
+    pub(super) fn within(self, other: Area) -> Area {
+        Area {
             left: self.left.max(other.left),
             top: self.top.max(other.top),
             right: self.right.min(other.right),
@@ -41,9 +41,9 @@ impl Part {
         }
     }
 
-    fn grown(self, by: f64) -> Part {
+    fn grown(self, by: f64) -> Area {
         let by = by.ceil() as i32;
-        Part { left: self.left - by, top: self.top - by, right: self.right + by, bottom: self.bottom + by }
+        Area { left: self.left - by, top: self.top - by, right: self.right + by, bottom: self.bottom + by }
     }
 }
 
@@ -54,8 +54,8 @@ pub(super) struct Picture<'a> {
 }
 
 impl Picture<'_> {
-    pub(super) fn bounds(&self) -> Part {
-        Part { left: 0, top: 0, right: self.width, bottom: self.height }
+    pub(super) fn bounds(&self) -> Area {
+        Area { left: 0, top: 0, right: self.width, bottom: self.height }
     }
 
     fn blend(&mut self, x: i32, y: i32, color: [u8; 3], cover: f64) {
@@ -77,7 +77,7 @@ pub(super) fn rgb_of(pixel: u32) -> [u8; 3] {
     [r, g, b]
 }
 
-pub(super) fn pixel_at(still: &[u32], bounds: Part, x: i32, y: i32) -> Option<[u8; 3]> {
+pub(super) fn pixel_at(still: &[u32], bounds: Area, x: i32, y: i32) -> Option<[u8; 3]> {
     let inside = (bounds.left..bounds.right).contains(&x) && (bounds.top..bounds.bottom).contains(&y);
     inside.then(|| rgb_of(still[(y * bounds.right + x) as usize]))
 }
@@ -87,33 +87,33 @@ pub(super) struct Magnifier {
     y: i32,
     scale: f64,
     cell: i32,
-    label: Part,
+    label: Area,
 }
 
 impl Magnifier {
-    pub(super) fn at(x: i32, y: i32, scale: f64, monitor: Part) -> Self {
+    pub(super) fn at(x: i32, y: i32, scale: f64, monitor: Area) -> Self {
         let cell = (CELL * scale).round() as i32;
         let away = (f64::from(CELLS * cell) / 2.0 + (RING + GAP) * scale).round() as i32;
         let (width, height) = ((LABEL_WIDTH * scale).round() as i32, (LABEL_HEIGHT * scale).round() as i32);
         let fits_below = y + away + height <= monitor.bottom;
         let top = if fits_below { y + away } else { y - away - height };
         let left = (x - width / 2).min(monitor.right - width).max(monitor.left);
-        Self { x, y, scale, cell, label: Part { left, top, right: left + width, bottom: top + height } }
+        Self { x, y, scale, cell, label: Area { left, top, right: left + width, bottom: top + height } }
     }
 
     fn radius(&self) -> f64 {
         f64::from(CELLS * self.cell) / 2.0
     }
 
-    pub(super) fn covers(&self) -> Part {
-        let here = Part { left: self.x, top: self.y, right: self.x + 1, bottom: self.y + 1 };
+    pub(super) fn covers(&self) -> Area {
+        let here = Area { left: self.x, top: self.y, right: self.x + 1, bottom: self.y + 1 };
         let shadow = SHADOW * self.scale;
         here.grown(self.radius() + RING * self.scale + shadow).around(self.label.grown(shadow))
     }
 
-    pub(super) fn text(&self) -> Part {
+    pub(super) fn text(&self) -> Area {
         let indent = (LABEL_PADDING * 2.0 + SWATCH) * self.scale;
-        Part { left: self.label.left + indent.round() as i32, ..self.label }
+        Area { left: self.label.left + indent.round() as i32, ..self.label }
     }
 
     pub(super) fn draw(&self, still: &[u32], onto: &mut Picture) {
@@ -127,7 +127,7 @@ impl Magnifier {
         }
     }
 
-    fn draw_lens(&self, still: &[u32], all: Part, onto: &mut Picture, x: i32, y: i32) {
+    fn draw_lens(&self, still: &[u32], all: Area, onto: &mut Picture, x: i32, y: i32) {
         let (across, down) = (x - self.x, y - self.y);
         let from_center = f64::from(across).hypot(f64::from(down));
         let (radius, ring) = (self.radius(), RING * self.scale);
@@ -157,9 +157,9 @@ impl Magnifier {
         }
     }
 
-    fn draw_label(&self, still: &[u32], all: Part, onto: &mut Picture, x: i32, y: i32) {
+    fn draw_label(&self, still: &[u32], all: Area, onto: &mut Picture, x: i32, y: i32) {
         let scale = self.scale;
-        let Part { left, top, right, bottom } = self.label;
+        let Area { left, top, right, bottom } = self.label;
         let (middle_x, middle_y) = (f64::from(left + right) / 2.0, f64::from(top + bottom) / 2.0);
         let (px, py) = (f64::from(x) + 0.5, f64::from(y) + 0.5);
         let corner = LABEL_CORNER * scale;
@@ -191,7 +191,7 @@ mod tests {
     use super::*;
 
     const SIDE: i32 = 400;
-    const SCREEN: Part = Part { left: 0, top: 0, right: SIDE, bottom: SIDE };
+    const SCREEN: Area = Area { left: 0, top: 0, right: SIDE, bottom: SIDE };
     const RED: u32 = 0xff_00_00;
     const GREEN: u32 = 0x00_ff_00;
 

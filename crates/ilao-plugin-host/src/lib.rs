@@ -314,7 +314,7 @@ pub struct ClipboardBusy;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoText {
     Unreadable,
-    NotOnThisPc,
+    NotNow,
     NoReader,
 }
 

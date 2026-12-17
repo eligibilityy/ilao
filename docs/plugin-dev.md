@@ -981,7 +981,7 @@ Like `fetch`, `showToast` doesn't work while the Plugin is loading.
 | `open(target)`         | Opens a file, a folder or any address Windows knows how to open.                                                                                                                                |
 | `showInExplorer(path)` | Opens the folder a file is in, with the file selected.                                                                                                                                          |
 | `system(action)`       | Does `lock`, `sleep`, `restart`, `shut-down`, `sign-out`, `empty-recycle-bin`, `play-pause`, `next-track`, `previous-track`, `volume-up`, `volume-down` or `toggle-mute`. It doesn't ask first. |
-| `setVolume(level)`     | Sets the PC's volume, from 0 to 100, and unmutes it unless it's 0.                                                                                                                              |
+| `setVolume(level)`     | Sets the PC's volume, from 0 to 100, and unmutes it unless it's 0. Any other number throws an error.                                                                                            |
 
 All of these close the launcher except `readClipboard`. They also wait until your code has finished, so if you call `copy` and then `readClipboard`, you'll still get the old text.
 

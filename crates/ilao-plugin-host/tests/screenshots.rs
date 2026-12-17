@@ -89,7 +89,7 @@ fn search_screenshots_lists_them_newest_first_with_a_preview() {
     assert_eq!(launcher.titles(), ["new", "phone", "old"]);
     assert_eq!(list.layout, Layout::List { detail_pane: true });
     assert_eq!(list.results[0].icon, Some(Icon::Image { path: pc.name("new.png") }));
-    assert!(list.detail.unwrap().markdown.contains(&pc.name("new.png")));
+    assert!(list.detail.unwrap().markdown.contains(&pc.name("new.png").replace('\\', "/")));
 }
 
 #[test]
@@ -164,10 +164,10 @@ fn text_is_read_once_until_the_file_changes() {
 }
 
 #[test]
-fn a_damaged_picture_is_tried_once_and_one_in_the_cloud_again_next_time() {
+fn a_damaged_picture_is_tried_once_and_one_out_of_reach_again_next_time() {
     let pc = Pc::new("unreadable");
     pc.save_with("damaged.png", 1, Err(NoText::Unreadable));
-    pc.save_with("cloud.png", 2, Err(NoText::NotOnThisPc));
+    pc.save_with("cloud.png", 2, Err(NoText::NotNow));
 
     for _ in 0..2 {
         assert_eq!(pc.searching("").titles(), ["damaged", "cloud"]);
@@ -277,4 +277,77 @@ fn it_shows_at_most_two_hundred_but_searches_all() {
 
     assert_eq!(pc.searching("").titles().len(), 200);
     assert_eq!(pc.searching("needle").titles(), ["shot-209"]);
+}
+
+#[test]
+fn typing_is_answered_while_a_picture_is_still_being_read() {
+    let pc = Pc::new("typing");
+    pc.save("invoice.png", 1, "");
+    pc.save("receipt.png", 2, "");
+    pc.desktop.hold_picture(&pc.path("invoice.png"));
+    let mut launcher = pc.start();
+    launcher.type_over("ss ");
+    launcher.wait_for_answer();
+
+    launcher.type_text("receipt");
+    launcher.settle();
+
+    assert_eq!(launcher.titles(), ["receipt"]);
+    pc.desktop.release_pictures();
+}
+
+#[test]
+fn the_selected_screenshot_stays_selected_when_a_newer_one_is_found() {
+    let pc = Pc::new("selected");
+    pc.save("slow.png", 1, "invoice");
+    pc.save("invoice-1.png", 2, "");
+    pc.save("invoice-2.png", 3, "");
+    pc.desktop.hold_picture(&pc.path("slow.png"));
+    let mut launcher = pc.start();
+    launcher.type_over("ss invoice");
+    launcher.wait_for_answer();
+    launcher.press(Key::Down);
+
+    pc.desktop.release_pictures();
+    launcher.settle();
+
+    assert_eq!(launcher.titles(), ["slow", "invoice-1", "invoice-2"]);
+    assert_eq!(launcher.screen().list().selected, Some(2));
+}
+
+#[test]
+fn text_is_kept_while_the_folder_is_out_of_reach_or_another_is_set() {
+    let pc = Pc::new("unplugged");
+    pc.save("a.png", 1, "words");
+    pc.searching("words");
+    let (here, away) = (pc.folder.join("Screenshots"), pc.folder.join("away"));
+    fs::rename(&here, &away).unwrap();
+    assert!(pc.searching("words").titles().is_empty());
+    fs::create_dir_all(pc.folder.join("other")).unwrap();
+    pc.desktop.state().screenshots_folder = Some(pc.folder.join("other"));
+    assert!(pc.searching("words").titles().is_empty());
+    pc.desktop.state().screenshots_folder = Some(here.clone());
+    fs::rename(&away, &here).unwrap();
+
+    assert_eq!(pc.searching("words").titles(), ["a"]);
+    assert_eq!(pc.times_read("a.png"), 1);
+}
+
+#[test]
+fn the_whole_file_name_finds_it() {
+    let pc = Pc::new("extension");
+    pc.save("a.png", 1, "");
+    pc.save("a.jpg", 2, "");
+
+    assert_eq!(pc.searching("a.jpg").screen().list().results.len(), 1);
+}
+
+#[test]
+fn the_preview_takes_names_that_mean_something_in_markdown() {
+    let pc = Pc::new("markdown");
+    pc.save("_old/(1) 50% R&D.png", 1, "");
+
+    let detail = pc.searching("").screen().list().detail.clone().unwrap();
+
+    assert!(detail.markdown.ends_with(r"/Screenshots/_old/(1) 50%25 R\&D.png>)"), "{}", detail.markdown);
 }

@@ -3,7 +3,7 @@ mod magnifier;
 use std::{cell::RefCell, sync::Once};
 
 use ilao_core::Color;
-use magnifier::{Magnifier, Part, Picture, pixel_at};
+use magnifier::{Area, Magnifier, Picture, pixel_at};
 use windows::{
     Win32::{
         Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
@@ -59,7 +59,7 @@ pub fn pick(done: impl FnOnce(Option<Color>) + Send + 'static) {
 }
 
 struct Picker {
-    screens: Part,
+    screens: Area,
     still: Bitmap,
     drawn: Bitmap,
     magnifier: Option<Magnifier>,
@@ -106,6 +106,10 @@ impl Bitmap {
         }
     }
 
+    fn whole(&self) -> Area {
+        Area { left: 0, top: 0, right: self.width, bottom: self.height }
+    }
+
     fn pixels(&self) -> &[u32] {
         // SAFETY: Windows made the section `width` × `height` pixels of 4 bytes, and GDI is done with it after the
         // flush.
@@ -124,14 +128,14 @@ impl Bitmap {
         Picture { width: self.width, height: self.height, pixels }
     }
 
-    fn copy_from(&self, from: HDC, part: Part, x: i32, y: i32) -> windows::core::Result<()> {
+    fn copy_from(&self, from: HDC, part: Area, x: i32, y: i32) -> windows::core::Result<()> {
         copy(from, (x, y), self.dc, part)
     }
 }
 
 impl Drop for Bitmap {
     fn drop(&mut self) {
-        // SAFETY: made together in `new` and used nowhere else.
+        // SAFETY: made together in `new` and not used after this.
         unsafe {
             SelectObject(self.dc, self.before);
             let _ = DeleteObject(self.bitmap.into());
@@ -140,7 +144,7 @@ impl Drop for Bitmap {
     }
 }
 
-fn copy(from: HDC, (x, y): (i32, i32), to: HDC, part: Part) -> windows::core::Result<()> {
+fn copy(from: HDC, (x, y): (i32, i32), to: HDC, part: Area) -> windows::core::Result<()> {
     let (width, height) = (part.right - part.left, part.bottom - part.top);
     // SAFETY: plain GDI call on two live DCs.
     unsafe { BitBlt(to, part.left, part.top, width, height, Some(from), x, y, SRCCOPY) }
@@ -148,14 +152,14 @@ fn copy(from: HDC, (x, y): (i32, i32), to: HDC, part: Part) -> windows::core::Re
 
 fn pick_here() -> windows::core::Result<Option<Color>> {
     // SAFETY: a window made, shown, run and destroyed on this thread. Its state is in a thread-local that is set
-    // before the window exists and taken after it's gone.
+    // before the window exists, and `handle` does without it once it's taken.
     unsafe {
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         for _ in 0..2 {
             let _ = DwmFlush();
         }
         let picker = Picker::of_every_screen()?;
-        let Part { left, top, right, bottom } = picker.screens;
+        let Area { left, top, right, bottom } = picker.screens;
         PICKER.set(Some(picker));
         let before = focus::foreground();
         let window = window(left, top, right - left, bottom - top)?;
@@ -211,7 +215,7 @@ unsafe extern "system" fn handle(window: HWND, message: u32, wparam: WPARAM, lpa
             WM_LBUTTONDOWN => {
                 set_pressed(true);
             }
-            WM_LBUTTONUP if set_pressed(false) => pick_under_mouse(),
+            WM_LBUTTONUP if set_pressed(false) => pick_at(clicked(lparam)),
             WM_RBUTTONUP | WM_CLOSE | WM_DISPLAYCHANGE => PostQuitMessage(0),
             WM_ACTIVATE if wparam.0 as u32 & 0xffff == WA_INACTIVE => PostQuitMessage(0),
             WM_KEYDOWN => key_pressed(wparam.0 as u16, lparam.0 & ALREADY_DOWN != 0),
@@ -232,7 +236,7 @@ fn key_pressed(key: u16, held: bool) {
         key if key == VK_UP.0 => (0, -1),
         key if key == VK_DOWN.0 => (0, 1),
         _ if held => return,
-        key if key == VK_RETURN.0 || key == VK_SPACE.0 => return pick_under_mouse(),
+        key if key == VK_RETURN.0 || key == VK_SPACE.0 => return pick_at(mouse()),
         // SAFETY: plain Win32 call that ends this thread's message loop.
         key if key == VK_ESCAPE.0 => return unsafe { PostQuitMessage(0) },
         _ => return,
@@ -242,10 +246,16 @@ fn key_pressed(key: u16, held: bool) {
     let _ = unsafe { SetCursorPos(x + across, y + down) };
 }
 
-fn pick_under_mouse() {
+fn clicked(lparam: LPARAM) -> POINT {
+    let (x, y) = (i32::from(lparam.0 as i16), i32::from((lparam.0 >> 16) as i16));
+    let corner = PICKER.with_borrow(|picker| picker.as_ref().map_or((0, 0), |p| (p.screens.left, p.screens.top)));
+    POINT { x: x + corner.0, y: y + corner.1 }
+}
+
+fn pick_at(at: POINT) {
     PICKER.with_borrow_mut(|picker| {
         if let Some(picker) = picker {
-            picker.picked = picker.color_at(mouse());
+            picker.picked = picker.color_at(at);
         }
     });
     // SAFETY: plain Win32 call that ends this thread's message loop.
@@ -254,7 +264,7 @@ fn pick_under_mouse() {
 
 fn follow_mouse(window: HWND) {
     let changed = PICKER.with_borrow_mut(|picker| picker.as_mut()?.move_to(mouse()));
-    if let Some(Part { left, top, right, bottom }) = changed {
+    if let Some(Area { left, top, right, bottom }) = changed {
         // SAFETY: plain Win32 call on this thread's own window.
         let _ = unsafe { InvalidateRect(Some(window), Some(&RECT { left, top, right, bottom }), false) };
     }
@@ -268,7 +278,7 @@ fn paint(window: HWND) {
             let dc = BeginPaint(window, &mut paint);
             if let Some(picker) = picker {
                 let RECT { left, top, right, bottom } = paint.rcPaint;
-                let _ = copy(picker.drawn.dc, (left, top), dc, Part { left, top, right, bottom });
+                let _ = copy(picker.drawn.dc, (left, top), dc, Area { left, top, right, bottom });
             }
             let _ = EndPaint(window, &paint);
         }
@@ -289,31 +299,30 @@ impl Picker {
             let (left, top) = (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN));
             let (width, height) = (GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN));
             let (still, drawn) = (Bitmap::new(width, height)?, Bitmap::new(width, height)?);
-            let whole = Part { left: 0, top: 0, right: width, bottom: height };
+            let whole = still.whole();
             let screen = GetDC(None);
             let copied = still.copy_from(screen, whole, left, top);
             ReleaseDC(None, screen);
             copied?;
             drawn.copy_from(still.dc, whole, 0, 0)?;
-            let screens = Part { left, top, right: left + width, bottom: top + height };
+            let screens = Area { left, top, right: left + width, bottom: top + height };
             Ok(Self { screens, still, drawn, magnifier: None, pressed: false, picked: None })
         }
     }
 
     fn color_at(&self, at: POINT) -> Option<Color> {
-        let whole = Part { left: 0, top: 0, right: self.still.width, bottom: self.still.height };
         let (x, y) = (at.x - self.screens.left, at.y - self.screens.top);
-        pixel_at(self.still.pixels(), whole, x, y).map(Color::from_rgb)
+        pixel_at(self.still.pixels(), self.still.whole(), x, y).map(Color::from_rgb)
     }
 
-    fn move_to(&mut self, at: POINT) -> Option<Part> {
+    fn move_to(&mut self, at: POINT) -> Option<Area> {
         let color = self.color_at(at)?;
         let (monitor, scale) = monitor_at(at)?;
         let (left, top) = (self.screens.left, self.screens.top);
         let on_still =
-            |b: Part| Part { left: b.left - left, top: b.top - top, right: b.right - left, bottom: b.bottom - top };
+            |b: Area| Area { left: b.left - left, top: b.top - top, right: b.right - left, bottom: b.bottom - top };
         let now = Magnifier::at(at.x - left, at.y - top, scale, on_still(monitor));
-        let whole = Part { left: 0, top: 0, right: self.still.width, bottom: self.still.height };
+        let whole = self.still.whole();
         let mut changed = now.covers().within(whole);
         if let Some(before) = &self.magnifier {
             let covered = before.covers().within(whole);
@@ -327,7 +336,7 @@ impl Picker {
     }
 }
 
-fn monitor_at(at: POINT) -> Option<(Part, f64)> {
+fn monitor_at(at: POINT) -> Option<(Area, f64)> {
     let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     let (mut dpi, mut same) = (96, 96);
     // SAFETY: plain Win32 calls, and `info` says its own size.
@@ -337,12 +346,12 @@ fn monitor_at(at: POINT) -> Option<(Part, f64)> {
         let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut same);
     }
     let RECT { left, top, right, bottom } = info.rcMonitor;
-    Some((Part { left, top, right, bottom }, f64::from(dpi) / 96.0))
+    Some((Area { left, top, right, bottom }, f64::from(dpi) / 96.0))
 }
 
-fn write(dc: HDC, text: &str, within: Part, scale: f64) {
+fn write(dc: HDC, text: &str, within: Area, scale: f64) {
     let mut text: Vec<u16> = text.encode_utf16().collect();
-    let Part { left, top, right, bottom } = within;
+    let Area { left, top, right, bottom } = within;
     let mut within = RECT { left, top, right, bottom };
     // SAFETY: the font is selected only for this call and then freed.
     unsafe {
@@ -369,4 +378,19 @@ fn write(dc: HDC, text: &str, within: Part, scale: f64) {
         SelectObject(dc, before);
         let _ = DeleteObject(font.into());
     }
+}
+
+#[cfg(test)]
+pub(crate) fn bmp_of(text: &str) -> Vec<u8> {
+    let (width, height) = (900, 80);
+    let picture = Bitmap::new(width, height).unwrap();
+    write(picture.dc, text, picture.whole(), 2.0);
+    let pixels: Vec<u8> = picture.pixels().iter().flat_map(|pixel| pixel.to_le_bytes()).collect();
+    let mut file = b"BM".to_vec();
+    for part in [54 + pixels.len() as i32, 0, 54, 40, width, -height, 1 | 32 << 16, 0, pixels.len() as i32, 0, 0, 0, 0]
+    {
+        file.extend(part.to_le_bytes());
+    }
+    file.extend(pixels);
+    file
 }

@@ -133,7 +133,7 @@ export function system(action: SystemAction): void {
   __ilao.system(action);
 }
 
-/** Needs the `system` Permission. Hides the launcher, then sets the PC's volume, from 0 to 100, and unmutes it unless it's 0. */
+/** Needs the `system` Permission. Hides the launcher, then sets the PC's volume, from 0 to 100, and unmutes it unless it's 0. Any other number throws an error. */
 export function setVolume(level: number): void {
   __ilao.setVolume(level);
 }

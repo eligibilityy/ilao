@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        mpsc::{Receiver, Sender, TryRecvError, channel},
+        mpsc::{Receiver, Sender, channel},
     },
     time::{Duration, Instant, UNIX_EPOCH},
 };
@@ -12,8 +12,8 @@ use std::{
 use ilao_core::{
     ClipboardContent, Detail, Icon, Input, Layout, Shortcut, Symbol,
     protocol::{
-        ActionRun, ActionSpec, Answer, CommandSpec, Manifest, Plugin, QueryId, Request, ResultSpec, SettingKind,
-        SettingSpec, SettingValue, SettingValues, ViewAnswer, ViewQuery, ViewSpec,
+        ActionRun, ActionSpec, Answer, CommandSpec, Manifest, Permission, Plugin, QueryId, Request, ResultSpec,
+        SettingKind, SettingSpec, SettingValue, SettingValues, ViewAnswer, ViewQuery, ViewSpec,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -51,6 +51,7 @@ impl ReadText {
 
 type Texts = Arc<Mutex<BTreeMap<PathBuf, ReadText>>>;
 
+#[derive(Clone, PartialEq)]
 struct Screenshot {
     path: PathBuf,
     changed_at: u64,
@@ -58,6 +59,10 @@ struct Screenshot {
 }
 
 impl Screenshot {
+    fn file_name(&self) -> String {
+        self.path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+    }
+
     fn name(&self) -> String {
         self.path.file_stem().unwrap_or_default().to_string_lossy().into_owned()
     }
@@ -67,6 +72,8 @@ enum Ask {
     Show(QueryId, String),
     Closed,
     Folder(Option<PathBuf>),
+    Read(Screenshot, Result<String, NoText>),
+    Stop,
 }
 
 pub struct ScreenshotsPlugin {
@@ -77,17 +84,33 @@ pub struct ScreenshotsPlugin {
 impl ScreenshotsPlugin {
     pub fn new(desktop: Arc<dyn Desktop>, cache_folder: Option<PathBuf>, deliver: Deliver) -> Self {
         let (asks, inbox) = channel();
+        let (to_read, reading) = channel::<Screenshot>();
         let texts = Texts::default();
-        let shared = texts.clone();
-        std::thread::Builder::new()
-            .name("screenshots".into())
-            .spawn(move || Reader::new(desktop, cache_folder, deliver, shared).serve(&inbox))
-            .expect("the screenshots thread starts");
+        let (shared, answers, windows) = (texts.clone(), asks.clone(), desktop.clone());
+        spawn("reading screenshots", move || {
+            for screenshot in reading {
+                let text = windows.text_in_picture(&screenshot.path);
+                if answers.send(Ask::Read(screenshot, text)).is_err() {
+                    return;
+                }
+            }
+        });
+        spawn("screenshots", move || Searcher::new(desktop, cache_folder, deliver, shared, to_read).serve(&inbox));
         Self { asks, texts }
     }
 }
 
-struct Reader {
+impl Drop for ScreenshotsPlugin {
+    fn drop(&mut self) {
+        let _ = self.asks.send(Ask::Stop);
+    }
+}
+
+fn spawn(name: &str, work: impl FnOnce() + Send + 'static) {
+    std::thread::Builder::new().name(name.into()).spawn(work).expect("a screenshots thread starts");
+}
+
+struct Searcher {
     desktop: Arc<dyn Desktop>,
     deliver: Deliver,
     store: Store,
@@ -95,15 +118,23 @@ struct Reader {
     unsaved: usize,
     folder: Option<PathBuf>,
     screenshots: Vec<Screenshot>,
-    unread: Vec<usize>,
-    in_the_cloud: BTreeSet<PathBuf>,
+    to_read: Sender<Screenshot>,
+    unread: Vec<Screenshot>,
+    reading: bool,
+    skipped: BTreeSet<PathBuf>,
     can_read: bool,
     open_view: Option<(QueryId, String)>,
     shown_at: Instant,
 }
 
-impl Reader {
-    fn new(desktop: Arc<dyn Desktop>, cache_folder: Option<PathBuf>, deliver: Deliver, texts: Texts) -> Self {
+impl Searcher {
+    fn new(
+        desktop: Arc<dyn Desktop>,
+        cache_folder: Option<PathBuf>,
+        deliver: Deliver,
+        texts: Texts,
+        to_read: Sender<Screenshot>,
+    ) -> Self {
         let store = Store::open(cache_folder.map(|folder| folder.join("texts.json")));
         if let Some(read) = store.get(KEY).and_then(|json| serde_json::from_str(&json).ok()) {
             *texts.lock().unwrap() = read;
@@ -116,8 +147,10 @@ impl Reader {
             unsaved: 0,
             folder: None,
             screenshots: vec![],
+            to_read,
             unread: vec![],
-            in_the_cloud: BTreeSet::new(),
+            reading: false,
+            skipped: BTreeSet::new(),
             can_read: true,
             open_view: None,
             shown_at: Instant::now(),
@@ -125,43 +158,42 @@ impl Reader {
     }
 
     fn serve(mut self, inbox: &Receiver<Ask>) {
-        loop {
-            let ask = if self.unread.is_empty() {
-                self.save();
-                inbox.recv().map_err(|_| TryRecvError::Disconnected)
-            } else {
-                inbox.try_recv()
-            };
-            match ask {
-                Ok(ask) => {
-                    let asks: Vec<Ask> = std::iter::once(ask).chain(inbox.try_iter()).collect();
-                    self.take_in(asks);
-                }
-                Err(TryRecvError::Empty) => self.read_next(),
-                Err(TryRecvError::Disconnected) => return self.save(),
-            }
-        }
-    }
-
-    fn take_in(&mut self, asks: Vec<Ask>) {
-        let mut asked = false;
-        for ask in asks {
-            match ask {
-                Ask::Show(query, text) => {
-                    if self.open_view.is_none() {
-                        self.can_read = true;
-                        self.in_the_cloud.clear();
+        while let Ok(ask) = inbox.recv() {
+            let was_reading = self.reading;
+            let mut asked = false;
+            let mut look_again = false;
+            for ask in std::iter::once(ask).chain(inbox.try_iter()) {
+                match ask {
+                    Ask::Show(query, text) => {
+                        let opened = self.open_view.is_none();
+                        if opened {
+                            self.can_read = true;
+                            self.skipped.clear();
+                        }
+                        look_again |= opened || self.open_view.as_ref().is_some_and(|(_, before)| *before == text);
+                        self.open_view = Some((query, text));
+                        asked = true;
                     }
-                    self.open_view = Some((query, text));
-                    asked = true;
+                    Ask::Closed => self.open_view = None,
+                    Ask::Folder(folder) => {
+                        look_again |= self.folder != folder;
+                        self.folder = folder;
+                    }
+                    Ask::Read(screenshot, text) => self.keep(screenshot, text),
+                    Ask::Stop => return self.save(),
                 }
-                Ask::Closed => self.open_view = None,
-                Ask::Folder(folder) => self.folder = folder,
             }
-        }
-        if asked {
-            self.look_in_folder();
-            self.show();
+            if look_again && self.open_view.is_some() {
+                self.look_in_folder();
+            }
+            self.read_next();
+            if !self.reading {
+                self.save();
+            }
+            let news = was_reading && (!self.reading || self.shown_at.elapsed() >= SHOW_AGAIN_AFTER);
+            if asked || news {
+                self.show();
+            }
         }
     }
 
@@ -171,48 +203,58 @@ impl Reader {
 
     fn look_in_folder(&mut self) {
         self.screenshots.clear();
-        if let Some(folder) = self.screenshots_folder() {
-            add_pictures_in(&folder, &mut self.screenshots);
-        }
+        let folder = self.screenshots_folder();
+        let listed = folder.as_ref().is_some_and(|folder| add_pictures_in(folder, &mut self.screenshots));
         self.screenshots.sort_by(|a, b| b.changed_at.cmp(&a.changed_at).then_with(|| b.path.cmp(&a.path)));
+        if let Some(folder) = folder.filter(|_| listed) {
+            self.forget_deleted(&folder);
+        }
+        self.unread = if self.can_read { self.screenshots.iter().rev().cloned().collect() } else { vec![] };
+    }
+
+    fn forget_deleted(&mut self, folder: &Path) {
+        let found: BTreeSet<&PathBuf> = self.screenshots.iter().map(|s| &s.path).collect();
         let mut texts = self.texts.lock().unwrap();
         let before = texts.len();
-        let found: BTreeSet<&PathBuf> = self.screenshots.iter().map(|s| &s.path).collect();
-        texts.retain(|path, _| found.contains(path));
-        self.unsaved += before - texts.len();
-        let unread = |s: &Screenshot| {
-            !texts.get(&s.path).is_some_and(|read| read.is_of(s)) && !self.in_the_cloud.contains(&s.path)
+        let deleted = |path: &PathBuf| {
+            path.starts_with(folder) && !found.contains(path) && matches!(path.try_exists(), Ok(false))
         };
-        let unread = self.screenshots.iter().enumerate().rev().filter(|(_, s)| unread(s)).map(|(i, _)| i);
-        self.unread = if self.can_read { unread.collect() } else { vec![] };
+        texts.retain(|path, _| !deleted(path));
+        self.unsaved += before - texts.len();
+    }
+
+    fn is_unread(&self, screenshot: &Screenshot) -> bool {
+        let read = self.texts.lock().unwrap().get(&screenshot.path).is_some_and(|read| read.is_of(screenshot));
+        !read && !self.skipped.contains(&screenshot.path)
     }
 
     fn read_next(&mut self) {
-        let Some(next) = self.unread.pop() else { return };
-        let Screenshot { path, changed_at, size } = &self.screenshots[next];
-        let text = match self.desktop.text_in_picture(path) {
-            Ok(text) => Some(text),
-            Err(NoText::Unreadable) => Some(String::new()),
-            Err(NoText::NotOnThisPc) => {
-                self.in_the_cloud.insert(path.clone());
-                None
+        while !self.reading
+            && let Some(next) = self.unread.pop()
+        {
+            self.reading = self.is_unread(&next) && self.to_read.send(next).is_ok();
+        }
+    }
+
+    fn keep(&mut self, Screenshot { path, changed_at, size }: Screenshot, text: Result<String, NoText>) {
+        self.reading = false;
+        let text = match text {
+            Ok(text) => text,
+            Err(NoText::Unreadable) => String::new(),
+            Err(NoText::NotNow) => {
+                self.skipped.insert(path);
+                return;
             }
             Err(NoText::NoReader) => {
                 self.can_read = false;
                 self.unread.clear();
-                None
+                return;
             }
         };
-        if let Some(text) = text {
-            let read = ReadText { changed_at: *changed_at, size: *size, text };
-            self.texts.lock().unwrap().insert(path.clone(), read);
-            self.unsaved += 1;
-        }
+        self.texts.lock().unwrap().insert(path, ReadText { changed_at, size, text });
+        self.unsaved += 1;
         if self.unsaved >= SAVE_AFTER {
             self.save();
-        }
-        if self.unread.is_empty() || self.shown_at.elapsed() >= SHOW_AGAIN_AFTER {
-            self.show();
         }
     }
 
@@ -238,14 +280,14 @@ impl Reader {
         let texts = self.texts.lock().unwrap();
         let text_of = |s: &Screenshot| texts.get(&s.path).map_or("", |read| read.text.as_str());
         let matches = |s: &&Screenshot| {
-            let searched = format!("{}\n{}", s.name(), text_of(s)).to_lowercase();
+            let searched = format!("{}\n{}", s.file_name(), text_of(s)).to_lowercase();
             words.iter().all(|word| searched.contains(word))
         };
         let found = self.screenshots.iter().filter(matches).take(MOST_SHOWN);
         ViewSpec {
             results: found.map(|s| result(s, text_of(s))).collect(),
             layout: Layout::List { detail_pane: true },
-            loading: Some(!words.is_empty() && !self.unread.is_empty()),
+            loading: Some(!words.is_empty() && self.reading),
             empty: self.empty(&words),
             placeholder: Some("Search the text in your screenshots…".into()),
             ..ViewSpec::default()
@@ -268,8 +310,8 @@ impl Reader {
     }
 }
 
-fn add_pictures_in(folder: &Path, found: &mut Vec<Screenshot>) {
-    let Ok(entries) = fs::read_dir(folder) else { return };
+fn add_pictures_in(folder: &Path, found: &mut Vec<Screenshot>) -> bool {
+    let Ok(entries) = fs::read_dir(folder) else { return false };
     for entry in entries.flatten() {
         let path = entry.path();
         let Ok(about) = entry.metadata() else { continue };
@@ -280,6 +322,11 @@ fn add_pictures_in(folder: &Path, found: &mut Vec<Screenshot>) {
             found.push(Screenshot { path, changed_at: changed.as_millis() as u64, size: about.len() });
         }
     }
+    true
+}
+
+fn in_markdown(path: &str) -> String {
+    path.replace('%', "%25").replace('`', "%60").replace('\\', "/").replace('&', "\\&")
 }
 
 fn is_picture(path: &Path) -> bool {
@@ -305,7 +352,7 @@ fn result(screenshot: &Screenshot, text: &str) -> ResultSpec {
         icon: Some(Icon::Image { path: path.clone() }),
         actions,
         detail: Some(Detail {
-            markdown: format!("![Screenshot](<{path}>)"),
+            markdown: format!("![Screenshot](<{}>)", in_markdown(&path)),
             metadata: vec![meta("Name", &screenshot.name()), meta("File size", &file_size(screenshot.size))],
         }),
         ..ResultSpec::new(&path, &screenshot.name())
@@ -322,6 +369,7 @@ impl Plugin for ScreenshotsPlugin {
                     .view("ss")
                     .described("Finds a screenshot by the text inside it."),
             ],
+            permissions: vec![Permission::ClipboardWrite, Permission::Paste, Permission::Open],
             settings: vec![SettingSpec {
                 id: FOLDER.into(),
                 title: "Folder".into(),
