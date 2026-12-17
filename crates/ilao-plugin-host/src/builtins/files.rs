@@ -298,10 +298,13 @@ fn file_result(file: FoundFile) -> ResultSpec {
         actions: vec![
             ActionSpec::new(OPEN, "Open").with_icon(Symbol::Window),
             ActionSpec::new(REVEAL, "Reveal in Explorer").with_icon(Symbol::Folder),
-            ActionSpec::new(COPY_PATH, "Copy Path").with_icon(Symbol::Copy).with_shortcut(Shortcut::ctrl_shift("C")),
             ActionSpec::new(OPEN_WITH, "Open With…")
                 .with_icon(Symbol::ExternalLink)
                 .with_shortcut(Shortcut::ctrl_shift("O")),
+            ActionSpec::new(COPY_PATH, "Copy Path")
+                .with_icon(Symbol::Copy)
+                .with_shortcut(Shortcut::ctrl_shift("C"))
+                .in_group(1),
         ],
         ..ResultSpec::new(&file.path, name)
     }

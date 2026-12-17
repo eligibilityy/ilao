@@ -345,8 +345,8 @@ fn result(screenshot: &Screenshot, text: &str) -> ResultSpec {
         actions.push(copy_text.with_shortcut(Shortcut::ctrl_shift("C")));
     }
     actions.extend([
-        ActionSpec::new(OPEN, "Open").with_icon(Symbol::ExternalLink).with_shortcut(Shortcut::ctrl("O")),
-        ActionSpec::new(REVEAL, "Reveal in Explorer").with_icon(Symbol::Folder),
+        ActionSpec::new(OPEN, "Open").with_icon(Symbol::ExternalLink).with_shortcut(Shortcut::ctrl("O")).in_group(1),
+        ActionSpec::new(REVEAL, "Reveal in Explorer").with_icon(Symbol::Folder).in_group(1),
     ]);
     ResultSpec {
         icon: Some(Icon::Image { path: path.clone() }),

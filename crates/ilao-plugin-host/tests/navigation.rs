@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use common::{FakeCatalog, START_MENU, launcher_plus, launcher_with, launcher_with_builtins, plugin_inbox};
 use ilao_core::{
-    Effect, Frecency, KEEP_PLACE_FOR, Key, Shortcut, View,
+    ActionStyle, Effect, Frecency, KEEP_PLACE_FOR, Key, Shortcut, View,
     protocol::{
         ActionRun, ActionSpec, Answer, FieldValue, Manifest, Plugin, Request, ResultSpec, RootSearchAnswer,
         RootSearchQuery, RunId,
@@ -265,6 +265,7 @@ fn shift_esc_asks_before_losing_a_form_and_then_goes_all_the_way_back() {
     shift_esc(&mut launcher);
     let question = launcher.screen().confirmation.expect("a question");
     assert_eq!(question.confirm_title, "Discard");
+    assert_eq!(launcher.screen().confirmation_style, ActionStyle::Destructive);
 
     launcher.press(Key::Enter);
     assert!(at_root_search(&launcher));

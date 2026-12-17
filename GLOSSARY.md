@@ -33,7 +33,7 @@ One row in a list **View**, such as an app, a file or a calculation.
 _Avoid_: Item, entry, hit
 
 **Section**:
-A run of neighbouring **Results** in a **View** under one heading, such as "Open" above the open issues.
+A run of neighbouring **Results** in a **View** under one heading, such as "Open" above the open issues. The **Action Panel** has them too: **Actions** kept together, split from the rest by a line, often without a heading.
 _Avoid_: Group, category
 
 **Empty View**:
@@ -49,7 +49,7 @@ A small piece of information at the right of a **Result**, such as its **Keyword
 _Avoid_: Badge, decoration
 
 **Action**:
-Something the user can do to a **Result**, such as Open, Copy or Reveal in Explorer. A **Result**'s first **Action** is its primary **Action**, run by Enter; its second is its secondary **Action**, run by Ctrl+Enter.
+Something the user can do to a **Result**, such as Open, Copy or Reveal in Explorer. A **Result**'s first **Action** is its primary **Action**, run by Enter; its second is its secondary **Action**, run by Ctrl+Enter. One that deletes or loses something is marked destructive and drawn in the **Theme**'s danger colour.
 _Avoid_: Command (that is a different thing), operation
 
 **Root Search**:

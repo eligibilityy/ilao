@@ -64,6 +64,7 @@ const COPY = {
 function deleteAction(quicklink: Quicklink) {
   return {
     title: "Delete Quicklink",
+    style: "destructive",
     icon: { type: "symbol", symbol: "trash" },
     shortcut: { ctrl: true, shift: true, alt: false, key: "X" },
     confirm: {
@@ -76,7 +77,11 @@ function deleteAction(quicklink: Quicklink) {
 
 function rootSearchResult(quicklink: Quicklink): ResultSpec {
   const web = domain(quicklink.address) !== undefined;
-  const remove: ActionSpec = { id: "delete", ...deleteAction(quicklink) };
+  const remove: ActionSpec = {
+    id: "delete",
+    ...deleteAction(quicklink),
+    group: 2,
+  };
   return {
     id: quicklink.id,
     title: quicklink.name,
@@ -85,11 +90,11 @@ function rootSearchResult(quicklink: Quicklink): ResultSpec {
       ? { type: "symbol", symbol: "globe" }
       : { type: "file", path: quicklink.address },
     actions: web
-      ? [{ id: "open", ...OPEN }, { id: "copy", ...COPY }, remove]
+      ? [{ id: "open", ...OPEN }, { id: "copy", ...COPY, group: 1 }, remove]
       : [
           { id: "open", ...OPEN },
           { id: "reveal", ...REVEAL },
-          { id: "copy", ...COPY },
+          { id: "copy", ...COPY, group: 1 },
           remove,
         ],
   };
@@ -242,32 +247,38 @@ function QuicklinksView() {
           subtitle={addressShown(quicklink)}
           actions={
             <ActionPanel>
-              <Action {...OPEN} onAction={() => open(quicklink.address)} />
-              <Action.Push
-                title="Edit Quicklink"
-                icon={{ type: "symbol", symbol: "pencil" }}
-                target={
-                  <QuicklinkForm
-                    quicklink={quicklink}
-                    existing={saved}
-                    onSave={saveOne}
-                  />
-                }
-              />
-              {adding}
-              {domain(quicklink.address) === undefined && (
-                <Action
-                  {...REVEAL}
-                  onAction={() => showInExplorer(quicklink.address)}
+              <ActionPanel.Section>
+                <Action {...OPEN} onAction={() => open(quicklink.address)} />
+                <Action.Push
+                  title="Edit Quicklink"
+                  icon={{ type: "symbol", symbol: "pencil" }}
+                  target={
+                    <QuicklinkForm
+                      quicklink={quicklink}
+                      existing={saved}
+                      onSave={saveOne}
+                    />
+                  }
                 />
-              )}
-              <Action {...COPY} onAction={() => copy(quicklink.address)} />
-              <Action
-                {...deleteAction(quicklink)}
-                onAction={() =>
-                  save(saved.filter((q) => q.id !== quicklink.id))
-                }
-              />
+                {adding}
+                {domain(quicklink.address) === undefined && (
+                  <Action
+                    {...REVEAL}
+                    onAction={() => showInExplorer(quicklink.address)}
+                  />
+                )}
+              </ActionPanel.Section>
+              <ActionPanel.Section>
+                <Action {...COPY} onAction={() => copy(quicklink.address)} />
+              </ActionPanel.Section>
+              <ActionPanel.Section>
+                <Action
+                  {...deleteAction(quicklink)}
+                  onAction={() =>
+                    save(saved.filter((q) => q.id !== quicklink.id))
+                  }
+                />
+              </ActionPanel.Section>
             </ActionPanel>
           }
         />

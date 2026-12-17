@@ -66,7 +66,23 @@ function Issues() {
       <List.Item title="All Issues" />
       <List.Section title="Open">
         <List.Item title="Crash on start" actions={<OpenLetters />} />
-        <List.Item title="Slow start" />
+        <List.Item
+          title="Slow start"
+          actions={
+            <ActionPanel>
+              <Action title="Open" onAction={() => copy("open")} />
+              <Action title="Edit" onAction={() => copy("edit")} />
+              <ActionPanel.Section />
+              <ActionPanel.Section title="Copy">
+                <Action title="Copy Link" onAction={() => copy("link")} />
+                <Action title="Copy Title" onAction={() => copy("title")} />
+              </ActionPanel.Section>
+              <ActionPanel.Section>
+                <Action title="Delete" style="destructive" onAction={() => copy("deleted")} />
+              </ActionPanel.Section>
+            </ActionPanel>
+          }
+        />
       </List.Section>
       <List.Section title="Closed">
         <List.Item title="Start" />

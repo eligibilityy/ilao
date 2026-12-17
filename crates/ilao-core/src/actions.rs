@@ -1,14 +1,14 @@
 use std::{sync::Arc, time::Duration};
 
 use crate::{
-    ActionPanel, ActionRow, Effect, HotkeyRecording, Input, Key, Launcher, PRIMARY, RootResult, SECONDARY, Shortcut,
-    Source, Target, Timer, Toast,
+    ActionPanel, ActionRow, Effect, HotkeyRecording, Input, Key, Launcher, PRIMARY, RootResult, SECONDARY, Section,
+    Shortcut, Source, Target, Timer, Toast,
     dropdown::dropdown_shortcut,
     favorites::is_launchers_own,
-    navigation::{is_vertical_arrow_chord, kept_by_launcher, root_search_shortcut},
+    navigation::{is_vertical_arrow_chord, jumped, kept_by_launcher, root_search_shortcut},
     protocol::{
-        ActionRun, Answer, ClipboardContent, CommandRun, Confirmation, FieldValue, PluginFailure, Ranking, Request,
-        RunId, WindowChange,
+        ActionRun, ActionStyle, Answer, ClipboardContent, CommandRun, Confirmation, FieldValue, PluginFailure, Ranking,
+        Request, RunId, WindowChange,
     },
     ranking,
     settings::SettingChange,
@@ -60,6 +60,20 @@ impl OpenActionPanel {
     fn shown(&self) -> Vec<usize> {
         ranking::matching(&self.filter, self.result.actions.iter().map(|a| (a.title.as_str(), &[][..])))
     }
+
+    fn sections(&self) -> Vec<Section> {
+        let mut sections = vec![];
+        let mut last = None;
+        for (place, index) in self.shown().into_iter().enumerate() {
+            let action = &self.result.actions[index];
+            let group = Some((is_launchers_own(action), action.group));
+            if group != last {
+                sections.push(Section::new(action.group_title.as_deref().unwrap_or_default(), place));
+                last = group;
+            }
+        }
+        sections
+    }
 }
 
 impl Launcher {
@@ -106,7 +120,9 @@ impl Launcher {
             return effects;
         }
         if is_vertical_arrow_chord(shortcut) {
-            self.jump_section(shortcut);
+            if !self.jump_action_section(shortcut) {
+                self.jump_section(shortcut);
+            }
             return vec![];
         }
         if *shortcut == Shortcut::ctrl("Enter") {
@@ -152,6 +168,13 @@ impl Launcher {
     pub(crate) fn page_action_panel(&mut self, paged: impl Fn(usize, usize) -> usize) -> bool {
         let Some(panel) = self.action_panel.as_mut() else { return false };
         panel.selected = paged(panel.selected, panel.shown().len());
+        true
+    }
+
+    fn jump_action_section(&mut self, shortcut: &Shortcut) -> bool {
+        let Some(panel) = self.action_panel.as_mut() else { return false };
+        let starts = panel.sections().into_iter().map(|s| s.start).collect();
+        panel.selected = jumped(shortcut, starts, panel.selected, panel.shown().len());
         true
     }
 
@@ -207,6 +230,7 @@ impl Launcher {
                 id: a.id.clone(),
                 title: a.title.clone(),
                 icon: a.icon.clone(),
+                style: a.style,
                 shortcut: match index {
                     _ if is_launchers_own(a) => a.shortcut.clone(),
                     PRIMARY => Some(self.primary_shortcut()),
@@ -221,7 +245,7 @@ impl Launcher {
             hotkey: self.hotkey_of(&panel.result.row.id).map(String::from),
             error: recording.error.clone(),
         });
-        Some(ActionPanel { filter: panel.filter.clone(), actions, selected, recording })
+        Some(ActionPanel { filter: panel.filter.clone(), actions, sections: panel.sections(), selected, recording })
     }
 
     pub(crate) fn start_recording(&mut self, result: RootResult, action: &str) {
@@ -314,6 +338,16 @@ impl Launcher {
                 message: None,
                 confirm_title: "Discard".into(),
             }),
+        }
+    }
+
+    pub(crate) fn confirmation_style(&self) -> ActionStyle {
+        match &self.confirming {
+            Some(Confirming::Action { result, index, .. }) => {
+                result.actions.get(*index).map(|a| a.style).unwrap_or_default()
+            }
+            Some(Confirming::Discard { .. }) => ActionStyle::Destructive,
+            None => ActionStyle::Normal,
         }
     }
 

@@ -396,9 +396,37 @@ pub struct ActionSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub confirm: Option<Confirmation>,
+    #[serde(default, skip_serializing_if = "ActionStyle::is_normal")]
+    #[cfg_attr(test, ts(as = "Option<ActionStyle>", optional))]
+    pub style: ActionStyle,
+    /// Neighbouring Actions with the same number are one group in the Action Panel, with a line between groups.
+    #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<u32>", optional))]
+    pub group: u32,
+    /// Shown above the group. Give it to every Action of the group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub group_title: Option<String>,
     #[serde(skip)]
     #[doc(hidden)]
     pub launchers_own: bool,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ActionStyle {
+    #[default]
+    Normal,
+    /// Drawn in the Theme's `danger` color, for what deletes or loses something. It doesn't ask first by itself.
+    Destructive,
+}
+
+impl ActionStyle {
+    fn is_normal(&self) -> bool {
+        *self == Self::Normal
+    }
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
@@ -435,7 +463,25 @@ pub enum SystemAction {
 
 impl ActionSpec {
     pub fn new(id: &str, title: &str) -> Self {
-        Self { id: id.into(), title: title.into(), icon: None, shortcut: None, confirm: None, launchers_own: false }
+        Self {
+            id: id.into(),
+            title: title.into(),
+            icon: None,
+            shortcut: None,
+            confirm: None,
+            style: ActionStyle::Normal,
+            group: 0,
+            group_title: None,
+            launchers_own: false,
+        }
+    }
+
+    pub fn in_group(self, group: u32) -> Self {
+        Self { group, ..self }
+    }
+
+    pub fn destructive(self) -> Self {
+        Self { style: ActionStyle::Destructive, ..self }
     }
 
     pub fn with_icon(self, symbol: Symbol) -> Self {
@@ -730,6 +776,9 @@ pub struct CommandSpec {
     #[cfg_attr(test, ts(optional))]
     pub confirm: Option<Confirmation>,
     #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<ActionStyle>", optional))]
+    pub style: ActionStyle,
+    #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub icon: Option<Icon>,
     /// Boxes beside the search text that the user fills in before a no-view Command runs. At most three.
@@ -805,6 +854,7 @@ impl CommandSpec {
             mode: CommandMode::NoView,
             keyword: None,
             confirm: None,
+            style: ActionStyle::Normal,
             icon: None,
             arguments: vec![],
             selected_text: false,

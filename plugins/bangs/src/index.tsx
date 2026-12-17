@@ -247,16 +247,21 @@ function ManageBangs() {
           icon={iconOf(bang)}
           actions={
             <ActionPanel>
-              <Action.Push title="Edit Bang" icon={{ type: "symbol", symbol: "pencil" }} target={<BangForm editing={bang} onSave={saveOne(bang)} />} />
-              <Action title="Copy URL" icon={{ type: "symbol", symbol: "link" }} onAction={() => copy(bang.search)} />
-              {add}
-              <Action
-                title="Remove Bang"
-                icon={{ type: "symbol", symbol: "trash" }}
-                shortcut={REMOVE}
-                confirm={{ title: `Remove !${bang.bang}?`, confirmTitle: "Remove" }}
-                onAction={() => save(custom.filter((c) => c.bang !== bang.bang))}
-              />
+              <ActionPanel.Section>
+                <Action.Push title="Edit Bang" icon={{ type: "symbol", symbol: "pencil" }} target={<BangForm editing={bang} onSave={saveOne(bang)} />} />
+                <Action title="Copy URL" icon={{ type: "symbol", symbol: "link" }} onAction={() => copy(bang.search)} />
+              </ActionPanel.Section>
+              <ActionPanel.Section>{add}</ActionPanel.Section>
+              <ActionPanel.Section>
+                <Action
+                  title="Remove Bang"
+                  style="destructive"
+                  icon={{ type: "symbol", symbol: "trash" }}
+                  shortcut={REMOVE}
+                  confirm={{ title: `Remove !${bang.bang}?`, confirmTitle: "Remove" }}
+                  onAction={() => save(custom.filter((c) => c.bang !== bang.bang))}
+                />
+              </ActionPanel.Section>
             </ActionPanel>
           }
         />
@@ -269,9 +274,11 @@ function ManageBangs() {
           icon={iconOf(bang)}
           actions={
             <ActionPanel>
-              <Action title="Open Site" icon={{ type: "symbol", symbol: "globe" }} onAction={() => open(bang.home)} />
-              <Action title="Copy URL" icon={{ type: "symbol", symbol: "link" }} onAction={() => copy(bang.search)} />
-              {add}
+              <ActionPanel.Section>
+                <Action title="Open Site" icon={{ type: "symbol", symbol: "globe" }} onAction={() => open(bang.home)} />
+                <Action title="Copy URL" icon={{ type: "symbol", symbol: "link" }} onAction={() => copy(bang.search)} />
+              </ActionPanel.Section>
+              <ActionPanel.Section>{add}</ActionPanel.Section>
             </ActionPanel>
           }
         />

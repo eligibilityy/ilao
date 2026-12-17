@@ -279,7 +279,7 @@ fn app_result(app: RunningApp) -> ResultSpec {
             message: Some("Anything unsaved in it will be lost.".into()),
             confirm_title: "Force Quit".into(),
         }),
-        ..ActionSpec::new(FORCE_QUIT, "Force Quit").with_icon(Symbol::OctagonX)
+        ..ActionSpec::new(FORCE_QUIT, "Force Quit").with_icon(Symbol::OctagonX).in_group(1).destructive()
     };
     ResultSpec {
         subtitle: if count == 1 { "1 window".into() } else { format!("{count} windows") },

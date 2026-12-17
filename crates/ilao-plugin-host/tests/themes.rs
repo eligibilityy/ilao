@@ -61,6 +61,7 @@ fn saving_the_active_theme_file_applies_it_and_fills_in_what_it_leaves_out() {
     let theme = launcher.screen().theme;
     assert_eq!(theme.colors.accent, "#ff3366");
     assert_eq!(theme.colors.text, "#f2f2f2", "from the built-in Dark Theme");
+    assert_eq!(theme.colors.danger, "#ec5a5e", "from the built-in Dark Theme");
     assert_eq!(theme.backdrop, Backdrop::Mica);
     assert_eq!(window_looks(&launcher).last(), Some(&(Backdrop::Mica, Appearance::Dark)));
 }

@@ -135,7 +135,7 @@ export default function App() {
   if (screen.onlyConfirmation && screen.confirmation) {
     return (
       <main className="launcher alone">
-        <ConfirmDialog confirmation={screen.confirmation} alone send={send} />
+        <ConfirmDialog confirmation={screen.confirmation} style={screen.confirmationStyle} alone send={send} />
       </main>
     );
   }
@@ -318,7 +318,14 @@ export default function App() {
           send={send}
         />
       )}
-      {screen.confirmation && <ConfirmDialog confirmation={screen.confirmation} focused={form != null} send={send} />}
+      {screen.confirmation && (
+        <ConfirmDialog
+          confirmation={screen.confirmation}
+          style={screen.confirmationStyle}
+          focused={form != null}
+          send={send}
+        />
+      )}
     </main>
   );
 }

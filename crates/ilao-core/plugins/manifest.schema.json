@@ -94,6 +94,21 @@
     "apiVersion"
   ],
   "$defs": {
+    "ActionStyle": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "normal"
+          ]
+        },
+        {
+          "description": "Drawn in the Theme's `danger` color, for what deletes or loses something. It doesn't ask first by itself.",
+          "type": "string",
+          "const": "destructive"
+        }
+      ]
+    },
     "ArgumentKind": {
       "oneOf": [
         {
@@ -227,6 +242,10 @@
           "description": "Reads the text selected in the app the user was in before the Command starts, for `selectedText()` to return.\nNeeds the `selected-text` Permission.",
           "type": "boolean",
           "default": false
+        },
+        "style": {
+          "$ref": "#/$defs/ActionStyle",
+          "default": "normal"
         },
         "title": {
           "type": "string"

@@ -103,6 +103,7 @@ impl ColorPickerPlugin {
         let others = Format::ALL.into_iter().filter(|format| *format != self.format).map(|format| {
             ActionSpec::new(&format!("{COPY_AS}{}", format.id()), &format!("Copy as {}", format.id().to_uppercase()))
                 .with_icon(Symbol::Copy)
+                .in_group(1)
         });
         let mut actions = vec![
             ActionSpec::new(COPY, "Copy to Clipboard").with_icon(Symbol::Copy),
@@ -110,14 +111,18 @@ impl ColorPickerPlugin {
         ];
         actions.extend(others);
         actions.extend([
-            ActionSpec::new(REMOVE, "Remove Color").with_icon(Symbol::Trash).with_shortcut(Shortcut::ctrl_shift("X")),
+            ActionSpec::new(REMOVE, "Remove Color")
+                .with_icon(Symbol::Trash)
+                .with_shortcut(Shortcut::ctrl_shift("X"))
+                .in_group(2)
+                .destructive(),
             ActionSpec {
                 confirm: Some(Confirmation {
                     title: "Remove all picked colors?".into(),
                     message: None,
                     confirm_title: "Remove All".into(),
                 }),
-                ..ActionSpec::new(REMOVE_ALL, "Remove All Colors").with_icon(Symbol::ListX)
+                ..ActionSpec::new(REMOVE_ALL, "Remove All Colors").with_icon(Symbol::ListX).in_group(2).destructive()
             },
         ]);
         ResultSpec {

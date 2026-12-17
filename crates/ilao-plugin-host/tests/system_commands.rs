@@ -1,7 +1,7 @@
 mod common;
 
 use common::{launcher_with_builtins, wait_until};
-use ilao_core::{Confirmation, Effect, Key, SystemAction, Target, testing::Harness};
+use ilao_core::{ActionStyle, Confirmation, Effect, Key, SystemAction, Target, testing::Harness};
 
 fn picked(title: &str) -> Harness {
     let mut launcher = launcher_with_builtins();
@@ -55,6 +55,7 @@ fn shut_down_asks_first_and_runs_once_confirmed() {
             confirm_title: "Shut Down".into(),
         }
     );
+    assert_eq!(launcher.screen().confirmation_style, ActionStyle::Normal);
     assert!(!ran_anything(&launcher));
 
     launcher.press(Key::Enter);
@@ -62,6 +63,14 @@ fn shut_down_asks_first_and_runs_once_confirmed() {
 
     assert_eq!(launcher.screen().confirmation, None);
     assert!(ran(&launcher, SystemAction::ShutDown));
+}
+
+#[test]
+fn only_emptying_the_recycle_bin_asks_in_red() {
+    let launcher = picked("Empty Recycle Bin");
+
+    assert!(launcher.screen().confirmation.is_some());
+    assert_eq!(launcher.screen().confirmation_style, ActionStyle::Destructive);
 }
 
 #[test]

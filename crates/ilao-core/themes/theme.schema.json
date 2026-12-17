@@ -53,6 +53,10 @@
           "$ref": "#/$defs/color",
           "description": "Highlights, such as the border of a selected answer."
         },
+        "danger": {
+          "$ref": "#/$defs/color",
+          "description": "Actions that delete or lose something, and errors."
+        },
         "selection": {
           "$ref": "#/$defs/color",
           "description": "Behind the selected row."

@@ -322,7 +322,7 @@ impl Launcher {
             },
             source: Source::Command { plugin, command_id: c.id },
             ranking: Ranking::ByTitle,
-            actions: vec![ActionSpec { confirm: c.confirm, ..run_command() }],
+            actions: vec![ActionSpec { confirm: c.confirm, style: c.style, ..run_command() }],
             completion: None,
             detail: None,
             search_terms: c.keyword.into_iter().collect(),

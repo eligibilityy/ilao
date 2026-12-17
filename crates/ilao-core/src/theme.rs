@@ -45,6 +45,7 @@ pub struct Colors {
     pub text: String,
     pub text_secondary: String,
     pub accent: String,
+    pub danger: String,
     pub selection: String,
     pub border: String,
     pub key_cap: String,
@@ -70,6 +71,7 @@ pub fn shipped(appearance: Appearance) -> Theme {
             text: color(colors.text),
             text_secondary: color(colors.text_secondary),
             accent: color(colors.accent),
+            danger: color(colors.danger),
             selection: color(colors.selection),
             border: color(colors.border),
             key_cap: color(colors.key_cap),
@@ -95,6 +97,7 @@ pub fn from_file(text: &str) -> Result<Theme, String> {
             text: or_base(colors.text, base_colors.text),
             text_secondary: or_base(colors.text_secondary, base_colors.text_secondary),
             accent: or_base(colors.accent, base_colors.accent),
+            danger: or_base(colors.danger, base_colors.danger),
             selection: or_base(colors.selection, base_colors.selection),
             border: or_base(colors.border, base_colors.border),
             key_cap: or_base(colors.key_cap, base_colors.key_cap),
@@ -147,6 +150,8 @@ struct FileColors {
     text_secondary: Option<Color>,
     #[serde(default, deserialize_with = "not_null")]
     accent: Option<Color>,
+    #[serde(default, deserialize_with = "not_null")]
+    danger: Option<Color>,
     #[serde(default, deserialize_with = "not_null")]
     selection: Option<Color>,
     #[serde(default, deserialize_with = "not_null")]

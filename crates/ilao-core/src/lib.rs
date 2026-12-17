@@ -42,7 +42,8 @@ use protocol::{
     ViewSpec,
 };
 pub use protocol::{
-    AppFolder, ClipboardContent, Confirmation, Conversion, Copied, Quantity, Rect, SystemAction, WindowChange,
+    ActionStyle, AppFolder, ClipboardContent, Confirmation, Conversion, Copied, Quantity, Rect, SystemAction,
+    WindowChange,
 };
 pub use reload::Reload;
 use serde::{Deserialize, Serialize};
@@ -438,6 +439,7 @@ pub struct ScreenModel {
     pub action_panel_shortcut: Shortcut,
     pub toast: Option<Toast>,
     pub confirmation: Option<Confirmation>,
+    pub confirmation_style: ActionStyle,
     /// Only `confirmation` shows, without the search box or Results behind it, in a window shrunk to it.
     pub only_confirmation: bool,
     /// Settings is open, in a window larger than the launcher's.
@@ -510,6 +512,8 @@ impl Toast {
 pub struct ActionPanel {
     pub filter: String,
     pub actions: Vec<ActionRow>,
+    /// The groups, each from the Action at its `start`, split by a line. One without a title has an empty one.
+    pub sections: Vec<Section>,
     pub selected: Option<usize>,
     /// Shown in place of `actions` while a Command's Hotkey is recorded, which comes back as a change to the field
     /// "hotkey".
@@ -530,6 +534,7 @@ pub struct ActionRow {
     pub title: String,
     pub icon: Option<Icon>,
     pub shortcut: Option<Shortcut>,
+    pub style: ActionStyle,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -1373,6 +1378,7 @@ impl Launcher {
             action_panel_shortcut: actions::action_panel_shortcut(),
             toast: self.shown_toast(),
             confirmation: self.confirmation_screen(),
+            confirmation_style: self.confirmation_style(),
             only_confirmation: self.asking_alone(),
             wide: self.in_settings(),
             setup: self.setup_screen(),

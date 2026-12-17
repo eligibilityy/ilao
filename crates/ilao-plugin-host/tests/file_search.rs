@@ -148,7 +148,7 @@ fn the_action_panel_offers_copy_path_and_open_with() {
 
     launcher.press_shortcut(Shortcut::ctrl("K"));
     let actions: Vec<String> = launcher.screen().action_panel.unwrap().actions.into_iter().map(|a| a.title).collect();
-    assert_eq!(actions, ["Open", "Reveal in Explorer", "Copy Path", "Open With…", "Settings"]);
+    assert_eq!(actions, ["Open", "Reveal in Explorer", "Open With…", "Copy Path", "Settings"]);
 
     launcher.press_shortcut(Shortcut::ctrl_shift("C"));
     assert!(launcher.effects().contains(&Effect::CopyToClipboard { text: REPORT.into() }));

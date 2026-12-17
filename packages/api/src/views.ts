@@ -1,5 +1,6 @@
 /// <reference path="./host.d.ts" />
 import type { ActionSpec } from "./bindings/ActionSpec";
+import type { ActionStyle } from "./bindings/ActionStyle";
 import type { Confirmation } from "./bindings/Confirmation";
 import type { DropdownItemSpec } from "./bindings/DropdownItemSpec";
 import type { DropdownSpec } from "./bindings/DropdownSpec";
@@ -241,12 +242,26 @@ export const Form: Component<FormProps> & {
   HotkeyField: field<FieldProps<string>>(() => ({ type: "hotkey" })),
 });
 
-export const ActionPanel: Component<{ children?: Node }> = drawn("action-panel");
+export interface ActionPanelSectionProps {
+  /** Shown above the group. Most groups are clear without one. */
+  title?: string;
+  children?: Node;
+}
+
+/** The first Action runs with Enter and the second with Ctrl+Enter, whichever sections they are in. */
+export const ActionPanel: Component<{ children?: Node }> & {
+  /** Actions kept together, with a line between them and the rest. */
+  Section: Component<ActionPanelSectionProps>;
+} = Object.assign(drawn<{ children?: Node }>("action-panel"), {
+  Section: drawn<ActionPanelSectionProps>("section"),
+});
 
 export interface ActionProps {
   title: string;
   icon?: Icon;
   shortcut?: Shortcut;
+  /** `destructive` draws the Action in red, for one that deletes or loses something. It doesn't ask first by itself. */
+  style?: ActionStyle;
   /** Asks this in the launcher first, for an Action that can't be undone. */
   confirm?: Confirmation;
   onAction: () => void | Promise<void>;
@@ -645,12 +660,21 @@ function formOf(view: Rendered): ViewSpec {
 
 function actionsOf(id: string, node: Rendered): ActionSpec[] {
   const panel = node.actions.find((child) => child.drawn === "action-panel");
+  let group = 0;
+  let last: Rendered | undefined;
   return (panel?.children ?? [])
-    .filter((child) => child.drawn === "action")
-    .map((action, a): ActionSpec => {
-      const { title, icon, shortcut, confirm, onAction } = action.props as unknown as ActionProps;
+    .flatMap((child) => {
+      const section = child.drawn === "section" ? child : undefined;
+      const members = (section ? section.children : [child]).filter((member) => member.drawn === "action");
+      return members.map((action) => ({ action, section }));
+    })
+    .map(({ action, section }, a): ActionSpec => {
+      if (a > 0 && section !== last) group++;
+      last = section;
+      const { title, icon, shortcut, confirm, style, onAction } = action.props as unknown as ActionProps;
+      const groupTitle = (section?.props as ActionPanelSectionProps | undefined)?.title;
       handlers.set(`${id}\n${a}`, onAction);
-      return { id: String(a), title, icon, shortcut, confirm };
+      return { id: String(a), title, icon, shortcut, confirm, style, group, groupTitle };
     });
 }
 

@@ -75,7 +75,9 @@ impl Timer {
                 ActionSpec::new(RESTART, "Restart").with_icon(Symbol::Restart).with_shortcut(Shortcut::ctrl("R")),
                 ActionSpec::new(CANCEL, "Cancel Timer")
                     .with_icon(Symbol::CircleX)
-                    .with_shortcut(Shortcut::ctrl_shift("X")),
+                    .with_shortcut(Shortcut::ctrl_shift("X"))
+                    .in_group(1)
+                    .destructive(),
             ],
             ..ResultSpec::new(&self.id.to_string(), self.name.as_deref().unwrap_or("Timer"))
         }

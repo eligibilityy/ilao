@@ -481,25 +481,42 @@ let recalled = -1;
 const page = () => stack[stack.length - 1];
 const listing = () => page().list(query);
 
-function actionsFor(item: Item): { row: ActionRow; run: () => void }[] {
-  const all = [
-    { row: { id: "primary", title: item.verb, icon: item.row.icon, shortcut: ENTER }, run: () => activate(item) },
+function actionsFor(item: Item): { row: ActionRow; group: number; run: () => void }[] {
+  const all: ReturnType<typeof actionsFor> = [
+    {
+      row: { id: "primary", title: item.verb, icon: item.row.icon, shortcut: ENTER, style: "normal" },
+      group: 0,
+      run: () => activate(item),
+    },
+    {
+      row: {
+        id: "copy",
+        title: "Copy Name",
+        icon: symbol("copy"),
+        shortcut: keys("C", { ctrl: true, shift: true }),
+        style: "normal",
+      },
+      group: 1,
+      run: () => show(done("Copied", item.row.title)),
+    },
     {
       row: {
         id: "favorite",
         title: "Add to Favorites",
         icon: symbol("plus"),
         shortcut: keys("F", { ctrl: true, shift: true }),
+        style: "normal",
       },
+      group: 2,
       run: () => show(done("Added to Favorites", item.row.title)),
-    },
-    {
-      row: { id: "copy", title: "Copy Name", icon: symbol("copy"), shortcut: keys("C", { ctrl: true, shift: true }) },
-      run: () => show(done("Copied", item.row.title)),
     },
   ];
   const filter = panel?.filter.toLowerCase() ?? "";
   return all.filter((a) => a.row.title.toLowerCase().includes(filter));
+}
+
+function actionSections(actions: ReturnType<typeof actionsFor>): Section[] {
+  return actions.flatMap((a, start) => (a.group === actions[start - 1]?.group ? [] : [{ title: "", start }]));
 }
 
 function show(next: Toast) {
@@ -624,6 +641,7 @@ export function screen(): ScreenModel {
         ? {
             filter: panel.filter,
             actions: actions.map((a) => a.row),
+            sections: actionSections(actions),
             selected: actions.length ? panel.selected : null,
             recording: null,
           }
@@ -631,6 +649,7 @@ export function screen(): ScreenModel {
     actionPanelShortcut: ACTIONS,
     toast,
     confirmation: null,
+    confirmationStyle: "normal",
     onlyConfirmation: false,
     wide: false,
     setup: null,
@@ -647,12 +666,20 @@ function move(by: number) {
   selected = Math.max(0, Math.min(selected + by, listing().items.length - 1));
 }
 
-function jump(down: boolean) {
-  if (panel) return;
-  const { items, sections } = listing();
+function jumped(sections: Section[], from: number, count: number, down: boolean): number {
   const starts = sections.length ? sections.map((s) => s.start) : [0];
-  const to = down ? starts.find((s) => s > selected) : starts.findLast((s) => s < selected);
-  selected = Math.max(0, to ?? (down ? items.length - 1 : 0));
+  const to = down ? starts.find((s) => s > from) : starts.findLast((s) => s < from);
+  return Math.max(0, to ?? (down ? count - 1 : 0));
+}
+
+function jump(down: boolean) {
+  const { items, sections } = listing();
+  if (panel) {
+    const actions = selectedItem() ? actionsFor(selectedItem()!) : [];
+    panel.selected = jumped(actionSections(actions), panel.selected, actions.length, down);
+    return;
+  }
+  selected = jumped(sections, selected, items.length, down);
 }
 
 function movePage(down: boolean, rows: number) {

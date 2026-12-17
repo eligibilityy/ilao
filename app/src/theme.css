@@ -137,7 +137,7 @@ input::placeholder {
   border-color: var(--sl-accent);
 }
 .argument.missing {
-  border-color: var(--sl-danger, #d93f3f);
+  border-color: var(--sl-danger);
 }
 .argument.choice {
   display: flex;
@@ -769,7 +769,7 @@ kbd {
   text-overflow: ellipsis;
 }
 .actions {
-  max-height: 240px;
+  max-height: 280px;
   margin: 0;
   padding: 4px;
   list-style: none;
@@ -788,6 +788,19 @@ kbd {
   height: 18px;
   font-size: 14px;
   line-height: 18px;
+}
+.action.destructive {
+  color: var(--sl-danger);
+}
+.actions > .section {
+  margin: 6px 10px 4px;
+}
+.actions > .section:not(:first-child) {
+  margin-top: 4px;
+  border-top: 1px solid color-mix(in srgb, var(--sl-text-secondary) 22%, transparent);
+}
+.actions > h2.section:not(:first-child) {
+  padding-top: 8px;
 }
 .action.none {
   color: var(--sl-text-secondary);
@@ -836,7 +849,7 @@ kbd {
   color: var(--sl-text-secondary);
 }
 .action-recorder-note.problem {
-  color: var(--sl-danger, #d93f3f);
+  color: var(--sl-danger);
 }
 
 .action-filter,
@@ -1203,12 +1216,15 @@ kbd {
 .dialog-button:hover {
   background: var(--sl-selection);
 }
-.dialog-button.destructive {
+.dialog-button.primary {
   border-color: transparent;
-  background: var(--sl-danger, #d93f3f);
+  background: color-mix(in srgb, var(--sl-accent) 82%, black);
   color: #fff;
 }
-.dialog-button.destructive kbd {
+.dialog-button.destructive {
+  background: color-mix(in srgb, var(--sl-danger) 82%, black);
+}
+.dialog-button.primary kbd {
   background: rgb(255 255 255 / 0.2);
   color: #fff;
 }
@@ -1257,7 +1273,7 @@ kbd {
   border-color: var(--sl-accent);
 }
 .form-row.invalid .form-input {
-  border-color: var(--sl-danger, #d93f3f);
+  border-color: var(--sl-danger);
 }
 .form-textarea {
   min-height: 96px;
@@ -1347,7 +1363,7 @@ kbd {
 }
 .form-error {
   font-size: 12px;
-  color: var(--sl-danger, #d93f3f);
+  color: var(--sl-danger);
 }
 
 .launcher:has(.settings) .search-bar {
@@ -1559,7 +1575,7 @@ kbd {
 }
 .settings-error {
   font-size: 12px;
-  color: var(--sl-danger, #d93f3f);
+  color: var(--sl-danger);
 }
 .settings-controls {
   flex: none;
@@ -1857,7 +1873,7 @@ kbd {
 }
 .setup-page .setup-error {
   font-size: 12.5px;
-  color: var(--sl-danger, #d93f3f);
+  color: var(--sl-danger);
 }
 .setup-footer {
   flex: none;

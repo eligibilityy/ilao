@@ -193,6 +193,7 @@ function ReadingList() {
               {addLink}
               <Action
                 title="Remove Link"
+                style="destructive"
                 icon={{ type: "symbol", symbol: "trash" }}
                 shortcut={{ ctrl: true, shift: true, alt: false, key: "X" }}
                 confirm={{
@@ -280,21 +281,23 @@ You list your Commands in the Manifest:
   {
     "id": "clear-notes",
     "title": "Delete All Notes",
-    "confirm": { "title": "Delete all notes?", "message": "They can't be brought back.", "confirmTitle": "Delete" }
+    "confirm": { "title": "Delete all notes?", "message": "They can't be brought back.", "confirmTitle": "Delete" },
+    "style": "destructive"
   }
 ]
 ```
 
-| Field         |                                                                                                                                      |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`, `title` | Every Command needs both.                                                                                                            |
-| `description` | A short sentence about the Command, shown in Settings.                                                                               |
-| `mode`        | Use `"view"` if the Command opens a View. The default is `"no-view"`, which runs a function.                                         |
-| `keyword`     | A shortcut for a `view` Command, or one with [Arguments](#arguments). The user types it and a space, and whatever they type next goes into the View's search box or the first Argument. |
-| `icon`        | If you leave it out, the Command gets the Plugin's icon.                                                                             |
-| `arguments`   | Boxes the user fills in before a `no-view` Command runs. See [Arguments](#arguments).                                                |
-| `selectedText` | Set it to `true` if the Command uses the text the user selected in another app. See [Selected Text](#selected-text). |
-| `confirm`     | Asks the user before a `no-view` Command runs. Give it a `title`, a `confirmTitle` for the button and, if you like, a `message`.     |
+| Field          |                                                                                                                                                                                         |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`, `title`  | Every Command needs both.                                                                                                                                                               |
+| `description`  | A short sentence about the Command, shown in Settings.                                                                                                                                  |
+| `mode`         | Use `"view"` if the Command opens a View. The default is `"no-view"`, which runs a function.                                                                                            |
+| `keyword`      | A shortcut for a `view` Command, or one with [Arguments](#arguments). The user types it and a space, and whatever they type next goes into the View's search box or the first Argument. |
+| `icon`         | If you leave it out, the Command gets the Plugin's icon.                                                                                                                                |
+| `arguments`    | Boxes the user fills in before a `no-view` Command runs. See [Arguments](#arguments).                                                                                                   |
+| `selectedText` | Set it to `true` if the Command uses the text the user selected in another app. See [Selected Text](#selected-text).                                                                    |
+| `confirm`      | Asks the user before a `no-view` Command runs. Give it a `title`, a `confirmTitle` for the button and, if you like, a `message`.                                                        |
+| `style`        | `destructive` if the Command deletes or loses something, which draws its `confirm` button in red.                                                                                       |
 
 Then you write the code for each one. A `view` Command is a component that returns a `List`, `Grid`, `Detail` or `Form`. A `no-view` Command is a plain function, and it can be `async`.
 
@@ -703,6 +706,7 @@ const actions = (
     <Action.Open title="Open Log" target="C:\logs\today.txt" />
     <Action
       title="Delete Log"
+      style="destructive"
       icon={{ type: "symbol", symbol: "trash" }}
       shortcut={{ ctrl: true, shift: true, alt: false, key: "X" }}
       confirm={{
@@ -716,7 +720,34 @@ const actions = (
 );
 ```
 
-An `Action` needs a `title` and an `onAction`, which can be `async`. You can also give it a `shortcut`, and a `confirm` if it does something that can't be undone. Please give it an `icon` too, since every Action in ilao has one.
+An `Action` needs a `title` and an `onAction`, which can be `async`. You can also give it a `shortcut`, and a `confirm` if it does something that can't be undone. Please give it an `icon` too, since every Action in ilao has one. Without one there's a gap where the icon would be.
+
+Add `style="destructive"` if the Action deletes or loses something (the default is `normal`). That draws it in red, in the Theme's `danger` colour, and the button in its `confirm` question too. It doesn't ask anything by itself, so add a `confirm` as well if there's no way back.
+
+When there are more than a few Actions, group them with `ActionPanel.Section`. ilao draws a line between the groups:
+
+```tsx
+const grouped = (
+  <ActionPanel>
+    <ActionPanel.Section>
+      <Action.OpenInBrowser url="https://example.com" />
+    </ActionPanel.Section>
+    <ActionPanel.Section>
+      <Action.CopyToClipboard title="Copy Link" content="https://example.com" />
+    </ActionPanel.Section>
+    <ActionPanel.Section>
+      <Action
+        title="Delete Link"
+        style="destructive"
+        icon={{ type: "symbol", symbol: "trash" }}
+        onAction={() => storage.remove("link")}
+      />
+    </ActionPanel.Section>
+  </ActionPanel>
+);
+```
+
+ilao's own Plugins put the main Actions first, then copying, then things like pinning and archiving, and what deletes last. A section can have a `title`, but most are clear without one. The first two Actions still run with Enter and Ctrl+Enter, whichever sections they're in. ilao's own Actions, such as Add to Favorites, always come last in a group of their own.
 
 For common jobs you can use one of these. They all come with a title and an icon, except `Action.Push`, which needs a title from you.
 
@@ -1015,20 +1046,18 @@ const PAGES = [
 export default definePlugin({
   rootSearch(query) {
     if (query.trim() === "") return [];
-    return PAGES.map(
-      (page): ResultSpec => ({
-        id: page.uri,
-        title: page.title,
-        searchTerms: page.searchTerms,
-        actions: [
-          {
-            id: "open",
-            title: "Open",
-            icon: { type: "symbol", symbol: "externalLink" },
-          },
-        ],
-      }),
-    );
+    return PAGES.map((page): ResultSpec => ({
+      id: page.uri,
+      title: page.title,
+      searchTerms: page.searchTerms,
+      actions: [
+        {
+          id: "open",
+          title: "Open",
+          icon: { type: "symbol", symbol: "externalLink" },
+        },
+      ],
+    }));
   },
   runAction(resultId, actionId) {
     if (actionId === "open") open(`ms-settings:${resultId}`);
@@ -1036,15 +1065,15 @@ export default definePlugin({
 });
 ```
 
-| Field                                              |                                                                                                                                                                                           |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                                               | Keep it the same every time, because ilao uses it to remember what the user picks.                                                                                                        |
-| `title`, `subtitle`, `icon`, `accessories`, `done` | The same as for a `List.Item`.                                                                                                                                                            |
-| `actions`                                          | Each one needs an `id` and a `title`, and can have an `icon`, a `shortcut` and a `confirm`.                                                                                               |
-| `searchTerms`                                      | Other words people might type to find it.                                                                                                                                                 |
-| `ranking`                                          | With `"byTitle"`, the default, ilao does the matching and ranking. Use `"fromQuery"` if you've matched it yourself and want it at the top, or `"last"` to put it below the other Results. |
-| `completion`                                       | What Tab fills in.                                                                                                                                                                        |
-| `answer`, `conversion`                             | Show the Result as a large card.                                                                                                                                                          |
+| Field                                              |                                                                                                                                                                                                |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                               | Keep it the same every time, because ilao uses it to remember what the user picks.                                                                                                             |
+| `title`, `subtitle`, `icon`, `accessories`, `done` | The same as for a `List.Item`.                                                                                                                                                                 |
+| `actions`                                          | Each one needs an `id` and a `title`, and can have an `icon`, a `shortcut`, a `confirm` and a `style`. Neighbours with the same `group` number are one group, and `groupTitle` is its heading. |
+| `searchTerms`                                      | Other words people might type to find it.                                                                                                                                                      |
+| `ranking`                                          | With `"byTitle"`, the default, ilao does the matching and ranking. Use `"fromQuery"` if you've matched it yourself and want it at the top, or `"last"` to put it below the other Results.      |
+| `completion`                                       | What Tab fills in.                                                                                                                                                                             |
+| `answer`, `conversion`                             | Show the Result as a large card.                                                                                                                                                               |
 
 `rootSearch` runs on every key the user presses, and once when the search box is empty, so keep it fast. Anything that takes longer than 8 ms is added below the selected row, so that the list doesn't jump around.
 

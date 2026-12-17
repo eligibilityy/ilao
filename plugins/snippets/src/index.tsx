@@ -113,15 +113,18 @@ function SearchSnippets() {
         />
       )}
       {shown.map((snippet) => (
-          <List.Item
-            key={snippet.id}
-            id={snippet.id}
-            title={snippet.name}
-            detail={<List.Item.Detail markdown={asCode(snippet.text)} />}
-            actions={
-              <ActionPanel>
+        <List.Item
+          key={snippet.id}
+          id={snippet.id}
+          title={snippet.name}
+          detail={<List.Item.Detail markdown={asCode(snippet.text)} />}
+          actions={
+            <ActionPanel>
+              <ActionPanel.Section>
                 <Action.Paste content={snippet.text} />
                 <Action.CopyToClipboard content={snippet.text} />
+              </ActionPanel.Section>
+              <ActionPanel.Section>
                 <Action.Push
                   title="Create Snippet"
                   icon={{ type: "symbol", symbol: "plus" }}
@@ -134,17 +137,21 @@ function SearchSnippets() {
                   shortcut={{ ctrl: true, shift: false, alt: false, key: "E" }}
                   target={<SnippetForm snippet={snippet} onSave={saveOne} />}
                 />
+              </ActionPanel.Section>
+              <ActionPanel.Section>
                 <Action
                   title="Delete Snippet"
+                  style="destructive"
                   icon={{ type: "symbol", symbol: "trash" }}
                   shortcut={{ ctrl: true, shift: true, alt: false, key: "X" }}
                   confirm={{ title: `Delete "${snippet.name}"?`, confirmTitle: "Delete" }}
                   onAction={() => save(snippets.filter((s) => s.id !== snippet.id))}
                 />
-              </ActionPanel>
-            }
-          />
-        ))}
+              </ActionPanel.Section>
+            </ActionPanel>
+          }
+        />
+      ))}
     </List>
   );
 }

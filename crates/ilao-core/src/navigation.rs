@@ -59,16 +59,22 @@ impl Launcher {
     }
 
     pub(crate) fn jump_section(&mut self, shortcut: &Shortcut) {
-        if self.action_panel.is_some() || self.in_settings() || self.in_form() || self.results.is_empty() {
+        if self.in_settings() || self.in_form() || self.results.is_empty() {
             return;
         }
         let starts: Vec<usize> = self.sections(self.results.len()).iter().map(|s| s.start).collect();
-        if *shortcut == Shortcut::ctrl("ArrowDown") {
-            let next = starts.into_iter().find(|start| *start > self.selected);
-            self.selected = next.unwrap_or(self.results.len() - 1);
-        } else if *shortcut == Shortcut::ctrl("ArrowUp") {
-            let above = starts.into_iter().rev().find(|start| *start < self.selected);
-            self.selected = above.unwrap_or(0);
-        }
+        self.selected = jumped(shortcut, starts, self.selected, self.results.len());
+    }
+}
+
+pub(crate) fn jumped(shortcut: &Shortcut, starts: Vec<usize>, selected: usize, len: usize) -> usize {
+    if *shortcut == Shortcut::ctrl("ArrowDown") {
+        let next = starts.into_iter().find(|start| *start > selected);
+        next.unwrap_or(len.saturating_sub(1))
+    } else if *shortcut == Shortcut::ctrl("ArrowUp") {
+        let above = starts.into_iter().rev().find(|start| *start < selected);
+        above.unwrap_or(0)
+    } else {
+        selected
     }
 }

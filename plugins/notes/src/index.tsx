@@ -6,6 +6,7 @@ import {
   Form,
   type Icon,
   List,
+  type Node,
   type Symbol,
   definePlugin,
   hud,
@@ -72,11 +73,15 @@ function NoteActions({
   update,
   onChange,
   onGone,
+  open,
+  create,
 }: {
   note: Note;
   update: Update;
   onChange?: (note: Note) => void;
   onGone?: () => void;
+  open?: Node;
+  create?: Node;
 }) {
   const change = (how: (notes: Note[]) => Note[]) => {
     const now = update(how).find(({ id }) => id === note.id);
@@ -84,56 +89,67 @@ function NoteActions({
   };
   return (
     <>
-      <Action.Push
-        title="Edit Note"
-        icon={symbol("pencil")}
-        shortcut={ctrl("E")}
-        target={
-          <NoteForm
-            note={note}
-            onSave={(text) => {
-              pop();
-              change((all) => rewritten(all, note.id, text));
+      <ActionPanel.Section>
+        {open}
+        <Action.Push
+          title="Edit Note"
+          icon={symbol("pencil")}
+          shortcut={ctrl("E")}
+          target={
+            <NoteForm
+              note={note}
+              onSave={(text) => {
+                pop();
+                change((all) => rewritten(all, note.id, text));
+              }}
+            />
+          }
+        />
+        {create}
+      </ActionPanel.Section>
+      <ActionPanel.Section>
+        <Action.CopyToClipboard title="Copy Note" content={note.text} shortcut={ctrlShift("C")} />
+      </ActionPanel.Section>
+      <ActionPanel.Section>
+        {!note.archived && (
+          <Action
+            title={note.pinned ? "Unpin Note" : "Pin Note"}
+            icon={symbol(note.pinned ? "pinOff" : "pin")}
+            shortcut={ctrlShift("P")}
+            onAction={() => {
+              change((all) => changed(all, note.id, { pinned: !note.pinned }));
+              showToast({ style: "done", title: note.pinned ? "Note unpinned" : "Note pinned" });
             }}
           />
-        }
-      />
-      <Action.CopyToClipboard title="Copy Note" content={note.text} shortcut={ctrlShift("C")} />
-      {!note.archived && (
+        )}
         <Action
-          title={note.pinned ? "Unpin Note" : "Pin Note"}
-          icon={symbol(note.pinned ? "pinOff" : "pin")}
-          shortcut={ctrlShift("P")}
+          title={note.archived ? "Take Out of Archive" : "Archive Note"}
+          icon={symbol(note.archived ? "archiveRestore" : "archive")}
+          shortcut={ctrlShift("A")}
           onAction={() => {
-            change((all) => changed(all, note.id, { pinned: !note.pinned }));
-            showToast({ style: "done", title: note.pinned ? "Note unpinned" : "Note pinned" });
+            update((all) => changed(all, note.id, { archived: !note.archived, pinned: false }));
+            showToast({ style: "done", title: note.archived ? "Note taken out of the archive" : "Note archived" });
+            onGone?.();
           }}
         />
-      )}
-      <Action
-        title={note.archived ? "Take Out of Archive" : "Archive Note"}
-        icon={symbol(note.archived ? "archiveRestore" : "archive")}
-        shortcut={ctrlShift("A")}
-        onAction={() => {
-          update((all) => changed(all, note.id, { archived: !note.archived, pinned: false }));
-          showToast({ style: "done", title: note.archived ? "Note taken out of the archive" : "Note archived" });
-          onGone?.();
-        }}
-      />
-      <Action
-        title="Delete Note"
-        icon={symbol("trash")}
-        shortcut={ctrlShift("X")}
-        confirm={{
-          title: `Delete "${titleOf(note.text)}"?`,
-          message: "It can't be brought back.",
-          confirmTitle: "Delete",
-        }}
-        onAction={() => {
-          update((all) => without(all, note.id));
-          onGone?.();
-        }}
-      />
+      </ActionPanel.Section>
+      <ActionPanel.Section>
+        <Action
+          title="Delete Note"
+          style="destructive"
+          icon={symbol("trash")}
+          shortcut={ctrlShift("X")}
+          confirm={{
+            title: `Delete "${titleOf(note.text)}"?`,
+            message: "It can't be brought back.",
+            confirmTitle: "Delete",
+          }}
+          onAction={() => {
+            update((all) => without(all, note.id));
+            onGone?.();
+          }}
+        />
+      </ActionPanel.Section>
     </>
   );
 }
@@ -202,9 +218,14 @@ function Notes() {
       accessories={accessories(note)}
       actions={
         <ActionPanel>
-          <Action.Push title="Open Note" icon={symbol("note")} target={<Reading opened={note} update={update} />} />
-          <NoteActions note={note} update={update} />
-          {newNote}
+          <NoteActions
+            note={note}
+            update={update}
+            open={
+              <Action.Push title="Open Note" icon={symbol("note")} target={<Reading opened={note} update={update} />} />
+            }
+            create={newNote}
+          />
         </ActionPanel>
       }
     />
