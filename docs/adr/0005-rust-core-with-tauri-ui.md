@@ -6,7 +6,7 @@ The Rust core still owns all behavior, the Plugin Host and the Windows Adapters.
 
 ## Considered Options
 
-- **Slint (the previous decision)**: a spike on 2 Dec 2026 (branch `prototype/slint-spike`) measured it.
+- **Slint (the previous decision)**: a spike on 2 Dec 2026 measured it.
   - **Show latency:** good, a median of 13–35 ms from hotkey to screen.
   - **Idle memory:** 83–143 MB private with GPU rendering. Only the software renderer was truly light (6.4 MB private), and its text was noticeably thin.
   - Dropped because the GPU path's memory advantage over a webview turned out small, while web tech gives far more design freedom in the developer's own language.
@@ -15,7 +15,7 @@ The Rust core still owns all behavior, the Plugin Host and the Windows Adapters.
 
 ## Consequences
 
-- **The launcher window is never hidden; it is parked off-screen.** A spike (branch `prototype/tauri-spike`, ticket 01) found two things:
+- **The launcher window is never hidden; it is parked off-screen.** A spike found two things:
   - A real `hide()` makes WebView2 stop rendering, so every show has to wake it: p95 up to 72 ms, and 187 ms for the first show.
   - Parking the window off-screen gives about 10 ms from hotkey to screen (p95 under 15 ms) at the same RAM (about 180 MB private across the WebView2 process tree).
 
