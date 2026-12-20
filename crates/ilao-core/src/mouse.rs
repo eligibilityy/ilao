@@ -37,6 +37,7 @@ impl Launcher {
                 | Target::Sidebar(_)
                 | Target::Control(_)
                 | Target::Back => self.close_panel_from_behind(),
+                Target::TakeHotkey => vec![],
             };
         }
         if self.dropdown_open() {

@@ -141,7 +141,7 @@ const NAMED_KEYS: &[&str] = &[
 ];
 
 pub fn normalize_hotkey(text: &str) -> Result<String, String> {
-    let wrong = || format!("\"{text}\" isn't a hotkey: use modifiers and a key, such as Alt+Space or Ctrl+Shift+K");
+    let wrong = || format!("\"{text}\" isn't a Hotkey. Use modifiers and a key, such as Alt+Space or Ctrl+Shift+K");
     let mut modifiers = [false; 4];
     let mut key = None;
     for part in text.split('+').map(str::trim) {
@@ -175,6 +175,71 @@ pub fn normalize_hotkey(text: &str) -> Result<String, String> {
 }
 
 const WINDOWS_OWN: &[&str] = &["Win+L", "Ctrl+Alt+Delete"];
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Recorded {
+    Free(String),
+    Risky { hotkey: String, warning: String },
+    Refused(String),
+}
+
+const WINDOWS_KEEPS: &[&str] = &["Alt+Tab", "Alt+Shift+Tab", "Ctrl+Escape", "Ctrl+Shift+Escape", "Alt+Escape"];
+
+const EVERY_APPS: &[(&str, &str)] = &[
+    ("C", "Copy"),
+    ("V", "Paste"),
+    ("X", "Cut"),
+    ("Z", "Undo"),
+    ("Y", "Redo"),
+    ("A", "Select All"),
+    ("S", "Save"),
+    ("F", "Find"),
+    ("P", "Print"),
+    ("N", "New"),
+    ("O", "Open"),
+    ("W", "Close"),
+    ("T", "New Tab"),
+    ("R", "Reload"),
+];
+
+pub fn recorded_hotkey(text: &str) -> Recorded {
+    let hotkey = match normalize_hotkey(text) {
+        Ok(hotkey) => hotkey,
+        Err(why) => return Recorded::Refused(why),
+    };
+    let parts: Vec<&str> = hotkey.split('+').collect();
+    let (key, modifiers) = parts.split_last().expect("a key");
+    let held = |m: &str| modifiers.contains(&m);
+    let letter = key.len() == 1 && key.chars().all(|c| c.is_ascii_alphabetic());
+    let character = key.chars().count() == 1;
+    let windows_keeps = WINDOWS_KEEPS.contains(&hotkey.as_str()) || (held("Win") && !held("Ctrl") && !held("Alt"));
+    let refusal = match modifiers {
+        _ if windows_keeps => Some(format!("Windows keeps {hotkey} for itself")),
+        ["Alt"] if *key == "F4" => Some("Alt+F4 closes the window you're in".into()),
+        ["Ctrl"] => {
+            EVERY_APPS.iter().find(|(k, _)| k == key).map(|(_, what)| format!("{hotkey} is {what} in nearly every app"))
+        }
+        _ => None,
+    };
+    if let Some(refusal) = refusal {
+        return Recorded::Refused(refusal);
+    }
+    let warning = match modifiers {
+        ["Ctrl", "Alt"] if character => {
+            Some("Ctrl+Alt is AltGr on some keyboards, where it types characters like é".into())
+        }
+        ["Ctrl", "Shift"] if letter => Some(format!("Some apps use {hotkey}, and ilao will take it from them")),
+        ["Alt"] if letter => Some(format!("{hotkey} opens menus in many apps, and ilao will take it from them")),
+        ["Ctrl"] if letter => Some(format!("Many apps use {hotkey}, and ilao will take it from them")),
+        ["Ctrl"] if *key == "Space" => Some("Ctrl+Space switches the input language on some PCs".into()),
+        _ if held("Win") => Some(format!("Windows may give {hotkey} a use of its own in an update")),
+        _ => None,
+    };
+    match warning {
+        Some(warning) => Recorded::Risky { hotkey, warning },
+        None => Recorded::Free(hotkey),
+    }
+}
 
 fn key_name(part: &str) -> Option<String> {
     let upper = part.to_ascii_uppercase();
@@ -442,6 +507,10 @@ impl Launcher {
         self.hotkey.registered.as_deref()
     }
 
+    pub(crate) fn asks_for_hotkey(&self, hotkey: &str) -> bool {
+        self.hotkey.asked.as_ref().is_some_and(|a| a.hotkey == hotkey)
+    }
+
     pub(crate) fn hotkey_registered(&mut self, hotkey: String) -> Vec<Effect> {
         self.hotkey.registered = Some(hotkey.clone());
         self.hotkey.refused = None;
@@ -449,16 +518,20 @@ impl Launcher {
         if let Some(asked) = self.hotkey.asked.take_if(|a| a.hotkey == hotkey)
             && asked.in_settings_view
         {
-            self.settings.hotkey = Some(hotkey);
+            self.settings.hotkey = Some(hotkey.clone());
             effects.extend(self.save_settings());
         }
         self.settings_changed();
+        effects.extend(self.recorder_heard(&hotkey, true).unwrap_or_default());
         effects
     }
 
     pub(crate) fn hotkey_unavailable(&mut self, hotkey: String) -> Vec<Effect> {
         let asked = self.hotkey.asked.take_if(|a| a.hotkey == hotkey);
         self.hotkey.refused = Some(hotkey.clone());
+        if let Some(effects) = self.recorder_heard(&hotkey, false) {
+            return effects;
+        }
         match (asked, &self.hotkey.registered) {
             (Some(Asked { in_settings_view: true, .. }), current) => {
                 let message = match current {
@@ -610,5 +683,29 @@ mod tests {
         for wrong in ["", "Space", "Ctrl", "Ctrl+Spice", "Ctrl+K+J", "K+Ctrl", "Ctrl++", "Shift+K", "F5", "Win+L"] {
             assert!(normalize_hotkey(wrong).is_err(), "{wrong:?}");
         }
+    }
+
+    #[test]
+    fn a_recorded_chord_is_free_risky_or_refused() {
+        assert_eq!(recorded_hotkey("ctrl+alt+space"), Recorded::Free("Ctrl+Alt+Space".into()));
+        assert_eq!(recorded_hotkey("Ctrl+Shift+F5"), Recorded::Free("Ctrl+Shift+F5".into()));
+        assert_eq!(recorded_hotkey("Shift+Alt+Ctrl+K"), Recorded::Free("Ctrl+Alt+Shift+K".into()));
+        for risky in ["Ctrl+Alt+K", "Ctrl+Shift+K", "Alt+K", "Ctrl+K", "Ctrl+Space", "Ctrl+Win+K"] {
+            assert!(matches!(recorded_hotkey(risky), Recorded::Risky { .. }), "{risky:?}");
+        }
+        let refused = [
+            ("Alt+Tab", "Windows keeps Alt+Tab for itself"),
+            ("Ctrl+Shift+Esc", "Windows keeps Ctrl+Shift+Escape for itself"),
+            ("Win+E", "Windows keeps Win+E for itself"),
+            ("Win+Shift+S", "Windows keeps Shift+Win+S for itself"),
+            ("Alt+F4", "Alt+F4 closes the window you're in"),
+            ("Ctrl+C", "Ctrl+C is Copy in nearly every app"),
+            ("Ctrl+V", "Ctrl+V is Paste in nearly every app"),
+        ];
+        for (chord, why) in refused {
+            assert_eq!(recorded_hotkey(chord), Recorded::Refused(why.into()), "{chord:?}");
+        }
+        assert!(matches!(recorded_hotkey("Shift+K"), Recorded::Refused(_)));
+        assert_eq!(normalize_hotkey("Ctrl+C"), Ok("Ctrl+C".into()), "a settings file keeps loading it");
     }
 }

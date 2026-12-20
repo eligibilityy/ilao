@@ -74,7 +74,7 @@ impl Launcher {
     pub(crate) fn with_launchers_actions(&self, result: RootResult) -> RootResult {
         let mut result = self.with_favorite_actions(result);
         if matches!(result.source, Source::Command { .. }) {
-            let set = ActionSpec::new(SET_HOTKEY, "Set Hotkey").with_icon(Symbol::Keyboard);
+            let set = ActionSpec::new(SET_HOTKEY, "Record Hotkey").with_icon(Symbol::Keyboard);
             result.actions.push(launchers(set));
             if self.hotkey_of(&result.row.id).is_some() {
                 let remove = ActionSpec::new(REMOVE_HOTKEY, "Remove Hotkey").with_icon(Symbol::CircleX);

@@ -1,18 +1,17 @@
 use std::{sync::Arc, time::Duration};
 
 use crate::{
-    ActionPanel, ActionRow, Effect, HotkeyRecording, Input, Key, Launcher, PRIMARY, RootResult, SECONDARY, Section,
-    Shortcut, Source, Target, Timer, Toast,
+    ActionPanel, ActionRow, Effect, Input, Key, Launcher, PRIMARY, RootResult, SECONDARY, Section, Shortcut, Source,
+    Target, Timer, Toast,
     dropdown::dropdown_shortcut,
     favorites::is_launchers_own,
     navigation::{is_vertical_arrow_chord, jumped, kept_by_launcher, root_search_shortcut},
     protocol::{
-        ActionRun, ActionStyle, Answer, ClipboardContent, CommandRun, Confirmation, FieldValue, PluginFailure, Ranking,
-        Request, RunId, WindowChange,
+        ActionRun, ActionStyle, Answer, ClipboardContent, CommandRun, Confirmation, PluginFailure, Ranking, Request,
+        RunId, WindowChange,
     },
     ranking,
-    settings::SettingChange,
-    settings_views::checked_hotkey,
+    recorder::{Owner, Recorder},
     updates,
 };
 
@@ -39,13 +38,7 @@ pub(crate) struct OpenActionPanel {
     result: RootResult,
     filter: String,
     selected: usize,
-    recording: Option<Recording>,
-}
-
-#[derive(Default)]
-struct Recording {
-    waits_for: Option<String>,
-    error: Option<String>,
+    pub(crate) recorder: Option<Recorder>,
 }
 
 pub(crate) fn action_panel_shortcut() -> Shortcut {
@@ -57,6 +50,10 @@ pub(crate) fn settings_shortcut() -> Shortcut {
 }
 
 impl OpenActionPanel {
+    pub(crate) fn title(&self) -> &str {
+        &self.result.row.title
+    }
+
     fn shown(&self) -> Vec<usize> {
         ranking::matching(&self.filter, self.result.actions.iter().map(|a| (a.title.as_str(), &[][..])))
     }
@@ -147,8 +144,7 @@ impl Launcher {
 
     pub(crate) fn action_panel_key(&mut self, key: Key) -> Vec<Effect> {
         let Some(panel) = self.action_panel.as_mut() else { return vec![] };
-        if panel.recording.is_some() {
-            panel.recording.take_if(|_| key == Key::Escape);
+        if panel.recorder.is_some() {
             return vec![];
         }
         let shown = panel.shown();
@@ -206,7 +202,7 @@ impl Launcher {
         }
         self.close_dropdown();
         if let Some(result) = self.acted_on().filter(|r| !r.actions.is_empty()) {
-            self.action_panel = Some(OpenActionPanel { result, filter: String::new(), selected: 0, recording: None });
+            self.action_panel = Some(OpenActionPanel { result, filter: String::new(), selected: 0, recorder: None });
         }
         vec![]
     }
@@ -241,65 +237,15 @@ impl Launcher {
             })
             .collect();
         let selected = (!actions.is_empty()).then_some(panel.selected);
-        let recording = panel.recording.as_ref().map(|recording| HotkeyRecording {
-            hotkey: self.hotkey_of(&panel.result.row.id).map(String::from),
-            error: recording.error.clone(),
-        });
+        let recording =
+            panel.recorder.as_ref().map(|r| r.screen(self.hotkey_of(&panel.result.row.id).map(String::from)));
         Some(ActionPanel { filter: panel.filter.clone(), actions, sections: panel.sections(), selected, recording })
     }
 
     pub(crate) fn start_recording(&mut self, result: RootResult, action: &str) {
         let selected = result.actions.iter().position(|a| a.id == action).unwrap_or(0);
-        let recording = Some(Recording::default());
-        self.action_panel = Some(OpenActionPanel { result, filter: String::new(), selected, recording });
-    }
-
-    pub(crate) fn panel_records(&self) -> bool {
-        self.action_panel.as_ref().is_some_and(|p| p.recording.is_some())
-    }
-
-    pub(crate) fn record_in_panel(&mut self, value: FieldValue) -> Vec<Effect> {
-        let FieldValue::Text(entered) = value else { return vec![] };
-        let Some(panel) = self.action_panel.as_mut() else { return vec![] };
-        let command = panel.result.row.id.clone();
-        let Some(recording) = panel.recording.as_mut().filter(|r| r.waits_for.is_none()) else { return vec![] };
-        if entered.is_empty() {
-            if self.hotkey_of(&command).is_none() {
-                return vec![];
-            }
-            let Some(panel) = self.action_panel.take() else { return vec![] };
-            return self.remove_command_hotkey(&panel.result);
-        }
-        let checked = checked_hotkey(&self.settings_snapshot.lock().unwrap(), Some(&command), &entered);
-        match checked {
-            Ok(hotkey) => {
-                *recording = Recording { waits_for: Some(hotkey.clone()), error: None };
-                let effects = self.change_setting(SettingChange::CommandHotkey { command, hotkey: Some(hotkey) });
-                if effects.is_empty() {
-                    self.action_panel = None;
-                }
-                effects
-            }
-            Err(problem) => {
-                recording.error = Some(problem);
-                vec![]
-            }
-        }
-    }
-
-    pub(crate) fn recorded_hotkey_set(&mut self, hotkey: &str) {
-        let waited =
-            |p: &mut OpenActionPanel| p.recording.as_ref().is_some_and(|r| r.waits_for.as_deref() == Some(hotkey));
-        if let Some(panel) = self.action_panel.take_if(waited) {
-            self.toast = Some(Toast::done("Hotkey set", &panel.result.row.title));
-        }
-    }
-
-    pub(crate) fn recorded_hotkey_refused(&mut self, hotkey: &str) -> bool {
-        let recording = self.action_panel.as_mut().and_then(|p| p.recording.as_mut());
-        let Some(recording) = recording.filter(|r| r.waits_for.as_deref() == Some(hotkey)) else { return false };
-        *recording = Recording { waits_for: None, error: Some(format!("Another app uses {hotkey}")) };
-        true
+        let recorder = Some(self.new_recorder(Owner::Command(result.row.id.clone())));
+        self.action_panel = Some(OpenActionPanel { result, filter: String::new(), selected, recorder });
     }
 
     pub(crate) fn answer_confirmation(&mut self, input: &Input) -> Option<Vec<Effect>> {

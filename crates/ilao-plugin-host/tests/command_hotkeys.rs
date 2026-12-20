@@ -1,8 +1,10 @@
+use std::time::Duration;
+
 mod common;
 
 use common::{launcher_with_builtins, run, wait_until};
 use ilao_core::{
-    Accessory, AppFolder, ControlKind, Effect, HotkeyRecording, Key, Shortcut, View,
+    Accessory, AppFolder, ControlKind, Effect, HotkeyRecording, Key, RecordingVerdict, Shortcut, View,
     protocol::{FieldKind, FieldValue},
     testing::Harness,
 };
@@ -75,11 +77,19 @@ fn record(launcher: &mut Harness, field: &str, chord: &str) {
     launcher.fill(field, FieldValue::text(chord));
 }
 
+fn said(verdict: Option<RecordingVerdict>) -> Option<String> {
+    match verdict? {
+        RecordingVerdict::Refused { problem } => Some(problem),
+        RecordingVerdict::Clash { command, .. } => Some(format!("Already the Hotkey for {command}")),
+        RecordingVerdict::Saved { warning, .. } => warning,
+    }
+}
+
 fn field_error(launcher: &Harness) -> Option<String> {
     let settings = launcher.screen().list().settings.clone().expect("Settings");
-    match settings.editing {
-        true => launcher.screen().list().form.clone().expect("an editor").fields[0].error.clone(),
-        false => {
+    match settings.recording {
+        Some(recording) => said(recording.verdict),
+        None => {
             let row = launcher.screen().list().selected.expect("a focused row");
             settings.controls[row][settings.control].error.clone()
         }
@@ -111,9 +121,8 @@ fn a_hotkey_another_app_holds_is_refused_with_a_message() {
 
     launcher.command_hotkey_unavailable("Ctrl+Alt+V");
 
-    let toast = launcher.screen().toast.expect("a message");
-    assert_eq!(toast.title, "Ctrl+Alt+V is taken");
-    assert_eq!(toast.message, "Another app uses it.");
+    assert_eq!(field_error(&launcher).as_deref(), Some("Another app uses Ctrl+Alt+V"), "told while recording");
+    assert_eq!(launcher.screen().toast, None);
     assert_eq!(saved_hotkey(&launcher, CLIPBOARD), None);
 }
 
@@ -340,6 +349,7 @@ fn ilaos_own_hotkey_pressed_while_recording_is_recorded_instead_of_hiding_ilao()
     assert!(launcher.screen().visible);
     assert_eq!(field_error(&launcher).as_deref(), Some("Already ilao's Hotkey"));
 
+    launcher.press(Key::Escape);
     launcher.hotkey();
     assert!(!launcher.screen().visible, "it works again once the recording is over");
 }
@@ -357,6 +367,7 @@ fn a_commands_hotkey_pressed_while_recording_is_recorded_instead_of_running_it()
     assert_eq!(view_title(&launcher), "Settings");
     assert_eq!(field_error(&launcher).as_deref(), Some("Already the Hotkey for Clipboard History"));
 
+    launcher.press(Key::Escape);
     launcher.press_command_hotkey("Ctrl+Alt+V");
     assert_eq!(view_title(&launcher), "Clipboard History", "it works again once the recording is over");
 }
@@ -425,7 +436,7 @@ fn recording_for_clipboard(hotkeys: &[(&str, &str)]) -> Harness {
         launcher.command_hotkey_registered(hotkey);
     }
     panel_on(&mut launcher, "Clipboard History");
-    choose(&mut launcher, "Set Hotkey");
+    choose(&mut launcher, "Record Hotkey");
     launcher
 }
 
@@ -439,30 +450,30 @@ fn only_commands_offer_set_hotkey_and_only_ones_with_a_hotkey_offer_to_remove_it
     let mut launcher = launcher_with_hotkeys(&[(CLIPBOARD, "Ctrl+Alt+V")]);
 
     let offered = panel_on(&mut launcher, "Clipboard History");
-    assert!(offered.contains(&"Set Hotkey".into()) && offered.contains(&"Remove Hotkey".into()));
+    assert!(offered.contains(&"Record Hotkey".into()) && offered.contains(&"Remove Hotkey".into()));
 
     let offered = panel_on(&mut launcher, "Quit ilao");
-    assert!(offered.contains(&"Set Hotkey".into()) && !offered.contains(&"Remove Hotkey".into()));
+    assert!(offered.contains(&"Record Hotkey".into()) && !offered.contains(&"Remove Hotkey".into()));
 
     let offered = panel_on(&mut launcher, "Discord");
-    assert!(!offered.contains(&"Set Hotkey".into()), "an App");
+    assert!(!offered.contains(&"Record Hotkey".into()), "an App");
 }
 
 #[test]
 fn a_hotkey_recorded_in_the_action_panel_is_saved_once_windows_gives_it() {
     let mut launcher = recording_for_clipboard(&[]);
-    assert_eq!(recording(&launcher), Some(HotkeyRecording { hotkey: None, error: None }));
+    assert_eq!(recording(&launcher), Some(HotkeyRecording { hotkey: None, verdict: None }));
 
-    launcher.fill("hotkey", FieldValue::text("Ctrl+Alt+V"));
-    assert_eq!(asked_for(&launcher), ["Ctrl+Alt+V"]);
+    launcher.fill("hotkey", FieldValue::text("Ctrl+Alt+F5"));
+    assert_eq!(asked_for(&launcher), ["Ctrl+Alt+F5"]);
     assert_eq!(saved_hotkey(&launcher, CLIPBOARD), None, "not until Windows gives it");
 
-    launcher.command_hotkey_registered("Ctrl+Alt+V");
+    launcher.command_hotkey_registered("Ctrl+Alt+F5");
 
-    assert_eq!(saved_hotkey(&launcher, CLIPBOARD).as_deref(), Some("Ctrl+Alt+V"));
+    assert_eq!(saved_hotkey(&launcher, CLIPBOARD).as_deref(), Some("Ctrl+Alt+F5"));
     assert_eq!(launcher.screen().action_panel, None);
     assert_eq!(launcher.screen().toast.expect("a Toast").title, "Hotkey set");
-    let keys = ["Ctrl", "Alt", "V"].map(String::from).to_vec();
+    let keys = ["Ctrl", "Alt", "F5"].map(String::from).to_vec();
     assert_eq!(keys_on_first_row(&mut launcher), [Accessory::Keys { keys }]);
 }
 
@@ -471,14 +482,14 @@ fn a_hotkey_already_used_is_refused_in_the_action_panel() {
     let mut launcher = recording_for_clipboard(&[("ilao/quit", "Ctrl+Alt+Q")]);
 
     launcher.fill("hotkey", FieldValue::text("Ctrl+Alt+Q"));
-    let error = recording(&launcher).expect("still recording").error;
+    let error = said(recording(&launcher).expect("still recording").verdict);
     assert_eq!(error.as_deref(), Some("Already the Hotkey for Quit ilao"));
 
     launcher.press_command_hotkey("Ctrl+Alt+Q");
     assert!(!launcher.effects().contains(&Effect::Quit), "a Hotkey pressed while recording is recorded");
 
     launcher.hotkey();
-    let error = recording(&launcher).expect("still recording").error;
+    let error = said(recording(&launcher).expect("still recording").verdict);
     assert_eq!(error.as_deref(), Some("Already ilao's Hotkey"));
     assert_eq!(saved_hotkey(&launcher, CLIPBOARD), None);
 }
@@ -489,7 +500,7 @@ fn a_hotkey_another_app_holds_is_refused_in_the_action_panel() {
 
     launcher.fill("hotkey", FieldValue::text("Ctrl+Alt+V"));
     launcher.command_hotkey_unavailable("Ctrl+Alt+V");
-    let error = recording(&launcher).expect("still recording").error;
+    let error = said(recording(&launcher).expect("still recording").verdict);
     assert_eq!(error.as_deref(), Some("Another app uses Ctrl+Alt+V"));
     assert_eq!(launcher.screen().toast, None);
 
@@ -507,7 +518,7 @@ fn esc_goes_from_the_recorder_to_the_actions_then_closes_the_panel() {
     launcher.press(Key::Escape);
     assert_eq!(recording(&launcher), None);
     let panel = launcher.screen().action_panel.expect("the Actions");
-    assert_eq!(panel.actions[panel.selected.unwrap()].title, "Set Hotkey");
+    assert_eq!(panel.actions[panel.selected.unwrap()].title, "Record Hotkey");
 
     launcher.press(Key::Escape);
     assert_eq!(launcher.screen().action_panel, None);
@@ -538,4 +549,71 @@ fn backspace_in_the_action_panels_recorder_removes_the_hotkey() {
     assert_eq!(let_go_of(&launcher), ["Ctrl+Alt+V"]);
     assert_eq!(saved_hotkey(&launcher, CLIPBOARD), None);
     assert_eq!(launcher.screen().action_panel, None);
+}
+
+#[test]
+fn a_hotkey_another_command_has_can_be_taken_for_this_one() {
+    let pause = "clipboard-history/pause-clipboard-history";
+    let mut launcher = launcher_with_hotkeys(&[(pause, "Ctrl+Alt+P")]);
+    launcher.command_hotkey_registered("Ctrl+Alt+P");
+    hotkey_form_for_clipboard(&mut launcher);
+
+    record(&mut launcher, CLIPBOARD_HOTKEY, "Ctrl+Alt+P");
+    let clash = launcher.screen().list().settings.clone().and_then(|s| s.recording).and_then(|r| r.verdict);
+    let expected = RecordingVerdict::Clash {
+        hotkey: "Ctrl+Alt+P".into(),
+        command: "Pause Clipboard History".into(),
+        plugin: "Clipboard History".into(),
+    };
+    assert_eq!(clash, Some(expected));
+    assert_eq!(saved_hotkey(&launcher, CLIPBOARD), None, "not before it's taken");
+
+    launcher.press(Key::Enter);
+
+    assert_eq!(saved_hotkey(&launcher, CLIPBOARD).as_deref(), Some("Ctrl+Alt+P"));
+    assert_eq!(saved_hotkey(&launcher, pause), None);
+    let shown = launcher.screen().list().settings.clone().and_then(|s| s.recording).and_then(|r| r.verdict);
+    assert!(
+        matches!(shown, Some(RecordingVerdict::Saved { taken_from: Some(t), .. }) if t == "Pause Clipboard History")
+    );
+}
+
+#[test]
+fn ilaos_own_hotkey_cant_be_taken() {
+    let mut launcher = recording_for_clipboard(&[]);
+
+    launcher.hotkey();
+    launcher.press(Key::Enter);
+
+    let error = said(recording(&launcher).expect("still recording").verdict);
+    assert_eq!(error.as_deref(), Some("Already ilao's Hotkey"));
+    assert_eq!(saved_hotkey(&launcher, CLIPBOARD), None);
+}
+
+#[test]
+fn a_risky_hotkey_is_saved_and_its_warning_shown_for_a_moment() {
+    let mut launcher = recording_for_clipboard(&[]);
+
+    launcher.fill("hotkey", FieldValue::text("Ctrl+Shift+K"));
+    launcher.command_hotkey_registered("Ctrl+Shift+K");
+
+    assert_eq!(saved_hotkey(&launcher, CLIPBOARD).as_deref(), Some("Ctrl+Shift+K"));
+    let warning = said(recording(&launcher).expect("still showing").verdict).unwrap_or_default();
+    assert!(warning.contains("Some apps use Ctrl+Shift+K"), "{warning}");
+
+    launcher.advance(Duration::from_secs(3));
+
+    assert_eq!(launcher.screen().action_panel, None);
+    assert_eq!(launcher.screen().toast.expect("a Toast").title, "Hotkey set");
+}
+
+#[test]
+fn a_chord_windows_or_every_app_needs_is_refused_while_recording() {
+    let mut launcher = recording_for_clipboard(&[]);
+    for (chord, problem) in [("Ctrl+C", "Ctrl+C is Copy in nearly every app"), ("Alt+Tab", "Windows keeps Alt+Tab")] {
+        launcher.fill("hotkey", FieldValue::text(chord));
+        let said = said(recording(&launcher).expect("still recording").verdict).unwrap_or_default();
+        assert!(said.contains(problem), "{chord}: {said}");
+    }
+    assert!(asked_for(&launcher).is_empty());
 }

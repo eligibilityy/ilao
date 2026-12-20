@@ -13,6 +13,7 @@ mod navigation;
 mod passwords;
 pub mod protocol;
 mod ranking;
+mod recorder;
 mod reload;
 mod required_settings;
 mod search;
@@ -250,6 +251,7 @@ pub enum Target {
     Back,
     Sidebar(usize),
     Control([usize; 2]),
+    TakeHotkey,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -259,6 +261,7 @@ pub enum Timer {
     Busy(RunId),
     Loading(u32),
     Idle(Timestamp),
+    Recorded(u32),
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -524,8 +527,31 @@ pub struct ActionPanel {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct HotkeyRecording {
+    /// The Hotkey it has now.
     pub hotkey: Option<String>,
-    pub error: Option<String>,
+    /// What became of the last chord pressed. None while waiting for one, or for Windows' answer.
+    pub verdict: Option<RecordingVerdict>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum RecordingVerdict {
+    /// Saved, and shown for a moment because of a warning or a Hotkey taken from another Command.
+    Saved {
+        hotkey: String,
+        warning: Option<String>,
+        taken_from: Option<String>,
+    },
+    /// Another Command has it. `Target::TakeHotkey` or Enter moves it here.
+    Clash {
+        hotkey: String,
+        command: String,
+        plugin: String,
+    },
+    Refused {
+        problem: String,
+    },
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -966,6 +992,7 @@ pub struct Launcher {
     busy: bool,
     loading_bar: Option<views::LoadingBar>,
     next_loading: u32,
+    next_recorder: u32,
     frecency: Frecency,
     now: Timestamp,
     action_panel: Option<actions::OpenActionPanel>,
@@ -1030,6 +1057,7 @@ impl Launcher {
             busy: false,
             loading_bar: None,
             next_loading: 0,
+            next_recorder: 0,
             frecency,
             now: Timestamp(0),
             action_panel: None,
@@ -1111,6 +1139,9 @@ impl Launcher {
             self.forget_held_enter();
             click_spent = std::mem::take(&mut self.click_spent);
         }
+        if let Some(effects) = self.recorder_input(&input) {
+            return effects;
+        }
         if let Some(effects) = self.setup_input(&input) {
             return effects;
         }
@@ -1167,7 +1198,6 @@ impl Launcher {
                 self.filter_options(text);
                 vec![]
             }
-            Input::FieldChanged { value, .. } if self.panel_records() => self.record_in_panel(value),
             Input::FieldChanged { field, value: FieldValue::Text(value) } if !self.in_command_view() => {
                 self.change_argument(&field, value);
                 vec![]
@@ -1284,7 +1314,7 @@ impl Launcher {
                 effects.push(Effect::Suspend);
                 effects
             }
-            Input::TimerFired(Timer::Idle(_)) => vec![],
+            Input::TimerFired(Timer::Idle(_) | Timer::Recorded(_)) => vec![],
             Input::TimerFired(Timer::Alarm(key)) => self.alarm_went_off(key),
             Input::TimerFired(Timer::RootSearchDeadline(query)) => {
                 self.deadline_passed(query);

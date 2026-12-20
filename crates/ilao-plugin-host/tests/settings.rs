@@ -2,8 +2,8 @@ mod common;
 
 use common::{FakeCatalog, START_MENU, launcher, launcher_with_builtins, plugin_inbox, run, wait_until};
 use ilao_core::{
-    AppFolder, Appearance, Control, ControlKind, Effect, Key, Reload, SettingsScreen, Shortcut, StartAtLogin, Target,
-    View,
+    AppFolder, Appearance, Control, ControlKind, Effect, Key, RecordingVerdict, Reload, SettingsScreen, Shortcut,
+    StartAtLogin, Target, View,
     protocol::{FieldKind, FieldValue, Manifest, Plugin, SettingValue},
     testing::Harness,
     theme,
@@ -31,6 +31,13 @@ fn view_title(launcher: &Harness) -> String {
 
 fn settings(launcher: &Harness) -> SettingsScreen {
     launcher.screen().list().settings.clone().expect("Settings' sidebar and page")
+}
+
+fn refusal(launcher: &Harness) -> Option<String> {
+    match settings(launcher).recording?.verdict? {
+        RecordingVerdict::Refused { problem } => Some(problem),
+        _ => None,
+    }
 }
 
 fn sidebar(launcher: &Harness) -> Vec<(Option<String>, String)> {
@@ -389,15 +396,16 @@ fn a_recorded_hotkey_is_registered_at_once_and_saved_once_windows_gives_it() {
     hotkey_editor(&mut launcher);
     assert_eq!(registered(&launcher), ["Alt+Space"], "at startup");
 
-    launcher.fill("hotkey", FieldValue::text("shift+ctrl+k"));
-    assert_eq!(registered(&launcher), ["Alt+Space", "Ctrl+Shift+K"], "no Enter needed");
-    assert!(!settings(&launcher).editing);
+    launcher.fill("hotkey", FieldValue::text("shift+ctrl+alt+k"));
+    assert_eq!(registered(&launcher), ["Alt+Space", "Ctrl+Alt+Shift+K"], "no Enter needed");
+    assert!(settings(&launcher).editing, "still recording until Windows answers");
     assert_eq!(launcher.saved_settings(), None, "not until Windows gives it");
 
-    launcher.hotkey_registered("Ctrl+Shift+K");
+    launcher.hotkey_registered("Ctrl+Alt+Shift+K");
 
-    assert_eq!(launcher.saved_settings().unwrap().hotkey.as_deref(), Some("Ctrl+Shift+K"));
-    assert_eq!(kinds(&launcher, "Hotkey"), [hotkey("Ctrl+Shift+K")]);
+    assert!(!settings(&launcher).editing);
+    assert_eq!(launcher.saved_settings().unwrap().hotkey.as_deref(), Some("Ctrl+Alt+Shift+K"));
+    assert_eq!(kinds(&launcher, "Hotkey"), [hotkey("Ctrl+Alt+Shift+K")]);
 }
 
 #[test]
@@ -416,9 +424,8 @@ fn a_hotkey_another_app_uses_is_rejected_with_a_message() {
 
     launcher.hotkey_unavailable("Ctrl+Space");
 
-    let toast = launcher.screen().toast.expect("a message");
-    assert_eq!(toast.title, "Ctrl+Space is taken");
-    assert_eq!(toast.message, "Another app uses it, so ilao keeps Alt+Space.");
+    assert_eq!(refusal(&launcher).as_deref(), Some("Another app uses Ctrl+Space"));
+    assert_eq!(launcher.screen().toast, None);
     assert_eq!(launcher.saved_settings(), None);
     assert_eq!(kinds(&launcher, "Hotkey"), [hotkey("Alt+Space")]);
 }
@@ -431,14 +438,14 @@ fn a_hotkey_needs_ctrl_alt_or_win_so_typing_still_works() {
         ("Enter", "needs Ctrl, Alt or Win"),
         ("Win+L", "Windows keeps Win+L for itself"),
         ("Ctrl+Alt+Delete", "Windows keeps Ctrl+Alt+Delete for itself"),
-        ("Ctrl+Spice", "isn't a hotkey"),
+        ("Ctrl+Spice", "isn't a Hotkey"),
     ] {
         let mut launcher = launcher();
         hotkey_editor(&mut launcher);
 
         launcher.fill("hotkey", FieldValue::text(chord));
 
-        let shown = editing_field(&launcher).error.unwrap_or_default();
+        let shown = refusal(&launcher).unwrap_or_default();
         assert!(shown.contains(error), "{chord}: {shown}");
         assert_eq!(registered(&launcher), ["Alt+Space"], "{chord}");
     }
@@ -466,7 +473,7 @@ fn a_hotkey_refused_in_settings_says_so_even_when_none_could_be_registered_at_st
 
     launcher.hotkey_unavailable("Ctrl+Space");
 
-    assert_eq!(launcher.screen().toast.expect("a message").title, "Ctrl+Space is taken");
+    assert_eq!(refusal(&launcher).as_deref(), Some("Another app uses Ctrl+Space"));
 }
 
 fn with_midnight() -> Harness {
@@ -1134,7 +1141,7 @@ fn a_password_can_be_replaced_and_leaving_it_empty_keeps_it() {
     assert_eq!(launcher.screen().list().primary_action.as_deref(), Some("Replace Token"));
 
     launcher.press(Key::Enter);
-    assert_eq!(editing_field(&launcher).placeholder.as_deref(), Some("Type a new one"));
+    assert_eq!(editing_field(&launcher).placeholder, None);
     launcher.press(Key::Enter);
     assert_eq!(kinds(&launcher, "Token"), [password(true)]);
     assert_eq!(saved_passwords(&launcher), []);

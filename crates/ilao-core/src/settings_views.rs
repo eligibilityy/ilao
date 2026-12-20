@@ -10,7 +10,8 @@ use crate::{
         Permission, Plugin, Request, ResultSpec, SettingKind, SettingSpec, SettingValue, SettingValues, ViewAnswer,
         ViewQuery, ViewSpec,
     },
-    settings::{self, SettingChange, Settings, command_key},
+    recorder::Owner,
+    settings::{self, Recorded, SettingChange, Settings, command_key},
     settings_pages::{
         CHOOSE, COMMANDS, Category, Control, ControlKind, OPEN, SAVE, SETTINGS, SettingsPages, SettingsRow, TOGGLE,
     },
@@ -600,7 +601,7 @@ pub(crate) fn entered_value(spec: &SettingSpec, entered: Option<&FieldValue>) ->
         },
         (_, Some(FieldValue::Checked(checked))) => SettingValue::Checked(*checked),
         (_, Some(FieldValue::Text(text))) => SettingValue::Text(text.clone()),
-        (_, Some(FieldValue::Files(_))) => return Err("Can't be a file".into()),
+        (_, Some(FieldValue::Files(_))) => return Err("Enter text".into()),
     };
     settings::fits(&spec.kind, &value).map_err(|why| {
         let mut chars = why.chars();
@@ -610,10 +611,10 @@ pub(crate) fn entered_value(spec: &SettingSpec, entered: Option<&FieldValue>) ->
 
 fn keyword_problem(snapshot: &SettingsSnapshot, plugin: &str, command: &str, keyword: &str) -> Option<String> {
     if keyword.chars().any(char::is_whitespace) {
-        return Some("A Keyword is one word".into());
+        return Some("Use one word for the Keyword".into());
     }
     if keyword.starts_with('!') {
-        return Some("A Keyword can't start with !, which starts a Bang".into());
+        return Some("Start the Keyword with something other than !, which starts a Bang".into());
     }
     if keyword.is_empty() {
         return None;
@@ -632,6 +633,46 @@ pub(crate) fn checked_hotkey(
 ) -> Result<String, String> {
     let hotkey = settings::normalize_hotkey(entered)?;
     hotkey_problem(snapshot, command, &hotkey).map_or(Ok(hotkey), Err)
+}
+
+pub(crate) enum Judged {
+    Free(String),
+    Risky { hotkey: String, warning: String },
+    Clash { hotkey: String, command: String, title: String, plugin: String },
+    Refused(String),
+}
+
+pub(crate) fn judged_hotkey(snapshot: &SettingsSnapshot, owner: &Owner, entered: &str) -> Judged {
+    let (hotkey, warning) = match settings::recorded_hotkey(entered) {
+        Recorded::Refused(problem) => return Judged::Refused(problem),
+        Recorded::Free(hotkey) => (hotkey, None),
+        Recorded::Risky { hotkey, warning } => (hotkey, Some(warning)),
+    };
+    let own = match owner {
+        Owner::Launcher => None,
+        Owner::Command(command) => Some(command.as_str()),
+    };
+    if own.is_some() && snapshot.hotkey == hotkey {
+        return Judged::Refused("Already ilao's Hotkey".into());
+    }
+    let holder = snapshot.settings.hotkeys.iter().find(|(key, theirs)| {
+        Some(key.as_str()) != own && settings::normalize_hotkey(theirs).is_ok_and(|theirs| theirs == hotkey)
+    });
+    if let Some((other, _)) = holder {
+        let (plugin, id) = other.split_once('/').unwrap_or((other, other));
+        let found = snapshot.command(plugin, id);
+        let title = found.map_or(other.clone(), |(_, c)| c.title.clone());
+        let plugin = found.map_or(plugin.to_string(), |(m, _)| m.name.clone());
+        return Judged::Clash { hotkey, command: other.clone(), title, plugin };
+    }
+    let current = match owner {
+        Owner::Launcher => Some(&snapshot.hotkey),
+        Owner::Command(command) => snapshot.settings.hotkeys.get(command),
+    };
+    match warning {
+        Some(warning) if current != Some(&hotkey) => Judged::Risky { hotkey, warning },
+        _ => Judged::Free(hotkey),
+    }
 }
 
 fn hotkey_problem(snapshot: &SettingsSnapshot, command: Option<&str>, hotkey: &str) -> Option<String> {

@@ -6,7 +6,7 @@ use crate::{
     DropdownList,
     dropdown::ViewDropdown,
     protocol::{DropdownItemSpec, DropdownOption, DropdownSpec, FieldKind, FieldSpec, FieldValue},
-    settings::normalize_hotkey,
+    settings::{Recorded, recorded_hotkey},
 };
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -96,9 +96,9 @@ impl FormState {
     pub(crate) fn change(&mut self, id: &str, value: FieldValue) {
         let Some(field) = self.fields.iter().find(|f| f.id == id) else { return };
         let value = match (&field.kind, value) {
-            (FieldKind::Hotkey, FieldValue::Text(text)) if !text.is_empty() => match normalize_hotkey(&text) {
-                Ok(hotkey) => FieldValue::Text(hotkey),
-                Err(why) => {
+            (FieldKind::Hotkey, FieldValue::Text(text)) if !text.is_empty() => match recorded_hotkey(&text) {
+                Recorded::Free(hotkey) | Recorded::Risky { hotkey, .. } => FieldValue::Text(hotkey),
+                Recorded::Refused(why) => {
                     self.refused.insert(id.into(), why);
                     return;
                 }

@@ -488,7 +488,7 @@ fn shift_esc_leaves_the_hotkey_recorder_for_root_search() {
     launcher.hotkey();
     launcher.type_text("quit ilao");
     launcher.press_shortcut(Shortcut::ctrl("K"));
-    launcher.type_text("set hotkey");
+    launcher.type_text("record hotkey");
     launcher.press(Key::Enter);
     assert!(launcher.screen().action_panel.expect("the panel").recording.is_some());
 

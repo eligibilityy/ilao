@@ -162,15 +162,23 @@ impl Launcher {
         settings.hotkeys.insert(asked.command, hotkey.clone());
         let mut effects = self.save_changed_settings(settings);
         effects.extend(self.show_command_hotkeys());
-        self.recorded_hotkey_set(&hotkey);
+        effects.extend(self.recorder_heard(&hotkey, true).unwrap_or_default());
         effects
+    }
+
+    pub(crate) fn asks_for_command_hotkey(&self, hotkey: &str) -> bool {
+        self.command_hotkeys.asked.get(hotkey).is_some_and(|a| a.by_user)
     }
 
     pub(crate) fn command_hotkey_unavailable(&mut self, hotkey: String) -> Vec<Effect> {
         let asked = self.command_hotkeys.asked.remove(&hotkey);
         self.command_hotkeys.refused.insert(hotkey.clone());
+        if let Some(Asked { by_user: true, .. }) = asked
+            && let Some(effects) = self.recorder_heard(&hotkey, false)
+        {
+            return effects;
+        }
         match asked {
-            Some(Asked { by_user: true, .. }) if self.recorded_hotkey_refused(&hotkey) => vec![],
             Some(Asked { by_user: true, .. }) => {
                 self.toast = Some(Toast::problem(&format!("{hotkey} is taken"), "Another app uses it."));
                 vec![]
@@ -193,9 +201,6 @@ impl Launcher {
             _ => None,
         };
         let recording = self.shown_form().and_then(FormState::recording);
-        if let Some(hotkey) = pressed.filter(|_| self.visible && self.panel_records()) {
-            return Input::FieldChanged { field: "hotkey".into(), value: FieldValue::Text(hotkey.into()) };
-        }
         match (pressed, recording) {
             (Some(hotkey), Some(field)) if self.visible && self.action_panel.is_none() => {
                 Input::FieldChanged { field: field.id.clone(), value: FieldValue::Text(hotkey.into()) }

@@ -1,9 +1,13 @@
 use serde::Serialize;
 
 use crate::{
-    Appearance, Effect, Input, Key, Launcher, RootResult, Source, StartAtLogin, Target, actions::action_panel_shortcut,
-    dropdown::dropdown_shortcut, navigation::root_search_shortcut, protocol::FieldValue, settings::SettingChange,
-    settings_views::checked_hotkey, theme::Colors,
+    Appearance, Effect, HotkeyRecording, Input, Key, Launcher, RootResult, Source, StartAtLogin, Target,
+    actions::action_panel_shortcut,
+    dropdown::dropdown_shortcut,
+    navigation::root_search_shortcut,
+    recorder::{Owner, Recorder},
+    settings::SettingChange,
+    theme::Colors,
 };
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -43,8 +47,7 @@ pub struct SetupScreen {
     pub wanted_hotkey: String,
     /// How many times the user pressed the hotkey to try it.
     pub presses: u32,
-    pub recording: bool,
-    pub error: Option<String>,
+    pub recording: Option<HotkeyRecording>,
     pub themes: Vec<SetupTheme>,
     /// Whether ilao will start when the user signs in. None in a development build.
     pub start_at_login: Option<bool>,
@@ -64,17 +67,19 @@ pub struct SetupTheme {
 pub(crate) struct Setup {
     at: usize,
     presses: u32,
-    recording: bool,
-    error: Option<String>,
+    pub(crate) recorder: Option<Recorder>,
     start_at_login: bool,
     result: Option<String>,
 }
 
-const HOTKEY: &str = "hotkey";
 const THEMES: [(&str, Option<&str>); 3] = [("Follow Windows", None), ("Light", Some("light")), ("Dark", Some("dark"))];
 const ENOUGH_TYPED: usize = 2;
 
 impl Setup {
+    pub(crate) fn hotkey_recorded(&mut self) {
+        self.presses = 0;
+    }
+
     fn step(&self) -> SetupStep {
         STEPS[self.at]
     }
@@ -83,7 +88,7 @@ impl Setup {
 impl Launcher {
     pub(crate) fn set_up(&mut self) -> Vec<Effect> {
         let start_at_login = true;
-        self.setup = Some(Setup { at: 0, presses: 0, recording: false, error: None, start_at_login, result: None });
+        self.setup = Some(Setup { at: 0, presses: 0, recorder: None, start_at_login, result: None });
         self.action_panel = None;
         self.leave_command_views();
         let mut effects = self.set_query(String::new());
@@ -122,8 +127,7 @@ impl Launcher {
             hotkey: self.launcher_hotkey().map(String::from),
             wanted_hotkey: self.settings.hotkey(),
             presses: setup.presses,
-            recording: setup.recording,
-            error: setup.error.clone(),
+            recording: setup.recorder.as_ref().map(|r| r.screen(self.launcher_hotkey().map(String::from))),
             themes: themes.into(),
             start_at_login: (self.start_at_login != StartAtLogin::NotInstalled).then_some(setup.start_at_login),
             result: setup.result.clone(),
@@ -140,10 +144,6 @@ impl Launcher {
                 let mut effects = self.finish_setup();
                 effects.extend(self.open_settings());
                 return Some(effects);
-            }
-            Input::Hotkey if setup.recording => {
-                setup.recording = false;
-                return Some(vec![]);
             }
             Input::Hotkey if self.visible => {
                 if setup.step() == SetupStep::Hotkey {
@@ -163,14 +163,6 @@ impl Launcher {
         let setup = self.setup.as_mut()?;
         let step = setup.step();
         Some(match input {
-            Input::FieldChanged { field, value: FieldValue::Text(hotkey) } if setup.recording && field == HOTKEY => {
-                self.record_setup_hotkey(hotkey)
-            }
-            Input::Key(Key::Escape) if setup.recording => {
-                (setup.recording, setup.error) = (false, None);
-                vec![]
-            }
-            Input::Key(_) if setup.recording => vec![],
             Input::Key(Key::Escape) if setup.at == 0 => self.finish_setup(),
             Input::Key(Key::Escape) => {
                 setup.at -= 1;
@@ -182,7 +174,8 @@ impl Launcher {
                 if step == SetupStep::Preferences { self.keep_start_at_login(on) } else { vec![] }
             }
             Input::Key(Key::Tab) if step == SetupStep::Hotkey => {
-                setup.recording = true;
+                let recorder = self.new_recorder(Owner::Launcher);
+                self.setup.as_mut().expect("Setup").recorder = Some(recorder);
                 vec![]
             }
             Input::Key(Key::Space) if step == SetupStep::Preferences => {
@@ -199,24 +192,6 @@ impl Launcher {
             input if input.is_key() || input.is_click() => vec![],
             _ => return None,
         })
-    }
-
-    fn record_setup_hotkey(&mut self, entered: &str) -> Vec<Effect> {
-        if entered.is_empty() {
-            return vec![];
-        }
-        let checked = checked_hotkey(&self.settings_snapshot.lock().unwrap(), None, entered);
-        let Some(setup) = self.setup.as_mut() else { return vec![] };
-        match checked {
-            Ok(hotkey) => {
-                (setup.recording, setup.presses, setup.error) = (false, 0, None);
-                self.change_setting(SettingChange::Hotkey(hotkey))
-            }
-            Err(problem) => {
-                setup.error = Some(problem);
-                vec![]
-            }
-        }
     }
 
     fn choose_setup_theme(&mut self, at: usize) -> Vec<Effect> {

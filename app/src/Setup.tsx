@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import type { SetupScreen } from "./bindings/SetupScreen";
-import { HotkeyRecorder, Keys } from "./HotkeyRecorder";
+import { Keys, RecorderPanel } from "./HotkeyRecorder";
 import { keyInput } from "./keys";
 import { mouseTarget } from "./mouse";
 import { send } from "./send";
@@ -36,7 +36,7 @@ export function SetupPages({ setup, toast }: { setup: SetupScreen; toast: ReactN
           {setup.at === 0 ? "Skip setup" : recording ? "Cancel" : "Back"} <kbd>Esc</kbd>
         </button>
         <Progress setup={setup} />
-        <button className="setup-next" tabIndex={-1} disabled={recording} onClick={press("enter")}>
+        <button className="setup-next" tabIndex={-1} disabled={recording !== null} onClick={press("enter")}>
           {setup.at === 0 ? "Set up ilao" : "Next"} <kbd>↵</kbd>
         </button>
       </footer>
@@ -58,7 +58,7 @@ function Welcome() {
 }
 
 function Hotkey({ setup }: { setup: SetupScreen }) {
-  const { hotkey, wantedHotkey, presses, recording, error } = setup;
+  const { hotkey, wantedHotkey, presses, recording } = setup;
   const tried = presses > 0;
   const taken = hotkey === null;
   return (
@@ -72,26 +72,11 @@ function Hotkey({ setup }: { setup: SetupScreen }) {
             : "This hotkey will open ilao from anywhere. You can change it here or later in settings."}
       </p>
       {recording ? (
-        <HotkeyRecorder
-          ref={(e) => e?.focus()}
-          className="setup-recorder"
-          value={hotkey ?? ""}
-          resting="Press the new hotkey…"
-          onRecord={(value) => send({ type: "fieldChanged", value: { field: "hotkey", value } })}
-          onOtherKey={(e) => {
-            e.preventDefault();
-            if (e.key === "Escape") press("escape")();
-          }}
-        />
+        <RecorderPanel className="recorder-large" recording={recording} removable={false} send={send} />
       ) : (
         <div key={presses} className={["setup-hotkey", tried && "tried", taken && "taken"].filter(Boolean).join(" ")}>
           <Keys chord={hotkey ?? wantedHotkey} />
         </div>
-      )}
-      {error && (
-        <p className="setup-error" role="alert">
-          {error}
-        </p>
       )}
       {!recording && (
         <button className="setup-link" tabIndex={-1} onClick={press("tab")}>

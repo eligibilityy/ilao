@@ -5,7 +5,8 @@ import type { Input } from "./bindings/Input";
 import type { ListView } from "./bindings/ListView";
 import type { SettingsScreen } from "./bindings/SettingsScreen";
 import type { SidebarItem } from "./bindings/SidebarItem";
-import { HotkeyRecorder, Keys } from "./HotkeyRecorder";
+import type { HotkeyRecording } from "./bindings/HotkeyRecording";
+import { Keys, RecorderPanel } from "./HotkeyRecorder";
 import { IconView } from "./IconView";
 import { escapeInput } from "./keys";
 import { mouseTarget } from "./mouse";
@@ -48,7 +49,7 @@ export function SettingsView({
   const rowParts = (i: number) => {
     const selected = settings.inPage && i === list.selected;
     const controls = settings.controls[i] ?? [];
-    const error = (selected && editor?.error) || controls.find((c) => c.error)?.error;
+    const error = (selected && !settings.recording && editor?.error) || controls.find((c) => c.error)?.error;
     return {
       row: list.results[i],
       controls: controls.map((control, j) => {
@@ -59,6 +60,8 @@ export function SettingsView({
             control={control}
             focused={focused}
             editor={focused ? editor : undefined}
+            recording={focused ? settings.recording : null}
+            rowTitle={list.results[i]?.title ?? ""}
             send={send}
             {...mouseTarget({ type: "control", index: [i, j] }, send)}
           />
@@ -149,8 +152,7 @@ export function SettingsView({
   const items = settings.sidebar.map((item, i) => ({ grouped: item.group !== null, view: sidebarItem(item, i) }));
   const first = items.findIndex((item) => item.grouped);
 
-  const recording = editor?.kind.type === "hotkey" ? editor : undefined;
-  const shownHints = recording ? <RecorderHints field={recording} send={send} /> : settings.inPage && hints;
+  const shownHints = !settings.recording && settings.inPage && hints;
 
   return (
     <div className="settings">
@@ -192,29 +194,6 @@ export function SettingsView({
   );
 }
 
-function RecorderHints({ field, send }: { field: Field; send: Send }) {
-  const hint = (label: string, key: string, input: Input) => (
-    <span
-      className="hint-actions"
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={(e) => {
-        e.stopPropagation();
-        send(input);
-      }}
-    >
-      {label} <Keys chord={key} />
-    </span>
-  );
-  return (
-    <>
-      {field.value && field.id !== LAUNCHER_HOTKEY
-        ? hint("Remove", "Backspace", { type: "fieldChanged", value: { field: field.id, value: "" } })
-        : null}
-      {hint("Cancel", "Esc", { type: "key", value: "escape" })}
-    </>
-  );
-}
-
 function cards(list: ListView): { title: string; rows: number[] }[] {
   const starts = list.sections.length > 0 ? list.sections : [{ title: "", start: 0 }];
   return starts
@@ -229,17 +208,22 @@ function ControlView({
   control,
   focused,
   editor,
+  recording,
+  rowTitle,
   send,
   ...mouse
 }: {
   control: Control;
   focused: boolean;
   editor: Field | undefined;
+  recording: HotkeyRecording | null;
+  rowTitle: string;
   send: Send;
 } & ReturnType<typeof mouseTarget>) {
   const kind = control.kind;
   const choosing = editor?.kind.type === "dropdown";
   const ring = focused && (!editor || choosing) ? "focused" : false;
+  if (recording) return <SettingsRecorder field={editor} recording={recording} send={send} />;
   if (editor && !choosing) return <Editor field={editor} send={send} />;
   switch (kind.type) {
     case "switch":
@@ -266,7 +250,7 @@ function ControlView({
     case "hotkey":
       return (
         <span className={classes("chip", "hotkey", !kind.value && "unset", kind.dimmed && "dimmed", ring)} {...mouse}>
-          {kind.value ? <Keys chord={kind.value} /> : "Add Hotkey"}
+          {kind.value ? <Keys chord={kind.value} /> : "Record Hotkey"}
         </span>
       );
     case "dropdown":
@@ -282,7 +266,12 @@ function ControlView({
       );
     case "button":
       return (
-        <span className={classes("chip", "button", ring)} {...mouse}>
+        <span
+          className={classes("chip", "button", ring)}
+          role="button"
+          aria-label={`${rowTitle}, ${kind.title}`}
+          {...mouse}
+        >
           {kind.title}
         </span>
       );
@@ -297,6 +286,42 @@ function ControlView({
         </span>
       );
   }
+}
+
+function SettingsRecorder({
+  field,
+  recording,
+  send,
+}: {
+  field: Field | undefined;
+  recording: HotkeyRecording;
+  send: Send;
+}) {
+  const verdict = recording.verdict;
+  const tone = !verdict
+    ? ""
+    : verdict.type === "refused"
+      ? "danger"
+      : verdict.type === "saved" && !verdict.warning
+        ? ""
+        : "warn";
+  return (
+    <span className="recorder-anchor">
+      <span className={classes("chip", "recording", tone && `tone-${tone}`)}>
+        {verdict?.type === "saved" ? (
+          <Keys chord={verdict.hotkey} />
+        ) : (
+          <span className="recorder-word">Recording…</span>
+        )}
+      </span>
+      <RecorderPanel
+        className="recorder-popover"
+        recording={recording}
+        removable={Boolean(recording.hotkey) && field?.id !== LAUNCHER_HOTKEY}
+        send={send}
+      />
+    </span>
+  );
 }
 
 function Editor({ field, send }: { field: Field; send: Send }) {
@@ -316,18 +341,6 @@ function Editor({ field, send }: { field: Field; send: Send }) {
     onClick: (e: React.MouseEvent) => e.stopPropagation(),
   };
   switch (field.kind.type) {
-    case "hotkey":
-      return (
-        <HotkeyRecorder
-          ref={(e) => e?.focus()}
-          className="chip hotkey recording"
-          value={String(field.value)}
-          resting="Press keys…"
-          onRecord={change}
-          onOtherKey={stop}
-          {...keep}
-        />
-      );
     default:
       return (
         <input

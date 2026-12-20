@@ -3,10 +3,11 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::{
-    Effect, Icon, Key, Launcher, MetadataEntry, RootResult, Shortcut, Source, Target, Theme,
+    Effect, HotkeyRecording, Icon, Key, Launcher, MetadataEntry, RootResult, Shortcut, Source, Target, Theme,
     form::FormState,
     protocol::{ActionRun, ActionSpec, Answer, DropdownOption, FieldKind, FieldSpec, FieldValue, ResultSpec, RunId},
     ranking,
+    recorder::{Owner, Recorder},
     settings_views::plugin_category,
     theme::Colors,
 };
@@ -106,6 +107,8 @@ pub struct SettingsScreen {
     pub control: usize,
     /// The focused control is being edited, in the list's `form`.
     pub editing: bool,
+    /// The focused Hotkey control is being recorded.
+    pub recording: Option<HotkeyRecording>,
     pub notes: Vec<MetadataEntry>,
 }
 
@@ -133,12 +136,13 @@ pub(crate) struct SettingsState {
     in_page: bool,
     control: usize,
     editing: Option<FormState>,
+    pub(crate) recorder: Option<Recorder>,
     hits: Vec<(usize, usize)>,
 }
 
 impl SettingsState {
     pub(crate) fn new(pages: SettingsPages) -> Self {
-        Self { pages, category: 0, in_page: false, control: 0, editing: None, hits: vec![] }
+        Self { pages, category: 0, in_page: false, control: 0, editing: None, recorder: None, hits: vec![] }
     }
 
     pub(crate) fn redrawn(&mut self, pages: SettingsPages) {
@@ -159,12 +163,26 @@ impl SettingsState {
         self.editing.take_if(|form| form.has_password());
     }
 
+    pub(crate) fn stop_editing(&mut self) {
+        (self.editing, self.recorder) = (None, None);
+    }
+
     pub(crate) fn editing(&self) -> Option<&FormState> {
         self.editing.as_ref()
     }
 
     pub(crate) fn editing_mut(&mut self) -> Option<&mut FormState> {
         self.editing.as_mut()
+    }
+}
+
+fn recorded_by(control: &Control) -> Option<Owner> {
+    if !matches!(control.kind, ControlKind::Hotkey { .. }) {
+        return None;
+    }
+    match control.id.strip_prefix("command/").and_then(|id| id.strip_suffix("/hotkey")) {
+        Some(command) => Some(Owner::Command(command.into())),
+        None => Some(Owner::Launcher),
     }
 }
 
@@ -194,10 +212,11 @@ fn editor(control: &Control) -> Option<FieldSpec> {
     };
     match &control.kind {
         ControlKind::Text { title, value, placeholder } => {
-            Some(field(title, FieldKind::Text, placeholder.clone(), value.clone()))
+            let placeholder = placeholder.clone().filter(|_| !control.id.ends_with("/keyword"));
+            Some(field(title, FieldKind::Text, placeholder, value.clone()))
         }
         ControlKind::Password { title, set, placeholder } => {
-            let placeholder = if *set { Some("Type a new one".into()) } else { placeholder.clone() };
+            let placeholder = if *set { None } else { placeholder.clone() };
             Some(field(title, FieldKind::Password, placeholder, String::new()))
         }
         ControlKind::Hotkey { value, .. } => {
@@ -211,11 +230,11 @@ fn editor(control: &Control) -> Option<FieldSpec> {
 }
 
 impl Launcher {
-    fn settings_state(&self) -> Option<&SettingsState> {
+    pub(crate) fn settings_state(&self) -> Option<&SettingsState> {
         self.views.last().and_then(|v| v.settings.as_ref())
     }
 
-    fn settings_state_mut(&mut self) -> Option<&mut SettingsState> {
+    pub(crate) fn settings_state_mut(&mut self) -> Option<&mut SettingsState> {
         self.views.last_mut().and_then(|v| v.settings.as_mut())
     }
 
@@ -304,6 +323,13 @@ impl Launcher {
             controls: page.map(|c| c.rows.iter().map(|r| r.controls.clone()).collect()).unwrap_or_default(),
             control: state.control,
             editing: state.editing.is_some(),
+            recording: state.recorder.as_ref().map(|r| {
+                let hotkey = match self.focused_control().map(|c| &c.kind) {
+                    Some(ControlKind::Hotkey { value, .. }) => value.clone(),
+                    _ => None,
+                };
+                r.screen(hotkey)
+            }),
             notes: page.map(|c| c.notes.clone()).unwrap_or_default(),
         })
     }
@@ -482,7 +508,9 @@ impl Launcher {
                 let mut form = FormState::default();
                 form.drawn(editor(&control).into_iter().collect());
                 form.open_options();
-                self.settings_state_mut().expect("Settings").editing = Some(form);
+                let recorder = recorded_by(&control).map(|owner| self.new_recorder(owner));
+                let state = self.settings_state_mut().expect("Settings");
+                (state.editing, state.recorder) = (Some(form), recorder);
                 return vec![];
             }
         };
@@ -516,6 +544,10 @@ impl Launcher {
 
     fn commit_edit(&mut self) -> Vec<Effect> {
         let Some(state) = self.settings_state_mut() else { return vec![] };
+        if state.recorder.is_some() {
+            state.stop_editing();
+            return vec![];
+        }
         let Some(form) = state.editing.take() else { return vec![] };
         if form.refuses() {
             state.editing = Some(form);

@@ -2,11 +2,10 @@ import { Fragment, useLayoutEffect, useRef } from "react";
 import type { ActionPanel as Panel } from "./bindings/ActionPanel";
 import type { Input } from "./bindings/Input";
 import type { Shortcut } from "./bindings/Shortcut";
-import type { HotkeyRecording } from "./bindings/HotkeyRecording";
 import { FilterInput } from "./FilterInput";
-import { HotkeyRecorder, Keys as HotkeyKeys } from "./HotkeyRecorder";
+import { RecorderPanel } from "./HotkeyRecorder";
 import { IconView } from "./IconView";
-import { escapeInput, shortcutKeys } from "./keys";
+import { shortcutKeys } from "./keys";
 import { mouseTarget } from "./mouse";
 import { SectionHeading } from "./SectionHeading";
 
@@ -42,7 +41,12 @@ export function ActionPanel({
     >
       <h3 className="action-panel-title">{title}</h3>
       {recording ? (
-        <Recorder recording={recording} send={send} />
+        <RecorderPanel
+          className="recorder-inset"
+          recording={recording}
+          removable={Boolean(recording.hotkey)}
+          send={send}
+        />
       ) : (
         <>
           <ul ref={list} className="actions">
@@ -70,27 +74,6 @@ export function ActionPanel({
           />
         </>
       )}
-    </div>
-  );
-}
-
-function Recorder({ recording, send }: { recording: HotkeyRecording; send: (input: Input) => void }) {
-  return (
-    <div className="action-recorder" onMouseDown={(e) => e.preventDefault()}>
-      <HotkeyRecorder
-        ref={(e) => e?.focus()}
-        className="action-recorder-keys"
-        value={recording.hotkey ?? ""}
-        resting={recording.hotkey ? <HotkeyKeys chord={recording.hotkey} /> : "Press keys…"}
-        onRecord={(chord) => send({ type: "fieldChanged", value: { field: "hotkey", value: chord } })}
-        onOtherKey={(e) => {
-          e.preventDefault();
-          if (e.key === "Escape") send(escapeInput(e));
-        }}
-      />
-      <p className={recording.error ? "action-recorder-note problem" : "action-recorder-note"} role="status">
-        {recording.error ?? "Press the keys that should run this anywhere in Windows"}
-      </p>
     </div>
   );
 }

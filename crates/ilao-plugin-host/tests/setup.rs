@@ -2,7 +2,8 @@ mod common;
 
 use common::{launcher, launcher_with_builtins, run};
 use ilao_core::{
-    Effect, Key, SetupScreen, SetupStep, Shortcut, StartAtLogin, Target, protocol::FieldValue, testing::Harness, theme,
+    Effect, Key, RecordingVerdict, SetupScreen, SetupStep, Shortcut, StartAtLogin, Target, protocol::FieldValue,
+    testing::Harness, theme,
 };
 
 fn started() -> Harness {
@@ -91,7 +92,8 @@ fn the_hotkey_is_tried_without_hiding_ilao_and_every_press_counts() {
     assert_eq!(setup(&launcher).presses, 2);
 
     launcher.press(Key::Tab);
-    launcher.fill("hotkey", FieldValue::text("Ctrl+Space"));
+    launcher.fill("hotkey", FieldValue::text("Ctrl+Alt+Space"));
+    launcher.hotkey_registered("Ctrl+Alt+Space");
     assert_eq!(setup(&launcher).presses, 0, "a new one is tried anew");
 }
 
@@ -122,16 +124,20 @@ fn another_app_coming_forward_doesnt_hide_the_setup() {
 fn the_hotkey_can_be_changed_and_is_saved_once_windows_gives_it() {
     let mut launcher = at(SetupStep::Hotkey);
     launcher.press(Key::Tab);
-    assert!(setup(&launcher).recording);
+    assert!(setup(&launcher).recording.is_some());
 
     launcher.fill("hotkey", FieldValue::text("K"));
-    assert!(setup(&launcher).error.is_some_and(|e| e.contains("needs Ctrl, Alt or Win")));
-    launcher.fill("hotkey", FieldValue::text("Ctrl+Space"));
-    assert!(!setup(&launcher).recording);
-    launcher.hotkey_registered("Ctrl+Space");
+    let verdict = setup(&launcher).recording.and_then(|r| r.verdict);
+    assert!(
+        matches!(verdict, Some(RecordingVerdict::Refused { problem }) if problem.contains("needs Ctrl, Alt or Win"))
+    );
+    launcher.fill("hotkey", FieldValue::text("Ctrl+Alt+Space"));
+    assert!(setup(&launcher).recording.is_some(), "until Windows answers");
+    launcher.hotkey_registered("Ctrl+Alt+Space");
 
-    assert_eq!(setup(&launcher).hotkey.as_deref(), Some("Ctrl+Space"));
-    assert_eq!(launcher.saved_settings().unwrap().hotkey.as_deref(), Some("Ctrl+Space"));
+    assert!(setup(&launcher).recording.is_none());
+    assert_eq!(setup(&launcher).hotkey.as_deref(), Some("Ctrl+Alt+Space"));
+    assert_eq!(launcher.saved_settings().unwrap().hotkey.as_deref(), Some("Ctrl+Alt+Space"));
 }
 
 #[test]
@@ -140,7 +146,7 @@ fn a_recording_is_cancelled_by_escape_and_ended_by_the_hotkey_it_already_has() {
     for end in [|l: &mut Harness| l.press(Key::Escape), |l: &mut Harness| l.hotkey()] {
         launcher.press(Key::Tab);
         end(&mut launcher);
-        assert!(!setup(&launcher).recording);
+        assert!(setup(&launcher).recording.is_none());
         assert_eq!(step(&launcher), SetupStep::Hotkey);
         assert!(launcher.screen().visible);
     }
