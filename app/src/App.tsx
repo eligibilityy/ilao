@@ -115,6 +115,17 @@ export default function App() {
   useEffect(() => {
     if (!panelOpen && !dropdownOpen && !editing) keyboard.current?.focus();
   }, [panelOpen, dropdownOpen, editing, focusedArgument, revision]);
+  useEffect(() => {
+    const keep = () =>
+      requestAnimationFrame(() => {
+        const input = keyboard.current;
+        if (input?.isConnected && document.hasFocus() && document.activeElement === document.body) {
+          input.focus({ preventScroll: true });
+        }
+      });
+    document.addEventListener("focusout", keep);
+    return () => document.removeEventListener("focusout", keep);
+  }, []);
 
   const openPanel = useMemo(
     () => (screen?.actionPanel ? { panel: screen.actionPanel, title: currentTitle(screen) } : null),
