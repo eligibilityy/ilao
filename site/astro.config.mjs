@@ -13,6 +13,7 @@ export default defineConfig({
   adapter: vercel({ isr: { expiration: 600 } }),
   integrations: [react()],
   vite: {
+    ssr: { noExternal: ["points-on-path", "points-on-curve", "path-data-parser"] },
     resolve: {
       alias: {
         "@tauri-apps/api/core": shim("tauri-core.ts"),
