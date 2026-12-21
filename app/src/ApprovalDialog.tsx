@@ -45,7 +45,7 @@ export function ApprovalDialog({
             {approval.at} of {approval.of}
           </span>
         )}
-        <IconView icon={approval.icon} />
+        <IconView icon={approval.icon} tile />
         <h3 className="dialog-title" id="approval-title">
           {approval.title}
         </h3>

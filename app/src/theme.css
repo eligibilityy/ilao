@@ -1378,7 +1378,16 @@ kbd {
   overflow-y: auto;
 }
 .approval .icon {
+  width: 32px;
+  height: 32px;
   margin: 0 auto 8px;
+}
+.approval .icon:not(.tile) {
+  display: block;
+}
+.approval .icon.emoji {
+  font-size: 26px;
+  line-height: 32px;
 }
 .approval-count {
   position: absolute;
