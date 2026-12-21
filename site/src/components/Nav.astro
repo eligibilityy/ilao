@@ -1,15 +1,17 @@
 ---
 import logomark from "../assets/logomark.svg?raw";
+import { PLUGIN_GUIDE_URL } from "../site";
 import DownloadButton from "./DownloadButton.astro";
 ---
 
 <header class="nav">
   <div class="page nav-inner">
     <a class="brand" href="/" aria-label="ilao home" set:html={logomark} />
-    <nav class="links" aria-label="Sections">
-      <a href="#features">Features</a>
-      <a href="#plugins">Plugins</a>
-      <a href="#themes">Themes</a>
+    <nav class="links" aria-label="Main">
+      <a href="/store">Store</a>
+      <a href={PLUGIN_GUIDE_URL} target="_blank" rel="noopener noreferrer">
+        Write a Plugin
+      </a>
     </nav>
     <DownloadButton small label="Download" />
   </div>

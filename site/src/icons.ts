@@ -32,6 +32,8 @@ import chevronRight from "@coolicons/svg/line/round/chevron-right.svg?raw";
 import close from "@coolicons/svg/line/round/close.svg?raw";
 import play from "@coolicons/svg/fill/round/play.svg?raw";
 
+const store = `<svg viewBox="-3 -3 30 30" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M5.04 0.6H18.96A2.4 2.4 0 0 1 21.18 2.1L24 8.4A3 3 0 0 1 18 8.4A3 3 0 0 1 12 8.4A3 3 0 0 1 6 8.4A3 3 0 0 1 0 8.4L2.82 2.1A2.4 2.4 0 0 1 5.04 0.6Z M2.64 13.32H21.36V19.8A3.6 3.6 0 0 1 17.76 23.4H6.24A3.6 3.6 0 0 1 2.64 19.8Z M7.62 16.86V19.5A1.26 1.26 0 0 0 10.14 19.5V16.86A1.26 1.26 0 0 0 7.62 16.86ZM13.86 16.86V19.5A1.26 1.26 0 0 0 16.38 19.5V16.86A1.26 1.26 0 0 0 13.86 16.86Z"/></svg>`;
+
 export const ICONS = {
   ...WINDOW_SYMBOLS,
   appWindow,
@@ -61,6 +63,7 @@ export const ICONS = {
   settings,
   shieldCheck,
   smile,
+  store,
   textCursor,
   timer,
   zap,

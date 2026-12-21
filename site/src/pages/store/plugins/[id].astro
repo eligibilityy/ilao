@@ -1,0 +1,99 @@
+---
+import Footer from "../../../components/Footer.astro";
+import Nav from "../../../components/Nav.astro";
+import Sticker from "../../../components/Sticker.astro";
+import StoreEntry from "../../../components/StoreEntry.astro";
+import StoreMissing from "../../../components/StoreMissing.astro";
+import Base from "../../../layouts/Base.astro";
+import { pluginSticker } from "../../../sticker";
+import { loadCatalogue, permissionTitle } from "../../../store";
+
+export const prerender = false;
+
+const catalogue = await loadCatalogue();
+const plugin = catalogue?.plugins.find((p) => p.id === Astro.params.id);
+if (!catalogue) Astro.response.status = 503;
+else if (!plugin) Astro.response.status = 404;
+---
+
+<Base
+  title={plugin ? `${plugin.name} for ilao` : "ilao Store"}
+  description={plugin?.description ?? "Plugins and Themes for ilao."}
+>
+  <Nav />
+  <main>
+    {plugin && (
+      <StoreEntry entry={plugin} folder="plugins">
+        <Sticker slot="icon" cut={pluginSticker(plugin)} tilt={-6} name={`plugin-${plugin.id}`} />
+        {plugin.commands.length > 0 && (
+          <section>
+            <h2>Commands</h2>
+            <ul class="commands">
+              {plugin.commands.map((title) => (
+                <li>{title}</li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <section>
+          <h2>Permissions</h2>
+          {plugin.permissions.length > 0 ? (
+            <ul class="permissions">
+              {plugin.permissions.map((p) => (
+                <li>{permissionTitle(p)}</li>
+              ))}
+            </ul>
+          ) : (
+            <p class="none">It doesn't need any.</p>
+          )}
+        </section>
+      </StoreEntry>
+    )}
+    {catalogue && !plugin && (
+      <StoreMissing title="Plugin Not Found" text="It may have been renamed or removed from the Store.">
+        <a class="button" href="/store">
+          Browse the Store
+        </a>
+      </StoreMissing>
+    )}
+    {!catalogue && (
+      <StoreMissing title="Couldn't Load the Store" text="Try again in a few minutes.">
+        <a class="button" href="">
+          Try Again
+        </a>
+      </StoreMissing>
+    )}
+  </main>
+  <Footer />
+</Base>
+
+<style>
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+  }
+  .commands {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .commands li {
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: var(--soft-strong);
+    font-size: 14px;
+  }
+  .permissions {
+    display: grid;
+    gap: 6px;
+    padding-left: 20px;
+    color: var(--muted);
+    list-style: disc;
+  }
+  .none {
+    color: var(--muted);
+  }
+</style>

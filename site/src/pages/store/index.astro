@@ -1,0 +1,599 @@
+---
+import camera from "@coolicons/svg/fill/round/camera.svg?raw";
+import { SYMBOLS } from "../../../../app/src/symbols";
+import { ICONS } from "../../icons";
+import Footer from "../../components/Footer.astro";
+import Nav from "../../components/Nav.astro";
+import Sticker from "../../components/Sticker.astro";
+import StoreMissing from "../../components/StoreMissing.astro";
+import Base from "../../layouts/Base.astro";
+import { PLUGIN_GUIDE_URL, SUBMIT_URL } from "../../site";
+import { ilaoSticker, pluginSticker, symbolSticker, themeSticker } from "../../sticker";
+import { loadCatalogue } from "../../store";
+import Peek from "../../components/Peek.astro";
+
+export const prerender = false;
+
+const catalogue = await loadCatalogue();
+if (!catalogue) Astro.response.status = 503;
+
+const filters = [
+  ["all", "All"],
+  ["plugins", "Plugins"],
+  ["themes", "Themes"],
+];
+const words = (...parts: string[]) => parts.join(" ").toLowerCase();
+const tilts = [-6, 5, -4, 7, -5, 4];
+const tiltOf = (at: number) => tilts[at % tilts.length];
+
+const shop = symbolSticker(ICONS.store, "#e07f44");
+const spares = [
+  symbolSticker(SYMBOLS.timer, "#e5484d"),
+  symbolSticker(SYMBOLS.palette, "#d6409f"),
+  symbolSticker(SYMBOLS.calculator, "#30a46c"),
+  symbolSticker(SYMBOLS.clipboard, "#8e4ec6"),
+  symbolSticker(SYMBOLS.book, "#2f6fde"),
+  symbolSticker(camera, "#12a594"),
+];
+const pluginSpots = [
+  { x: 146, y: 262, size: 184, tilt: 8 },
+  { x: 486, y: 22, size: 150, tilt: 14 },
+  { x: -612, y: 305, size: 156, tilt: -14 },
+  { x: 336, y: 335, size: 140, tilt: -9 },
+  { x: 486, y: 220, size: 128, tilt: -7 },
+  { x: -644, y: 100, size: 128, tilt: 12 },
+  { x: -492, y: 385, size: 138, tilt: 9 },
+];
+const themeSpots = [
+  { x: -498, y: 12, size: 178, tilt: -12 },
+  { x: 626, y: 330, size: 184, tilt: 10 },
+  { x: 658, y: 90, size: 150, tilt: -12 },
+];
+const newest = <T extends { updated: string }>(entries: T[] = []) =>
+  entries.toSorted((a, b) => b.updated.localeCompare(a.updated));
+const pluginCuts = [...newest(catalogue?.plugins).map(pluginSticker), ...spares];
+const themeCuts = newest(catalogue?.themes).map(themeSticker);
+const loose = [
+  ...pluginSpots.flatMap((spot, i) => (pluginCuts[i] ? [{ ...spot, cut: pluginCuts[i] }] : [])),
+  ...themeSpots.flatMap((spot, i) => (themeCuts[i] ? [{ ...spot, cut: themeCuts[i] }] : [])),
+];
+const ROW = 4;
+const blanks = (2 * ROW - (((catalogue?.plugins.length ?? 0) + 1) % ROW)) % ROW;
+---
+
+<Base title="ilao Sticker Store" description="Browse Plugins and Themes for ilao, the app launcher for Windows.">
+  <div class="wide">
+    {!catalogue && <Nav />}
+    <main>
+      {catalogue ? (
+        <div data-store>
+          <section class="hero" data-hero>
+            <Nav />
+            <h1>
+              Sticker{" "}
+              <span class="loose headline-sticker">
+                <Sticker cut={shop} size="var(--mark)" tilt={-10} />
+              </span>{" "}
+              Store
+            </h1>
+            <p class="lede">Customize and optimize ilao by connecting external tools or installing themes.</p>
+            <form class="search" role="search" data-form>
+              <input
+                type="search"
+                placeholder="Search plugins and themes…"
+                aria-label="Search the Store"
+                autocomplete="off"
+                spellcheck="false"
+                enterkeyhint="search"
+                data-search
+              />
+              <button class="button">Search</button>
+            </form>
+            <div class="desk" aria-hidden="true">
+              <img src="/store/launcher.webp" alt="" width="1920" height="1216" />
+              {loose.map(({ x, y, size, tilt, cut }) => (
+                <span class="loose" style={`--x: ${x}; --y: ${y}; --w: ${size}`} data-loose>
+                  <Sticker cut={cut} size="calc(var(--w) * var(--unit))" tilt={tilt} still />
+                </span>
+              ))}
+            </div>
+          </section>
+
+          <section class="page sheet" id="sheet" data-sheet>
+            <span class="hole" aria-hidden="true"></span>
+            <header>
+              <h2>Sticker Sheet</h2>
+              <div class="filters" role="group" aria-label="Show">
+                {filters.map(([value, label]) => (
+                  <button type="button" data-show={value} aria-pressed={String(value === "all")}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </header>
+
+            <section data-shelf="plugins">
+              <h3>Plugins</h3>
+              <ul>
+                {catalogue.plugins.map((p, i) => (
+                  <li data-words={words(p.name, p.author, p.description, ...p.commands)}>
+                    <a class="cell" href={`/store/plugins/${p.id}`}>
+                      <Sticker cut={pluginSticker(p)} size="var(--sticker)" tilt={tiltOf(i)} name={`plugin-${p.id}`} />
+                      <span class="name">{p.name}</span>
+                      <span class="about">{p.description}</span>
+                    </a>
+                  </li>
+                ))}
+                <li data-spare>
+                  <a class="cell" href={PLUGIN_GUIDE_URL} target="_blank" rel="noopener noreferrer">
+                    <span class="spot">+</span>
+                    <span class="name">Your Plugin Here</span>
+                    <span class="about">Make one in TypeScript</span>
+                  </a>
+                </li>
+                {Array.from({ length: blanks }, (_, i) => (
+                  <li class="cell" data-spare aria-hidden="true">
+                    <span class:list={["spot", { disc: i % 2 === 0 }]} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            {catalogue.themes.length > 0 && (
+              <section data-shelf="themes">
+                <h3>Themes</h3>
+                <ul>
+                  {catalogue.themes.map((t, i) => (
+                    <li data-words={words(t.name, t.author, t.description, t.theme.appearance)}>
+                      <a class="cell" href={`/store/themes/${t.id}`}>
+                        <Sticker cut={themeSticker(t)} size="var(--sticker)" tilt={tiltOf(i)} name={`theme-${t.id}`} />
+                        <span class="name">{t.name}</span>
+                        <span class="about">{t.description}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            <p class="nothing" role="status" data-nothing></p>
+          </section>
+
+          <section class="page make">
+            <div class="say">
+              <h2>Make your own sticker</h2>
+              <p>
+                Write a Plugin in TypeScript, or choose the colors for a Theme. We review each one before we add it to
+                the Store.
+              </p>
+              <div class="ways">
+                <a class="button" href={PLUGIN_GUIDE_URL} target="_blank" rel="noopener noreferrer">
+                  Write a Plugin
+                </a>
+                <a class="button quiet" href={SUBMIT_URL} target="_blank" rel="noopener noreferrer">
+                  Submit to the Store
+                </a>
+              </div>
+            </div>
+          </section>
+        </div>
+      ) : (
+        <StoreMissing title="Couldn't Load the Store" text="Try again in a few minutes.">
+          <a class="button" href="">
+            Try Again
+          </a>
+        </StoreMissing>
+      )}
+    </main>
+    <Footer />
+    <Peek />
+  </div>
+</Base>
+
+<script>
+  const store = document.querySelector<HTMLElement>("[data-store]");
+  if (store) {
+    const search = store.querySelector<HTMLInputElement>("[data-search]")!;
+    const buttons = [...store.querySelectorAll<HTMLButtonElement>("[data-show]")];
+    const shelves = [...store.querySelectorAll<HTMLElement>("[data-shelf]")];
+    const nothing = store.querySelector<HTMLElement>("[data-nothing]")!;
+    const asked = new URLSearchParams(location.search);
+    let show = buttons.find((b) => b.dataset.show === asked.get("show"))?.dataset.show ?? "all";
+    search.value = asked.get("q") ?? search.value;
+
+    const update = () => {
+      const terms = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+      let found = 0;
+      for (const shelf of shelves) {
+        const chosen = show === "all" || shelf.dataset.shelf === show;
+        let here = 0;
+        for (const card of shelf.querySelectorAll<HTMLElement>("[data-words]")) {
+          card.hidden = !chosen || !terms.every((term) => card.dataset.words!.includes(term));
+          if (!card.hidden) here++;
+        }
+        for (const spare of shelf.querySelectorAll<HTMLElement>("[data-spare]")) spare.hidden = terms.length > 0;
+        shelf.hidden = !chosen || (terms.length > 0 && here === 0);
+        found += here;
+      }
+      for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.show === show));
+      const hint = show === "all" ? "Try another search." : "Try another search, or choose All.";
+      nothing.textContent = found === 0 ? `Nothing found. ${hint}` : "";
+      const query = new URLSearchParams();
+      if (show !== "all") query.set("show", show);
+      if (search.value) query.set("q", search.value);
+      history.replaceState(history.state, "", query.size ? `?${query}` : location.pathname);
+    };
+
+    search.addEventListener("input", update);
+    store.querySelector("[data-form]")!.addEventListener("submit", (event) => {
+      event.preventDefault();
+      update();
+      store.querySelector("[data-sheet]")!.scrollIntoView();
+    });
+    for (const button of buttons) {
+      button.addEventListener("click", () => {
+        show = button.dataset.show!;
+        update();
+      });
+    }
+    update();
+
+    let top = 1;
+    for (const sticker of store.querySelectorAll<HTMLElement>("[data-loose]")) {
+      const at = { x: 0, y: 0 };
+      sticker.addEventListener("pointerdown", (event) => {
+        if (event.pointerType !== "mouse" || event.button !== 0) return;
+        event.preventDefault();
+        sticker.setPointerCapture(event.pointerId);
+        sticker.classList.add("held");
+        sticker.style.zIndex = String(++top);
+      });
+      sticker.addEventListener("pointermove", (event) => {
+        if (!sticker.hasPointerCapture(event.pointerId)) return;
+        at.x += event.movementX;
+        at.y += event.movementY;
+        sticker.style.translate = `${at.x}px ${at.y}px`;
+      });
+      sticker.addEventListener("lostpointercapture", () => sticker.classList.remove("held"));
+    }
+  }
+</script>
+
+<style>
+  .wide {
+    --page: 1200px;
+    overflow-x: clip;
+  }
+  .hero {
+    --mark: clamp(72px, 11vw, 136px);
+    --unit: 1px;
+    --spread: min(1px, 0.08vw);
+    --hero: #f0f0ec;
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    margin: 16px 16px 0;
+    overflow: clip;
+    border-radius: 44px;
+    background: var(--hero);
+    text-align: center;
+  }
+  .hero :global(.nav) {
+    position: static;
+    width: 100%;
+    margin-top: 8px;
+    background: none;
+  }
+  h1 {
+    display: flex;
+    align-items: center;
+    gap: 0.2em;
+    margin-top: 72px;
+    font-size: clamp(44px, 8vw, 96px);
+    letter-spacing: -0.035em;
+  }
+  .headline-sticker {
+    margin-block: -0.2em;
+    margin-inline: -0.02em;
+  }
+  .headline-sticker:hover :global(.sticker) {
+    --fold: 156%;
+  }
+  .lede {
+    max-width: 420px;
+    margin: 28px 24px 0;
+    color: var(--muted);
+    font-size: 21px;
+    line-height: 1.4;
+    text-wrap: balance;
+  }
+  .search {
+    display: flex;
+    gap: 12px;
+    width: min(480px, 100% - 32px);
+    margin-top: 28px;
+    padding: 7px 7px 7px 26px;
+    border-radius: 999px;
+    background: #ffffff;
+    box-shadow:
+      0 1px 3px rgb(26 26 31 / 0.12),
+      10px 22px 36px rgb(26 26 31 / 0.08);
+  }
+  .search:focus-within {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+  }
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    font-size: 17px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    text-overflow: ellipsis;
+  }
+  input::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+  .desk {
+    position: relative;
+    width: 960px;
+    max-width: calc(100% - 48px);
+    height: 410px;
+    margin-top: 90px;
+    user-select: none;
+  }
+  .desk img {
+    display: block;
+    width: 960px;
+    height: auto;
+    filter: drop-shadow(12px 28px 30px rgb(26 26 31 / 0.12));
+    pointer-events: none;
+  }
+  .desk .loose {
+    position: absolute;
+    top: calc(var(--y) * var(--unit));
+    left: calc(50% + var(--x) * var(--spread));
+    margin: calc(var(--w) * var(--unit) / -2);
+    border-radius: 50%;
+    cursor: grab;
+  }
+  .desk .held {
+    cursor: grabbing;
+  }
+  .desk .loose :global(.sticker) {
+    transition:
+      filter 0.3s var(--ease),
+      scale 0.3s var(--ease);
+  }
+  .desk .loose:not(.held) :global(.sticker) {
+    filter: drop-shadow(0 0.68px 2.04px rgb(26 26 31 / 0.18));
+  }
+  .desk .held :global(.sticker) {
+    scale: 1.1;
+  }
+
+  .sheet {
+    display: grid;
+    gap: 56px;
+    margin-top: 96px;
+    padding: 36px 64px 72px;
+    border-radius: 44px;
+    background: #ffffff;
+    box-shadow:
+      0 1px 3px rgb(26 26 31 / 0.1),
+      14px 32px 64px rgb(26 26 31 / 0.08);
+    scroll-margin-top: 24px;
+  }
+  .hole {
+    justify-self: center;
+    width: 120px;
+    height: 24px;
+    border-radius: 12px;
+    background: var(--soft-strong);
+    box-shadow: inset 0 2px 4px rgb(26 26 31 / 0.16);
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  h2 {
+    font-size: 44px;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+  h3 {
+    margin-bottom: 28px;
+    font-size: 24px;
+  }
+  .filters {
+    display: flex;
+    padding: 5px;
+    border-radius: 999px;
+    background: var(--soft-strong);
+  }
+  .filters button {
+    height: 40px;
+    padding: 0 20px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    cursor: pointer;
+    transition:
+      color 0.2s var(--ease),
+      background-color 0.2s var(--ease);
+  }
+  .filters button:hover,
+  .filters button[aria-pressed="true"] {
+    color: var(--ink);
+  }
+  .filters button[aria-pressed="true"] {
+    background: #ffffff;
+  }
+  ul {
+    --sticker: 200px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 40px 24px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    border-radius: 24px;
+    text-align: center;
+  }
+  li[hidden] {
+    display: none;
+  }
+  .name {
+    margin-top: 18px;
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .about {
+    max-width: 232px;
+    color: var(--muted);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  .spot {
+    display: grid;
+    place-items: center;
+    width: calc(var(--sticker) * 0.83);
+    aspect-ratio: 1;
+    margin: calc(var(--sticker) * 0.085);
+    border: 2px dashed #c9c9c4;
+    border-radius: 28%;
+    background: #f7f7f5;
+    color: var(--muted);
+    font-size: 48px;
+    font-weight: 500;
+    line-height: 1;
+    transition:
+      border-color 0.25s var(--ease),
+      color 0.25s var(--ease);
+  }
+  .spot.disc {
+    border-radius: 50%;
+  }
+  .cell:hover > .spot:not(:only-child) {
+    border-color: var(--muted);
+    color: var(--ink);
+  }
+  .nothing {
+    color: var(--muted);
+    font-size: 19px;
+  }
+  .nothing:empty {
+    display: none;
+  }
+
+  .make {
+    --big: 430px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 48px;
+    padding: 72px 64px 48px;
+  }
+  .make h2 {
+    font-size: 52px;
+  }
+  .make p {
+    max-width: 480px;
+    margin-block: 18px 28px;
+    color: var(--muted);
+    font-size: 19px;
+  }
+  .ways {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  @media (max-width: 1080px) {
+    .make {
+      --big: 300px;
+    }
+    ul {
+      --sticker: 150px;
+    }
+  }
+  @media (max-width: 760px) {
+    .hero {
+      --unit: 0.56px;
+      --spread: 0.078vw;
+      margin: 8px 8px 0;
+      border-radius: 32px;
+    }
+    h1 {
+      margin-top: 40px;
+    }
+    .lede {
+      margin-top: 20px;
+      font-size: 18px;
+    }
+    .desk {
+      height: 290px;
+      margin-top: 64px;
+    }
+    .desk img {
+      width: 640px;
+    }
+    .sheet {
+      gap: 40px;
+      width: calc(100% - 16px);
+      margin-top: 40px;
+      padding: 24px 20px 40px;
+      border-radius: 32px;
+    }
+    h2,
+    .make h2 {
+      font-size: 34px;
+    }
+    ul {
+      --sticker: 128px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 32px 12px;
+    }
+    .name {
+      margin-top: 12px;
+      font-size: 17px;
+    }
+    .about {
+      font-size: 14px;
+    }
+    .make {
+      --big: 240px;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 24px;
+      padding: 64px 0 24px;
+    }
+    .mascot {
+      align-self: center;
+    }
+  }
+</style>

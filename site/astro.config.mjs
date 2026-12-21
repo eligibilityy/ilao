@@ -2,6 +2,7 @@
 import { defineConfig } from "astro/config";
 
 import react from "@astrojs/react";
+import vercel from "@astrojs/vercel";
 
 import { fileURLToPath } from "node:url";
 const shim = (/** @type {string} */ f) => fileURLToPath(new URL(`./src/demo/${f}`, import.meta.url));
@@ -9,6 +10,7 @@ const shim = (/** @type {string} */ f) => fileURLToPath(new URL(`./src/demo/${f}
 // https://astro.build/config
 export default defineConfig({
   site: "https://ilao.yiliya.studio",
+  adapter: vercel({ isr: { expiration: 600 } }),
   integrations: [react()],
   vite: {
     resolve: {

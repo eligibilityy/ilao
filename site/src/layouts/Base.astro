@@ -8,7 +8,8 @@ interface Props {
 }
 
 const { title, description } = Astro.props;
-const page = new URL(Astro.url.pathname, Astro.site).href;
+const path = Astro.url.pathname;
+const page = new URL(path, Astro.site).href;
 const image = new URL("/og.png", Astro.site).href;
 const app = {
   "@context": "https://schema.org",
@@ -46,7 +47,7 @@ const app = {
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/favicon.png" />
     <title>{title}</title>
-    <script is:inline type="application/ld+json" set:html={JSON.stringify(app)} />
+    {path === "/" && <script is:inline type="application/ld+json" set:html={JSON.stringify(app)} />}
     <script is:inline>
       document.documentElement.classList.add("js");
     </script>

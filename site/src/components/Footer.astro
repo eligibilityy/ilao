@@ -4,6 +4,7 @@ import { DOWNLOAD_URL, GITHUB_URL, PLUGIN_GUIDE_URL, THEMES_URL } from "../site"
 import Icon from "./Icon.astro";
 
 const links = [
+  { label: "Store", href: "/store" },
   { label: "Download", href: DOWNLOAD_URL },
   { label: "Write a Plugin", href: PLUGIN_GUIDE_URL },
   { label: "Theme Files", href: THEMES_URL },
@@ -19,9 +20,13 @@ const links = [
     <ul>
       {links.map((link) => (
         <li>
-          <a href={link.href} target="_blank" rel="noopener noreferrer">
-            {link.label} <Icon name={link.label === "GitHub" ? "github" : "externalLink"} />
-          </a>
+          {link.href.startsWith("/") ? (
+            <a href={link.href}>{link.label}</a>
+          ) : (
+            <a href={link.href} target="_blank" rel="noopener noreferrer">
+              {link.label} <Icon name={link.label === "GitHub" ? "github" : "externalLink"} />
+            </a>
+          )}
         </li>
       ))}
     </ul>

@@ -1,0 +1,94 @@
+---
+import type { Cut } from "../sticker";
+
+interface Props {
+  cut: Cut;
+  size?: string;
+  tilt?: number;
+  still?: boolean;
+  name?: string;
+  class?: string;
+}
+
+const { cut, size, tilt = 0, still = false, name, class: extra } = Astro.props;
+const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${cut.size} ${cut.size}">`;
+const paper = `<g fill="#fff" stroke="#fff" stroke-width="${cut.edge}" stroke-linejoin="round" stroke-linecap="round">${cut.shape}</g>`;
+const mask = `url("data:image/svg+xml,${encodeURIComponent(`${open}${paper}</svg>`)}")`;
+const style = {
+  "--size": size,
+  "--tilt": `${tilt}deg`,
+  "--paper": mask,
+  "view-transition-name": name && `sticker-${name}`,
+};
+---
+
+<span class:list={["sticker", { still }, extra]} style={style} aria-hidden="true">
+  <span class="front" set:html={`${open}${paper}${cut.art}</svg>`} />
+  {!still && (
+    <span class="fold">
+      <span class="back" />
+    </span>
+  )}
+</span>
+
+<style is:global>
+  @property --fold {
+    syntax: "<percentage>";
+    inherits: true;
+    initial-value: 180%;
+  }
+  .sticker {
+    position: relative;
+    display: block;
+    flex: none;
+    width: var(--size, 200px);
+    aspect-ratio: 1;
+    rotate: var(--tilt, 0deg);
+    filter: drop-shadow(0 1px 1.5px rgb(26 26 31 / 0.18))
+      drop-shadow(
+        calc(var(--size, 200px) * 0.04) calc(var(--size, 200px) * 0.09) calc(var(--size, 200px) * 0.06)
+          rgb(26 26 31 / 0.16)
+      );
+    transition:
+      --fold 0.55s var(--ease),
+      scale 0.55s var(--ease);
+  }
+  .sticker .front,
+  .sticker .fold {
+    position: absolute;
+    inset: 0;
+    clip-path: polygon(-50% -50%, calc(var(--fold) + 50%) -50%, -50% calc(var(--fold) + 50%));
+  }
+  .sticker.still .front {
+    clip-path: none;
+  }
+  .sticker .front svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .sticker .back {
+    position: absolute;
+    inset: 0;
+    transform: translate(var(--fold), var(--fold)) matrix(0, -1, -1, 0, 0, 0);
+    transform-origin: 0 0;
+    background: linear-gradient(
+      135deg,
+      #b9b9b4 calc(var(--fold) / 2),
+      #f6f6f3 calc(var(--fold) / 2 + 5%),
+      #d9d9d4 calc(var(--fold) / 2 + 18%)
+    );
+    mask: var(--paper) center / 100% 100% no-repeat;
+  }
+  @media (hover: hover) {
+    :is(a, .loose):hover > .sticker:not(.still),
+    a:hover .sticker:not(.still) {
+      --fold: 134%;
+      scale: 1.04;
+    }
+  }
+  a:focus-visible .sticker:not(.still) {
+    --fold: 134%;
+  }
+</style>

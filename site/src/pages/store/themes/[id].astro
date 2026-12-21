@@ -1,0 +1,100 @@
+---
+import Footer from "../../../components/Footer.astro";
+import MiniLauncher from "../../../components/MiniLauncher.astro";
+import Nav from "../../../components/Nav.astro";
+import Sticker from "../../../components/Sticker.astro";
+import StoreEntry from "../../../components/StoreEntry.astro";
+import StoreMissing from "../../../components/StoreMissing.astro";
+import Base from "../../../layouts/Base.astro";
+import { themeSticker } from "../../../sticker";
+import { loadCatalogue } from "../../../store";
+
+export const prerender = false;
+
+const catalogue = await loadCatalogue();
+const theme = catalogue?.themes.find((t) => t.id === Astro.params.id);
+if (!catalogue) Astro.response.status = 503;
+else if (!theme) Astro.response.status = 404;
+
+const colors = theme?.theme.colors;
+const drawn = colors && {
+  ...colors,
+  background: `linear-gradient(${colors.background}, ${colors.background}), ${colors.backdrop}`,
+};
+---
+
+<Base
+  title={theme ? `${theme.name}, a Theme for ilao` : "ilao Store"}
+  description={theme?.description ?? "Plugins and Themes for ilao."}
+>
+  <Nav />
+  <main>
+    {theme && colors && (
+      <StoreEntry entry={theme} folder="themes">
+        <Sticker slot="icon" cut={themeSticker(theme)} tilt={-6} name={`theme-${theme.id}`} />
+        <div
+          slot="preview"
+          class="preview"
+          style={`background: color-mix(in srgb, ${colors.accent} 30%, ${colors.background})`}
+          aria-hidden="true"
+        >
+          <MiniLauncher
+            query=""
+            hint="Open"
+            colors={drawn}
+            rows={[
+              { image: "/apps/vscode.png", title: "Visual Studio Code", from: "App", section: "Favorites" },
+              { image: "/apps/chrome.png", title: "Google Chrome", from: "App" },
+              {
+                icon: "clipboard",
+                color: "#8e4ec6",
+                title: "Clipboard History",
+                from: "Clipboard History",
+                keyword: "clip",
+                section: "Recent",
+              },
+              { icon: "settings", color: "#5b8def", title: "Open Settings", from: "ilao" },
+              { icon: "quote", color: "#e2770b", title: "Search Snippets", from: "Snippets", keyword: "snip" },
+            ]}
+          />
+        </div>
+      </StoreEntry>
+    )}
+    {catalogue && !theme && (
+      <StoreMissing title="Theme Not Found" text="It may have been renamed or removed from the Store.">
+        <a class="button" href="/store">
+          Browse the Store
+        </a>
+      </StoreMissing>
+    )}
+    {!catalogue && (
+      <StoreMissing title="Couldn't Load the Store" text="Try again in a few minutes.">
+        <a class="button" href="">
+          Try Again
+        </a>
+      </StoreMissing>
+    )}
+  </main>
+  <Footer />
+</Base>
+
+<style>
+  .preview {
+    display: grid;
+    justify-items: center;
+    margin-bottom: 48px;
+    padding: 56px 24px;
+    border-radius: var(--radius-lg);
+  }
+  .preview :global(.mini) {
+    max-width: 560px;
+  }
+  @media (max-width: 720px) {
+    .preview {
+      padding: 28px 16px;
+    }
+    .preview :global(.mini-actions) {
+      display: none;
+    }
+  }
+</style>

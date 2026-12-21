@@ -1,0 +1,32 @@
+---
+interface Props {
+  title: string;
+  text: string;
+}
+
+const { title, text } = Astro.props;
+---
+
+<section class="page missing">
+  <h1>{title}</h1>
+  <p>{text}</p>
+  <slot />
+</section>
+
+<style>
+  .missing {
+    display: grid;
+    justify-items: start;
+    gap: 12px;
+    min-height: 50vh;
+    align-content: center;
+  }
+  h1 {
+    font-size: 24px;
+  }
+  p {
+    margin-bottom: 12px;
+    color: var(--muted);
+    font-size: 18px;
+  }
+</style>

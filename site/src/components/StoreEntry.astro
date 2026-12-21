@@ -1,0 +1,255 @@
+---
+import { DOWNLOAD_URL } from "../site";
+import { day, readmeHtml, reportOf, sourceOf, type Plugin, type Theme } from "../store";
+import Icon from "./Icon.astro";
+
+interface Props {
+  entry: Plugin | Theme;
+  folder: "plugins" | "themes";
+}
+
+const { entry, folder } = Astro.props;
+const facts = [
+  ["Author", entry.author],
+  ...("theme" in entry ? [["Mode", entry.theme.appearance === "dark" ? "Dark" : "Light"]] : []),
+  ["Updated", day(entry.updated)],
+  ["License", entry.license],
+  ["Needs", `ilao\u00A0${entry.needs} or later`],
+];
+---
+
+<article class="page entry">
+  <a class="back" href="/store">
+    <Icon name="chevronLeft" /> Store
+  </a>
+  <header>
+    <slot name="icon" />
+    <div class="title">
+      <h1>{entry.name}</h1>
+      <p>{entry.description}</p>
+    </div>
+  </header>
+
+  <slot name="preview" />
+
+  <div class="columns">
+    <div class="main">
+      <section class="install">
+        <h2>Install {entry.name}</h2>
+        <p>
+          Press <kbd class="kbd">Alt</kbd>&nbsp;<kbd class="kbd">Space</kbd>, open <strong>Store</strong> and search for{" "}
+          <strong>{entry.name}</strong>.
+        </p>
+        <p class="new">
+          New to ilao?{" "}
+          <a href={DOWNLOAD_URL} data-download>
+            Download it for Windows
+          </a>{" "}
+          first.
+        </p>
+      </section>
+      <slot />
+      {entry.readme && (
+        <section>
+          <h2>About</h2>
+          <div class="readme" set:html={readmeHtml(entry.readme)} />
+        </section>
+      )}
+    </div>
+
+    <aside>
+      <dl>
+        {facts.map(([label, value]) => (
+          <div>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <ul>
+        <li>
+          <a href={sourceOf(folder, entry.id)} target="_blank" rel="noopener noreferrer">
+            View Source <Icon name="externalLink" />
+          </a>
+        </li>
+        <li>
+          <a href={reportOf(folder, entry)} target="_blank" rel="noopener noreferrer">
+            Report a Problem <Icon name="externalLink" />
+          </a>
+        </li>
+      </ul>
+    </aside>
+  </div>
+</article>
+
+<style>
+  .entry {
+    padding-block: 24px 96px;
+  }
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: -4px;
+    color: var(--muted);
+    font-size: 14px;
+    transition: color 0.2s var(--ease);
+  }
+  .back:hover {
+    color: var(--ink);
+  }
+  .back :global(svg) {
+    width: 16px;
+    height: 16px;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin-block: 28px 40px;
+    --size: 128px;
+  }
+  .title {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+  }
+  h1 {
+    font-size: 32px;
+  }
+  .title p {
+    color: var(--muted);
+    font-size: 18px;
+  }
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 220px;
+    gap: 56px;
+  }
+  .main {
+    display: grid;
+    align-content: start;
+    gap: 36px;
+    min-width: 0;
+  }
+  .main :global(h2) {
+    margin-bottom: 14px;
+    font-size: 20px;
+    line-height: 1.2;
+  }
+  .install {
+    padding: 24px;
+    border-radius: var(--radius);
+    background: var(--soft);
+  }
+  .install strong {
+    font-weight: 600;
+  }
+  .new {
+    margin-top: 10px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .new a,
+  .readme :global(a) {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--faint);
+    text-underline-offset: 3px;
+  }
+  .readme {
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .readme :global(:is(h1, h2, h3, h4)) {
+    margin-block: 24px 8px;
+    color: var(--ink);
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  .readme :global(:is(p, ul, ol, pre)) {
+    margin-block: 0 12px;
+  }
+  .readme :global(:is(ul, ol)) {
+    padding-left: 22px;
+  }
+  .readme :global(li) {
+    margin-bottom: 4px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+  }
+  .readme :global(code) {
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: var(--soft-strong);
+    color: var(--ink);
+    font-size: 0.86em;
+  }
+  .readme :global(pre) {
+    padding: 16px;
+    overflow-x: auto;
+    border-radius: 12px;
+    background: var(--soft);
+  }
+  .readme :global(pre code) {
+    padding: 0;
+    background: none;
+  }
+  dl,
+  dd,
+  aside ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  dl,
+  aside ul {
+    display: grid;
+    gap: 14px;
+  }
+  aside ul {
+    gap: 10px;
+    margin-top: 28px;
+  }
+  dt {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  dd {
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+    overflow-wrap: anywhere;
+  }
+  aside a {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--muted);
+    font-size: 14px;
+    transition: color 0.2s var(--ease);
+  }
+  aside a:hover {
+    color: var(--ink);
+  }
+  aside a :global(svg) {
+    width: 14px;
+    height: 14px;
+  }
+  @media (max-width: 720px) {
+    .columns {
+      grid-template-columns: 1fr;
+      gap: 40px;
+    }
+    header {
+      --size: 92px;
+      gap: 16px;
+    }
+    h1 {
+      font-size: 26px;
+    }
+    .title p {
+      font-size: 16px;
+    }
+  }
+</style>
