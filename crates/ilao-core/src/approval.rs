@@ -220,7 +220,7 @@ impl Launcher {
             let more = self.settings.approved.contains_key(&id) && !self.settings.kept_off.contains_key(&id);
             let wanted = if more { self.settings.unapproved(&manifest) } else { manifest.permissions.clone() };
             let (title, intro) = match more {
-                true => (format!("Turn {} back on?", manifest.name), "It changed, and now also wants to:"),
+                true => (format!("Turn {} back on?", manifest.name), "It has changed, and now also wants to:"),
                 false => (format!("Turn on {}?", manifest.name), "It will be able to:"),
             };
             let screen = Approval {

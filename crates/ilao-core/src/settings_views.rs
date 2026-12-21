@@ -414,7 +414,7 @@ fn follow_windows_subtitle(snapshot: &SettingsSnapshot) -> String {
         let file = snapshot.settings.windows_theme(appearance);
         snapshot.themes.iter().find(|t| t.file == file).map_or(own.to_string(), |t| t.name.clone())
     };
-    format!("{} or {}, as Windows is", name(Appearance::Light, "Light"), name(Appearance::Dark, "Dark"))
+    format!("{} or {}, to match Windows", name(Appearance::Light, "Light"), name(Appearance::Dark, "Dark"))
 }
 
 fn use_for_windows(snapshot: &SettingsSnapshot, theme: &ThemeChoice) -> Option<ActionSpec> {
@@ -713,13 +713,13 @@ fn fallback_title(fallback: &FallbackSpec) -> String {
 pub(crate) fn permission_title(permission: Permission) -> &'static str {
     match permission {
         Permission::Network => "Use the internet",
-        Permission::ClipboardRead => "Read the clipboard",
-        Permission::ClipboardWrite => "Copy to the clipboard",
-        Permission::Paste => "Paste into apps",
+        Permission::ClipboardRead => "Read your clipboard",
+        Permission::ClipboardWrite => "Copy to your clipboard",
+        Permission::Paste => "Paste into other apps",
         Permission::Open => "Open files and links",
-        Permission::RunProcess => "Run programs",
-        Permission::System => "Lock, sleep, restart and shut down",
-        Permission::SelectedText => "Read the text you selected in another app",
+        Permission::RunProcess => "Run programs on your PC",
+        Permission::System => "Control your PC's power and sound, and empty the Recycle Bin",
+        Permission::SelectedText => "Read text you select in other apps",
     }
 }
 

@@ -104,7 +104,7 @@ function toneOf(verdict: RecordingVerdict | null): Tone {
 }
 
 function statusOf(verdict: RecordingVerdict | null, holding: boolean): ReactNode {
-  if (!verdict) return holding ? "Now add a key" : "Press a key combination";
+  if (!verdict) return holding ? "Now press another key" : "Hold Ctrl, Alt or Win, then press a key";
   switch (verdict.type) {
     case "refused":
       return verdict.problem;
@@ -118,7 +118,7 @@ function statusOf(verdict: RecordingVerdict | null, holding: boolean): ReactNode
       if (verdict.takenFrom)
         return (
           <>
-            Saved. Removed from <b>{verdict.takenFrom}</b>
+            Saved, and removed from <b>{verdict.takenFrom}</b>
           </>
         );
       return `Saved. ${verdict.warning ?? ""}`;
@@ -194,7 +194,7 @@ export function RecorderPanel({
             tabIndex={-1}
             onClick={() => send({ type: "clicked", value: { type: "takeHotkey" } })}
           >
-            Use for This Instead <Keys chord="Enter" />
+            Move It Here <Keys chord="Enter" />
           </button>
         </div>
       )}

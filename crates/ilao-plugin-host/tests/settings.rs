@@ -286,7 +286,10 @@ fn a_plugins_page_has_its_own_switch_then_its_commands_with_keyword_hotkey_and_s
     );
     let notes = settings(&launcher).notes;
     assert_eq!(notes[0].label, "Permissions");
-    assert_eq!(notes[0].text, "Read the clipboard, Copy to the clipboard, Paste into apps, Open files and links");
+    assert_eq!(
+        notes[0].text,
+        "Read your clipboard, Copy to your clipboard, Paste into other apps, Open files and links"
+    );
 }
 
 #[test]
@@ -424,7 +427,7 @@ fn a_hotkey_another_app_uses_is_rejected_with_a_message() {
 
     launcher.hotkey_unavailable("Ctrl+Space");
 
-    assert_eq!(refusal(&launcher).as_deref(), Some("Another app uses Ctrl+Space"));
+    assert_eq!(refusal(&launcher).as_deref(), Some("Another app uses Ctrl+Space. Try another Hotkey"));
     assert_eq!(launcher.screen().toast, None);
     assert_eq!(launcher.saved_settings(), None);
     assert_eq!(kinds(&launcher, "Hotkey"), [hotkey("Alt+Space")]);
@@ -436,8 +439,8 @@ fn a_hotkey_needs_ctrl_alt_or_win_so_typing_still_works() {
         ("K", "needs Ctrl, Alt or Win"),
         ("Shift+K", "needs Ctrl, Alt or Win"),
         ("Enter", "needs Ctrl, Alt or Win"),
-        ("Win+L", "Windows keeps Win+L for itself"),
-        ("Ctrl+Alt+Delete", "Windows keeps Ctrl+Alt+Delete for itself"),
+        ("Win+L", "Windows uses Win+L. Try another Hotkey"),
+        ("Ctrl+Alt+Delete", "Windows uses Ctrl+Alt+Delete. Try another Hotkey"),
         ("Ctrl+Spice", "isn't a Hotkey"),
     ] {
         let mut launcher = launcher();
@@ -473,7 +476,7 @@ fn a_hotkey_refused_in_settings_says_so_even_when_none_could_be_registered_at_st
 
     launcher.hotkey_unavailable("Ctrl+Space");
 
-    assert_eq!(refusal(&launcher).as_deref(), Some("Another app uses Ctrl+Space"));
+    assert_eq!(refusal(&launcher).as_deref(), Some("Another app uses Ctrl+Space. Try another Hotkey"));
 }
 
 fn with_midnight() -> Harness {

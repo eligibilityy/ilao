@@ -67,7 +67,7 @@ export function ActionPanel({
           </ul>
           <FilterInput
             className="action-filter"
-            placeholder="Search actions..."
+            placeholder="Search actions…"
             type="actionFilterChanged"
             list={list}
             send={send}

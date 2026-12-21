@@ -121,7 +121,11 @@ fn a_hotkey_another_app_holds_is_refused_with_a_message() {
 
     launcher.command_hotkey_unavailable("Ctrl+Alt+V");
 
-    assert_eq!(field_error(&launcher).as_deref(), Some("Another app uses Ctrl+Alt+V"), "told while recording");
+    assert_eq!(
+        field_error(&launcher).as_deref(),
+        Some("Another app uses Ctrl+Alt+V. Try another Hotkey"),
+        "told while recording"
+    );
     assert_eq!(launcher.screen().toast, None);
     assert_eq!(saved_hotkey(&launcher, CLIPBOARD), None);
 }
@@ -501,7 +505,7 @@ fn a_hotkey_another_app_holds_is_refused_in_the_action_panel() {
     launcher.fill("hotkey", FieldValue::text("Ctrl+Alt+V"));
     launcher.command_hotkey_unavailable("Ctrl+Alt+V");
     let error = said(recording(&launcher).expect("still recording").verdict);
-    assert_eq!(error.as_deref(), Some("Another app uses Ctrl+Alt+V"));
+    assert_eq!(error.as_deref(), Some("Another app uses Ctrl+Alt+V. Try another Hotkey"));
     assert_eq!(launcher.screen().toast, None);
 
     launcher.fill("hotkey", FieldValue::text("Ctrl+Alt+B"));
@@ -610,7 +614,9 @@ fn a_risky_hotkey_is_saved_and_its_warning_shown_for_a_moment() {
 #[test]
 fn a_chord_windows_or_every_app_needs_is_refused_while_recording() {
     let mut launcher = recording_for_clipboard(&[]);
-    for (chord, problem) in [("Ctrl+C", "Ctrl+C is Copy in nearly every app"), ("Alt+Tab", "Windows keeps Alt+Tab")] {
+    for (chord, problem) in
+        [("Ctrl+C", "Ctrl+C is Copy in most apps. Try another Hotkey"), ("Alt+Tab", "Windows uses Alt+Tab")]
+    {
         launcher.fill("hotkey", FieldValue::text(chord));
         let said = said(recording(&launcher).expect("still recording").verdict).unwrap_or_default();
         assert!(said.contains(problem), "{chord}: {said}");

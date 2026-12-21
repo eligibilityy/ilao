@@ -119,7 +119,7 @@ fn following_windows_uses_the_theme_chosen_for_each_mode() {
 
     open(&mut launcher);
     let follow = launcher.screen().list().results[0].clone();
-    assert_eq!(follow.subtitle, "Rosé Pine Dawn or Nord, as Windows is");
+    assert_eq!(follow.subtitle, "Rosé Pine Dawn or Nord, to match Windows");
 }
 
 #[test]

@@ -89,7 +89,7 @@ export function DropdownPanel({
     >
       <FilterInput
         className="dropdown-filter"
-        placeholder="Search options..."
+        placeholder="Search options…"
         type="dropdownFilterChanged"
         list={options}
         send={send}

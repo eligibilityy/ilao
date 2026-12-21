@@ -187,7 +187,7 @@ fn a_plugin_kept_off_isnt_asked_about_again_until_it_wants_something_unseen() {
     reload(&mut launcher, &mut reloader);
     launcher.hotkey();
     let asked = question(&launcher).expect("a question");
-    assert_eq!(asked.permissions, ["Open files and links", "Read the clipboard"], "none were approved");
+    assert_eq!(asked.permissions, ["Open files and links", "Read your clipboard"], "none were approved");
 }
 
 #[test]

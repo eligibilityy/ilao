@@ -57,7 +57,7 @@ export function ApprovalDialog({
               <li key={permission}>{permission}</li>
             ))}
           </ul>
-          {approval.replaces && <p className="dialog-message">Replaces {approval.replaces}</p>}
+          {approval.replaces && <p className="dialog-message">Replaces ilao's built-in {approval.replaces}</p>}
         </div>
         <div className="dialog-buttons">
           <button className="dialog-button" tabIndex={-1} {...mouseTarget({ type: "cancel" }, send)}>

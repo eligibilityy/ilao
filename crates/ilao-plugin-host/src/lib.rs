@@ -209,7 +209,7 @@ impl PluginFiles {
 
 fn refused(loaded: &[Manifest], manifest: &Manifest) -> Option<String> {
     if manifest.id == ilao_core::SETTINGS_PLUGIN_ID {
-        return Some(format!("{} wasn't loaded, because ilao's own Settings use its id.", manifest.name));
+        return Some(format!("{} wasn't loaded, because ilao's Settings already use its id.", manifest.name));
     }
     if let Some(other) = loaded.iter().find(|m| m.id == manifest.id) {
         return Some(format!("{} wasn't loaded, because {} has the same id.", manifest.name, other.name));

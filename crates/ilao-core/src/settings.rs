@@ -197,7 +197,7 @@ pub fn normalize_hotkey(text: &str) -> Result<String, String> {
     parts.push(key);
     let hotkey = parts.join("+");
     if WINDOWS_OWN.contains(&hotkey.as_str()) {
-        return Err(format!("Windows keeps {hotkey} for itself"));
+        return Err(format!("Windows uses {hotkey}. Try another Hotkey"));
     }
     Ok(hotkey)
 }
@@ -242,25 +242,24 @@ pub fn recorded_hotkey(text: &str) -> Recorded {
     let character = key.chars().count() == 1;
     let windows_keeps = WINDOWS_KEEPS.contains(&hotkey.as_str()) || (held("Win") && !held("Ctrl") && !held("Alt"));
     let refusal = match modifiers {
-        _ if windows_keeps => Some(format!("Windows keeps {hotkey} for itself")),
-        ["Alt"] if *key == "F4" => Some("Alt+F4 closes the window you're in".into()),
-        ["Ctrl"] => {
-            EVERY_APPS.iter().find(|(k, _)| k == key).map(|(_, what)| format!("{hotkey} is {what} in nearly every app"))
-        }
+        _ if windows_keeps => Some(format!("Windows uses {hotkey}. Try another Hotkey")),
+        ["Alt"] if *key == "F4" => Some("Alt+F4 closes windows. Try another Hotkey".into()),
+        ["Ctrl"] => EVERY_APPS
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, what)| format!("{hotkey} is {what} in most apps. Try another Hotkey")),
         _ => None,
     };
     if let Some(refusal) = refusal {
         return Recorded::Refused(refusal);
     }
     let warning = match modifiers {
-        ["Ctrl", "Alt"] if character => {
-            Some("Ctrl+Alt is AltGr on some keyboards, where it types characters like é".into())
-        }
-        ["Ctrl", "Shift"] if letter => Some(format!("Some apps use {hotkey}, and ilao will take it from them")),
-        ["Alt"] if letter => Some(format!("{hotkey} opens menus in many apps, and ilao will take it from them")),
-        ["Ctrl"] if letter => Some(format!("Many apps use {hotkey}, and ilao will take it from them")),
+        ["Ctrl", "Alt"] if character => Some("On some keyboards, Ctrl+Alt types characters like é".into()),
+        ["Ctrl", "Shift"] if letter => Some(format!("Some apps use {hotkey}, and it will stop working there")),
+        ["Alt"] if letter => Some(format!("Many apps open menus with {hotkey}, and that will stop working")),
+        ["Ctrl"] if letter => Some(format!("Many apps use {hotkey}, and it will stop working there")),
         ["Ctrl"] if *key == "Space" => Some("Ctrl+Space switches the input language on some PCs".into()),
-        _ if held("Win") => Some(format!("Windows may give {hotkey} a use of its own in an update")),
+        _ if held("Win") => Some(format!("Windows may start using {hotkey} in an update")),
         _ => None,
     };
     match warning {
@@ -736,13 +735,13 @@ mod tests {
             assert!(matches!(recorded_hotkey(risky), Recorded::Risky { .. }), "{risky:?}");
         }
         let refused = [
-            ("Alt+Tab", "Windows keeps Alt+Tab for itself"),
-            ("Ctrl+Shift+Esc", "Windows keeps Ctrl+Shift+Escape for itself"),
-            ("Win+E", "Windows keeps Win+E for itself"),
-            ("Win+Shift+S", "Windows keeps Shift+Win+S for itself"),
-            ("Alt+F4", "Alt+F4 closes the window you're in"),
-            ("Ctrl+C", "Ctrl+C is Copy in nearly every app"),
-            ("Ctrl+V", "Ctrl+V is Paste in nearly every app"),
+            ("Alt+Tab", "Windows uses Alt+Tab. Try another Hotkey"),
+            ("Ctrl+Shift+Esc", "Windows uses Ctrl+Shift+Escape. Try another Hotkey"),
+            ("Win+E", "Windows uses Win+E. Try another Hotkey"),
+            ("Win+Shift+S", "Windows uses Shift+Win+S. Try another Hotkey"),
+            ("Alt+F4", "Alt+F4 closes windows. Try another Hotkey"),
+            ("Ctrl+C", "Ctrl+C is Copy in most apps. Try another Hotkey"),
+            ("Ctrl+V", "Ctrl+V is Paste in most apps. Try another Hotkey"),
         ];
         for (chord, why) in refused {
             assert_eq!(recorded_hotkey(chord), Recorded::Refused(why.into()), "{chord:?}");

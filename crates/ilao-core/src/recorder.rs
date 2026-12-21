@@ -172,7 +172,7 @@ impl Launcher {
     fn remove_recorded(&mut self, owner: Owner) -> Vec<Effect> {
         match owner {
             Owner::Launcher => {
-                let problem = "ilao needs a Hotkey, or you can't open it".to_string();
+                let problem = "ilao needs a Hotkey to open. Press a new one to replace it".to_string();
                 if let Some(recorder) = self.recorder_mut() {
                     recorder.verdict = Some(RecordingVerdict::Refused { problem });
                 }
@@ -195,7 +195,7 @@ impl Launcher {
         let recorder = self.recorder_mut().filter(|r| r.waits_for.as_deref() == Some(hotkey))?;
         recorder.waits_for = None;
         if !granted {
-            let problem = format!("Another app uses {hotkey}");
+            let problem = format!("Another app uses {hotkey}. Try another Hotkey");
             recorder.verdict = Some(RecordingVerdict::Refused { problem });
             return Some(vec![]);
         }

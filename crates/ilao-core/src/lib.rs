@@ -1614,7 +1614,7 @@ fn broken_theme(problem: &str, instead: &Theme) -> Effect {
         Appearance::Dark => "Dark",
     };
     Effect::Notify {
-        title: "ilao's Theme has a mistake".into(),
+        title: "ilao can't use your Theme".into(),
         message: format!("{problem}. Using the built-in {instead} Theme until it's fixed."),
     }
 }

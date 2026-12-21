@@ -12,7 +12,7 @@ impl Launcher {
             Reload::Loaded(plugin) => {
                 let id = plugin.manifest().id;
                 if self.plugin_index(&id) == Some(self.settings_plugin) {
-                    let message = format!("ilao's own Settings use the id \"{id}\".");
+                    let message = format!("ilao's Settings already use the id \"{id}\". Give your Plugin another one.");
                     return vec![Effect::Notify { title: "A Plugin wasn't reloaded".into(), message }];
                 }
                 let unasked = !self.is_installed(&id) && !self.settings.approved.contains_key(&id);
