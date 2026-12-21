@@ -156,6 +156,14 @@ _Avoid_: Skin, style
 Where the user finds **Plugins** and **Themes** made by others and installs them, without leaving the launcher.
 _Avoid_: Marketplace, gallery, registry
 
+**Catalogue**:
+The signed list of everything in the **Store**, which the launcher downloads to show it. It also names what was removed or blocked, and why.
+_Avoid_: Index, feed, manifest (that is a **Plugin**'s)
+
+**Blocked Plugin**:
+A **Plugin** the **Store** turned off on everyone's PC because it's harmful. One that is only removed from the **Store** keeps working.
+_Avoid_: Banned, blacklisted
+
 **Settings**:
 The **Views** inside the launcher where the user changes the launcher's **Hotkey**, the **Theme**, which **Plugins** and **Commands** are on, **Keywords**, **Commands**' **Hotkeys** and each **Plugin**'s own values. A sidebar of categories (General, Themes, each **Plugin**, Advanced, About) sits beside the selected category's page, whose controls save as they change (ADR-0010).
 _Avoid_: preferences, settings window, and "Settings page" for the whole of Settings (a page is one category's)

@@ -132,6 +132,12 @@ struct ThemeFile {
     _schema: Option<String>,
     #[serde(rename = "name")]
     _name: Name,
+    #[serde(rename = "description", default, deserialize_with = "not_null")]
+    _description: Option<String>,
+    #[serde(rename = "author", default, deserialize_with = "not_null")]
+    _author: Option<String>,
+    #[serde(rename = "license", default, deserialize_with = "not_null")]
+    _license: Option<String>,
     appearance: Appearance,
     #[serde(default, deserialize_with = "not_null")]
     backdrop: Option<Backdrop>,
@@ -290,6 +296,8 @@ mod tests {
             r##"{ "name": "Functions", "appearance": "dark", "colors": { "text": "rgb(10 20 30 / 50%)", "accent": "hsl(210deg, 80%, 60%)", "shadow": "transparent" } }"##,
             r##"{ "name": "Reserved", "appearance": "dark", "fonts": { "text": "Inter", "size": 14 }, "cornerRadius": 6, "layout": "compact" }"##,
             r##"{ "name": "Solid", "appearance": "light", "backdrop": "solid" }"##,
+            r##"{ "name": "Shared", "description": "A Theme.", "author": "someone", "license": "MIT", "appearance": "light" }"##,
+            r##"{ "name": "Nobody", "author": null, "appearance": "light" }"##,
             r##"{ "appearance": "dark" }"##,
             r##"{ "name": "", "appearance": "dark" }"##,
             r##"{ "name": "Dusk", "appearance": "dusk" }"##,

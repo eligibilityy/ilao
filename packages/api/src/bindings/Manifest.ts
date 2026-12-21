@@ -12,6 +12,14 @@ export type Manifest = { $schema?: string, id: string, name: string, apiVersion:
  */
 description?: string, 
 /**
+ * The GitHub username of whoever made the Plugin. The Store needs it.
+ */
+author?: string, 
+/**
+ * The Plugin's license as an SPDX id, such as "MIT". The Store needs it.
+ */
+license?: string, 
+/**
  * Shown for its Commands that have no icon of their own, and for its Results that have none.
  */
 icon?: Icon, 

@@ -248,6 +248,8 @@ You only have to fill in `id`, `name` and `apiVersion`. Watch out for typos, bec
 | `name`          | The name people see.                                                                                                        |
 | `apiVersion`    | Always `1` for now.                                                                                                         |
 | `description`   | A short sentence about the Plugin, shown in Settings.                                                                       |
+| `author`        | Your GitHub username. Only the Store needs it.                                                                             |
+| `license`       | Your Plugin's license, such as `"MIT"`. Only the Store needs it.                                                           |
 | `icon`, `color` | Used for any Command or Result without an icon of its own. See [Icons](#icons).                                             |
 | `commands`      | See [Commands](#commands).                                                                                                  |
 | `fallbacks`     | See [Fallback Commands](#fallback-commands).                                                                                |

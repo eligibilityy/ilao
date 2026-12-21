@@ -620,6 +620,14 @@ pub struct Manifest {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub description: Option<String>,
+    /// The GitHub username of whoever made the Plugin. The Store needs it.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub author: Option<String>,
+    /// The Plugin's license as an SPDX id, such as "MIT". The Store needs it.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub license: Option<String>,
     /// Shown for its Commands that have no icon of their own, and for its Results that have none.
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]

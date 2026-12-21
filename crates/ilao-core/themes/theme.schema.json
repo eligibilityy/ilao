@@ -15,6 +15,18 @@
       "type": "string",
       "minLength": 1
     },
+    "description": {
+      "description": "One short sentence about the Theme. The Store needs it.",
+      "type": "string"
+    },
+    "author": {
+      "description": "The GitHub username of whoever made the Theme. The Store needs it.",
+      "type": "string"
+    },
+    "license": {
+      "description": "The Theme's license as an SPDX id, such as \"MIT\". The Store needs it.",
+      "type": "string"
+    },
     "appearance": {
       "description": "Whether this is a light or a dark Theme. Windows draws the backdrop, scrollbars and text boxes to match.",
       "enum": ["light", "dark"]

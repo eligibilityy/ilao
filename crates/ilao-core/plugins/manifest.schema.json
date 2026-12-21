@@ -15,6 +15,14 @@
       "format": "uint32",
       "minimum": 0
     },
+    "author": {
+      "description": "The GitHub username of whoever made the Plugin. The Store needs it.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
     "bangs": {
       "type": "boolean",
       "default": false
@@ -65,6 +73,14 @@
     },
     "id": {
       "type": "string"
+    },
+    "license": {
+      "description": "The Plugin's license as an SPDX id, such as \"MIT\". The Store needs it.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
     },
     "name": {
       "type": "string"
