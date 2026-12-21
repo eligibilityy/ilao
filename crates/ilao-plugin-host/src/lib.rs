@@ -261,7 +261,7 @@ fn with_images_in(mut manifest: Manifest, folder: &Path) -> Result<Manifest, Str
                 *path = folder.join(path.as_str()).display().to_string();
             }
             Icon::Symbol { .. } | Icon::Emoji { .. } | Icon::Brand { .. } => {}
-            Icon::App { .. } | Icon::File { .. } | Icon::Color { .. } | Icon::Letter { .. } => {
+            Icon::App { .. } | Icon::File { .. } | Icon::Color { .. } | Icon::Letter { .. } | Icon::Theme { .. } => {
                 return Err("its icons can be a symbol, an emoji, a brand, or an image in its own folder.".into());
             }
         }

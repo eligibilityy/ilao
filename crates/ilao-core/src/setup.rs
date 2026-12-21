@@ -110,12 +110,12 @@ impl Launcher {
     pub(crate) fn setup_screen(&self) -> Option<SetupScreen> {
         let setup = self.setup.as_ref()?;
         let chosen = self.settings.theme.as_deref().map(str::to_lowercase);
-        let colors = |appearance| self.windows_theme(appearance).0.colors;
+        let colors = |appearance| self.resolved_theme(Some(crate::theme::default_file(appearance))).0.colors;
         let themes = THEMES.map(|(title, file)| SetupTheme {
             title: title.into(),
             chosen: chosen.as_deref() == file,
             preview: match file {
-                None => vec![colors(Appearance::Light), colors(Appearance::Dark)],
+                None => [Appearance::Light, Appearance::Dark].map(|a| self.windows_theme(a).0.colors).into(),
                 Some("light") => vec![colors(Appearance::Light)],
                 Some(_) => vec![colors(Appearance::Dark)],
             },

@@ -8,6 +8,18 @@ const DARK: &str = include_str!("../themes/dark.json");
 
 pub const SHIPPED: [(&str, &str); 2] = [("light.json", LIGHT), ("dark.json", DARK)];
 
+pub const EXTRA: [(&str, &str); 9] = [
+    ("catppuccin-latte.json", include_str!("../themes/catppuccin-latte.json")),
+    ("catppuccin-mocha.json", include_str!("../themes/catppuccin-mocha.json")),
+    ("gruvbox-dark.json", include_str!("../themes/gruvbox-dark.json")),
+    ("gruvbox-light.json", include_str!("../themes/gruvbox-light.json")),
+    ("nord.json", include_str!("../themes/nord.json")),
+    ("rose-pine.json", include_str!("../themes/rose-pine.json")),
+    ("rose-pine-dawn.json", include_str!("../themes/rose-pine-dawn.json")),
+    ("tokyo-night.json", include_str!("../themes/tokyo-night.json")),
+    ("tokyo-night-day.json", include_str!("../themes/tokyo-night-day.json")),
+];
+
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -106,10 +118,10 @@ pub fn from_file(text: &str) -> Result<Theme, String> {
     })
 }
 
-pub fn active_file_name(appearance: Appearance) -> &'static str {
+pub fn default_file(appearance: Appearance) -> &'static str {
     match appearance {
-        Appearance::Light => "light.json",
-        Appearance::Dark => "dark.json",
+        Appearance::Light => "light",
+        Appearance::Dark => "dark",
     }
 }
 
@@ -263,7 +275,7 @@ mod tests {
 
     #[test]
     fn the_shipped_themes_follow_the_published_schema_and_set_every_color() {
-        for (name, text) in SHIPPED {
+        for (name, text) in SHIPPED.into_iter().chain(EXTRA) {
             assert_eq!(schema_says(text), Ok(()), "{name}");
         }
         assert_eq!(shipped(Appearance::Light).appearance, Appearance::Light);

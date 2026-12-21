@@ -1,0 +1,20 @@
+{
+  "$schema": "./theme.schema.json",
+  "name": "Gruvbox Dark",
+  "appearance": "dark",
+  "backdrop": "solid",
+  "colors": {
+    "backdrop": "#282828",
+    "background": "#282828",
+    "surface": "#32302f",
+    "bar": "#1d2021",
+    "text": "#ebdbb2",
+    "textSecondary": "#a89984",
+    "accent": "#fabd2f",
+    "danger": "#fb4934",
+    "selection": "#3c3836",
+    "border": "#3c3836",
+    "keyCap": "#3c3836",
+    "shadow": "rgba(0, 0, 0, 0.5)"
+  }
+}

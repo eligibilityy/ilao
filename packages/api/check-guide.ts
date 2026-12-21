@@ -106,7 +106,7 @@ const NAMED_IN_WORDS = [
 ];
 const toCover = new Set(offered.filter((name) => !TYPES_ONLY.test(name) && !NAMED_IN_WORDS.includes(name)));
 
-const INTERNAL = /(Detail|View|Field|Dropdown|DropdownItem)Spec$|^(FieldKind|Symbol|Layout)$/;
+const INTERNAL = /(Detail|View|Field|Dropdown|DropdownItem)Spec$|^(FieldKind|Symbol|Layout|ThemeSwatch)$/;
 function cover(node: ts.Node) {
   if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) {
     if (INTERNAL.test(node.name.text)) return;
@@ -127,7 +127,7 @@ for (const part of readFileSync(join(api, "src/views.ts"), "utf8").matchAll(/^ {
   toCover.add(part[1]);
 }
 
-const NOT_FOR_PLUGINS = ["children", "$schema", "launchersOwn", "section"];
+const NOT_FOR_PLUGINS = ["children", "$schema", "launchersOwn", "section", "theme", "themes"];
 for (const name of NOT_FOR_PLUGINS) toCover.delete(name);
 const inCode = [...guide.matchAll(/```.*?^```$|`[^`\n]+`/gms)].map(([code]) => code).join("\n");
 for (const name of toCover) {

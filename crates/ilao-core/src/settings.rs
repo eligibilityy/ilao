@@ -6,6 +6,7 @@ use crate::{
     Appearance, Effect, Launcher, Password, Toast,
     protocol::{CommandSpec, Manifest, Permission, SettingKind, SettingSpec, SettingValue, SettingValues},
     settings_views::{self, SettingsSnapshot, ThemeChoice},
+    theme,
 };
 
 pub const SCHEMA: &str = include_str!("../settings/settings.schema.json");
@@ -30,6 +31,14 @@ pub struct Settings {
     /// follows Windows' light or dark mode.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme: Option<String>,
+    /// The Theme used while following Windows in light mode: its file name without ".json". Left out,
+    /// it is ilao's own Light.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light_theme: Option<String>,
+    /// The Theme used while following Windows in dark mode: its file name without ".json". Left out,
+    /// it is ilao's own Dark.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dark_theme: Option<String>,
     /// Whether ilao looks for a new version of itself once a day. Left out, it does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_for_updates: Option<bool>,
@@ -59,6 +68,7 @@ pub struct Settings {
 pub enum SettingChange {
     Hotkey(String),
     Theme(Option<String>),
+    WindowsTheme { appearance: Appearance, file: String },
     Enabled { id: String, enabled: bool },
     TurnOnInstalled(String),
     Keyword { command: String, keyword: String },
@@ -77,7 +87,9 @@ impl Settings {
         }
         check_plugins(&value)?;
         let mut settings: Settings = serde_json::from_str(text).map_err(|e| e.to_string())?;
-        settings.theme = settings.theme.map(|theme| theme.to_lowercase());
+        for theme in [&mut settings.theme, &mut settings.light_theme, &mut settings.dark_theme].into_iter().flatten() {
+            *theme = theme.to_lowercase();
+        }
         for hotkey in settings.hotkey.iter().chain(settings.hotkeys.values()) {
             normalize_hotkey(hotkey)?;
         }
@@ -91,6 +103,14 @@ impl Settings {
 
     pub fn hotkey(&self) -> String {
         self.hotkey.as_deref().and_then(|h| normalize_hotkey(h).ok()).unwrap_or_else(|| DEFAULT_HOTKEY.into())
+    }
+
+    pub fn windows_theme(&self, appearance: Appearance) -> &str {
+        let chosen = match appearance {
+            Appearance::Light => &self.light_theme,
+            Appearance::Dark => &self.dark_theme,
+        };
+        chosen.as_deref().unwrap_or(theme::default_file(appearance))
     }
 
     pub fn checks_for_updates(&self) -> bool {
@@ -391,7 +411,8 @@ impl Launcher {
             let name = serde_json::from_str::<serde_json::Value>(text).ok();
             let name = name.as_ref().and_then(|v| v.get("name")?.as_str().map(String::from));
             let name = name.filter(|n| !n.is_empty()).unwrap_or_else(|| file.clone());
-            Some(ThemeChoice { colors: self.resolved_theme(Some(&file)).0.colors, file, name })
+            let theme = self.resolved_theme(Some(&file)).0;
+            Some(ThemeChoice { appearance: theme.appearance, colors: theme.colors, file, name })
         });
         let mut themes: Vec<_> = themes.collect();
         themes.sort_by_key(|t| t.name.to_lowercase());
@@ -426,6 +447,15 @@ impl Launcher {
             }
             SettingChange::Theme(theme) => settings.theme = theme.map(|t| t.to_lowercase()),
             SettingChange::TurnOnInstalled(id) => return self.turn_on_installed(&id),
+            SettingChange::WindowsTheme { appearance, file } => {
+                let file = file.to_lowercase();
+                let chosen = (file != theme::default_file(appearance)).then_some(file);
+                match appearance {
+                    Appearance::Light => settings.light_theme = chosen,
+                    Appearance::Dark => settings.dark_theme = chosen,
+                }
+                settings.theme = None;
+            }
             SettingChange::Enabled { id, enabled: true } => {
                 settings.disabled.remove(&id);
             }

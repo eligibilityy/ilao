@@ -1,0 +1,20 @@
+{
+  "$schema": "./theme.schema.json",
+  "name": "Rosé Pine Dawn",
+  "appearance": "light",
+  "backdrop": "solid",
+  "colors": {
+    "backdrop": "#faf4ed",
+    "background": "#faf4ed",
+    "surface": "#fffaf3",
+    "bar": "#f2e9e1",
+    "text": "#464261",
+    "textSecondary": "#797593",
+    "accent": "#907aa9",
+    "danger": "#b4637a",
+    "selection": "#f2e9e1",
+    "border": "#f2e9e1",
+    "keyCap": "#f2e9e1",
+    "shadow": "rgba(0, 0, 0, 0.18)"
+  }
+}

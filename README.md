@@ -57,7 +57,9 @@ File Search looks in your home folder and on your other built-in drives. You can
 
 You can open Settings by either searching for the `Open Settings` command, or by pressing `Ctrl + ,`. There you can change the hotkey, give a Command its own hotkey or Keyword, and turn off the Plugins you don't use.
 
-ilao comes with a light Theme and a dark Theme, which are made up of a JSON file that lists its colors.
+ilao follows Windows' light or dark mode with its own two Themes. It also comes with Catppuccin, Gruvbox, Nord, Rosé Pine and Tokyo Night. Run `Switch Theme` to try them on and pick one, or choose `Use as Light Theme` or `Use as Dark Theme` in its Action Panel to keep following Windows with the Themes you like.
+
+A Theme is a JSON file that lists its colors.
 
 To make your own, run `Open Themes Folder`, copy one of the files and edit the copy. You'll see your changes each time you save.
 

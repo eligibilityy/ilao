@@ -28,6 +28,13 @@
         "null"
       ]
     },
+    "darkTheme": {
+      "description": "The Theme used while following Windows in dark mode: its file name without \".json\". Left out,\nit is ilao's own Dark.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "disabled": {
       "description": "Plugins and Commands turned off: a Plugin's id, or \"<plugin id>/<command id>\".",
       "type": "array",
@@ -67,6 +74,13 @@
       "additionalProperties": {
         "type": "string"
       }
+    },
+    "lightTheme": {
+      "description": "The Theme used while following Windows in light mode: its file name without \".json\". Left out,\nit is ilao's own Light.",
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "plugins": {
       "description": "Each Plugin's own settings, by the Plugin's id.",

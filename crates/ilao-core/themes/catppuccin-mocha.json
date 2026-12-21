@@ -1,0 +1,20 @@
+{
+  "$schema": "./theme.schema.json",
+  "name": "Catppuccin Mocha",
+  "appearance": "dark",
+  "backdrop": "solid",
+  "colors": {
+    "backdrop": "#1e1e2e",
+    "background": "#1e1e2e",
+    "surface": "#181825",
+    "bar": "#181825",
+    "text": "#cdd6f4",
+    "textSecondary": "#a6adc8",
+    "accent": "#cba6f7",
+    "danger": "#f38ba8",
+    "selection": "#313244",
+    "border": "#313244",
+    "keyCap": "#313244",
+    "shadow": "rgba(0, 0, 0, 0.5)"
+  }
+}

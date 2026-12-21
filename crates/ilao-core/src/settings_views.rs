@@ -4,7 +4,7 @@ use std::{
 };
 
 use crate::{
-    Icon, MetadataEntry, Password, StartAtLogin, Symbol, UpdateState,
+    Accessory, Appearance, Icon, MetadataEntry, Password, StartAtLogin, Symbol, ThemeSwatch, UpdateState,
     approval::WaitingPlugin,
     icons,
     protocol::{
@@ -23,6 +23,8 @@ use crate::{
 
 pub const ID: &str = "ilao-settings";
 pub(crate) const COMMAND: &str = "settings";
+const SWITCH_THEME: &str = "switch-theme";
+const USE_FOR_WINDOWS: &str = "use-for-windows";
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct SettingsSnapshot {
@@ -42,12 +44,14 @@ pub(crate) struct SettingsSnapshot {
 pub(crate) struct ThemeChoice {
     pub file: String,
     pub name: String,
+    pub appearance: Appearance,
     pub colors: Colors,
 }
 
 pub(crate) struct SettingsPlugin {
     snapshot: Arc<Mutex<SettingsSnapshot>>,
     errors: BTreeMap<String, String>,
+    switching_theme: bool,
 }
 
 const THEME_COLUMNS: usize = 3;
@@ -65,13 +69,18 @@ const CLEAR_PASSWORD: &str = "clear-password";
 const CREDITS: &[(&str, &str, &str)] = &[
     ("fend", "Calculator", "https://github.com/printfn/fend"),
     ("Frankfurter", "Exchange rates", "https://frankfurter.dev"),
+    ("Catppuccin", "Theme colors", "https://catppuccin.com"),
+    ("Gruvbox", "Theme colors, by Pavel Pertsev", "https://github.com/morhetz/gruvbox"),
+    ("Nord", "Theme colors", "https://www.nordtheme.com"),
+    ("Rosé Pine", "Theme colors", "https://rosepinetheme.com"),
+    ("Tokyo Night", "Theme colors, by Folke Lemaitre", "https://github.com/folke/tokyonight.nvim"),
     ("Commit Mono", "Monospaced text, by Eigil Nikolajsen", "https://commitmono.com"),
     ("coolicons", "Icons, by Kryston Schwarze", "https://coolicons.cool"),
 ];
 
 impl SettingsPlugin {
     pub(crate) fn new(snapshot: Arc<Mutex<SettingsSnapshot>>) -> Self {
-        Self { snapshot, errors: BTreeMap::new() }
+        Self { snapshot, errors: BTreeMap::new(), switching_theme: false }
     }
 
     fn act(&mut self, run: &ActionRun, snapshot: &SettingsSnapshot) -> Answer {
@@ -127,6 +136,10 @@ impl SettingsPlugin {
             }
             (CHOOSE, _) if id == FOLLOW_WINDOWS => Ok(SettingChange::Theme(None)),
             (CHOOSE, Some(RowId::Theme(file))) => Ok(SettingChange::Theme(Some(file.into()))),
+            (USE_FOR_WINDOWS, Some(RowId::Theme(file))) => {
+                let Some(theme) = snapshot.themes.iter().find(|t| t.file == file) else { return Answer::Now(vec![]) };
+                Ok(SettingChange::WindowsTheme { appearance: theme.appearance, file: file.into() })
+            }
             (OPEN, _) if id == UPDATE => {
                 return Answer::Now(vec![match snapshot.update {
                     UpdateState::Available(_) | UpdateState::InstallFailed(_) => Request::InstallUpdate,
@@ -208,14 +221,26 @@ impl Plugin for SettingsPlugin {
         Manifest {
             id: ID.into(),
             name: "ilao".into(),
-            commands: vec![CommandSpec { mode: CommandMode::View, ..CommandSpec::new(COMMAND, "Open Settings") }],
+            commands: vec![
+                CommandSpec { mode: CommandMode::View, ..CommandSpec::new(COMMAND, "Open Settings") },
+                CommandSpec { mode: CommandMode::View, ..CommandSpec::new(SWITCH_THEME, "Switch Theme") }
+                    .with_icon(Symbol::Palette),
+            ],
             ..Manifest::default()
         }
         .with_icon_and_color(Symbol::Settings, "#5b8def")
     }
 
-    fn view_results(&mut self, _query: &ViewQuery) -> ViewAnswer {
+    fn view_results(&mut self, query: &ViewQuery) -> ViewAnswer {
         let snapshot = self.snapshot.lock().unwrap().clone();
+        self.switching_theme = query.command_id == SWITCH_THEME;
+        if self.switching_theme {
+            return ViewAnswer::Now(ViewSpec {
+                filtering: true,
+                placeholder: Some("Search themes…".into()),
+                ..ViewSpec::searched(themes_to_switch(&snapshot))
+            });
+        }
         ViewAnswer::Now(ViewSpec {
             title: Some("Settings".into()),
             filtering: true,
@@ -226,7 +251,13 @@ impl Plugin for SettingsPlugin {
 
     fn run_action(&mut self, run: &ActionRun) -> Answer {
         let snapshot = self.snapshot.lock().unwrap().clone();
-        self.act(run, &snapshot)
+        let answer = self.act(run, &snapshot);
+        match answer {
+            Answer::Now(requests) if self.switching_theme && !requests.is_empty() => {
+                Answer::Now(requests.into_iter().chain([Request::PopView]).collect())
+            }
+            answer => answer,
+        }
     }
 }
 
@@ -371,6 +402,71 @@ fn general(snapshot: &SettingsSnapshot) -> Category {
     category("general", "General", Icon::symbol(Symbol::Settings), vec![hotkey, login])
 }
 
+pub(crate) fn theme_in_row(id: &str) -> Option<Option<String>> {
+    match RowId::parse(id) {
+        Some(RowId::Theme(file)) => Some(Some(file.into())),
+        _ => (id == FOLLOW_WINDOWS).then_some(None),
+    }
+}
+
+fn follow_windows_subtitle(snapshot: &SettingsSnapshot) -> String {
+    let name = |appearance, own: &str| {
+        let file = snapshot.settings.windows_theme(appearance);
+        snapshot.themes.iter().find(|t| t.file == file).map_or(own.to_string(), |t| t.name.clone())
+    };
+    format!("{} or {}, as Windows is", name(Appearance::Light, "Light"), name(Appearance::Dark, "Dark"))
+}
+
+fn use_for_windows(snapshot: &SettingsSnapshot, theme: &ThemeChoice) -> Option<ActionSpec> {
+    let settings = &snapshot.settings;
+    if settings.theme.is_none() && settings.windows_theme(theme.appearance) == theme.file {
+        return None;
+    }
+    let title = match theme.appearance {
+        Appearance::Light => "Use as Light Theme",
+        Appearance::Dark => "Use as Dark Theme",
+    };
+    Some(ActionSpec::new(USE_FOR_WINDOWS, title).with_icon(Symbol::Palette))
+}
+
+fn theme_icon(themes: &[Colors]) -> Icon {
+    let swatch = |c: &Colors| ThemeSwatch {
+        backdrop: c.backdrop.clone(),
+        background: c.background.clone(),
+        accent: c.accent.clone(),
+    };
+    Icon::Theme { themes: themes.iter().map(swatch).collect() }
+}
+
+fn themes_to_switch(snapshot: &SettingsSnapshot) -> Vec<ResultSpec> {
+    let chosen = snapshot.settings.theme.as_deref();
+    let use_theme = || ActionSpec::new(CHOOSE, "Use Theme").with_icon(Symbol::Palette);
+    let result = |id: &str, title: &str, subtitle: &str, file: Option<&str>, icon: Icon, more: Option<ActionSpec>| {
+        let current = Accessory::Tag { text: "Current".into(), color: None };
+        ResultSpec {
+            subtitle: subtitle.into(),
+            icon: Some(icon),
+            actions: [use_theme()].into_iter().chain(more).collect(),
+            accessories: (chosen == file).then_some(current).into_iter().collect(),
+            ..ResultSpec::new(id, title)
+        }
+    };
+    let windows = theme_icon(&snapshot.windows_themes);
+    let follow = result(FOLLOW_WINDOWS, "Follow Windows", &follow_windows_subtitle(snapshot), None, windows, None);
+    let themes = snapshot.themes.iter().map(|theme| {
+        let subtitle = match theme.appearance {
+            Appearance::Light => "Light",
+            Appearance::Dark => "Dark",
+        };
+        let id = format!("theme/{}", theme.file);
+        let icon = theme_icon(std::slice::from_ref(&theme.colors));
+        result(&id, &theme.name, subtitle, Some(&theme.file), icon, use_for_windows(snapshot, theme))
+    });
+    let mut results: Vec<ResultSpec> = [follow].into_iter().chain(themes).collect();
+    results.sort_by_key(|r| r.accessories.is_empty());
+    results
+}
+
 fn appearance(snapshot: &SettingsSnapshot) -> Category {
     let chosen = snapshot.settings.theme.as_deref().map(str::to_lowercase);
     let theme = |id: &str, title: &str, subtitle: &str, file: Option<&str>, preview: Vec<Colors>| {
@@ -379,10 +475,12 @@ fn appearance(snapshot: &SettingsSnapshot) -> Category {
         row(id, title, subtitle, Some(Icon::symbol(Symbol::Palette)), vec![control])
     };
     let windows = snapshot.windows_themes.clone();
-    let mut rows = vec![theme(FOLLOW_WINDOWS, "Follow Windows", "Light or Dark, as Windows is", None, windows)];
-    for ThemeChoice { file, name, colors } in &snapshot.themes {
+    let mut rows = vec![theme(FOLLOW_WINDOWS, "Follow Windows", &follow_windows_subtitle(snapshot), None, windows)];
+    for choice in &snapshot.themes {
+        let ThemeChoice { file, name, colors, .. } = choice;
         let subtitle = format!("{file}.json");
-        rows.push(theme(&format!("theme/{file}"), name, &subtitle, Some(file), vec![colors.clone()]));
+        let row = theme(&format!("theme/{file}"), name, &subtitle, Some(file), vec![colors.clone()]);
+        rows.push(with_actions(row, use_for_windows(snapshot, choice).into_iter().collect()));
     }
     Category { columns: THEME_COLUMNS, ..category("appearance", "Themes", Icon::symbol(Symbol::Palette), rows) }
 }

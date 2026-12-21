@@ -313,8 +313,8 @@ const LOCK = command("lock", "Lock Screen", symbol("lock", "#6b6b70"), "System",
 const SLEEP = command("sleep", "Sleep", symbol("moon", "#6b6b70"), "System", {
   done: done("Sleeping", "(not really, it’s a demo)"),
 });
-const THEMES = command("themes", "Change Theme", symbol("palette", "#d6409f"), "Settings", {
-  done: done("Change Theme", "Light, Dark, or your own"),
+const THEMES = command("themes", "Switch Theme", symbol("palette", "#d6409f"), "Settings", {
+  done: done("Switch Theme", "Light, Dark, or your own"),
 });
 const SETTINGS = command("settings", "ilao Settings", symbol("settings", "#6b6b70"), "Settings", {
   done: done("ilao Settings"),

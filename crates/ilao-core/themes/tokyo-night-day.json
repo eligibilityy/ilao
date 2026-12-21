@@ -1,0 +1,20 @@
+{
+  "$schema": "./theme.schema.json",
+  "name": "Tokyo Night Day",
+  "appearance": "light",
+  "backdrop": "solid",
+  "colors": {
+    "backdrop": "#e1e2e7",
+    "background": "#e1e2e7",
+    "surface": "#e1e2e7",
+    "bar": "#d0d5e3",
+    "text": "#3760bf",
+    "textSecondary": "#68709a",
+    "accent": "#2e7de9",
+    "danger": "#c64343",
+    "selection": "#d0d5e3",
+    "border": "#c4c8da",
+    "keyCap": "#d0d5e3",
+    "shadow": "rgba(0, 0, 0, 0.18)"
+  }
+}

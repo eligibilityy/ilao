@@ -823,6 +823,21 @@ pub enum Icon {
         letter: String,
         color: Color,
     },
+    /// The main colours of a Theme, or of a light and a dark one side by side. Only ilao's own Commands can use it.
+    #[serde(skip_deserializing)]
+    Theme {
+        themes: Vec<ThemeSwatch>,
+    },
+}
+
+/// A Theme's main colours, as CSS colours.
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ThemeSwatch {
+    pub backdrop: String,
+    pub background: String,
+    pub accent: String,
 }
 
 impl Icon {
@@ -1394,14 +1409,17 @@ impl Launcher {
     pub(crate) fn resolved_theme(&self, chosen: Option<&str>) -> (Theme, Option<String>) {
         let Some(chosen) = chosen else { return self.windows_theme(self.windows_appearance) };
         let file = format!("{}.json", chosen.to_lowercase());
-        self.theme_in(&file, self.windows_appearance).unwrap_or_else(|| {
-            (theme::shipped(self.windows_appearance), Some(format!("{file} isn't in the themes folder")))
-        })
+        self.theme_in(&file, self.windows_appearance)
+            .unwrap_or_else(|| (theme::shipped(self.windows_appearance), Some(not_in_folder(&file))))
     }
 
     pub(crate) fn windows_theme(&self, appearance: Appearance) -> (Theme, Option<String>) {
-        self.theme_in(theme::active_file_name(appearance), appearance)
-            .unwrap_or_else(|| (theme::shipped(appearance), None))
+        let chosen = self.settings.windows_theme(appearance);
+        let file = format!("{chosen}.json");
+        self.theme_in(&file, appearance).unwrap_or_else(|| {
+            let missing = (chosen != theme::default_file(appearance)).then(|| not_in_folder(&file));
+            (theme::shipped(appearance), missing)
+        })
     }
 
     fn theme_in(&self, file: &str, otherwise: Appearance) -> Option<(Theme, Option<String>)> {
@@ -1584,6 +1602,10 @@ fn hotkey_unavailable(hotkey: &str) -> Effect {
             "Another app is using {hotkey}. Click ilao's tray icon to open it for now, or close that app and start ilao again."
         ),
     }
+}
+
+fn not_in_folder(file: &str) -> String {
+    format!("{file} isn't in the themes folder")
 }
 
 fn broken_theme(problem: &str, instead: &Theme) -> Effect {

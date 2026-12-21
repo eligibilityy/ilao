@@ -348,6 +348,15 @@ impl Launcher {
     }
 
     pub(crate) fn previewed_theme(&self) -> Option<Option<String>> {
+        if let Some(view) = self.views.last().filter(|_| self.visible)
+            && view.plugin == self.settings_plugin
+            && view.settings.is_none()
+        {
+            return match &self.results.get(self.selected)?.source {
+                Source::ViewResult { result_id, .. } => crate::settings_views::theme_in_row(result_id),
+                _ => None,
+            };
+        }
         if !self.in_settings_page() {
             return None;
         }

@@ -66,6 +66,20 @@ export function IconView({
           {icon.letter}
         </span>
       );
+    case "theme":
+      return (
+        <span className="icon tile theme">
+          {icon.themes.map(({ backdrop, background, accent }, i) => (
+            <i
+              key={i}
+              style={{
+                color: accent,
+                background: `linear-gradient(${background}, ${background}), ${backdrop}`,
+              }}
+            />
+          ))}
+        </span>
+      );
     case "emoji":
       return <span className="icon emoji">{icon.emoji}</span>;
   }

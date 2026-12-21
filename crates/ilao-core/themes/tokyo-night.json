@@ -1,0 +1,20 @@
+{
+  "$schema": "./theme.schema.json",
+  "name": "Tokyo Night",
+  "appearance": "dark",
+  "backdrop": "solid",
+  "colors": {
+    "backdrop": "#1a1b26",
+    "background": "#1a1b26",
+    "surface": "#16161e",
+    "bar": "#16161e",
+    "text": "#c0caf5",
+    "textSecondary": "#a9b1d6",
+    "accent": "#7aa2f7",
+    "danger": "#f7768e",
+    "selection": "#292e42",
+    "border": "#292e42",
+    "keyCap": "#292e42",
+    "shadow": "rgba(0, 0, 0, 0.5)"
+  }
+}

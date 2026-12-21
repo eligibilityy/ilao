@@ -517,6 +517,36 @@ input::placeholder {
   box-sizing: border-box;
   border: 1px solid var(--sl-border);
 }
+.icon.tile.theme {
+  position: relative;
+  box-sizing: border-box;
+  align-items: stretch;
+  overflow: hidden;
+  background: none;
+  border: 1px solid color-mix(in srgb, var(--sl-text) 25%, transparent);
+}
+.icon.theme i {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+.icon.theme i::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+  transform: translate(-50%, -50%);
+}
+.icon.theme i:not(:only-child):first-child::before {
+  left: 100%;
+}
+.icon.theme i:not(:only-child):last-child::before {
+  left: 0;
+}
 .icon.brand:not(.tile) {
   box-sizing: border-box;
   padding: 2px;
@@ -863,7 +893,7 @@ kbd {
 }
 .recorder.tone-ok .recorder-keys .keys:not(.held) kbd {
   background: var(--sl-accent);
-  color: #fff;
+  color: var(--sl-on-accent, #fff);
 }
 .recorder-keys .keys.held .awaited {
   width: 32px;
@@ -939,7 +969,7 @@ kbd {
   border: 0;
   border-radius: 999px;
   background: var(--sl-accent);
-  color: #fff;
+  color: var(--sl-on-accent, #fff);
   font: inherit;
   font-size: 12px;
   font-weight: 600;
@@ -1428,14 +1458,15 @@ kbd {
 .dialog-button.primary {
   border-color: transparent;
   background: color-mix(in srgb, var(--sl-accent) 82%, black);
-  color: #fff;
+  color: var(--sl-on-accent-button, #fff);
 }
 .dialog-button.destructive {
   background: color-mix(in srgb, var(--sl-danger) 82%, black);
+  color: var(--sl-on-danger-button, #fff);
 }
 .dialog-button.primary kbd {
   background: rgb(255 255 255 / 0.2);
-  color: #fff;
+  color: inherit;
 }
 
 .form {

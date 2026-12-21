@@ -1,0 +1,20 @@
+{
+  "$schema": "./theme.schema.json",
+  "name": "Catppuccin Latte",
+  "appearance": "light",
+  "backdrop": "solid",
+  "colors": {
+    "backdrop": "#eff1f5",
+    "background": "#eff1f5",
+    "surface": "#e6e9ef",
+    "bar": "#e6e9ef",
+    "text": "#4c4f69",
+    "textSecondary": "#5c5f77",
+    "accent": "#8839ef",
+    "danger": "#d20f39",
+    "selection": "#ccd0da",
+    "border": "#ccd0da",
+    "keyCap": "#ccd0da",
+    "shadow": "rgba(0, 0, 0, 0.18)"
+  }
+}

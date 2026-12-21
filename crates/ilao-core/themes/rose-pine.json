@@ -1,0 +1,20 @@
+{
+  "$schema": "./theme.schema.json",
+  "name": "Rosé Pine",
+  "appearance": "dark",
+  "backdrop": "solid",
+  "colors": {
+    "backdrop": "#191724",
+    "background": "#191724",
+    "surface": "#1f1d2e",
+    "bar": "#1f1d2e",
+    "text": "#e0def4",
+    "textSecondary": "#908caa",
+    "accent": "#c4a7e7",
+    "danger": "#eb6f92",
+    "selection": "#26233a",
+    "border": "#26233a",
+    "keyCap": "#26233a",
+    "shadow": "rgba(0, 0, 0, 0.5)"
+  }
+}
