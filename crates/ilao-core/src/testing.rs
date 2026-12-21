@@ -328,6 +328,22 @@ impl Harness {
         self.send(Input::ThemeNotSaved { file: file.into(), on_disk: on_disk.map(String::from) });
     }
 
+    pub fn plugin_downloaded(&mut self, id: &str, arrived: bool) {
+        self.send(Input::PluginDownloaded { id: id.into(), arrived });
+    }
+
+    pub fn plugin_not_placed(&mut self, id: &str, why: crate::NotPlaced) {
+        self.send(Input::PluginNotPlaced { id: id.into(), why });
+    }
+
+    pub fn not_deleted(&mut self, path: &str) {
+        self.send(Input::NotDeleted { path: path.into() });
+    }
+
+    pub fn store_icon(&mut self, sha256: &str, path: &str) {
+        self.send(Input::StoreIcons([(sha256.to_string(), path.to_string())].into()));
+    }
+
     pub fn open_settings_from_tray(&mut self) {
         self.send(Input::TraySettings);
     }

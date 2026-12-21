@@ -51,20 +51,24 @@ export function ApprovalDialog({
         </h3>
         <div id="approval-body">
           {approval.description && <p className="dialog-message">{approval.description}</p>}
-          <p className="approval-intro">{approval.intro}</p>
-          <ul className="approval-permissions">
-            {approval.permissions.map((permission) => (
-              <li key={permission}>{permission}</li>
-            ))}
-          </ul>
+          {approval.permissions.length > 0 && (
+            <>
+              <p className="approval-intro">{approval.intro}</p>
+              <ul className="approval-permissions">
+                {approval.permissions.map((permission) => (
+                  <li key={permission}>{permission}</li>
+                ))}
+              </ul>
+            </>
+          )}
           {approval.replaces && <p className="dialog-message">Replaces ilao's built-in {approval.replaces}</p>}
         </div>
         <div className="dialog-buttons">
           <button className="dialog-button" tabIndex={-1} {...mouseTarget({ type: "cancel" }, send)}>
-            Keep Off <Keys shortcut={ESCAPE} />
+            {approval.cancel} <Keys shortcut={ESCAPE} />
           </button>
           <button className="dialog-button primary" tabIndex={-1} {...mouseTarget({ type: "confirm" }, send)}>
-            Turn On <Keys shortcut={CTRL_ENTER} />
+            {approval.confirm} <Keys shortcut={CTRL_ENTER} />
           </button>
         </div>
       </div>

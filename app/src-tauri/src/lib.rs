@@ -23,8 +23,8 @@ use std::{
 };
 
 use ilao_core::{
-    AppFolder, Appearance, Backdrop, ClipboardContent, Effect, Frame, Hud, Input, Launcher, ScreenModel, Timestamp,
-    UpdateState,
+    AppFolder, Appearance, Backdrop, ClipboardContent, Effect, Frame, Hud, Input, Launcher, Reload, ScreenModel,
+    Timestamp, UpdateState,
 };
 use ilao_plugin_host::{Folders, Loaded, Reloader, load_plugins, typescript::Deliver};
 use ilao_windows::{
@@ -83,6 +83,7 @@ struct Shell {
     needs_setup: bool,
     themes_folder: PathBuf,
     plugins_folder: PathBuf,
+    reloader: Arc<Mutex<Reloader>>,
 }
 
 fn main_window(app: &AppHandle) -> WebviewWindow {
@@ -306,8 +307,15 @@ fn apply(app: &AppHandle, effect: Effect) {
             let path = shell.themes_folder.join(file);
             if let Err(e) = std::fs::remove_file(&path) {
                 log::warn!("could not delete {}: {e}", path.display());
+                if path.exists() {
+                    dispatch_on_main_thread(app, Input::NotDeleted { path: path.display().to_string() });
+                }
             }
         }
+        Effect::DownloadPlugin { id, files } => store_files::download(app, id, files),
+        Effect::PlacePlugin { id, replacing } => store_files::place(app, id, replacing),
+        Effect::DeletePlugin { id, and_data } => store_files::delete(app, id, and_data),
+        Effect::FetchStoreIcons { files } => store_files::fetch_icons(app, files),
         Effect::SetupFinished => setup_file::done(&shell.app_data),
         Effect::Quit => {
             give_focus_back(&shell, ours);
@@ -744,6 +752,7 @@ pub fn run() {
                 &folders,
                 deliver_on_main_thread(app.handle()),
             );
+            let reloader = Arc::new(Mutex::new(reloader));
             let needs_setup = setup_file::needed(&app_data);
             let (frecency, frecency_saver) = frecency_file::open(app_data.join(frecency_file::FILE_NAME));
             app.manage(Shell {
@@ -767,6 +776,7 @@ pub fn run() {
                 needs_setup,
                 themes_folder: app_data.join(themes_folder::FOLDER_NAME),
                 plugins_folder,
+                reloader: reloader.clone(),
             });
             let watcher_app = app.handle().clone();
             clipboard_watcher::watch(move |copied, from| {
@@ -797,8 +807,8 @@ pub fn run() {
             let (handle, ours) = (app.handle().clone(), hwnd_of(&w));
             on_display_change(ours, move || settle(&handle, ours));
             follow_themes(app.handle(), app_data.join(themes_folder::FOLDER_NAME));
-            follow_settings(app.handle(), &app_data);
             dispatch(app.handle(), store_files::read(&app_data));
+            follow_settings(app.handle(), &app_data);
             follow_plugins(app.handle(), folders.plugins.clone().expect("the plugins folder"), reloader);
             prewarm(&w);
             prewarm_hud(app.handle());
@@ -848,14 +858,19 @@ fn follow_settings(app: &AppHandle, folder: &std::path::Path) {
     app.manage(SettingsWatcher(watcher));
 }
 
-fn follow_plugins(app: &AppHandle, folder: std::path::PathBuf, mut reloader: Reloader) {
+fn reload_on_main_thread(app: &AppHandle, reloads: Vec<Reload>) {
+    for reload in reloads {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || update(&handle, |launcher| launcher.reload(reload, now())));
+    }
+}
+
+fn follow_plugins(app: &AppHandle, folder: std::path::PathBuf, reloader: Arc<Mutex<Reloader>>) {
     let handle = app.clone();
     let watcher = plugins_folder::watch(folder, move || {
         let shell = handle.state::<Shell>();
-        for reload in reloader.changed(|manifest| shell.launcher.lock().unwrap().may_run(manifest)) {
-            let app = handle.clone();
-            let _ = handle.run_on_main_thread(move || update(&app, |launcher| launcher.reload(reload, now())));
-        }
+        let mut reloader = reloader.lock().unwrap();
+        reload_on_main_thread(&handle, reloader.changed(|manifest| shell.launcher.lock().unwrap().may_run(manifest)));
     })
     .inspect_err(|e| log::warn!("can't reload saved Plugins: {e}"))
     .ok();

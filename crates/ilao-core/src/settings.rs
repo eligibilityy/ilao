@@ -397,7 +397,7 @@ impl Launcher {
         effects
     }
 
-    fn adopt(&mut self, settings: Settings) -> Vec<Effect> {
+    pub(crate) fn adopt(&mut self, settings: Settings) -> Vec<Effect> {
         self.settings = settings;
         let changed = self.settle_installed();
         let mut effects = self.retheme();
@@ -427,7 +427,10 @@ impl Launcher {
         *self.settings_snapshot.lock().unwrap() = SettingsSnapshot {
             settings: self.settings.clone(),
             hotkey: self.hotkey.registered.clone().unwrap_or_else(|| self.settings.hotkey()),
-            plugins: plugins.map(|p| self.plugins[p].manifest()).filter(|m| !self.is_placeholder(&m.id)).collect(),
+            plugins: plugins
+                .map(|p| self.plugins[p].manifest())
+                .filter(|m| !m.id.is_empty() && !self.is_placeholder(&m.id))
+                .collect(),
             waiting: self.waiting_plugins(),
             themes,
             windows_themes,

@@ -39,6 +39,10 @@ impl Favorites {
         self.0.retain(|f| f.id != id);
     }
 
+    pub(crate) fn forget_plugin(&mut self, start: &str) {
+        self.0.retain(|f| !f.id.starts_with(start));
+    }
+
     fn swap(&mut self, a: &str, b: &str) {
         let at = |id: &str| self.0.iter().position(|f| f.id == id);
         if let (Some(a), Some(b)) = (at(a), at(b)) {

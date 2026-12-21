@@ -13,7 +13,7 @@ use std::{
 };
 
 use ilao_core::{
-    Input, Toast, ToastId, ToastKind,
+    FileHashes, Input, Toast, ToastId, ToastKind,
     protocol::{
         ActionRun, Answer, CommandRun, Manifest, Permission, Plugin, PluginFailure, QueryId, Request, ResultSpec,
         RootSearchAnswer, RootSearchQuery, RunId, SettingValues, ViewAnswer, ViewQuery, ViewSpec,
@@ -73,6 +73,7 @@ pub struct TypeScriptPlugin {
     worker: Option<Sender<Job>>,
     code: (Arc<str>, Deliver, Options),
     settings: String,
+    files: FileHashes,
 }
 
 enum Job {
@@ -114,7 +115,12 @@ impl TypeScriptPlugin {
 
     pub fn not_started(manifest: Manifest, source: String, deliver: Deliver, options: Options) -> Self {
         let settings = defaults_of(&manifest);
-        Self { manifest, worker: None, code: (source.into(), deliver, options), settings }
+        Self { manifest, worker: None, code: (source.into(), deliver, options), settings, files: FileHashes::new() }
+    }
+
+    pub(crate) fn read_from(mut self, files: FileHashes) -> Self {
+        self.files = files;
+        self
     }
 
     pub fn loaded(
@@ -177,6 +183,10 @@ fn spawn(
 }
 
 impl Plugin for TypeScriptPlugin {
+    fn files(&self) -> FileHashes {
+        self.files.clone()
+    }
+
     fn manifest(&self) -> Manifest {
         self.manifest.clone()
     }

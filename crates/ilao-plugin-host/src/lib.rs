@@ -2,6 +2,7 @@ mod builtins;
 mod files;
 mod network;
 mod outbox;
+pub mod packages;
 mod storage;
 
 pub use builtins::{calculator::CalculatorPlugin, files::FileSearchPlugin};
@@ -11,14 +12,14 @@ pub mod typescript;
 
 use std::{
     collections::BTreeMap,
-    fs,
+    fs, io,
     path::{Component, Path, PathBuf},
     sync::Arc,
 };
 
 pub use ilao_core::Rect;
 use ilao_core::{
-    Icon, Reload,
+    FileHashes, Icon, Reload,
     protocol::{Manifest, Plugin},
 };
 use typescript::{Deliver, Options, TypeScriptPlugin};
@@ -85,19 +86,21 @@ pub fn load_plugins(
         plugins.push(Box::new(TypeScriptPlugin::with_options(manifest, source, deliver.clone(), options)));
     }
 
-    let mut manifests: Vec<Manifest> = plugins.iter().map(|p| p.manifest()).collect();
-    manifests.retain(|m| !from_folder.iter().any(|(installed, _)| installed.id == m.id));
+    let builtin: Vec<Manifest> = plugins.iter().map(|p| p.manifest()).collect();
+    let mut manifests = builtin.clone();
+    manifests.retain(|m| !from_folder.iter().any(|(installed, ..)| installed.id == m.id));
     let mut installed: Vec<Box<dyn Plugin>> = vec![];
-    for (manifest, source) in from_folder {
+    for (manifest, source, files) in from_folder {
         if let Some(problem) = refused(&manifests, &manifest) {
             problems.push(problem);
             continue;
         }
         let options = options_for(folders, &network, &desktop, &manifest.id);
         manifests.push(manifest.clone());
-        installed.push(Box::new(TypeScriptPlugin::not_started(manifest, source, deliver.clone(), options)));
+        let plugin = TypeScriptPlugin::not_started(manifest, source, deliver.clone(), options);
+        installed.push(Box::new(plugin.read_from(files)));
     }
-    let reloader = Reloader { folders: folders.clone(), network, desktop, deliver, last_read, manifests };
+    let reloader = Reloader { folders: folders.clone(), network, desktop, deliver, last_read, manifests, builtin };
     Loaded { plugins, installed, problems, reloader }
 }
 
@@ -118,13 +121,22 @@ pub struct Reloader {
     deliver: Deliver,
     last_read: BTreeMap<PathBuf, PluginFiles>,
     manifests: Vec<Manifest>,
+    builtin: Vec<Manifest>,
 }
 
 impl Reloader {
     pub fn changed(&mut self, may_run: impl Fn(&Manifest) -> bool) -> Vec<Reload> {
         let Some(root) = self.folders.plugins.clone() else { return vec![] };
+        let Ok(folders) = plugin_folders(&root) else { return vec![] };
         let mut reloads = vec![];
-        for folder in plugin_folders(&root) {
+        let gone: Vec<PathBuf> = self.last_read.keys().filter(|folder| !folders.contains(folder)).cloned().collect();
+        for folder in gone {
+            let Some(id) = self.last_read.remove(&folder).and_then(|files| files.id()) else { continue };
+            self.last_read.retain(|_, files| files.id().as_ref() != Some(&id));
+            self.forget(&id);
+            reloads.push(Reload::Removed(id));
+        }
+        for folder in folders {
             let files = PluginFiles::read(&folder);
             if self.last_read.get(&folder) == Some(&files) {
                 continue;
@@ -135,7 +147,13 @@ impl Reloader {
         reloads
     }
 
+    fn forget(&mut self, id: &str) {
+        self.manifests.retain(|m| m.id != id);
+        self.manifests.extend(self.builtin.iter().filter(|m| m.id == id).cloned());
+    }
+
     fn reload(&mut self, folder: &Path, files: PluginFiles, may_run: &impl Fn(&Manifest) -> bool) -> Reload {
+        let hashes = files.hashes();
         let (manifest, source) = match files.plugin(folder) {
             Ok(plugin) => plugin,
             Err((plugin, problem)) => return Reload::Failed { plugin, problem },
@@ -154,7 +172,7 @@ impl Reloader {
             Ok(plugin) => {
                 self.manifests.retain(|m| m.id != manifest.id);
                 self.manifests.push(manifest);
-                Reload::Loaded(Box::new(plugin))
+                Reload::Loaded(Box::new(plugin.read_from(hashes)))
             }
             Err(failure) => {
                 Reload::Failed { plugin: id, problem: format!("{}: {}", manifest.name, failure.describe()) }
@@ -173,6 +191,17 @@ impl PluginFiles {
     fn read(folder: &Path) -> Self {
         let read = |file: &str| fs::read_to_string(folder.join(file)).map_err(|e| e.to_string());
         Self { manifest: read("manifest.json"), source: read("index.js") }
+    }
+
+    fn id(&self) -> Option<String> {
+        let manifest: Manifest = serde_json::from_str(self.manifest.as_ref().ok()?).ok()?;
+        Some(manifest.id)
+    }
+
+    fn hashes(&self) -> FileHashes {
+        let files = [("manifest.json", &self.manifest), ("index.js", &self.source)];
+        let read = files.into_iter().filter_map(|(name, text)| Some((name, text.as_ref().ok()?)));
+        read.map(|(name, text)| (name.into(), packages::sha256(text.as_bytes()))).collect()
     }
 
     fn plugin(self, folder: &Path) -> Result<(Manifest, String), (Option<String>, String)> {
@@ -222,11 +251,10 @@ fn bangs_taken(loaded: &[Manifest], manifest: &Manifest) -> Option<String> {
     Some(format!("{} wasn't loaded, because {} already handles Bangs.", manifest.name, holder.name))
 }
 
-fn plugin_folders(root: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = fs::read_dir(root) else { return vec![] };
-    let mut folders: Vec<_> = entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+fn plugin_folders(root: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut folders: Vec<_> = fs::read_dir(root)?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
     folders.sort();
-    folders
+    Ok(folders)
 }
 
 fn folder_name(folder: &Path) -> String {
@@ -237,13 +265,16 @@ fn read_folder(
     root: &Path,
     last_read: &mut BTreeMap<PathBuf, PluginFiles>,
     problems: &mut Vec<String>,
-) -> Vec<(Manifest, String)> {
+) -> Vec<(Manifest, String, FileHashes)> {
     plugin_folders(root)
+        .unwrap_or_default()
         .into_iter()
         .filter_map(|folder| {
             let files = PluginFiles::read(&folder);
             last_read.insert(folder.clone(), files.clone());
-            files.plugin(&folder).map_err(|(_, problem)| problems.push(problem)).ok()
+            let hashes = files.hashes();
+            let (manifest, source) = files.plugin(&folder).map_err(|(_, problem)| problems.push(problem)).ok()?;
+            Some((manifest, source, hashes))
         })
         .collect()
 }

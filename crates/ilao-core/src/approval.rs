@@ -10,9 +10,10 @@ use crate::{
     protocol::{Manifest, Permission, Plugin},
     settings::Settings,
     settings_views::permission_title,
+    store_plugins::{FileHashes, PluginEntry},
 };
 
-/// Asks whether an installed Plugin may run with the Permissions it wants.
+/// Asks whether a Plugin may run with the Permissions it wants, or says that one was blocked.
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -20,7 +21,7 @@ pub struct Approval {
     pub title: String,
     pub icon: Icon,
     pub description: Option<String>,
-    /// Leads into `permissions`, such as "It will be able to:".
+    /// Leads into `permissions`, such as "It will be able to:". Empty when there are none.
     pub intro: String,
     pub permissions: Vec<String>,
     /// The Built-in Plugin this one would replace.
@@ -28,19 +29,39 @@ pub struct Approval {
     /// Which of the waiting Plugins this is, counted from 1.
     pub at: usize,
     pub of: usize,
+    pub confirm: String,
+    pub cancel: String,
 }
 
 pub(crate) struct Installed {
     manifest: Manifest,
+    files: FileHashes,
     held: Option<Box<dyn Plugin>>,
     builtin: Option<Box<dyn Plugin>>,
     replaces: Option<String>,
 }
 
 pub(crate) struct Asking {
-    manifest: Manifest,
+    question: Question,
     screen: Approval,
-    then: VecDeque<String>,
+    then: VecDeque<Question>,
+}
+
+enum Question {
+    TurnOn(Manifest),
+    Install(PluginEntry),
+    Update(PluginEntry),
+    Blocked(String),
+}
+
+impl Question {
+    fn is_about(&self, plugin: &str) -> bool {
+        match self {
+            Question::TurnOn(manifest) => manifest.id == plugin,
+            Question::Install(entry) | Question::Update(entry) => entry.id == plugin,
+            Question::Blocked(id) => id == plugin,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -90,7 +111,7 @@ impl Settings {
 
 impl Launcher {
     pub fn may_run(&self, manifest: &Manifest) -> bool {
-        self.settings.approves(manifest)
+        self.settings.approves(manifest) && self.blocked_because(&manifest.id).is_none()
     }
 
     fn installed_at(&self, id: &str) -> Option<usize> {
@@ -99,6 +120,35 @@ impl Launcher {
 
     pub(crate) fn is_installed(&self, id: &str) -> bool {
         self.installed_at(id).is_some()
+    }
+
+    pub(crate) fn installed_manifest(&self, id: &str) -> Option<&Manifest> {
+        self.installed_at(id).map(|at| &self.installed[at].manifest)
+    }
+
+    pub(crate) fn installed_files(&self, id: &str) -> Option<&FileHashes> {
+        self.installed_at(id).map(|at| &self.installed[at].files)
+    }
+
+    pub(crate) fn installed_from(&mut self, id: &str, files: FileHashes) {
+        if let Some(at) = self.installed_at(id) {
+            self.installed[at].files = files;
+        }
+    }
+
+    pub(crate) fn remove_installed(&mut self, id: &str) -> Option<usize> {
+        let at = self.installed_at(id)?;
+        let slot = self.plugin_index(id)?;
+        let mut gone = match self.installed[at].held.take() {
+            Some(held) => held,
+            None => self.swap_out(at),
+        };
+        gone.stop();
+        if self.installed.remove(at).replaces.is_none() {
+            self.plugins[slot] = Placeholder::boxed(&Manifest::default());
+        }
+        self.forget_what_was_told(id);
+        Some(slot)
     }
 
     pub(crate) fn is_held(&self, id: &str) -> bool {
@@ -125,6 +175,7 @@ impl Launcher {
                 self.plugins[slot.expect("an installed Plugin has a place")] = Placeholder::boxed(&manifest);
             }
             self.installed[at].manifest = manifest;
+            self.installed[at].files = plugin.files();
             self.installed[at].held = Some(plugin);
             return;
         }
@@ -132,7 +183,7 @@ impl Launcher {
         if replaces.is_none() {
             self.plugins.push(Placeholder::boxed(&manifest));
         }
-        self.installed.push(Installed { manifest, held: Some(plugin), builtin: None, replaces });
+        self.installed.push(Installed { manifest, files: plugin.files(), held: Some(plugin), builtin: None, replaces });
     }
 
     pub(crate) fn settle_installed(&mut self) -> Vec<usize> {
@@ -202,49 +253,118 @@ impl Launcher {
     pub(crate) fn open(&mut self) -> Vec<Effect> {
         let effects = self.show();
         if self.setup.is_none() && self.confirming.is_none() && self.settings_problem.is_none() {
-            let held = self.installed.iter().filter(|i| i.held.is_some());
+            let blocked = self.blocked_to_tell().into_iter().map(Question::Blocked);
+            let held = self.installed.iter().filter(|i| i.held.is_some() && !self.is_blocked(&i.manifest.id));
             let unasked = held.filter(|i| self.settings.should_ask_about(&i.manifest));
-            let waiting: VecDeque<String> = unasked.map(|i| i.manifest.id.clone()).collect();
+            let unasked = unasked.map(|i| Question::TurnOn(i.manifest.clone()));
+            let updates = self.updates_to_ask_about().into_iter().map(Question::Update);
+            let waiting: VecDeque<Question> = blocked.chain(unasked).chain(updates).collect();
             let of = waiting.len();
             self.ask_about_next(waiting, of);
         }
         effects
     }
 
-    fn ask_about_next(&mut self, mut waiting: VecDeque<String>, of: usize) {
-        while let Some(id) = waiting.pop_front() {
-            let Some(installed) = self.installed.iter().find(|i| i.manifest.id == id && i.held.is_some()) else {
-                continue;
-            };
-            let manifest = installed.manifest.clone();
-            let more = self.settings.approved.contains_key(&id) && !self.settings.kept_off.contains_key(&id);
-            let wanted = if more { self.settings.unapproved(&manifest) } else { manifest.permissions.clone() };
-            let (title, intro) = match more {
-                true => (format!("Turn {} back on?", manifest.name), "It has changed, and now also wants to:"),
-                false => (format!("Turn on {}?", manifest.name), "It will be able to:"),
-            };
-            let screen = Approval {
-                title,
-                icon: icons::icon_for(&manifest, None),
-                description: manifest.description.clone(),
-                intro: intro.into(),
-                permissions: wanted.into_iter().map(|p| permission_title(p).into()).collect(),
-                replaces: installed.replaces.clone(),
-                at: of - waiting.len(),
-                of,
-            };
-            self.confirming = Some(Confirming::Approval(Box::new(Asking { manifest, screen, then: waiting })));
+    fn is_blocked(&self, id: &str) -> bool {
+        self.blocked_because(id).is_some()
+    }
+
+    fn ask_about_next(&mut self, mut waiting: VecDeque<Question>, of: usize) {
+        while let Some(question) = waiting.pop_front() {
+            let Some(screen) = self.asked(&question) else { continue };
+            let screen = Approval { at: of - waiting.len(), of, ..screen };
+            self.confirming = Some(Confirming::Approval(Box::new(Asking { question, screen, then: waiting })));
             return;
         }
+    }
+
+    fn asked(&self, question: &Question) -> Option<Approval> {
+        let screen = |title: String, icon: Icon, description: Option<String>| Approval {
+            title,
+            icon,
+            description,
+            intro: "It will be able to:".into(),
+            permissions: vec![],
+            replaces: None,
+            at: 1,
+            of: 1,
+            confirm: "Turn On".into(),
+            cancel: "Keep Off".into(),
+        };
+        let titles = |permissions: &[Permission]| permissions.iter().map(|p| permission_title(*p).into()).collect();
+        Some(match question {
+            Question::TurnOn(manifest) => {
+                let id = &manifest.id;
+                let installed = self.installed.iter().find(|i| i.manifest.id == *id && i.held.is_some())?;
+                let more = self.settings.approved.contains_key(id) && !self.settings.kept_off.contains_key(id);
+                let wanted = if more { self.settings.unapproved(manifest) } else { manifest.permissions.clone() };
+                let title = match more {
+                    true => format!("Turn {} back on?", manifest.name),
+                    false => format!("Turn on {}?", manifest.name),
+                };
+                let mut asked = screen(title, icons::icon_for(manifest, None), manifest.description.clone());
+                if more {
+                    asked.intro = "It has changed, and now also wants to:".into();
+                }
+                Approval { permissions: titles(&wanted), replaces: installed.replaces.clone(), ..asked }
+            }
+            Question::Install(entry) => Approval {
+                permissions: titles(entry.permissions()),
+                confirm: "Install".into(),
+                cancel: "Cancel".into(),
+                ..screen(
+                    format!("Install {}?", entry.name),
+                    entry.shown_icon(&self.store.icons),
+                    Some(entry.description.clone()),
+                )
+            },
+            Question::Update(entry) => {
+                let wanted = self.newly_wanted(entry);
+                if wanted.is_empty() {
+                    return None;
+                }
+                let icon = entry.shown_icon(&self.store.icons);
+                Approval {
+                    intro: "The new version also wants to:".into(),
+                    permissions: titles(&wanted),
+                    confirm: "Update".into(),
+                    cancel: "Skip Update".into(),
+                    ..screen(format!("Update {}?", entry.name), icon, Some(entry.description.clone()))
+                }
+            }
+            Question::Blocked(id) => {
+                let manifest = self.installed_manifest(id)?;
+                let title = format!("{} was turned off", manifest.name);
+                let why = self.blocked_because(id)?.to_string();
+                Approval {
+                    intro: String::new(),
+                    confirm: "Uninstall".into(),
+                    cancel: "Not Now".into(),
+                    ..screen(title, icons::icon_for(manifest, None), Some(why))
+                }
+            }
+        })
+    }
+
+    pub(crate) fn ask_to_install(&mut self, entry: PluginEntry) {
+        self.ask_about_next([Question::Install(entry)].into(), 1);
+    }
+
+    pub(crate) fn ask_to_update(&mut self, entry: PluginEntry) {
+        self.ask_about_next([Question::Update(entry)].into(), 1);
     }
 
     pub(crate) fn turn_on_installed(&mut self, id: &str) -> Vec<Effect> {
         let Some(at) = self.installed_at(id) else { return vec![] };
         let manifest = self.installed[at].manifest.clone();
+        if self.is_blocked(id) {
+            self.ask_about_next([Question::Blocked(id.into())].into(), 1);
+            return vec![];
+        }
         if manifest.permissions.is_empty() {
             return self.answer_about(&manifest, true);
         }
-        self.ask_about_next([id.to_string()].into(), 1);
+        self.ask_about_next([Question::TurnOn(manifest)].into(), 1);
         vec![]
     }
 
@@ -256,12 +376,12 @@ impl Launcher {
     }
 
     pub(crate) fn stop_asking_about(&mut self, id: &str) {
-        self.confirming.take_if(|c| matches!(c, Confirming::Approval(asking) if asking.manifest.id == id));
+        self.confirming.take_if(|c| matches!(c, Confirming::Approval(asking) if asking.question.is_about(id)));
     }
 
     pub(crate) fn answer_approval(&mut self, input: &Input) -> Option<Vec<Effect>> {
         let Some(Confirming::Approval(_)) = &self.confirming else { return None };
-        let turn_on = match input {
+        let yes = match input {
             Input::Clicked(Target::Confirm) => true,
             Input::Shortcut(shortcut) if *shortcut == Shortcut::ctrl("Enter") => true,
             Input::Key(Key::Escape) | Input::Clicked(Target::Cancel) => false,
@@ -282,8 +402,16 @@ impl Launcher {
             _ => return None,
         };
         let Some(Confirming::Approval(asking)) = self.confirming.take() else { return None };
-        let Asking { manifest, screen, then } = *asking;
-        let effects = self.answer_about(&manifest, turn_on);
+        let Asking { question, screen, then } = *asking;
+        let effects = match (question, yes) {
+            (Question::TurnOn(manifest), yes) => self.answer_about(&manifest, yes),
+            (Question::Install(entry), true) => self.download_plugin(entry, false, false),
+            (Question::Install(_), false) => vec![],
+            (Question::Update(entry), true) => self.download_plugin(entry, true, false),
+            (Question::Update(entry), false) => self.keep_current(&entry),
+            (Question::Blocked(id), true) => self.uninstall_plugin(&id),
+            (Question::Blocked(id), false) => self.told_blocked(&id),
+        };
         self.ask_about_next(then, screen.of);
         Some(effects)
     }

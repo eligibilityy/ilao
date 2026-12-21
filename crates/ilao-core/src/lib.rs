@@ -24,6 +24,7 @@ mod settings_pages;
 mod settings_views;
 mod setup;
 mod store;
+mod store_plugins;
 mod store_view;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -57,6 +58,7 @@ pub use settings_pages::{Category, Control, ControlKind, SettingsPages, Settings
 pub use settings_views::ID as SETTINGS_PLUGIN_ID;
 pub use setup::{SetupScreen, SetupStep, SetupTheme};
 pub use store::{CATALOGUE_URL, StoreChange};
+pub use store_plugins::{FileHashes, NotPlaced, PackedFile};
 pub use store_view::Shelves;
 pub use theme::{Appearance, Backdrop, Colors, Theme};
 pub use toasts::ToastId;
@@ -246,6 +248,25 @@ pub enum Input {
         file: String,
         on_disk: Option<String>,
     },
+    /// Whether every file an `Effect::DownloadPlugin` asked for arrived as the Catalogue says it is.
+    #[serde(skip)]
+    PluginDownloaded {
+        id: String,
+        arrived: bool,
+    },
+    #[serde(skip)]
+    PluginNotPlaced {
+        id: String,
+        why: NotPlaced,
+    },
+    /// Something uninstalled is still there.
+    #[serde(skip)]
+    NotDeleted {
+        path: String,
+    },
+    /// Where the images an `Effect::FetchStoreIcons` asked for are, by SHA-256.
+    #[serde(skip)]
+    StoreIcons(BTreeMap<String, String>),
     /// What the file dialog for a FilePicker field answered. No paths means it was cancelled.
     #[serde(skip)]
     FilesChosen {
@@ -459,6 +480,25 @@ pub enum Effect {
     },
     DeleteTheme {
         file: String,
+    },
+    /// Downloads a Plugin's files to where `PlacePlugin` finds them. Answered with an `Input::PluginDownloaded`.
+    DownloadPlugin {
+        id: String,
+        files: Vec<PackedFile>,
+    },
+    /// Puts a downloaded Plugin in the plugins folder and reloads it. Its folder may only be replaced if it holds
+    /// exactly `replacing`. Answered with a reload, or an `Input::PluginNotPlaced`.
+    PlacePlugin {
+        id: String,
+        replacing: Option<FileHashes>,
+    },
+    DeletePlugin {
+        id: String,
+        and_data: bool,
+    },
+    /// Answered with an `Input::StoreIcons`.
+    FetchStoreIcons {
+        files: Vec<PackedFile>,
     },
     /// The setup was finished or skipped, so it isn't shown at the next start.
     SetupFinished,
@@ -1394,6 +1434,17 @@ impl Launcher {
             }
             Input::CatalogueFetched(text) => self.catalogue_fetched(text),
             Input::ThemeNotSaved { file, on_disk } => self.theme_not_saved(&file, on_disk),
+            Input::PluginDownloaded { id, arrived } => self.plugin_downloaded(&id, arrived),
+            Input::PluginNotPlaced { id, why } => self.plugin_not_placed(&id, why),
+            Input::NotDeleted { path } => {
+                self.toast = Some(Toast::problem("Couldn't delete everything", &format!("Delete {path} yourself.")));
+                vec![]
+            }
+            Input::StoreIcons(icons) => {
+                self.store.icons.extend(icons);
+                self.settings_changed();
+                vec![]
+            }
             Input::Passwords(passwords) => {
                 self.passwords = passwords;
                 vec![]

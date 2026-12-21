@@ -2,11 +2,11 @@
 import type { Icon } from "./Icon";
 
 /**
- * Asks whether an installed Plugin may run with the Permissions it wants.
+ * Asks whether a Plugin may run with the Permissions it wants, or says that one was blocked.
  */
 export type Approval = { title: string, icon: Icon, description: string | null, 
 /**
- * Leads into `permissions`, such as "It will be able to:".
+ * Leads into `permissions`, such as "It will be able to:". Empty when there are none.
  */
 intro: string, permissions: Array<string>, 
 /**
@@ -16,4 +16,4 @@ replaces: string | null,
 /**
  * Which of the waiting Plugins this is, counted from 1.
  */
-at: number, of: number, };
+at: number, of: number, confirm: string, cancel: string, };

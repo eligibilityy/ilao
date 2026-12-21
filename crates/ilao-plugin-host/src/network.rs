@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use crate::packages::Download;
+
 pub const GIVE_UP_AFTER: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +51,17 @@ impl Default for Web {
             .user_agent("ilao")
             .build();
         Self(config.into())
+    }
+}
+
+impl Download for Web {
+    fn download(&self, address: &str, most: u64) -> Result<Vec<u8>, String> {
+        let mut response = self.0.get(address).call().map_err(|e| e.to_string())?;
+        let status = response.status().as_u16();
+        if status != 200 {
+            return Err(format!("{address} answered {status}"));
+        }
+        response.body_mut().with_config().limit(most + 1).read_to_vec().map_err(|e| e.to_string())
     }
 }
 

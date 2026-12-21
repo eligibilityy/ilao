@@ -17,7 +17,7 @@ use crate::{
     settings_pages::{
         CHOOSE, COMMANDS, Category, Control, ControlKind, OPEN, SAVE, SETTINGS, SettingsPages, SettingsRow, TOGGLE,
     },
-    store::StoreSnapshot,
+    store::{Kind, StoreChange, StoreSnapshot},
     store_view,
     theme::Colors,
     updates,
@@ -98,6 +98,14 @@ impl SettingsPlugin {
         {
             let change = SettingChange::TurnOnInstalled(waiting.manifest.id.clone());
             return Answer::Now(vec![Request::ChangeSetting(change)]);
+        }
+        if run.action_id == store_view::UNINSTALL {
+            let (kind, id) = match RowId::parse(id) {
+                Some(RowId::Plugin(plugin)) => (Kind::Plugin, plugin),
+                Some(RowId::Theme(file)) => (Kind::Theme, file),
+                _ => return Answer::Now(vec![]),
+            };
+            return Answer::Now(vec![Request::ChangeStore(StoreChange::Uninstall(kind, id.into()))]);
         }
         let change = match (run.action_id.as_str(), RowId::parse(id)) {
             (TOGGLE, _) if id == START_AT_LOGIN => match snapshot.start_at_login {
@@ -195,7 +203,7 @@ impl SettingsPlugin {
 
     fn pages(&self, snapshot: &SettingsSnapshot) -> SettingsPages {
         let mut plugins: Vec<Category> = snapshot.plugins.iter().map(|m| plugin_page(snapshot, m)).collect();
-        plugins.extend(snapshot.waiting.iter().map(waiting_page));
+        plugins.extend(snapshot.waiting.iter().map(|w| waiting_page(snapshot, w)));
         plugins.sort_by_key(|page| page.title.to_lowercase());
         let mut categories = vec![general(snapshot), appearance(snapshot)];
         categories.extend(plugins);
@@ -211,6 +219,10 @@ impl SettingsPlugin {
 }
 
 impl SettingsSnapshot {
+    fn uninstall(&self, kind: Kind, id: &str) -> Option<ActionSpec> {
+        store_view::uninstall(self.store.entries.iter().find(|e| e.kind == kind && e.id == id)?)
+    }
+
     fn plugin(&self, id: &str) -> Option<&Manifest> {
         self.plugins.iter().find(|m| m.id == id)
     }
@@ -515,7 +527,10 @@ fn appearance(snapshot: &SettingsSnapshot) -> Category {
         let ThemeChoice { file, name, colors, .. } = choice;
         let subtitle = format!("{file}.json");
         let row = theme(&format!("theme/{file}"), name, &subtitle, Some(file), vec![colors.clone()]);
-        rows.push(with_actions(row, use_for_windows(snapshot, choice).into_iter().collect()));
+        rows.push(with_actions(
+            row,
+            use_for_windows(snapshot, choice).into_iter().chain(snapshot.uninstall(Kind::Theme, file)).collect(),
+        ));
     }
     Category { columns: THEME_COLUMNS, ..category("appearance", "Themes", Icon::symbol(Symbol::Palette), rows) }
 }
@@ -532,7 +547,7 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
         Some(icons::icon_for(manifest, None)),
         vec![switch(&category_id, enabled)],
     );
-    let mut rows = vec![own];
+    let mut rows = vec![with_actions(own, snapshot.uninstall(Kind::Plugin, id).into_iter().collect())];
     for command in &manifest.commands {
         rows.push(under(COMMANDS, command_row(snapshot, manifest, command)));
     }
@@ -617,12 +632,13 @@ fn waiting_category(waiting: &WaitingPlugin) -> String {
     }
 }
 
-fn waiting_page(waiting: &WaitingPlugin) -> Category {
+fn waiting_page(snapshot: &SettingsSnapshot, waiting: &WaitingPlugin) -> Category {
     let WaitingPlugin { manifest, replaces } = waiting;
     let id = waiting_category(waiting);
     let icon = icons::icon_for(manifest, None);
     let description = manifest.description.as_deref().unwrap_or_default();
     let own = row(&id, &manifest.name, description, Some(icon.clone()), vec![switch(&id, false)]);
+    let own = with_actions(own, snapshot.uninstall(Kind::Plugin, &manifest.id).into_iter().collect());
     let replaces = replaces.as_ref().map(|name| MetadataEntry::new("Replaces", name));
     Category {
         group: Some("Plugins".into()),

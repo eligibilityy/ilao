@@ -71,6 +71,14 @@ impl Frecency {
         }
     }
 
+    pub(crate) fn forget_plugin(&mut self, plugin: &str) {
+        let start = format!("{plugin}/");
+        self.scores.retain(|id, _| !id.starts_with(&start));
+        self.seen.retain(|id, _| !id.starts_with(&start));
+        self.queries.retain(|id, _| !id.starts_with(&start));
+        self.favorites.forget_plugin(&start);
+    }
+
     pub(crate) fn queries(&self, id: &str, now: Timestamp) -> &[String] {
         if self.score(id, now) < FORGET_BELOW {
             return &[];

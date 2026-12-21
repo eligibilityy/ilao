@@ -2,7 +2,12 @@ use crate::{Effect, Launcher, Toast, protocol::Plugin};
 
 pub enum Reload {
     Loaded(Box<dyn Plugin>),
-    Failed { plugin: Option<String>, problem: String },
+    Failed {
+        plugin: Option<String>,
+        problem: String,
+    },
+    /// The folder of the Plugin with this id was deleted.
+    Removed(String),
 }
 
 impl Launcher {
@@ -30,16 +35,20 @@ impl Launcher {
                         self.toast = Some(Toast::done(&format!("{name} installed"), ""));
                     }
                 }
+                self.plugin_loaded(&id);
                 effects.extend(self.follow_command_hotkeys());
                 self.settings_changed();
                 effects.extend(self.follow_asking());
                 effects
             }
+            Reload::Removed(id) => self.plugin_folder_gone(&id),
             Reload::Failed { plugin, problem } => {
+                let mut effects = plugin.as_ref().map(|id| self.plugin_didnt_load(id)).unwrap_or_default();
                 let running = plugin.is_some_and(|id| self.plugin_index(&id).is_some() && !self.is_held(&id));
                 let keeps = if running { " The previous version keeps running." } else { "" };
                 let message = format!("{}.{keeps}", problem.trim_end_matches('.'));
-                vec![Effect::Notify { title: "A Plugin wasn't reloaded".into(), message }]
+                effects.push(Effect::Notify { title: "A Plugin wasn't reloaded".into(), message });
+                effects
             }
         }
     }

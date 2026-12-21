@@ -234,7 +234,7 @@ To keep the rest of the examples short, they leave out `import { … } from "@il
 
 If your code doesn't build, you'll see why in the terminal. If it builds but ilao can't load it, you'll get a Windows notification instead. In both cases the last working version keeps running.
 
-You can also use this to change a Plugin that comes with ilao, because a Plugin in that folder replaces the built-in one with the same `id`. To remove a Plugin, delete its folder and restart ilao.
+You can also use this to change a Plugin that comes with ilao, because a Plugin in that folder replaces the built-in one with the same `id`. To remove a Plugin, delete its folder. ilao notices, and keeps what the Plugin stored in case you put it back.
 
 You can set `ILAO_PLUGINS_FOLDER` if you want the bundle to go somewhere else.
 

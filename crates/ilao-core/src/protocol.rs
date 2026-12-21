@@ -10,6 +10,11 @@ use crate::{Accessory, Color, Detail, Icon, Layout, Shortcut, Symbol, Timestamp}
 pub trait Plugin: Send {
     fn manifest(&self) -> Manifest;
 
+    /// What the Plugin was read from. Empty for one that comes with ilao.
+    fn files(&self) -> crate::FileHashes {
+        crate::FileHashes::new()
+    }
+
     fn run_command(&mut self, _run: &CommandRun) -> Answer {
         Answer::Now(vec![])
     }
