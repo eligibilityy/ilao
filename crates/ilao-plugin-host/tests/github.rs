@@ -33,7 +33,11 @@ fn one(title: &str) -> String {
     )
 }
 
+const MANIFEST: &str = include_str!("from-store/github/manifest.json");
+const SOURCE: &str = include_str!("from-store/github/index.js");
+
 fn start(app_data: &AppData, network: &FakeNetwork, token: &str) -> Harness {
+    app_data.add("github", MANIFEST, SOURCE);
     let (deliver, received) = plugin_inbox();
     let folders = Folders {
         plugins: Some(app_data.folder("plugins")),
@@ -42,12 +46,13 @@ fn start(app_data: &AppData, network: &FakeNetwork, token: &str) -> Harness {
     };
     let catalog = Box::new(FakeCatalog::with(START_MENU));
     let desktop = FakeDesktop::default().shared();
-    let Loaded { plugins, .. } = load_plugins(catalog, Box::new(NoFiles), desktop, network.shared(), &folders, deliver);
-    let mut launcher = Harness::new(plugins).receiving_from(received);
+    let Loaded { plugins, installed, .. } =
+        load_plugins(catalog, Box::new(NoFiles), desktop, network.shared(), &folders, deliver);
+    let mut launcher = Harness::with_installed(plugins, installed).receiving_from(received);
     if !token.is_empty() {
         launcher.passwords(&[("github", "token", token)]);
     }
-    launcher.no_settings_file();
+    launcher.approve_installed();
     launcher.hotkey();
     launcher
 }
@@ -613,7 +618,7 @@ fn pages_still_to_come_are_asked_for_with_the_token_the_first_was() {
     network.wait_for_request_to(REPOSITORIES);
 
     launcher.passwords(&[("github", "token", "ghp_other")]);
-    launcher.settings_file("{}");
+    launcher.settings_file(r#"{ "approved": { "github": ["network", "open", "clipboard-write"] } }"#);
     network.release(REPOSITORIES);
     launcher.settle();
 

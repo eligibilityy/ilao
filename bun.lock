@@ -7,7 +7,7 @@
     },
     "app": {
       "name": "@ilao/app",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "dependencies": {
         "@tauri-apps/api": "^2",
         "allo-font": "^1.2.4",
@@ -60,13 +60,6 @@
       },
       "devDependencies": {
         "emojibase-data": "16",
-      },
-    },
-    "plugins/github": {
-      "name": "@ilao/plugin-github",
-      "version": "0.1.0",
-      "dependencies": {
-        "@ilao/api": "workspace:*",
       },
     },
     "plugins/media": {
@@ -234,8 +227,6 @@
     "@ilao/plugin-define": ["@ilao/plugin-define@workspace:plugins/define"],
 
     "@ilao/plugin-emoji": ["@ilao/plugin-emoji@workspace:plugins/emoji"],
-
-    "@ilao/plugin-github": ["@ilao/plugin-github@workspace:plugins/github"],
 
     "@ilao/plugin-media": ["@ilao/plugin-media@workspace:plugins/media"],
 

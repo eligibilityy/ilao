@@ -39,7 +39,6 @@ File Search looks in your home folder and on your other built-in drives. You can
 | Define (`define`)                 | Look up what an English word means                                                                      |
 | Emoji & Symbols (`e`)             | Find an emoji or symbol by name and paste it                                                            |
 | File Search (`f`)                 | Find files and folders by name                                                                          |
-| GitHub (`prs`, `issues`, `repos`) | See your pull requests, issues and repositories. It needs a GitHub token                                |
 | Media                             | Play, pause, skip tracks and change the volume                                                          |
 | Notes (`notes`)                   | Write notes and search them                                                                             |
 | Quicklinks (`ql`)                 | Open folders, files and web pages by a name you choose                                                  |
@@ -70,7 +69,7 @@ ilao has no accounts and doesn't track you. What you type, copy and save stays o
 - ilao asks GitHub once a day if there's a new version. You can turn this off in Settings, under About.
 - Calculator downloads exchange rates from [Frankfurter](https://frankfurter.dev). Your sums aren't sent.
 - Define sends the word you look up to [dictionaryapi.dev](https://dictionaryapi.dev).
-- GitHub sends your token to GitHub with each request. Your PC stores the token encrypted.
+- The Store downloads its list from GitHub when you open it, and once a day if you've installed something from it.
 - Bangs open your browser and sends your search to the website you chose.
 
 Screenshots reads the text in your screenshots with Windows' own text recognition, without sending them anywhere. It keeps that text in ilao's cache folder.

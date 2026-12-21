@@ -656,3 +656,131 @@ fn the_filters_split_plugins_from_themes() {
     pc.choose("Themes");
     assert_eq!(pc.launcher.titles(), ["Greeter Dark"]);
 }
+
+const GITHUB: Package =
+    Package { id: "github", name: "GitHub", permissions: &["network", "open", "clipboard-write"], ..GREETER };
+
+impl Pc {
+    fn with_token(test: &str, settings: &Settings) -> Self {
+        let mut pc = Self::new(test);
+        pc.launcher.passwords(&[("github", "token", "ghp_secret")]);
+        pc.launcher.settings_file(&settings.to_file());
+        pc
+    }
+
+    fn has_github(&self) -> bool {
+        self.folder.join("plugins/github/index.js").exists()
+    }
+
+    fn fetches(&self) -> usize {
+        self.launcher.effects().iter().filter(|e| matches!(e, Effect::FetchCatalogue)).count()
+    }
+}
+
+#[test]
+fn whoever_used_github_when_it_came_with_ilao_gets_it_from_the_store() {
+    let mut before = Settings::default();
+    before.hotkeys.insert("github/hi".into(), "Ctrl+Alt+G".into());
+    before.disabled.insert("github/other".into());
+    let mut pc = Pc::with_token("moved", &before);
+    pc.launcher.update_check_due();
+    assert_eq!(pc.fetches(), 1);
+    let github = pc.package(&GITHUB);
+    let store = catalogue("2026-12-22", vec![github]);
+    pc.publish(&store);
+
+    assert!(pc.has_github());
+    assert_eq!((pc.asked(), pc.toast()), (None, String::new()), "it says nothing");
+    assert!(!pc.launcher.effects().iter().any(|e| matches!(e, Effect::SavePassword { .. })), "the token stays");
+    let after = pc.settings();
+    assert_eq!((&after.hotkeys, &after.disabled), (&before.hotkeys, &before.disabled));
+    assert_eq!(after.approved["github"].len(), 3);
+    pc.reopen();
+    assert_eq!(pc.asked(), None);
+    pc.launcher.type_over("say github");
+    pc.launcher.advance(ROOT_SEARCH_DEADLINE);
+    assert_eq!(pc.launcher.titles()[0], "Say GitHub");
+}
+
+#[test]
+fn it_moves_even_when_automatic_updates_are_off() {
+    let settings = Settings { update_from_store: Some(false), ..Settings::default() };
+    let mut pc = Pc::with_token("moved-no-updates", &settings);
+    pc.launcher.update_check_due();
+    assert_eq!(pc.fetches(), 1);
+    let github = pc.package(&GITHUB);
+    pc.publish(&catalogue("2026-12-22", vec![github]));
+    assert!(pc.has_github());
+}
+
+#[test]
+fn offline_it_moves_later() {
+    let mut pc = Pc::with_token("moved-offline", &Settings::default());
+    pc.launcher.update_check_due();
+    pc.launcher.catalogue_fetched(None);
+    pc.launcher.update_check_due();
+    assert_eq!(pc.fetches(), 2);
+
+    let github = pc.package(&GITHUB);
+    let files = std::mem::take(&mut *pc.site.0.lock().unwrap());
+    let store = catalogue("2026-12-22", vec![github]);
+    pc.publish(&store);
+    assert!(!pc.has_github());
+    assert!(!pc.settings().approved.contains_key("github"));
+
+    *pc.site.0.lock().unwrap() = files;
+    pc.publish(&store);
+    assert!(pc.has_github());
+}
+
+#[test]
+fn github_isnt_installed_for_anyone_who_didnt_use_it() {
+    let off = Settings { disabled: ["github".to_string()].into(), ..Settings::default() };
+    let mut without = Pc::new("moved-no-token");
+    let mut turned_off = Pc::with_token("moved-turned-off", &off);
+    for pc in [&mut without, &mut turned_off] {
+        pc.launcher.update_check_due();
+        assert_eq!(pc.fetches(), 0);
+        let github = pc.package(&GITHUB);
+        pc.publish(&catalogue("2026-12-22", vec![github]));
+        assert!(!pc.has_github());
+    }
+}
+
+#[test]
+fn github_doesnt_move_on_its_own_once_it_wants_more_than_it_had() {
+    let mut pc = Pc::with_token("moved-more", &Settings::default());
+    let more = Package { permissions: &["network", "open", "clipboard-write", "clipboard-read"], ..GITHUB };
+    let github = pc.package(&more);
+    pc.publish(&catalogue("2026-12-22", vec![github]));
+    assert!(!pc.has_github());
+}
+
+#[test]
+fn github_stays_gone_once_the_user_removes_it() {
+    let mut pc = Pc::with_token("moved-deleted", &Settings::default());
+    let github = pc.package(&GITHUB);
+    let store = catalogue("2026-12-22", vec![github]);
+    pc.publish(&store);
+    fs::remove_dir_all(pc.folder.join("plugins/github")).unwrap();
+    pc.folder_changed();
+    pc.publish(&store);
+    assert!(!pc.has_github());
+
+    pc.restart(&store);
+    pc.launcher.passwords(&[("github", "token", "ghp_secret")]);
+    pc.publish(&store);
+    assert!(!pc.has_github(), "also after ilao starts again");
+}
+
+#[test]
+fn the_users_own_github_is_left_alone() {
+    let mut pc = Pc::with_token("moved-own", &Settings::default());
+    let own = pc.folder.join("plugins/github");
+    fs::create_dir_all(&own).unwrap();
+    fs::write(own.join("manifest.json"), "mine").unwrap();
+    let github = pc.package(&GITHUB);
+    pc.publish(&catalogue("2026-12-22", vec![github]));
+    assert_eq!(fs::read_to_string(own.join("manifest.json")).unwrap(), "mine");
+    assert!(!pc.settings().approved.contains_key("github"));
+}

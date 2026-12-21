@@ -1,4 +1,7 @@
-use std::{collections::BTreeMap, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::Duration,
+};
 
 use minisign_verify::{PublicKey, Signature};
 use serde::{Deserialize, Serialize};
@@ -78,6 +81,9 @@ impl Kind {
 pub(crate) struct Installed {
     themes: BTreeMap<String, String>,
     pub plugins: BTreeMap<String, InstalledPlugin>,
+    /// Plugins that came with ilao before, whose folder the user deleted.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub left_out: BTreeSet<String>,
 }
 
 #[derive(Debug, Default)]
@@ -338,7 +344,8 @@ impl Launcher {
         let recent = self.store.fetched_at.is_some_and(|at| self.now.since(at) < FETCH_EVERY);
         let installed = self.store.installed.themes.keys().any(|id| self.theme_files.contains_key(&file_of(id)))
             || self.store.installed.plugins.keys().any(|id| self.is_installed(id));
-        if recent || !installed || !self.settings.updates_from_store() { vec![] } else { self.store_opened() }
+        let due = installed && self.settings.updates_from_store() || self.has_plugins_to_move();
+        if recent || !due { vec![] } else { self.store_opened() }
     }
 
     pub(crate) fn catalogue_fetched(&mut self, text: Option<String>) -> Vec<Effect> {
@@ -375,6 +382,7 @@ impl Launcher {
         (self.store.fetching, self.store.failed) = (false, false);
         self.store.catalogue = Some(catalogue);
         let mut effects = self.adopt(self.settings.clone());
+        effects.extend(self.move_plugins());
         if self.settings.updates_from_store() {
             effects.extend(self.update_from_store());
         }

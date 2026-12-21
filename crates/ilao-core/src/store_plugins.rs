@@ -12,6 +12,20 @@ use crate::{
 
 const NEEDED: [&str; 2] = ["manifest.json", "index.js"];
 
+struct Moved {
+    id: &'static str,
+    password: &'static str,
+    permissions: &'static [Permission],
+}
+
+/// Plugins that came with ilao before they were in the Store. Whoever has saved the password each needs gets it from
+/// there, with no question if it wants nothing it didn't have.
+const MOVED: &[Moved] = &[Moved {
+    id: "github",
+    password: "token",
+    permissions: &[Permission::Network, Permission::Open, Permission::ClipboardWrite],
+}];
+
 /// The SHA-256 of each of a Plugin's files, in hex, by the file's path in the Plugin's folder.
 pub type FileHashes = BTreeMap<String, String>;
 
@@ -259,6 +273,30 @@ impl Launcher {
         quiet.into_iter().flat_map(|entry| self.download_plugin(entry, true, true)).collect()
     }
 
+    fn plugins_to_move(&self) -> impl Iterator<Item = &'static Moved> {
+        MOVED.iter().filter(|moved| {
+            self.passwords.get(moved.id).is_some_and(|saved| saved.contains_key(moved.password))
+                && self.settings.enabled(moved.id)
+                && self.plugin_index(moved.id).is_none()
+                && !self.is_installed(moved.id)
+                && !self.store.installed.plugins.contains_key(moved.id)
+                && !self.store.installed.left_out.contains(moved.id)
+        })
+    }
+
+    pub(crate) fn has_plugins_to_move(&self) -> bool {
+        self.plugins_to_move().next().is_some()
+    }
+
+    pub(crate) fn move_plugins(&mut self) -> Vec<Effect> {
+        let ready = self.plugins_to_move().filter_map(|moved| {
+            let entry = self.store_plugin(moved.id)?;
+            entry.permissions().iter().all(|p| moved.permissions.contains(p)).then(|| entry.clone())
+        });
+        let ready: Vec<PluginEntry> = ready.collect();
+        ready.into_iter().flat_map(|entry| self.download_plugin(entry, false, true)).collect()
+    }
+
     pub(crate) fn install_plugin(&mut self, id: &str) -> Vec<Effect> {
         let Some(entry) = self.store_plugin(id).cloned() else { return vec![] };
         if self.plugin_status(id) != Status::New {
@@ -306,7 +344,7 @@ impl Launcher {
         let wanted = self.newly_wanted(&entry);
         let unwanted = updating != self.is_installed(id)
             || self.store.removal(Kind::Plugin, id).is_some_and(|r| r.blocked)
-            || quiet && !wanted.is_empty();
+            || quiet && updating && !wanted.is_empty();
         if !arrived || unwanted {
             self.plugin_failed(id, "Check your connection and try again.");
             self.settings_changed();
@@ -424,7 +462,8 @@ impl Launcher {
         let Some(slot) = self.remove_installed(id) else { return vec![] };
         self.store.working.remove(id);
         let mut effects = vec![];
-        if self.store.installed.plugins.remove(id).is_some() {
+        let left_out = MOVED.iter().any(|m| m.id == id) && self.store.installed.left_out.insert(id.into());
+        if self.store.installed.plugins.remove(id).is_some() || left_out {
             effects.push(self.save_installed());
         }
         effects.extend(self.adopt(self.settings.clone()));

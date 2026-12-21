@@ -224,7 +224,7 @@ bun run dev
 
 Now open ilao and type `read` followed by a space. Your list is empty, so press Enter to add a link, fill in the Form and press Ctrl+Enter to save it. Leave the dev command running while you work, and ilao will reload the Plugin every time you save a file.
 
-If you want to check your types, run `bunx tsc --noEmit` in the Plugin's folder. When you're ready for something bigger, have a look at the [Reminders](../plugins/reminders), [Notes](../plugins/notes) and [GitHub](../plugins/github) Plugins that come with ilao.
+If you want to check your types, run `bunx tsc --noEmit` in the Plugin's folder. When you're ready for something bigger, have a look at the [Reminders](../plugins/reminders) and [Notes](../plugins/notes) Plugins that come with ilao, or [GitHub](https://github.com/getilao/store/tree/main/plugins/github) in the Store.
 
 To keep the rest of the examples short, they leave out `import { … } from "@ilao/api"`.
 
