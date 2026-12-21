@@ -61,7 +61,11 @@ const ROW = 4;
 const blanks = (2 * ROW - (((catalogue?.plugins.length ?? 0) + 1) % ROW)) % ROW;
 ---
 
-<Base title="ilao Sticker Store" description="Browse Plugins and Themes for ilao, the app launcher for Windows.">
+<Base
+  image="/store/og.png"
+  title="ilao Sticker Store"
+  description="Browse Plugins and Themes for ilao, the app launcher for Windows."
+>
   <div class="wide">
     {!catalogue && <Nav />}
     <main>

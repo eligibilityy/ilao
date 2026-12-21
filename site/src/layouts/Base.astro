@@ -5,12 +5,13 @@ import "../styles/global.css";
 interface Props {
   title: string;
   description: string;
+  image?: string;
 }
 
-const { title, description } = Astro.props;
+const { title, description, image: picture = "/og.png" } = Astro.props;
 const path = Astro.url.pathname;
 const page = new URL(path, Astro.site).href;
-const image = new URL("/og.png", Astro.site).href;
+const image = new URL(picture, Astro.site).href;
 const app = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
