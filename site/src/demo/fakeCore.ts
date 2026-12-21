@@ -628,6 +628,7 @@ export function screen(): ScreenModel {
     detail: null,
     form: null,
     settings: null,
+    shelves: null,
     arguments: argumentsOf(current),
   };
   const view: View = top.title ? { type: "command", title: top.title, ...list } : { type: "rootSearch", ...list };

@@ -129,6 +129,9 @@ pub struct ViewSpec {
     #[serde(skip)]
     #[cfg_attr(test, ts(skip))]
     pub settings: Option<crate::settings_pages::SettingsPages>,
+    #[serde(skip)]
+    #[cfg_attr(test, ts(skip))]
+    pub shelves: Option<crate::Shelves>,
 }
 
 impl ViewSpec {
@@ -560,6 +563,7 @@ pub enum Request {
     PushView { id: u32 },
     PopView,
     ChangeSetting(crate::settings::SettingChange),
+    ChangeStore(crate::StoreChange),
     OpenFolder { folder: AppFolder },
     OpenSettingsFile,
     OpenSettings,

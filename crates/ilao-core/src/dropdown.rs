@@ -187,6 +187,9 @@ impl Launcher {
         }
         let plugin = self.views.last().expect("an open View").plugin;
         self.plugins[plugin].dropdown_changed(&value);
+        if plugin == self.settings_plugin {
+            self.show_view_again();
+        }
         vec![]
     }
 }

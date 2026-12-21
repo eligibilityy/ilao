@@ -15,6 +15,7 @@ import { GridView } from "./GridView";
 import { Logo } from "./Logo";
 import { ResultList } from "./ResultList";
 import { SettingsView } from "./SettingsView";
+import { StoreView } from "./StoreView";
 import { Practice, SetupPages } from "./Setup";
 import { keyInput, type KeyMode } from "./keys";
 import { mouseTarget } from "./mouse";
@@ -98,7 +99,7 @@ export default function App() {
     }
   }, [selected, screen]);
 
-  const inSettings = screen?.view.settings != null;
+  const inSettings = screen?.wide ?? false;
   const wasInSettings = useRef(inSettings);
   const [fromSettings, setFromSettings] = useState(false);
   useLayoutEffect(() => {
@@ -293,6 +294,8 @@ export default function App() {
           onLink={setLink}
           send={send}
         />
+      ) : root.shelves ? (
+        <StoreView ref={list} list={root} shelves={root.shelves} send={send} />
       ) : root.layout.type === "grid" ? (
         <GridView ref={list} list={root} columns={root.layout.columns} send={send} />
       ) : root.layout.type === "list" && root.layout.detailPane && !root.empty ? (
@@ -305,7 +308,9 @@ export default function App() {
       )}
       {!settings && !hintsInRow && hints && (
         <div className="floating-hints row-hints">
-          {root.layout.type === "grid" && !root.empty && <span className="floating-title">{currentTitle(screen)}</span>}
+          {root.layout.type === "grid" && !root.shelves && !root.empty && (
+            <span className="floating-title">{currentTitle(screen)}</span>
+          )}
           {hints}
         </div>
       )}

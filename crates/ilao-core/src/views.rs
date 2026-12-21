@@ -1,7 +1,8 @@
 use std::{collections::BTreeMap, ops::Range, sync::Arc};
 
 use crate::{
-    CommandView, Effect, Form, Key, Launcher, Layout, PRIMARY, RootResult, Section, Source, Timer, Toast, View,
+    CommandView, Effect, Form, Key, Launcher, Layout, PRIMARY, RootResult, Section, Shelves, ShelvesScreen, Source,
+    Theme, Timer, Toast, View,
     actions::{BUSY_AFTER, Confirming},
     arguments::TypedArguments,
     dropdown::ViewDropdown,
@@ -32,6 +33,7 @@ pub(crate) struct OpenView {
     pub(crate) form: Option<FormState>,
     pub(crate) settings: Option<SettingsState>,
     pub(crate) asking: Option<Asking>,
+    pub(crate) shelves: Option<Shelves>,
     selected_text: Option<Arc<str>>,
     pushed: Option<u32>,
     answered: Option<QueryId>,
@@ -60,6 +62,7 @@ impl OpenView {
             form: None,
             settings: None,
             asking: None,
+            shelves: None,
             selected_text: None,
             pushed: None,
             answered: None,
@@ -193,7 +196,11 @@ impl Launcher {
         self.close_dropdown();
         self.views.push(view);
         self.results.clear();
-        self.set_query(query)
+        let mut effects = self.set_query(query);
+        if self.shelves().is_some() {
+            effects.extend(self.store_opened());
+        }
+        effects
     }
 
     pub(crate) fn go_back(&mut self) -> Vec<Effect> {
@@ -454,6 +461,7 @@ impl Launcher {
         view.placeholder = list.placeholder;
         view.dropdown = ViewDropdown::redrawn(view.dropdown.take(), list.dropdown);
         view.layout = list.layout;
+        view.shelves = list.shelves;
         view.list = results;
         if let Some(title) = list.title {
             view.title = title;
@@ -497,6 +505,26 @@ impl Launcher {
 
     pub(crate) fn selected_result(&self) -> Option<&RootResult> {
         self.results.get(self.selected).or_else(|| self.empty_result())
+    }
+
+    pub(crate) fn shelves(&self) -> Option<&Shelves> {
+        self.views.last()?.shelves.as_ref()
+    }
+
+    pub(crate) fn shelves_screen(&self) -> Option<ShelvesScreen> {
+        let shelves = self.shelves()?;
+        let colors = |r: &RootResult| self.shelved_theme(shelves, r).map(|t| t.colors.clone());
+        Some(ShelvesScreen { previews: self.results.iter().map(colors).collect(), notice: shelves.notice.clone() })
+    }
+
+    fn shelved_theme<'a>(&self, shelves: &'a Shelves, result: &RootResult) -> Option<&'a Theme> {
+        let Source::ViewResult { result_id, .. } = &result.source else { return None };
+        shelves.themes.get(result_id)
+    }
+
+    pub(crate) fn theme_tried_on(&self) -> Option<Theme> {
+        let shelves = self.shelves().filter(|s| s.tries_on && self.visible)?;
+        self.shelved_theme(shelves, self.results.get(self.selected)?).cloned()
     }
 
     pub(crate) fn placeholder(&self) -> Option<String> {

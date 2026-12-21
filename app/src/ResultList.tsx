@@ -82,7 +82,7 @@ function Row({
   );
 }
 
-function AccessoryView({ accessory }: { accessory: Accessory }) {
+export function AccessoryView({ accessory }: { accessory: Accessory }) {
   switch (accessory.type) {
     case "text":
       return <span className="accessory-text">{accessory.text}</span>;

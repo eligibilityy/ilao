@@ -23,6 +23,8 @@ pub mod settings;
 mod settings_pages;
 mod settings_views;
 mod setup;
+mod store;
+mod store_view;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod theme;
@@ -54,6 +56,8 @@ pub use settings::Settings;
 pub use settings_pages::{Category, Control, ControlKind, SettingsPages, SettingsRow, SettingsScreen, SidebarItem};
 pub use settings_views::ID as SETTINGS_PLUGIN_ID;
 pub use setup::{SetupScreen, SetupStep, SetupTheme};
+pub use store::{CATALOGUE_URL, StoreChange};
+pub use store_view::Shelves;
 pub use theme::{Appearance, Backdrop, Colors, Theme};
 pub use toasts::ToastId;
 pub use updates::UpdateState;
@@ -227,6 +231,21 @@ pub enum Input {
     WindowsAppearance(Appearance),
     #[serde(skip)]
     ThemesFolder(BTreeMap<String, String>),
+    /// What was saved by `Effect::SaveInstalled` and `Effect::SaveCatalogue`, at startup.
+    #[serde(skip)]
+    StoreFiles {
+        installed: Option<String>,
+        catalogue: Option<String>,
+    },
+    /// The signed Catalogue, as an `Effect::FetchCatalogue` asked. None when it couldn't be fetched.
+    #[serde(skip)]
+    CatalogueFetched(Option<String>),
+    /// An `Effect::SaveTheme` failed. `on_disk` is what the file still holds, if it's there.
+    #[serde(skip)]
+    ThemeNotSaved {
+        file: String,
+        on_disk: Option<String>,
+    },
     /// What the file dialog for a FilePicker field answered. No paths means it was cancelled.
     #[serde(skip)]
     FilesChosen {
@@ -425,6 +444,22 @@ pub enum Effect {
     },
     /// Answered with an `Input::ColorPicked`.
     PickColor,
+    /// Answered with an `Input::CatalogueFetched`.
+    FetchCatalogue,
+    SaveCatalogue {
+        text: String,
+    },
+    SaveInstalled {
+        text: String,
+    },
+    /// Writes a Theme to the themes folder. Answered only if that fails.
+    SaveTheme {
+        file: String,
+        text: String,
+    },
+    DeleteTheme {
+        file: String,
+    },
     /// The setup was finished or skipped, so it isn't shown at the next start.
     SetupFinished,
 }
@@ -450,7 +485,7 @@ pub struct ScreenModel {
     /// Only `confirmation` shows, without the search box or Results behind it, in a window shrunk to it.
     pub only_confirmation: bool,
     pub approval: Option<Approval>,
-    /// Settings is open, in a window larger than the launcher's.
+    /// Settings or the Store is open, in a window larger than the launcher's.
     pub wide: bool,
     pub setup: Option<SetupScreen>,
     pub theme: Theme,
@@ -607,6 +642,7 @@ pub struct ListView {
     pub detail: Option<Detail>,
     pub form: Option<Form>,
     pub settings: Option<SettingsScreen>,
+    pub shelves: Option<ShelvesScreen>,
     /// The boxes beside the search text for the selected Command's Arguments, each changed as a field with its id.
     pub arguments: Option<Arguments>,
 }
@@ -632,6 +668,16 @@ pub struct ArgumentField {
     pub chosen: Option<String>,
     /// It has to be filled in before the Command can run, and the user tried to.
     pub missing: bool,
+}
+
+/// The Store: its Results as cards, beside the selected one's Detail.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ShelvesScreen {
+    /// The colors to preview for each Result, for one that is a Theme.
+    pub previews: Vec<Option<Colors>>,
+    /// Shown above the cards.
+    pub notice: Option<String>,
 }
 
 /// What a View shows when it has no Results.
@@ -1052,6 +1098,7 @@ pub struct Launcher {
     settings_snapshot: Arc<Mutex<settings_views::SettingsSnapshot>>,
     alarms: alarms::Alarms,
     setup: Option<setup::Setup>,
+    store: store::Store,
 }
 
 const RECENT_LIMIT: usize = 5;
@@ -1126,6 +1173,7 @@ impl Launcher {
             settings_snapshot,
             alarms: alarms::Alarms::default(),
             setup: None,
+            store: store::Store::default(),
         };
         for plugin in installed {
             launcher.install(plugin);
@@ -1335,7 +1383,17 @@ impl Launcher {
                 vec![]
             }
             Input::UpdateState(state) => self.update_state_changed(state),
-            Input::UpdateCheckDue => self.update_check_due(),
+            Input::UpdateCheckDue => {
+                let mut effects = self.update_check_due();
+                effects.extend(self.store_check_due());
+                effects
+            }
+            Input::StoreFiles { installed, catalogue } => {
+                self.store_read(installed, catalogue);
+                vec![]
+            }
+            Input::CatalogueFetched(text) => self.catalogue_fetched(text),
+            Input::ThemeNotSaved { file, on_disk } => self.theme_not_saved(&file, on_disk),
             Input::Passwords(passwords) => {
                 self.passwords = passwords;
                 vec![]
@@ -1467,7 +1525,7 @@ impl Launcher {
             confirmation_style: self.confirmation_style(),
             only_confirmation: self.asking_alone(),
             approval: self.approval_screen(),
-            wide: self.in_settings(),
+            wide: self.in_settings() || self.shelves().is_some(),
             setup: self.setup_screen(),
             theme: self.shown_theme(),
         }
@@ -1487,7 +1545,8 @@ impl Launcher {
             .settings_primary_action()
             .unwrap_or_else(|| self.selected_result().and_then(|r| r.actions.get(PRIMARY)).map(|a| a.title.clone()));
         let layout = self.layout();
-        let shows_detail = matches!(layout, Layout::List { detail_pane: true } | Layout::Detail);
+        let shelves = self.shelves_screen();
+        let shows_detail = shelves.is_some() || matches!(layout, Layout::List { detail_pane: true } | Layout::Detail);
         let detail = self.results.get(self.selected).and_then(|r| r.detail.clone()).filter(|_| shows_detail);
         let empty = self.empty_result().map(|r| EmptyView {
             title: r.row.title.clone(),
@@ -1511,6 +1570,7 @@ impl Launcher {
             detail,
             form: self.form_screen(),
             settings,
+            shelves,
             arguments: self.arguments_screen(),
         }
     }

@@ -8,9 +8,10 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+minisign-verify = "0.3.2"
 nucleo-matcher = "0.3.1"
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 
 [features]
 # Exposes the test harness so other crates' tests can drive the launcher.

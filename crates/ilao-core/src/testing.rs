@@ -310,6 +310,24 @@ impl Harness {
         self.send(Input::UpdateCheckDue);
     }
 
+    pub fn store_files(&mut self, installed: Option<&str>, catalogue: Option<&str>) {
+        self.send(Input::StoreFiles { installed: installed.map(String::from), catalogue: catalogue.map(String::from) });
+    }
+
+    pub fn catalogue_fetched(&mut self, text: Option<&str>) {
+        self.send(Input::CatalogueFetched(text.map(String::from)));
+    }
+
+    /// As if this Catalogue had arrived with a genuine signature.
+    pub fn unsigned_catalogue(&mut self, text: &str) {
+        let effects = self.launcher.unsigned_catalogue(text);
+        self.record(effects);
+    }
+
+    pub fn theme_not_saved(&mut self, file: &str, on_disk: Option<&str>) {
+        self.send(Input::ThemeNotSaved { file: file.into(), on_disk: on_disk.map(String::from) });
+    }
+
     pub fn open_settings_from_tray(&mut self) {
         self.send(Input::TraySettings);
     }

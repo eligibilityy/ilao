@@ -17,6 +17,8 @@ use crate::{
     settings_pages::{
         CHOOSE, COMMANDS, Category, Control, ControlKind, OPEN, SAVE, SETTINGS, SettingsPages, SettingsRow, TOGGLE,
     },
+    store::StoreSnapshot,
+    store_view,
     theme::Colors,
     updates,
 };
@@ -24,6 +26,7 @@ use crate::{
 pub const ID: &str = "ilao-settings";
 pub(crate) const COMMAND: &str = "settings";
 const SWITCH_THEME: &str = "switch-theme";
+const STORE: &str = "store";
 const USE_FOR_WINDOWS: &str = "use-for-windows";
 
 #[derive(Debug, Clone, Default)]
@@ -38,6 +41,7 @@ pub(crate) struct SettingsSnapshot {
     pub update: UpdateState,
     pub lost_hotkeys: BTreeMap<String, Option<String>>,
     pub passwords_set: BTreeSet<(String, String)>,
+    pub store: StoreSnapshot,
 }
 
 #[derive(Debug, Clone)]
@@ -52,6 +56,7 @@ pub(crate) struct SettingsPlugin {
     snapshot: Arc<Mutex<SettingsSnapshot>>,
     errors: BTreeMap<String, String>,
     switching_theme: bool,
+    store_filter: store_view::Filter,
 }
 
 const THEME_COLUMNS: usize = 3;
@@ -59,6 +64,7 @@ const HOTKEY: &str = "hotkey";
 const START_AT_LOGIN: &str = "start-at-login";
 const UPDATE: &str = "update";
 const CHECK_FOR_UPDATES: &str = "check-for-updates";
+const UPDATE_FROM_STORE: &str = "update-from-store";
 const FOLLOW_WINDOWS: &str = "follow-windows";
 const SETTINGS_FILE: &str = "settings-file";
 const PLUGINS_FOLDER: &str = "plugins-folder";
@@ -80,7 +86,7 @@ const CREDITS: &[(&str, &str, &str)] = &[
 
 impl SettingsPlugin {
     pub(crate) fn new(snapshot: Arc<Mutex<SettingsSnapshot>>) -> Self {
-        Self { snapshot, errors: BTreeMap::new(), switching_theme: false }
+        Self { snapshot, errors: BTreeMap::new(), switching_theme: false, store_filter: Default::default() }
     }
 
     fn act(&mut self, run: &ActionRun, snapshot: &SettingsSnapshot) -> Answer {
@@ -100,6 +106,9 @@ impl SettingsPlugin {
             },
             (TOGGLE, _) if id == CHECK_FOR_UPDATES => {
                 Ok(SettingChange::CheckForUpdates(!snapshot.settings.checks_for_updates()))
+            }
+            (TOGGLE, _) if id == UPDATE_FROM_STORE => {
+                Ok(SettingChange::UpdateFromStore(!snapshot.settings.updates_from_store()))
             }
             (TOGGLE, Some(RowId::Plugin(plugin))) => Ok(toggled(snapshot, plugin.into())),
             (TOGGLE, Some(RowId::Command(plugin, command) | RowId::Fallback(plugin, command))) => {
@@ -225,6 +234,11 @@ impl Plugin for SettingsPlugin {
                 CommandSpec { mode: CommandMode::View, ..CommandSpec::new(COMMAND, "Open Settings") },
                 CommandSpec { mode: CommandMode::View, ..CommandSpec::new(SWITCH_THEME, "Switch Theme") }
                     .with_icon(Symbol::Palette),
+                CommandSpec {
+                    mode: CommandMode::View,
+                    icon: Some(store_view::icon()),
+                    ..CommandSpec::new(STORE, "Store")
+                },
             ],
             ..Manifest::default()
         }
@@ -234,6 +248,9 @@ impl Plugin for SettingsPlugin {
     fn view_results(&mut self, query: &ViewQuery) -> ViewAnswer {
         let snapshot = self.snapshot.lock().unwrap().clone();
         self.switching_theme = query.command_id == SWITCH_THEME;
+        if query.command_id == STORE {
+            return ViewAnswer::Now(store_view::view(&snapshot.store, self.store_filter, &query.text));
+        }
         if self.switching_theme {
             return ViewAnswer::Now(ViewSpec {
                 filtering: true,
@@ -249,8 +266,19 @@ impl Plugin for SettingsPlugin {
         })
     }
 
+    fn dropdown_changed(&mut self, value: &str) {
+        self.store_filter = store_view::Filter::chosen(value);
+    }
+
+    fn close_view(&mut self, _still_open: usize) {
+        self.store_filter = Default::default();
+    }
+
     fn run_action(&mut self, run: &ActionRun) -> Answer {
         let snapshot = self.snapshot.lock().unwrap().clone();
+        if let Some(answer) = store_view::act(run, &snapshot.store) {
+            return answer;
+        }
         let answer = self.act(run, &snapshot);
         match answer {
             Answer::Now(requests) if self.switching_theme && !requests.is_empty() => {
@@ -399,7 +427,14 @@ fn general(snapshot: &SettingsSnapshot) -> Category {
     );
     let subtitle = if installed { "Starts ilao when you sign in to Windows" } else { "Only in installed builds" };
     let login = row(START_AT_LOGIN, "Start at Login", subtitle, Some(Icon::symbol(Symbol::Power)), vec![login]);
-    category("general", "General", Icon::symbol(Symbol::Settings), vec![hotkey, login])
+    let updates = row(
+        UPDATE_FROM_STORE,
+        "Update Plugins and Themes Automatically",
+        "Keeps what you install from the Store up to date",
+        Some(Icon::symbol(Symbol::ArrowDown)),
+        vec![switch(UPDATE_FROM_STORE, snapshot.settings.updates_from_store())],
+    );
+    category("general", "General", Icon::symbol(Symbol::Settings), vec![hotkey, login, updates])
 }
 
 pub(crate) fn theme_in_row(id: &str) -> Option<Option<String>> {

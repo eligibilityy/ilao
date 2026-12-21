@@ -8,6 +8,7 @@ import type { Layout } from "./Layout";
 import type { ResultRow } from "./ResultRow";
 import type { Section } from "./Section";
 import type { SettingsScreen } from "./SettingsScreen";
+import type { ShelvesScreen } from "./ShelvesScreen";
 import type { Shortcut } from "./Shortcut";
 
 export type ListView = { query: string, queryRevision: number, results: Array<ResultRow>, 
@@ -18,7 +19,7 @@ noResults: boolean,
 /**
  * Drawn in place of the Results when there are none.
  */
-empty: EmptyView | null, placeholder: string | null, dropdown: Dropdown | null, sections: Array<Section>, selected: number | null, primaryAction: string | null, primaryShortcut: Shortcut, hasActions: boolean, layout: Layout, detail: Detail | null, form: Form | null, settings: SettingsScreen | null, 
+empty: EmptyView | null, placeholder: string | null, dropdown: Dropdown | null, sections: Array<Section>, selected: number | null, primaryAction: string | null, primaryShortcut: Shortcut, hasActions: boolean, layout: Layout, detail: Detail | null, form: Form | null, settings: SettingsScreen | null, shelves: ShelvesScreen | null, 
 /**
  * The boxes beside the search text for the selected Command's Arguments, each changed as a field with its id.
  */

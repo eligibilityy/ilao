@@ -606,6 +606,7 @@ impl Launcher {
                 Request::PushView { id } => effects.extend(self.push_view_of(result.source.plugin(), id)),
                 Request::PopView => effects.extend(self.pop_view_of(result.source.plugin())),
                 Request::ChangeSetting(change) => effects.extend(self.change_setting(change)),
+                Request::ChangeStore(change) => effects.extend(self.change_store(change)),
                 Request::OpenFolder { folder } => {
                     effects.push(Effect::OpenFolder { folder });
                     effects.extend(self.hide(false));
@@ -680,6 +681,7 @@ fn hides_launcher(request: &Request) -> bool {
             | Request::PushView { .. }
             | Request::PopView
             | Request::ChangeSetting(_)
+            | Request::ChangeStore(_)
             | Request::Alarm { .. }
             | Request::Remind { .. }
             | Request::Refresh

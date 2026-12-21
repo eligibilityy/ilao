@@ -32,6 +32,7 @@ const COMMANDS: &[&str] = &[
     "Open Themes Folder",
     "Quit ilao",
     "Set Up ilao",
+    "Store",
     "Switch Theme",
     "Timers",
 ];
@@ -72,6 +73,7 @@ fn recent_shows_at_most_five_picks_and_commands_skip_the_ones_already_there() {
                 "Open Settings",
                 "Quit ilao",
                 "Set Up ilao",
+                "Store",
                 "Switch Theme",
                 "Timers"
             ])
@@ -94,6 +96,7 @@ fn recent_shows_at_most_five_picks_and_commands_skip_the_ones_already_there() {
                 "Open Settings",
                 "Quit ilao",
                 "Set Up ilao",
+                "Store",
                 "Switch Theme",
                 "Timers"
             ])

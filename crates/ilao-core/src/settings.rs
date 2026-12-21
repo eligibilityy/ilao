@@ -42,6 +42,9 @@ pub struct Settings {
     /// Whether ilao looks for a new version of itself once a day. Left out, it does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_for_updates: Option<bool>,
+    /// Whether Plugins and Themes from the Store are kept up to date. Left out, they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_from_store: Option<bool>,
     /// Plugins and Commands turned off: a Plugin's id, or "<plugin id>/<command id>".
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub disabled: BTreeSet<String>,
@@ -75,6 +78,7 @@ pub enum SettingChange {
     CommandHotkey { command: String, hotkey: Option<String> },
     StartAtLogin(bool),
     CheckForUpdates(bool),
+    UpdateFromStore(bool),
     PluginSettings { plugin: String, values: SettingValues },
     Password { plugin: String, setting: String, password: Option<Password> },
 }
@@ -115,6 +119,10 @@ impl Settings {
 
     pub fn checks_for_updates(&self) -> bool {
         self.check_for_updates.unwrap_or(true)
+    }
+
+    pub fn updates_from_store(&self) -> bool {
+        self.update_from_store.unwrap_or(true)
     }
 
     pub fn enabled(&self, id: &str) -> bool {
@@ -427,6 +435,7 @@ impl Launcher {
             update: self.updates.state.clone(),
             lost_hotkeys: self.command_hotkeys.lost(),
             passwords_set: self.passwords_set(),
+            store: self.store_snapshot(),
         };
         if self.views.last().is_some_and(|v| v.plugin() == self.settings_plugin) {
             self.show_view_again();
@@ -479,6 +488,14 @@ impl Launcher {
                 };
             }
             SettingChange::CheckForUpdates(on) => settings.check_for_updates = (!on).then_some(false),
+            SettingChange::UpdateFromStore(on) => {
+                settings.update_from_store = (!on).then_some(false);
+                let mut effects = self.save_changed_settings(settings);
+                if on {
+                    effects.extend(self.update_from_store());
+                }
+                return effects;
+            }
             SettingChange::CommandHotkey { command, hotkey: None } => {
                 settings.hotkeys.remove(&command);
             }

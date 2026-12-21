@@ -367,6 +367,9 @@ impl Launcher {
     }
 
     pub(crate) fn shown_theme(&self) -> Theme {
+        if let Some(theme) = self.theme_tried_on() {
+            return theme;
+        }
         match self.previewed_theme() {
             Some(file) => self.resolved_theme(file.as_deref()).0,
             None => self.theme.clone(),

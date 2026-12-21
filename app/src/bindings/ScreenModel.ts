@@ -15,6 +15,6 @@ export type ScreenModel = { visible: boolean, busy: boolean, view: View, actionP
  */
 onlyConfirmation: boolean, approval: Approval | null, 
 /**
- * Settings is open, in a window larger than the launcher's.
+ * Settings or the Store is open, in a window larger than the launcher's.
  */
 wide: boolean, setup: SetupScreen | null, theme: Theme, };

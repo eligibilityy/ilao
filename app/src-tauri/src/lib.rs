@@ -7,6 +7,7 @@ mod passwords_file;
 mod plugins_folder;
 mod settings_file;
 mod setup_file;
+mod store_files;
 mod themes_folder;
 mod updates;
 mod webview;
@@ -289,6 +290,23 @@ fn apply(app: &AppHandle, effect: Effect) {
         Effect::PickColor => {
             let app = app.clone();
             color_picker::pick(move |color| dispatch_on_main_thread(&app, Input::ColorPicked(color)));
+        }
+        Effect::FetchCatalogue => store_files::fetch(app),
+        Effect::SaveCatalogue { text } => store_files::save(&shell.app_data, store_files::CATALOGUE, &text),
+        Effect::SaveInstalled { text } => store_files::save(&shell.app_data, store_files::INSTALLED, &text),
+        Effect::SaveTheme { file, text } => {
+            let path = shell.themes_folder.join(&file);
+            if let Err(e) = settings_file::save(&path, &text) {
+                log::warn!("could not save {}: {e}", path.display());
+                let on_disk = std::fs::read_to_string(&path).ok();
+                dispatch_on_main_thread(app, Input::ThemeNotSaved { file, on_disk });
+            }
+        }
+        Effect::DeleteTheme { file } => {
+            let path = shell.themes_folder.join(file);
+            if let Err(e) = std::fs::remove_file(&path) {
+                log::warn!("could not delete {}: {e}", path.display());
+            }
         }
         Effect::SetupFinished => setup_file::done(&shell.app_data),
         Effect::Quit => {
@@ -780,6 +798,7 @@ pub fn run() {
             on_display_change(ours, move || settle(&handle, ours));
             follow_themes(app.handle(), app_data.join(themes_folder::FOLDER_NAME));
             follow_settings(app.handle(), &app_data);
+            dispatch(app.handle(), store_files::read(&app_data));
             follow_plugins(app.handle(), folders.plugins.clone().expect("the plugins folder"), reloader);
             prewarm(&w);
             prewarm_hud(app.handle());

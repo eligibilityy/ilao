@@ -221,17 +221,25 @@ fn a_plugins_page_puts_its_commands_and_its_settings_under_headings() {
 }
 
 #[test]
-fn the_general_page_holds_the_hotkey_and_start_at_login() {
+fn the_general_page_holds_the_hotkey_start_at_login_and_updates_from_the_store() {
     let mut launcher = launcher();
     launcher.no_settings_file();
     launcher.hotkey_registered("Alt+Space");
 
     open_settings(&mut launcher);
 
-    assert_eq!(launcher.titles(), ["Hotkey", "Start at Login"]);
+    assert_eq!(launcher.titles(), ["Hotkey", "Start at Login", "Update Plugins and Themes Automatically"]);
     let sections: Vec<String> = launcher.screen().list().sections.iter().map(|s| s.title.clone()).collect();
     assert_eq!(sections, [""], "one card, under the page's own title");
     assert_eq!(kinds(&launcher, "Hotkey"), [hotkey("Alt+Space")]);
+
+    launcher.press(Key::Tab);
+    launcher.press(Key::Down);
+    launcher.press(Key::Down);
+    launcher.press(Key::Enter);
+    assert_eq!(launcher.saved_settings().unwrap().update_from_store, Some(false));
+    launcher.press(Key::Enter);
+    assert_eq!(launcher.saved_settings().unwrap().update_from_store, None);
 }
 
 #[test]
