@@ -2,7 +2,7 @@
 
 Everything you can do in ilao comes from a Plugin, including the parts that ship with it. This guide walks you through making a small one, then goes over the rest of the API.
 
-> The API isn't settled yet. Until ilao's Store opens, an update can break your Plugin without warning. After that, breaking changes will come with a new `apiVersion`.
+> A Plugin written for `apiVersion` 1 keeps working when ilao updates. If something in the API has to change or go away, that comes with `apiVersion` 2, and ilao runs both for at least a year.
 
 ## How a Plugin works
 
@@ -42,7 +42,7 @@ The first is `manifest.json`, which tells ilao what your Plugin is called and wh
 }
 ```
 
-Next is `package.json`, which brings in the API and the dev command:
+Next is `package.json`, which brings in the API and its two commands:
 
 ```json package.json
 {
@@ -50,9 +50,9 @@ Next is `package.json`, which brings in the API and the dev command:
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "scripts": { "dev": "ilao-dev" },
-  "dependencies": { "@ilao/api": "^0.2.0" },
-  "devDependencies": { "typescript": "^6.0.3" }
+  "scripts": { "dev": "ilao-dev", "publish": "ilao-publish" },
+  "dependencies": { "@ilao/api": "0.3.0" },
+  "devDependencies": { "typescript": "6.0.3" }
 }
 ```
 
@@ -244,7 +244,7 @@ You only have to fill in `id`, `name` and `apiVersion`. Watch out for typos, bec
 
 | Field           |                                                                                                                             |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `id`            | Can have letters, digits, `.`, `-` and `_`, but can't start with `.`.                                                       |
+| `id`            | Can have letters, digits, `.`, `-` and `_`, but can't start with `.`. The Store only takes lowercase letters, digits and `-`. |
 | `name`          | The name people see.                                                                                                        |
 | `apiVersion`    | Always `1` for now.                                                                                                         |
 | `description`   | A short sentence about the Plugin, shown in Settings.                                                                       |
@@ -1108,6 +1108,23 @@ const price: ResultSpec = {
   conversion: { answer: { type: "money", amount: 128.35, currency: "PHP" } },
 };
 ```
+
+## Publishing to the Store
+
+When your Plugin is ready for other people, you can put it in ilao's Store. You need a GitHub account, [Git](https://git-scm.com) and the [GitHub CLI](https://cli.github.com), signed in with `gh auth login`.
+
+1. Add `description`, `author`, `license` and `icon` to the Manifest. `author` is your GitHub username, and the license can be `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `MPL-2.0`, `GPL-3.0-only` or `GPL-3.0-or-later`.
+2. Write exact versions in `package.json`, such as `"1.2.3"`, and run `bun install`.
+3. If your Plugin needs any setup, explain it in a `README.md`. The Store shows it.
+4. Run `bun run publish` in the Plugin's folder.
+
+It runs the Store's checks and tells you if something has to change. Then it lists the files that will be public and asks before it sends them as a pull request to [getilao/store](https://github.com/getilao/store). Someone reads the code there, and the Plugin is in the Store a few minutes after it's merged. Its [rules](https://github.com/getilao/store/blob/main/CONTRIBUTING.md) say what can be in the Store.
+
+To run only the checks, use `bun run publish --check`. That doesn't need a GitHub account.
+
+To update your Plugin, change it and run `bun run publish` again. There are no version numbers, because everyone gets the latest one. Most people get it on their own, within a day. If you add a Permission, they keep the version they have until they approve it.
+
+Include the word `run`: `bun publish` is a command of Bun's own that sends packages to npm.
 
 ## What a Plugin can't do
 

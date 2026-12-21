@@ -52,6 +52,8 @@ File Search looks in your home folder and on your other built-in drives. You can
 | Window Management                 | Move a window to half of the screen, the center or the next screen                                      |
 | Windows Settings                  | Open a page of Windows Settings, such as Display                                                        |
 
+For more Plugins and Themes, open the `Store` in ilao. GitHub is the first Plugin there: it finds your pull requests, issues and repositories.
+
 ## Settings and Themes
 
 You can open Settings by either searching for the `Open Settings` command, or by pressing `Ctrl + ,`. There you can change the hotkey, give a Command its own hotkey or Keyword, and turn off the Plugins you don't use.
@@ -82,7 +84,7 @@ If you add other Plugins, they can only use the internet if their Manifest asks 
 
 Plugins are written in TypeScript and JSX. You can read up on how to start [writing a Plugin](./docs/plugin-dev.md).
 
-The API is still changing, so a new version of ilao may break your Plugin.
+When it's ready, `bun run publish` sends it to the Store. A new version of ilao won't break it.
 
 ## Running locally
 

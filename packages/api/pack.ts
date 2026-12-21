@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
+import app from "../../app/package.json";
 import source from "./package.json";
 
 const api = import.meta.dir;
@@ -29,9 +30,11 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
-const dev = await Bun.build({ entrypoints: [join(api, "dev.ts")], outdir: out, target: "bun", throw: false });
-if (!dev.success) {
-  console.error(dev.logs.join("\n"));
+const commands = ["dev", "publish"];
+const entrypoints = commands.map((name) => join(api, `${name}.ts`));
+const tools = await Bun.build({ entrypoints, outdir: out, target: "bun", throw: false });
+if (!tools.success) {
+  console.error(tools.logs.join("\n"));
   process.exit(1);
 }
 
@@ -55,7 +58,8 @@ const manifest = {
   license,
   author,
   type,
-  bin: { "ilao-dev": "dev.js" },
+  ilao: app.version,
+  bin: { "ilao-dev": "dev.js", "ilao-publish": "publish.js" },
   exports: {
     ".": built("index"),
     "./jsx-runtime": built("jsx-runtime"),
@@ -69,7 +73,9 @@ for (const path of Object.values(manifest.exports).flatMap((e) => (typeof e === 
 }
 writeFileSync(join(out, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 
-if (!readFileSync(join(out, "dev.js"), "utf8").startsWith("#!/usr/bin/env bun")) {
-  throw new Error("dev.js has lost its first line, which runs it with Bun");
+for (const name of commands) {
+  if (!readFileSync(join(out, `${name}.js`), "utf8").startsWith("#!/usr/bin/env bun")) {
+    throw new Error(`${name}.js has lost its first line, which runs it with Bun`);
+  }
 }
 console.log(`${name} ${version} is in ${out}`);

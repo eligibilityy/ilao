@@ -106,6 +106,9 @@ jobs:
       - name: Build the npm package
         run: bun run pack
         working-directory: packages/api
+      - name: Test the publish command
+        run: bun run test
+        working-directory: packages/api
       - name: Run the tests
         run: cargo test --workspace --locked
       - name: Check that generated files are committed

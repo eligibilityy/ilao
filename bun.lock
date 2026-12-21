@@ -29,9 +29,10 @@
     },
     "packages/api": {
       "name": "@ilao/api",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "bin": {
         "ilao-dev": "./dev.ts",
+        "ilao-publish": "./publish.ts",
       },
       "devDependencies": {
         "typescript": "~6.0.3",

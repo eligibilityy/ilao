@@ -2,7 +2,7 @@
   "name": "@ilao/api",
   "private": true,
   "license": "MIT",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Write Plugins for ilao, a keyboard launcher for Windows.",
   "keywords": [
     "ilao",
@@ -21,10 +21,12 @@
   "type": "module",
   "scripts": {
     "check-guide": "bun check-guide.ts",
-    "pack": "bun pack.ts"
+    "pack": "bun pack.ts",
+    "test": "bun test tests"
   },
   "bin": {
-    "ilao-dev": "./dev.ts"
+    "ilao-dev": "./dev.ts",
+    "ilao-publish": "./publish.ts"
   },
   "exports": {
     ".": "./src/index.ts",

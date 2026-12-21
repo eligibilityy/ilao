@@ -26,9 +26,9 @@ export default definePlugin({ commands: { links: Links } });
 
 [Writing a Plugin](https://github.com/eligibilityy/ilao/blob/main/docs/plugin-dev.md) takes you from an empty folder to a working Plugin, and covers the rest of the API.
 
-The package also has `ilao-dev`, which bundles your Plugin into ilao each time you save. It needs [Bun](https://bun.sh).
+The package also has two commands, which need [Bun](https://bun.sh). `ilao-dev` bundles your Plugin into ilao each time you save, and `ilao-publish` sends it to ilao's Store.
 
-The API isn't settled yet, so an update to ilao can break your Plugin.
+A Plugin written for `apiVersion` 1 keeps working when ilao updates.
 
 ## License
 
