@@ -10,6 +10,17 @@
         "null"
       ]
     },
+    "approved": {
+      "description": "The Permissions approved for each installed Plugin, by the Plugin's id. A Plugin that wants\none that isn't listed doesn't run until the user approves it.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Permission"
+        },
+        "uniqueItems": true
+      }
+    },
     "checkForUpdates": {
       "description": "Whether ilao looks for a new version of itself once a day. Left out, it does.",
       "type": [
@@ -39,6 +50,17 @@
         "type": "string"
       }
     },
+    "keptOff": {
+      "description": "Installed Plugins the user kept off, by the Plugin's id, with the Permissions each wanted then.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Permission"
+        },
+        "uniqueItems": true
+      }
+    },
     "keywords": {
       "description": "Keywords used in place of a Command's own, by \"<plugin id>/<command id>\". An empty\nKeyword takes the Command's away.",
       "type": "object",
@@ -66,6 +88,19 @@
   },
   "additionalProperties": false,
   "$defs": {
+    "Permission": {
+      "type": "string",
+      "enum": [
+        "network",
+        "clipboard-read",
+        "clipboard-write",
+        "paste",
+        "open",
+        "run-process",
+        "system",
+        "selected-text"
+      ]
+    },
     "SettingValue": {
       "anyOf": [
         {

@@ -3,7 +3,7 @@ use std::{sync::mpsc::Receiver, time::Duration};
 use crate::{
     Appearance, Color, Copied, CopiedFrom, Effect, Frecency, Input, Key, Launcher, Password, Passwords, Reload,
     ScreenModel, Settings, Shortcut, Target, Timer, Timestamp,
-    protocol::{FieldValue, Plugin, QueryId, Request, ResultSpec, RunId},
+    protocol::{FieldValue, Manifest, Plugin, QueryId, Request, ResultSpec, RunId},
 };
 
 pub const START: Timestamp = Timestamp(1_767_225_600_000);
@@ -22,6 +22,30 @@ pub struct Harness {
 impl Harness {
     pub fn new(plugins: Vec<Box<dyn Plugin>>) -> Self {
         Self::started_with(plugins, Frecency::default(), Duration::ZERO)
+    }
+
+    pub fn with_installed(plugins: Vec<Box<dyn Plugin>>, installed: Vec<Box<dyn Plugin>>) -> Self {
+        let launcher = Launcher::with_installed(plugins, installed, Frecency::default());
+        Self { launcher, ..Self::new(vec![]) }
+    }
+
+    pub fn approve_installed(&mut self) {
+        let mut settings = self.launcher.settings.clone();
+        for waiting in self.launcher.waiting_plugins() {
+            settings.approved.insert(waiting.manifest.id, waiting.manifest.permissions.into_iter().collect());
+        }
+        self.settings_file(&settings.to_file());
+        self.effects.clear();
+    }
+
+    pub fn may_run(&self, manifest: &Manifest) -> bool {
+        self.launcher.may_run(manifest)
+    }
+
+    pub fn reload_approved(&mut self, plugin: Box<dyn Plugin>) {
+        let Manifest { id, permissions, .. } = plugin.manifest();
+        self.launcher.settings.approved.insert(id, permissions.into_iter().collect());
+        self.reload(Reload::Loaded(plugin));
     }
 
     fn started_with(plugins: Vec<Box<dyn Plugin>>, frecency: Frecency, now: Duration) -> Self {

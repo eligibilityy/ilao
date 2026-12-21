@@ -4,7 +4,9 @@ use std::{
 };
 
 use crate::{
-    Icon, MetadataEntry, Password, StartAtLogin, Symbol, UpdateState, icons,
+    Icon, MetadataEntry, Password, StartAtLogin, Symbol, UpdateState,
+    approval::WaitingPlugin,
+    icons,
     protocol::{
         ActionRun, ActionSpec, Answer, AppFolder, CommandMode, CommandSpec, FallbackSpec, FieldValue, Manifest,
         Permission, Plugin, Request, ResultSpec, SettingKind, SettingSpec, SettingValue, SettingValues, ViewAnswer,
@@ -19,7 +21,7 @@ use crate::{
     updates,
 };
 
-pub(crate) const ID: &str = "ilao-settings";
+pub const ID: &str = "ilao-settings";
 pub(crate) const COMMAND: &str = "settings";
 
 #[derive(Debug, Clone, Default)]
@@ -27,6 +29,7 @@ pub(crate) struct SettingsSnapshot {
     pub settings: Settings,
     pub hotkey: String,
     pub plugins: Vec<Manifest>,
+    pub waiting: Vec<WaitingPlugin>,
     pub themes: Vec<ThemeChoice>,
     pub windows_themes: Vec<Colors>,
     pub start_at_login: StartAtLogin,
@@ -75,6 +78,12 @@ impl SettingsPlugin {
         self.errors.clear();
         let id = run.result_id.as_str();
         let entered = run.form.as_ref().and_then(|f| f.get(id)).cloned();
+        if run.action_id == TOGGLE
+            && let Some(waiting) = snapshot.waiting.iter().find(|w| waiting_category(w) == id)
+        {
+            let change = SettingChange::TurnOnInstalled(waiting.manifest.id.clone());
+            return Answer::Now(vec![Request::ChangeSetting(change)]);
+        }
         let change = match (run.action_id.as_str(), RowId::parse(id)) {
             (TOGGLE, _) if id == START_AT_LOGIN => match snapshot.start_at_login {
                 StartAtLogin::NotInstalled => return Answer::Now(vec![]),
@@ -163,10 +172,11 @@ impl SettingsPlugin {
     }
 
     fn pages(&self, snapshot: &SettingsSnapshot) -> SettingsPages {
-        let mut plugins: Vec<&Manifest> = snapshot.plugins.iter().collect();
-        plugins.sort_by_key(|m| m.name.to_lowercase());
+        let mut plugins: Vec<Category> = snapshot.plugins.iter().map(|m| plugin_page(snapshot, m)).collect();
+        plugins.extend(snapshot.waiting.iter().map(waiting_page));
+        plugins.sort_by_key(|page| page.title.to_lowercase());
         let mut categories = vec![general(snapshot), appearance(snapshot)];
-        categories.extend(plugins.into_iter().map(|m| plugin_page(snapshot, m)));
+        categories.extend(plugins);
         categories.push(advanced());
         categories.push(about(snapshot));
         for category in &mut categories {
@@ -446,11 +456,7 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
         let setting = row(&row_id, &spec.title, &label, Some(Icon::symbol(Symbol::Settings)), vec![control]);
         rows.push(under(SETTINGS, with_actions(setting, actions)));
     }
-    let mut notes = vec![];
-    if !manifest.permissions.is_empty() {
-        let permissions: Vec<&str> = manifest.permissions.iter().map(|p| permission_title(*p)).collect();
-        notes.push(MetadataEntry::new("Permissions", &permissions.join(", ")));
-    }
+    let mut notes: Vec<MetadataEntry> = permissions_note(manifest).into_iter().collect();
     if manifest.root_search {
         notes.push(MetadataEntry::new("Root Search", "Adds Results"));
     }
@@ -463,6 +469,33 @@ fn plugin_page(snapshot: &SettingsSnapshot, manifest: &Manifest) -> Category {
         columns: 1,
         rows,
         notes,
+    }
+}
+
+fn permissions_note(manifest: &Manifest) -> Option<MetadataEntry> {
+    let permissions: Vec<&str> = manifest.permissions.iter().map(|p| permission_title(*p)).collect();
+    (!permissions.is_empty()).then(|| MetadataEntry::new("Permissions", &permissions.join(", ")))
+}
+
+fn waiting_category(waiting: &WaitingPlugin) -> String {
+    match waiting.replaces {
+        Some(_) => format!("waiting/{}", waiting.manifest.id),
+        None => plugin_category(&waiting.manifest.id),
+    }
+}
+
+fn waiting_page(waiting: &WaitingPlugin) -> Category {
+    let WaitingPlugin { manifest, replaces } = waiting;
+    let id = waiting_category(waiting);
+    let icon = icons::icon_for(manifest, None);
+    let description = manifest.description.as_deref().unwrap_or_default();
+    let own = row(&id, &manifest.name, description, Some(icon.clone()), vec![switch(&id, false)]);
+    let replaces = replaces.as_ref().map(|name| MetadataEntry::new("Replaces", name));
+    Category {
+        group: Some("Plugins".into()),
+        dimmed: true,
+        notes: permissions_note(manifest).into_iter().chain(replaces).collect(),
+        ..category(&id, &manifest.name, icon, vec![own])
     }
 }
 
@@ -579,7 +612,7 @@ fn fallback_title(fallback: &FallbackSpec) -> String {
     fallback.title.replace("{query}", "…")
 }
 
-fn permission_title(permission: Permission) -> &'static str {
+pub(crate) fn permission_title(permission: Permission) -> &'static str {
     match permission {
         Permission::Network => "Use the internet",
         Permission::ClipboardRead => "Read the clipboard",

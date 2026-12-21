@@ -258,7 +258,9 @@ You only have to fill in `id`, `name` and `apiVersion`. Watch out for typos, bec
 
 ## Permissions
 
-Some parts of the API only work if you list a Permission for them in the Manifest. If you forget one, the call throws an error that names the missing Permission. ilao doesn't ask the user to approve them yet.
+Some parts of the API only work if you list a Permission for them in the Manifest. If you forget one, the call throws an error that names the missing Permission.
+
+None of your code runs until the user approves the Permissions you list. ilao asks the next time it's opened after your Plugin lands in the plugins folder. If you add a Permission later, your Plugin stops until the user approves that one too. Changing only your code never asks again, and a Plugin with no Permissions starts right away. The answers are in `settings.json`, under `approved` and `keptOff`.
 
 | Permission        | What you can use with it                                        |
 | ----------------- | --------------------------------------------------------------- |

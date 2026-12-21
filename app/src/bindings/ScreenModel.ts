@@ -2,6 +2,7 @@
 import type { ActionStyle } from "../../../packages/api/src/bindings/ActionStyle";
 import type { Confirmation } from "../../../packages/api/src/bindings/Confirmation";
 import type { ActionPanel } from "./ActionPanel";
+import type { Approval } from "./Approval";
 import type { SetupScreen } from "./SetupScreen";
 import type { Shortcut } from "./Shortcut";
 import type { Theme } from "./Theme";
@@ -12,7 +13,7 @@ export type ScreenModel = { visible: boolean, busy: boolean, view: View, actionP
 /**
  * Only `confirmation` shows, without the search box or Results behind it, in a window shrunk to it.
  */
-onlyConfirmation: boolean, 
+onlyConfirmation: boolean, approval: Approval | null, 
 /**
  * Settings is open, in a window larger than the launcher's.
  */

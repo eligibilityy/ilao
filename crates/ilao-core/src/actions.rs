@@ -32,6 +32,7 @@ pub(crate) struct Opened {
 pub(crate) enum Confirming {
     Action { result: Box<RootResult>, index: usize, by_hotkey: bool, alone: bool },
     Discard { to_root_search: bool },
+    Approval(Box<crate::approval::Asking>),
 }
 
 pub(crate) struct OpenActionPanel {
@@ -249,7 +250,9 @@ impl Launcher {
     }
 
     pub(crate) fn answer_confirmation(&mut self, input: &Input) -> Option<Vec<Effect>> {
-        self.confirming.as_ref()?;
+        if matches!(self.confirming.as_ref()?, Confirming::Approval(_)) {
+            return None;
+        }
         if *input == Input::Shortcut(root_search_shortcut()) {
             return self.answer_confirmation(&Input::Key(Key::Escape));
         }
@@ -258,6 +261,7 @@ impl Launcher {
                 Confirming::Action { result, index, by_hotkey, .. } => self.run_confirmed(*result, index, by_hotkey),
                 Confirming::Discard { to_root_search: true } => self.back_to_root_search(),
                 Confirming::Discard { to_root_search: false } => self.go_back(),
+                Confirming::Approval(_) => vec![],
             }),
             Input::Key(Key::Escape) | Input::Clicked(Target::Cancel | Target::Elsewhere) => {
                 let by_hotkey = matches!(self.confirming.take(), Some(Confirming::Action { by_hotkey: true, .. }));
@@ -284,6 +288,7 @@ impl Launcher {
                 message: None,
                 confirm_title: "Discard".into(),
             }),
+            Confirming::Approval(_) => None,
         }
     }
 
@@ -293,7 +298,7 @@ impl Launcher {
                 result.actions.get(*index).map(|a| a.style).unwrap_or_default()
             }
             Some(Confirming::Discard { .. }) => ActionStyle::Destructive,
-            None => ActionStyle::Normal,
+            Some(Confirming::Approval(_)) | None => ActionStyle::Normal,
         }
     }
 

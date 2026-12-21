@@ -651,6 +651,7 @@ export function screen(): ScreenModel {
     confirmation: null,
     confirmationStyle: "normal",
     onlyConfirmation: false,
+    approval: null,
     wide: false,
     setup: null,
     theme: { appearance: "light", backdrop: "solid", colors: light.colors },

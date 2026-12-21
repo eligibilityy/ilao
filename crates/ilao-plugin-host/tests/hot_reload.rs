@@ -30,7 +30,7 @@ impl Folder {
     fn load(&self) -> (Harness, Reloader) {
         let (deliver, received) = plugin_inbox();
         let folders = Folders { plugins: Some(self.0.clone()), ..Folders::default() };
-        let Loaded { plugins, problems, reloader } = load_plugins(
+        let Loaded { plugins, installed, problems, reloader } = load_plugins(
             Box::new(FakeCatalog::with(START_MENU)),
             Box::new(NoFiles),
             FakeDesktop::default().shared(),
@@ -39,7 +39,9 @@ impl Folder {
             deliver,
         );
         assert_eq!(problems, Vec::<String>::new());
-        (Harness::new(plugins).receiving_from(received), reloader)
+        let mut launcher = Harness::with_installed(plugins, installed).receiving_from(received);
+        launcher.approve_installed();
+        (launcher, reloader)
     }
 }
 
@@ -50,7 +52,7 @@ impl Drop for Folder {
 }
 
 fn reload(launcher: &mut Harness, reloader: &mut Reloader) {
-    for reload in reloader.changed() {
+    for reload in reloader.changed(|manifest| launcher.may_run(manifest)) {
         launcher.reload(reload);
     }
 }
@@ -165,6 +167,7 @@ fn a_plugin_added_while_the_launcher_runs_is_loaded() {
 
     folder.save("greeter", GREETER, &greeter_opening("https://hi.example"));
     reload(&mut launcher, &mut reloader);
+    launcher.approve_installed();
     say_hi(&mut launcher);
 
     assert!(launcher.effects().contains(&Effect::Open { target: "https://hi.example".into() }));

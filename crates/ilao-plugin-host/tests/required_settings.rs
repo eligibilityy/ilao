@@ -2,7 +2,7 @@ mod common;
 
 use common::{plugin_inbox, wait_until};
 use ilao_core::{
-    Effect, Field, Key, Reload, Shortcut, View,
+    Effect, Field, Key, Shortcut, View,
     protocol::{FieldKind, FieldValue, Manifest, Plugin, SettingKind, SettingSpec, SettingValue},
     testing::Harness,
 };
@@ -333,7 +333,7 @@ fn a_plugin_reloaded_while_it_asks_still_goes_on() {
     launcher.type_over("issues ");
 
     let plugin = TypeScriptPlugin::new(manifest(), TRACKER.into(), deliver);
-    launcher.reload(Reload::Loaded(Box::new(plugin)));
+    launcher.reload_approved(Box::new(plugin));
 
     fill_in(&mut launcher);
     shows_found(&mut launcher);

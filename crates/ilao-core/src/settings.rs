@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Appearance, Effect, Launcher, Password, Toast,
-    protocol::{CommandSpec, Manifest, SettingKind, SettingSpec, SettingValue, SettingValues},
+    protocol::{CommandSpec, Manifest, Permission, SettingKind, SettingSpec, SettingValue, SettingValues},
     settings_views::{self, SettingsSnapshot, ThemeChoice},
 };
 
@@ -43,6 +43,13 @@ pub struct Settings {
     /// Hotkeys that run a Command from anywhere in Windows, by "<plugin id>/<command id>".
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub hotkeys: BTreeMap<String, String>,
+    /// The Permissions approved for each installed Plugin, by the Plugin's id. A Plugin that wants
+    /// one that isn't listed doesn't run until the user approves it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub approved: BTreeMap<String, BTreeSet<Permission>>,
+    /// Installed Plugins the user kept off, by the Plugin's id, with the Permissions each wanted then.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub kept_off: BTreeMap<String, BTreeSet<Permission>>,
     /// Each Plugin's own settings, by the Plugin's id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub plugins: BTreeMap<String, SettingValues>,
@@ -53,6 +60,7 @@ pub enum SettingChange {
     Hotkey(String),
     Theme(Option<String>),
     Enabled { id: String, enabled: bool },
+    TurnOnInstalled(String),
     Keyword { command: String, keyword: String },
     CommandHotkey { command: String, hotkey: Option<String> },
     StartAtLogin(bool),
@@ -364,11 +372,13 @@ impl Launcher {
 
     fn adopt(&mut self, settings: Settings) -> Vec<Effect> {
         self.settings = settings;
+        let changed = self.settle_installed();
         let mut effects = self.retheme();
         effects.extend(self.follow_hotkey_setting());
         effects.extend(self.follow_command_hotkeys());
         effects.extend(self.bring_plugins_up_to_date());
         self.settings_changed();
+        effects.extend(self.leave_swapped(&changed));
         effects.extend(self.follow_asking());
         effects
     }
@@ -389,7 +399,8 @@ impl Launcher {
         *self.settings_snapshot.lock().unwrap() = SettingsSnapshot {
             settings: self.settings.clone(),
             hotkey: self.hotkey.registered.clone().unwrap_or_else(|| self.settings.hotkey()),
-            plugins: plugins.map(|p| self.plugins[p].manifest()).collect(),
+            plugins: plugins.map(|p| self.plugins[p].manifest()).filter(|m| !self.is_placeholder(&m.id)).collect(),
+            waiting: self.waiting_plugins(),
             themes,
             windows_themes,
             start_at_login: self.start_at_login,
@@ -414,6 +425,7 @@ impl Launcher {
                 return vec![Effect::RegisterHotkey { hotkey }];
             }
             SettingChange::Theme(theme) => settings.theme = theme.map(|t| t.to_lowercase()),
+            SettingChange::TurnOnInstalled(id) => return self.turn_on_installed(&id),
             SettingChange::Enabled { id, enabled: true } => {
                 settings.disabled.remove(&id);
             }

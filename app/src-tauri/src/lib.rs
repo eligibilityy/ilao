@@ -718,7 +718,7 @@ pub fn run() {
             };
             let previous_app = Arc::new(Mutex::new(None));
             let ours = vec![hwnd_of(&main_window(app.handle())), hwnd_of(&hud_window(app.handle()))];
-            let Loaded { plugins, problems, reloader } = load_plugins(
+            let Loaded { plugins, installed, problems, reloader } = load_plugins(
                 Box::new(catalog),
                 Box::new(files::PcFiles::default()),
                 Arc::new(WindowsDesktop::new(ours, previous_app.clone())),
@@ -729,7 +729,7 @@ pub fn run() {
             let needs_setup = setup_file::needed(&app_data);
             let (frecency, frecency_saver) = frecency_file::open(app_data.join(frecency_file::FILE_NAME));
             app.manage(Shell {
-                launcher: Mutex::new(Launcher::new(plugins, frecency)),
+                launcher: Mutex::new(Launcher::with_installed(plugins, installed, frecency)),
                 frecency_saver,
                 shape: Mutex::new(LAUNCHER),
                 monitor: Mutex::new(None),
@@ -832,7 +832,8 @@ fn follow_settings(app: &AppHandle, folder: &std::path::Path) {
 fn follow_plugins(app: &AppHandle, folder: std::path::PathBuf, mut reloader: Reloader) {
     let handle = app.clone();
     let watcher = plugins_folder::watch(folder, move || {
-        for reload in reloader.changed() {
+        let shell = handle.state::<Shell>();
+        for reload in reloader.changed(|manifest| shell.launcher.lock().unwrap().may_run(manifest)) {
             let app = handle.clone();
             let _ = handle.run_on_main_thread(move || update(&app, |launcher| launcher.reload(reload, now())));
         }

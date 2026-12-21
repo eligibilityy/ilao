@@ -395,7 +395,7 @@ impl AppData {
             data: Some(self.folder("plugin-data")),
             cache: Some(self.folder("plugin-cache")),
         };
-        let Loaded { plugins, problems, .. } = load_plugins(
+        let Loaded { plugins, installed, problems, .. } = load_plugins(
             Box::new(FakeCatalog::with(START_MENU)),
             Box::new(NoFiles),
             FakeDesktop::default().shared(),
@@ -403,7 +403,8 @@ impl AppData {
             &folders,
             deliver,
         );
-        let mut launcher = Harness::new(plugins).receiving_from(received);
+        let mut launcher = Harness::with_installed(plugins, installed).receiving_from(received);
+        launcher.approve_installed();
         launcher.hotkey();
         (launcher, problems)
     }

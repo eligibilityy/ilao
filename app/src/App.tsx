@@ -6,6 +6,7 @@ import type { ScreenModel } from "./bindings/ScreenModel";
 import type { ToastKind } from "./bindings/ToastKind";
 import { ActionPanel, Keys } from "./ActionPanel";
 import { ArgumentBoxes } from "./ArgumentBoxes";
+import { ApprovalDialog } from "./ApprovalDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { FullDetailView, DetailView } from "./DetailView";
 import { DropdownButton, DropdownPanel } from "./FilterDropdown";
@@ -111,10 +112,11 @@ export default function App() {
     screen?.view.dropdown?.list != null ||
     screen?.view.form?.choosing != null ||
     screen?.view.arguments?.choosing != null;
+  const approving = screen?.approval != null;
   const focusedArgument = screen?.view.arguments?.focused ?? null;
   useEffect(() => {
-    if (!panelOpen && !dropdownOpen && !editing) keyboard.current?.focus();
-  }, [panelOpen, dropdownOpen, editing, focusedArgument, revision]);
+    if (!panelOpen && !dropdownOpen && !editing && !approving) keyboard.current?.focus();
+  }, [panelOpen, dropdownOpen, editing, approving, focusedArgument, revision]);
   useEffect(() => {
     const keep = () =>
       requestAnimationFrame(() => {
@@ -280,7 +282,7 @@ export default function App() {
         <FormView
           key={`${timesShown}/${root.queryRevision}`}
           form={form}
-          active={!screen.actionPanel && !screen.confirmation && !form.choosing}
+          active={!screen.actionPanel && !screen.confirmation && !screen.approval && !form.choosing}
           send={send}
         />
       ) : reading ? (
@@ -329,6 +331,7 @@ export default function App() {
           send={send}
         />
       )}
+      {screen.approval && <ApprovalDialog approval={screen.approval} send={send} />}
       {screen.confirmation && (
         <ConfirmDialog
           confirmation={screen.confirmation}

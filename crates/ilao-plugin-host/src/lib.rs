@@ -46,6 +46,7 @@ pub struct Folders {
 
 pub struct Loaded {
     pub plugins: Vec<Box<dyn Plugin>>,
+    pub installed: Vec<Box<dyn Plugin>>,
     pub problems: Vec<String>,
     pub reloader: Reloader,
 }
@@ -62,7 +63,6 @@ pub fn load_plugins(
     let mut last_read = BTreeMap::new();
     let from_folder =
         folders.plugins.as_deref().map(|f| read_folder(f, &mut last_read, &mut problems)).unwrap_or_default();
-    let replaced = |id: &str| from_folder.iter().any(|(m, _)| m.id == id);
 
     let calculator_folder = folders.cache.as_ref().map(|cache| cache.join("calculator"));
     let calculator =
@@ -78,26 +78,27 @@ pub fn load_plugins(
     let screenshots = builtins::screenshots::ScreenshotsPlugin::new(desktop.clone(), texts_folder, deliver.clone());
     plugins.push(Box::new(screenshots));
     plugins.extend(desktop_plugins(desktop.clone()));
-    plugins.retain(|p| !replaced(&p.manifest().id));
-    let builtin = BUILTIN_TYPESCRIPT.iter().map(|(manifest, source)| {
+    for (manifest, source) in BUILTIN_TYPESCRIPT {
         let manifest: Manifest = serde_json::from_str(manifest).expect("a Built-in Plugin's manifest is valid");
-        (manifest, source.to_string())
-    });
-    let typescript: Vec<(Manifest, String)> =
-        builtin.filter(|(m, _)| !replaced(&m.id)).chain(from_folder.iter().cloned()).collect();
+        let options = options_for(folders, &network, &desktop, &manifest.id);
+        let source = source.to_string();
+        plugins.push(Box::new(TypeScriptPlugin::with_options(manifest, source, deliver.clone(), options)));
+    }
 
-    for (manifest, source) in typescript {
-        let manifests: Vec<Manifest> = plugins.iter().map(|p| p.manifest()).collect();
-        if let Some(problem) = bangs_taken(&manifests, &manifest) {
+    let mut manifests: Vec<Manifest> = plugins.iter().map(|p| p.manifest()).collect();
+    manifests.retain(|m| !from_folder.iter().any(|(installed, _)| installed.id == m.id));
+    let mut installed: Vec<Box<dyn Plugin>> = vec![];
+    for (manifest, source) in from_folder {
+        if let Some(problem) = refused(&manifests, &manifest) {
             problems.push(problem);
             continue;
         }
         let options = options_for(folders, &network, &desktop, &manifest.id);
-        plugins.push(Box::new(TypeScriptPlugin::with_options(manifest, source, deliver.clone(), options)));
+        manifests.push(manifest.clone());
+        installed.push(Box::new(TypeScriptPlugin::not_started(manifest, source, deliver.clone(), options)));
     }
-    let manifests = plugins.iter().map(|p| p.manifest()).collect();
     let reloader = Reloader { folders: folders.clone(), network, desktop, deliver, last_read, manifests };
-    Loaded { plugins, problems, reloader }
+    Loaded { plugins, installed, problems, reloader }
 }
 
 fn options_for(folders: &Folders, network: &Arc<dyn Network>, desktop: &Arc<dyn Desktop>, id: &str) -> Options {
@@ -120,7 +121,7 @@ pub struct Reloader {
 }
 
 impl Reloader {
-    pub fn changed(&mut self) -> Vec<Reload> {
+    pub fn changed(&mut self, may_run: impl Fn(&Manifest) -> bool) -> Vec<Reload> {
         let Some(root) = self.folders.plugins.clone() else { return vec![] };
         let mut reloads = vec![];
         for folder in plugin_folders(&root) {
@@ -129,12 +130,12 @@ impl Reloader {
                 continue;
             }
             self.last_read.insert(folder.clone(), files.clone());
-            reloads.push(self.reload(&folder, files));
+            reloads.push(self.reload(&folder, files, &may_run));
         }
         reloads
     }
 
-    fn reload(&mut self, folder: &Path, files: PluginFiles) -> Reload {
+    fn reload(&mut self, folder: &Path, files: PluginFiles, may_run: &impl Fn(&Manifest) -> bool) -> Reload {
         let (manifest, source) = match files.plugin(folder) {
             Ok(plugin) => plugin,
             Err((plugin, problem)) => return Reload::Failed { plugin, problem },
@@ -144,7 +145,12 @@ impl Reloader {
             return Reload::Failed { plugin: id, problem };
         }
         let options = options_for(&self.folders, &self.network, &self.desktop, &manifest.id);
-        match TypeScriptPlugin::loaded(manifest.clone(), source, self.deliver.clone(), options) {
+        let deliver = self.deliver.clone();
+        let loaded = match may_run(&manifest) {
+            true => TypeScriptPlugin::loaded(manifest.clone(), source, deliver, options),
+            false => Ok(TypeScriptPlugin::not_started(manifest.clone(), source, deliver, options)),
+        };
+        match loaded {
             Ok(plugin) => {
                 self.manifests.retain(|m| m.id != manifest.id);
                 self.manifests.push(manifest);
@@ -199,6 +205,16 @@ impl PluginFiles {
         let source = self.source.map_err(|e| (id, format!("{name}: {e}")))?;
         Ok((manifest, source))
     }
+}
+
+fn refused(loaded: &[Manifest], manifest: &Manifest) -> Option<String> {
+    if manifest.id == ilao_core::SETTINGS_PLUGIN_ID {
+        return Some(format!("{} wasn't loaded, because ilao's own Settings use its id.", manifest.name));
+    }
+    if let Some(other) = loaded.iter().find(|m| m.id == manifest.id) {
+        return Some(format!("{} wasn't loaded, because {} has the same id.", manifest.name, other.name));
+    }
+    bangs_taken(loaded, manifest)
 }
 
 fn bangs_taken(loaded: &[Manifest], manifest: &Manifest) -> Option<String> {

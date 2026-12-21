@@ -2,8 +2,8 @@ mod common;
 
 use common::{FakeCatalog, START_MENU, launcher, launcher_with_builtins, plugin_inbox, run, wait_until};
 use ilao_core::{
-    AppFolder, Appearance, Control, ControlKind, Effect, Key, RecordingVerdict, Reload, SettingsScreen, Shortcut,
-    StartAtLogin, Target, View,
+    AppFolder, Appearance, Control, ControlKind, Effect, Key, RecordingVerdict, SettingsScreen, Shortcut, StartAtLogin,
+    Target, View,
     protocol::{FieldKind, FieldValue, Manifest, Plugin, SettingValue},
     testing::Harness,
     theme,
@@ -1114,7 +1114,7 @@ fn a_saved_password_is_back_after_a_restart_and_a_reload() {
     launcher.no_settings_file();
     assert_eq!(read_by(&mut launcher, "peek"), ["name: ", BACKWARDS]);
 
-    launcher.reload(Reload::Loaded(Box::new(keeper("keeper", deliver))));
+    launcher.reload_approved(Box::new(keeper("keeper", deliver)));
     assert_eq!(read_by(&mut launcher, "peek"), ["name: ", BACKWARDS]);
 
     open_keeper(&mut launcher);
@@ -1235,7 +1235,7 @@ fn a_password_taken_out_of_the_settings_file_doesnt_come_back_as_text() {
 
     let manifest = KEEPER_MANIFEST.replace("password", "text").replace("ignored", "");
     let plugin = TypeScriptPlugin::new(serde_json::from_str(&manifest).unwrap(), KEEPER.into(), deliver);
-    launcher.reload(Reload::Loaded(Box::new(plugin)));
+    launcher.reload_approved(Box::new(plugin));
 
     assert_eq!(read_by(&mut launcher, "peek"), ["name: ", "token: "]);
 }
@@ -1247,7 +1247,7 @@ fn a_reloaded_plugins_open_view_is_drawn_with_its_settings() {
     launcher.settings_file(r#"{ "plugins": { "keeper": { "name": "me" } } }"#);
     read_by(&mut launcher, "peek");
 
-    launcher.reload(Reload::Loaded(Box::new(keeper("keeper", deliver))));
+    launcher.reload_approved(Box::new(keeper("keeper", deliver)));
     launcher.settle();
 
     assert_eq!(launcher.titles(), ["name: em", BACKWARDS]);

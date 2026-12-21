@@ -1,5 +1,6 @@
 mod actions;
 mod alarms;
+mod approval;
 mod arguments;
 mod color_picking;
 mod command_hotkeys;
@@ -35,6 +36,7 @@ use std::{
     time::Duration,
 };
 
+pub use approval::Approval;
 pub use form::{Field, Form};
 pub use frecency::{DecayingScore, Frecency};
 pub use passwords::{Password, Passwords};
@@ -50,6 +52,7 @@ pub use reload::Reload;
 use serde::{Deserialize, Serialize};
 pub use settings::Settings;
 pub use settings_pages::{Category, Control, ControlKind, SettingsPages, SettingsRow, SettingsScreen, SidebarItem};
+pub use settings_views::ID as SETTINGS_PLUGIN_ID;
 pub use setup::{SetupScreen, SetupStep, SetupTheme};
 pub use theme::{Appearance, Backdrop, Colors, Theme};
 pub use toasts::ToastId;
@@ -446,6 +449,7 @@ pub struct ScreenModel {
     pub confirmation_style: ActionStyle,
     /// Only `confirmation` shows, without the search box or Results behind it, in a window shrunk to it.
     pub only_confirmation: bool,
+    pub approval: Option<Approval>,
     /// Settings is open, in a window larger than the launcher's.
     pub wide: bool,
     pub setup: Option<SetupScreen>,
@@ -978,6 +982,7 @@ impl ScreenModel {
 
 pub struct Launcher {
     plugins: Vec<Box<dyn Plugin>>,
+    installed: Vec<approval::Installed>,
     visible: bool,
     query: String,
     query_revision: u32,
@@ -1037,12 +1042,21 @@ pub struct Launcher {
 const RECENT_LIMIT: usize = 5;
 
 impl Launcher {
-    pub fn new(mut plugins: Vec<Box<dyn Plugin>>, frecency: Frecency) -> Self {
+    pub fn new(plugins: Vec<Box<dyn Plugin>>, frecency: Frecency) -> Self {
+        Self::with_installed(plugins, vec![], frecency)
+    }
+
+    pub fn with_installed(
+        mut plugins: Vec<Box<dyn Plugin>>,
+        installed: Vec<Box<dyn Plugin>>,
+        frecency: Frecency,
+    ) -> Self {
         let settings_snapshot = Arc::new(Mutex::new(settings_views::SettingsSnapshot::default()));
         let settings_plugin = plugins.len();
         plugins.push(Box::new(settings_views::SettingsPlugin::new(settings_snapshot.clone())));
         let mut launcher = Self {
             plugins,
+            installed: vec![],
             visible: false,
             query: String::new(),
             query_revision: 0,
@@ -1098,6 +1112,10 @@ impl Launcher {
             alarms: alarms::Alarms::default(),
             setup: None,
         };
+        for plugin in installed {
+            launcher.install(plugin);
+        }
+        launcher.settle_installed();
         launcher.settings_changed();
         launcher
     }
@@ -1115,6 +1133,7 @@ impl Launcher {
 
     fn take_in(&mut self, input: Input, now: Timestamp) -> Vec<Effect> {
         let input = match input {
+            Input::KeyRepeated(_) if self.approval_screen().is_some() => return vec![],
             Input::KeyRepeated(Key::Up) if self.at_top_of_root_search() && !self.in_argument() => return vec![],
             Input::KeyRepeated(key) => Input::Key(key),
             input => input,
@@ -1145,6 +1164,9 @@ impl Launcher {
         if let Some(effects) = self.setup_input(&input) {
             return effects;
         }
+        if let Some(effects) = self.answer_approval(&input) {
+            return effects;
+        }
         if let Some(effects) = self.answer_confirmation(&input) {
             return effects;
         }
@@ -1158,7 +1180,7 @@ impl Launcher {
         match self.recorded(input) {
             Input::Hotkey if self.choosing_files => vec![],
             Input::Hotkey if self.visible => self.hide(true),
-            Input::Hotkey => self.show(),
+            Input::Hotkey => self.open(),
             Input::QueryChanged(text) => {
                 self.earlier_search = None;
                 self.focus_argument(None);
@@ -1258,7 +1280,7 @@ impl Launcher {
                 }
                 vec![]
             }
-            Input::LaunchedAgain | Input::TrayClicked => self.show(),
+            Input::LaunchedAgain | Input::TrayClicked => self.open(),
             Input::RootSearchResults { plugin, query, results } => self.answer_arrived(&plugin, query, results),
             Input::RootSearchFailed { plugin, query, failure } => self.root_search_failed(&plugin, query, &failure),
             Input::ViewResults { plugin, query, list } => self.view_results_arrived(&plugin, query, list),
@@ -1426,6 +1448,7 @@ impl Launcher {
             confirmation: self.confirmation_screen(),
             confirmation_style: self.confirmation_style(),
             only_confirmation: self.asking_alone(),
+            approval: self.approval_screen(),
             wide: self.in_settings(),
             setup: self.setup_screen(),
             theme: self.shown_theme(),

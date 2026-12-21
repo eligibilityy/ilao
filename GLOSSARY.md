@@ -12,6 +12,14 @@ _Avoid_: Extension, addon, module
 A capability a **Plugin** declares up front, such as network, clipboard or a filesystem path, before the launcher lets it use that part of the API.
 _Avoid_: Scope, entitlement, capability
 
+**Installed Plugin**:
+A **Plugin** from the plugins folder, not one that ships with the launcher. It counts as installed even if it uses a **Built-in Plugin**'s id to replace it.
+_Avoid_: Third-party plugin, external plugin
+
+**Approval**:
+The user's answer that an **Installed Plugin** may run with the **Permissions** it wants. Until then none of its code runs.
+_Avoid_: Consent, grant, trust
+
 **Manifest**:
 What a **Plugin** declares up front, before any of its code runs: its name, icon and colour, its **Commands** (each may have its own icon), **Keywords**, **Fallback Commands**, **Permissions**, whether it adds **Results** to **Root Search** or handles **Bangs**, and the API version it targets.
 _Avoid_: Config, package info

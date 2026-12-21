@@ -3,7 +3,7 @@ mod common;
 use std::time::Duration;
 
 use common::{FakeCatalog, FakeNetwork, START_MENU, plugin_inbox, wait_until};
-use ilao_core::{Effect, Key, Layout, Reload, Toast, View, protocol::Manifest, testing::Harness};
+use ilao_core::{Effect, Key, Layout, Toast, View, protocol::Manifest, testing::Harness};
 use ilao_plugin_host::{
     rust_plugins,
     typescript::{Deliver, Limits, Options, TypeScriptPlugin},
@@ -396,7 +396,7 @@ fn reloading_a_plugin_with_requests_running_starts_its_view_afresh() {
     run_action(&mut launcher, "Save");
     network.wait_for_request_to(&site("save"));
 
-    launcher.reload(Reload::Loaded(Box::new(feed(&network, deliver, Limits::default()))));
+    launcher.reload_approved(Box::new(feed(&network, deliver, Limits::default())));
     wait_until(&mut launcher, |l| l.screen().toast.is_some());
     assert!(!launcher.screen().busy);
     network.release(&site("save"));
@@ -785,7 +785,7 @@ fn a_view_starting_afresh_after_a_reload_does_not_say_there_are_no_results() {
     launcher.type_text("archive ab");
     wait_for_title(&mut launcher, "Above");
 
-    launcher.reload(Reload::Loaded(Box::new(feed(&network, deliver, Limits::default()))));
+    launcher.reload_approved(Box::new(feed(&network, deliver, Limits::default())));
 
     assert!(launcher.titles().is_empty());
     assert!(!launcher.screen().list().no_results);

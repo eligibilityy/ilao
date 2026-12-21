@@ -38,6 +38,8 @@ pub trait Plugin: Send {
 
     fn turned_on(&mut self, _on: bool) {}
 
+    fn stop(&mut self) {}
+
     fn color_picked(&mut self, _color: &Color) -> Vec<Request> {
         vec![]
     }
@@ -909,7 +911,7 @@ pub struct FallbackSpec {
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../../packages/api/src/bindings/"))]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Permission {
     Network,

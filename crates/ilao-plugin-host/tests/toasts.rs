@@ -3,7 +3,7 @@ mod common;
 use std::time::Duration;
 
 use common::{FakeNetwork, plugin_inbox, wait_until};
-use ilao_core::{Effect, Key, Reload, Shortcut, Toast, ToastKind, View, protocol::Manifest, testing::Harness};
+use ilao_core::{Effect, Key, Shortcut, Toast, ToastKind, View, protocol::Manifest, testing::Harness};
 use ilao_plugin_host::typescript::{Deliver, Limits, Options, TypeScriptPlugin};
 
 const MANIFEST: &str = include_str!("plugins/toaster/manifest.json");
@@ -199,7 +199,7 @@ fn a_reloaded_plugins_working_toast_goes() {
     launcher.press(Key::Escape);
     assert_eq!(title(&launcher).as_deref(), Some("Creating issue…"));
 
-    launcher.reload(Reload::Loaded(Box::new(toaster(&network, deliver))));
+    launcher.reload_approved(Box::new(toaster(&network, deliver)));
     assert_eq!(toast(&launcher), None);
 
     release(&mut launcher, &network, CREATE);
@@ -390,7 +390,7 @@ fn a_toast_that_arrives_after_its_plugin_was_reloaded_isnt_a_failure() {
     std::thread::sleep(Duration::from_millis(50));
     launcher.press(Key::Escape);
 
-    launcher.reload(Reload::Loaded(Box::new(toaster(&network, deliver))));
+    launcher.reload_approved(Box::new(toaster(&network, deliver)));
     launcher.settle();
 
     assert_eq!(toast(&launcher), None);

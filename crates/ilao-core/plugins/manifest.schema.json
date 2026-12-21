@@ -71,6 +71,7 @@
     },
     "permissions": {
       "type": "array",
+      "default": [],
       "items": {
         "$ref": "#/$defs/Permission"
       }

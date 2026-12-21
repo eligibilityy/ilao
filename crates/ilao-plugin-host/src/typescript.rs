@@ -71,7 +71,7 @@ impl Default for Options {
 pub struct TypeScriptPlugin {
     manifest: Manifest,
     worker: Option<Sender<Job>>,
-    not_started: Option<(String, Deliver, Options)>,
+    code: (Arc<str>, Deliver, Options),
     settings: String,
 }
 
@@ -90,9 +90,7 @@ enum Job {
 
 impl Drop for TypeScriptPlugin {
     fn drop(&mut self) {
-        if let Some(worker) = &self.worker {
-            let _ = worker.send(Job::Stop);
-        }
+        self.stop();
     }
 }
 
@@ -107,12 +105,16 @@ impl TypeScriptPlugin {
 
     pub fn with_options(manifest: Manifest, source: String, deliver: Deliver, options: Options) -> Self {
         let answers_root_search = manifest.root_search || manifest.bangs;
-        let settings = defaults_of(&manifest);
-        let mut plugin = Self { manifest, worker: None, not_started: Some((source, deliver, options)), settings };
+        let mut plugin = Self::not_started(manifest, source, deliver, options);
         if answers_root_search {
             plugin.worker();
         }
         plugin
+    }
+
+    pub fn not_started(manifest: Manifest, source: String, deliver: Deliver, options: Options) -> Self {
+        let settings = defaults_of(&manifest);
+        Self { manifest, worker: None, code: (source.into(), deliver, options), settings }
     }
 
     pub fn loaded(
@@ -122,21 +124,22 @@ impl TypeScriptPlugin {
         options: Options,
     ) -> Result<Self, PluginFailure> {
         let (report, outcome) = channel();
-        let settings = defaults_of(&manifest);
-        let worker = Some(spawn(manifest.clone(), source, deliver, options, settings.clone(), Some(report)));
-        let plugin = Self { manifest, worker, not_started: None, settings };
+        let mut plugin = Self::not_started(manifest, source, deliver, options);
+        plugin.worker = Some(plugin.spawned(Some(report)));
         let loaded = outcome.recv().unwrap_or_else(|_| Err(PluginFailure::Threw("it stopped while loading".into())));
         loaded.map(|()| plugin)
     }
 
     fn worker(&mut self) -> &Sender<Job> {
-        let manifest = &self.manifest;
-        let not_started = &mut self.not_started;
-        let settings = &self.settings;
-        self.worker.get_or_insert_with(|| {
-            let (source, deliver, options) = not_started.take().expect("a Plugin not started has its source");
-            spawn(manifest.clone(), source, deliver, options, settings.clone(), None)
-        })
+        if self.worker.is_none() {
+            self.worker = Some(self.spawned(None));
+        }
+        self.worker.as_ref().expect("a started worker")
+    }
+
+    fn spawned(&self, report_load: Option<Sender<Result<(), PluginFailure>>>) -> Sender<Job> {
+        let (source, deliver, options) = self.code.clone();
+        spawn(self.manifest.clone(), source, deliver, options, self.settings.clone(), report_load)
     }
 
     fn send(&mut self, job: Job) {
@@ -150,7 +153,7 @@ fn defaults_of(manifest: &Manifest) -> String {
 
 fn spawn(
     manifest: Manifest,
-    source: String,
+    source: Arc<str>,
     deliver: Deliver,
     options: Options,
     settings: String,
@@ -210,6 +213,12 @@ impl Plugin for TypeScriptPlugin {
         self.send(Job::CloseView { still_open });
     }
 
+    fn stop(&mut self) {
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.send(Job::Stop);
+        }
+    }
+
     fn settings_changed(&mut self, values: &SettingValues) {
         self.settings = serde_json::to_string(values).expect("settings are JSON");
         if let Some(worker) = &self.worker {
@@ -220,7 +229,7 @@ impl Plugin for TypeScriptPlugin {
 
 struct Worker {
     manifest: Manifest,
-    source: String,
+    source: Arc<str>,
     deliver: Deliver,
     desktop: Option<Arc<dyn Desktop>>,
     limits: Limits,
@@ -361,7 +370,7 @@ struct Turn {
 impl Worker {
     fn new(
         manifest: Manifest,
-        source: String,
+        source: Arc<str>,
         deliver: Deliver,
         options: Options,
         settings: String,
