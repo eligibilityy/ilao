@@ -507,11 +507,11 @@ input::placeholder {
   flex: none;
   width: 100%;
   height: 100%;
-  transform: scale(0.69);
+  transform: scale(0.78);
   stroke-width: 2.25;
 }
-.icon.tile.brand svg {
-  transform: scale(0.56);
+.icon.tile svg.full-frame {
+  transform: scale(0.65);
 }
 .icon.color {
   box-sizing: border-box;

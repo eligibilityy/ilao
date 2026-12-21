@@ -50,10 +50,10 @@ export function IconView({
     case "brand":
       return (
         <span
-          className={tile ? "icon tile brand" : "icon brand"}
+          className={tile ? "icon tile" : "icon brand"}
           style={tile ? { background: icon.color, color: inkOn(icon.color) } : { color: icon.color }}
         >
-          <svg viewBox="0 0 24 24" fill="currentColor">
+          <svg className="full-frame" viewBox="0 0 24 24" fill="currentColor">
             <path d={icon.path} />
           </svg>
         </span>
